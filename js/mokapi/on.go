@@ -43,7 +43,7 @@ func (m *Module) On(event string, do goja.Value, vArgs goja.Value) {
 	case "smtp":
 		m.host.OnMail(common.MailFilter{}, f, common.EventArgs{Tags: eventArgs.tags, Priority: eventArgs.priority})
 	case "ldap":
-		m.host.OnLdap(common.LdapFilter{}, f, common.EventArgs{Tags: eventArgs.tags, Priority: eventArgs.priority})
+		m.host.OnLdap(common.LdapFilter{Operation: common.LdapSearch}, f, common.EventArgs{Tags: eventArgs.tags, Priority: eventArgs.priority})
 	default:
 		log.Error(fmt.Errorf("unknown event: %s", event))
 	}

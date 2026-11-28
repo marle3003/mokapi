@@ -127,6 +127,10 @@ Use [`on('ldap', ...)`](/docs/javascript-api/mokapi/on.md) to handle search requ
 the search request and can replace `response.results`, `response.status` and `response.message`. The type
 definitions are `LdapEventHandler`, `LdapSearchRequest` and `LdapSearchResponse` in `@types/mokapi`.
 
+The [LdapRouter](/docs/javascript-api/mokapi/app/ldap-router.md) (`app.ldap()`) handles all operations per LDAP API
+and DN subtree. A script can change the answer to a bind or compare, and reject an add, modify, delete or modify DN
+before Mokapi applies it.
+
 The [Dashboard](/docs/ldap/dashboard.md) lists every request with operation, DN, status and duration.
 
 ## Patching

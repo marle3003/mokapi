@@ -7,8 +7,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	engine "mokapi/engine/common"
 	"mokapi/ldap"
-	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
 	"slices"
 	"strconv"
@@ -66,7 +66,7 @@ func inferMatchingRule(syntaxOID string) string {
 func (d *Directory) serveSearch(rw ldap.ResponseWriter, r *ldap.Request) {
 	msg := r.Message.(*ldap.SearchRequest)
 	m, doMonitor := monitor.LdapFromContext(r.Context)
-	event := NewSearchLogEvent(msg, d.eh, events.NewTraits().WithName(d.config.Info.Name))
+	event := NewSearchLogEvent(msg, d.eh, d.traits())
 	defer func() {
 		i := r.Context.Value("time")
 		if i != nil {
@@ -181,7 +181,9 @@ func (d *Directory) serveSearch(rw ldap.ResponseWriter, r *ldap.Request) {
 		Controls: msg.Controls,
 	}
 
-	event.SetActions(d.emitter.EmitLdap(msg, res))
+	answered := outcome{res.Status, res.Message}
+	event.SetActions(d.emitter.EmitLdap(d.newLdapEvent(engine.LdapSearch, msg.BaseDN, engine.NewLdapSearchRequest(d.apiName(), msg), res)))
+	res.Message = answerAfterHandlers(answered, outcome{res.Status, res.Message}).message
 	// a JavaScript handler may have changed status and results, so log and count them after emitting
 	event.SetResponse(res)
 	if res.Status != ldap.Success {
@@ -314,7 +316,7 @@ func (p *parser) parseSet(filter string) ([]predicate, int, error) {
 
 func (p *parser) predicate(op int, name, value, rule string) (predicate, error) {
 	if strings.ToLower(name) == "memberof" {
-		value = normalizeDN(value)
+		value = ldap.NormalizeDN(value)
 	}
 
 	switch op {

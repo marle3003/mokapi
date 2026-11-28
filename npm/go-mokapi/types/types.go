@@ -26,3 +26,6 @@ var Mustache string
 
 //go:embed yaml.d.ts
 var Yaml string
+
+//go:embed ldap.d.ts
+var Ldap string

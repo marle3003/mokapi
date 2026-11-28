@@ -219,14 +219,3 @@ func (e *Entry) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 
 	return nil
 }
-
-func normalizeDN(dn string) string {
-	result := ""
-	for _, rdn := range strings.Split(dn, ",") {
-		if len(result) > 0 {
-			result += ","
-		}
-		result += strings.TrimSpace(strings.ToLower(rdn))
-	}
-	return result
-}

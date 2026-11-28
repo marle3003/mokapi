@@ -1,0 +1,13 @@
+ldap: 1.0.0
+info:
+  title: Other LDAP
+server:
+  address: 127.0.0.1:__LDAP_OTHER__
+  rootDomainNamingContext: dc=other,dc=org
+entries:
+  - dn: dc=other,dc=org
+    objectClass: top
+  - dn: uid=dave,dc=other,dc=org
+    objectClass: inetOrgPerson
+    uid: dave
+    userPassword: secret

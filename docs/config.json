@@ -401,6 +401,11 @@
                     "path": "/docs/javascript-api/mokapi/app/mail-router"
                   },
                   {
+                    "label": "LdapRouter",
+                    "source": "javascript-api/mokapi/app/ldap-router.md",
+                    "path": "/docs/javascript-api/mokapi/app/ldap-router"
+                  },
+                  {
                     "label": "WebsocketRouter",
                     "source": "javascript-api/mokapi/app/websocket-router.md",
                     "path": "/docs/javascript-api/mokapi/app/websocket-router"
@@ -616,6 +621,21 @@
                 "label": "ProduceRetry",
                 "source": "javascript-api/mokapi-kafka/produceretry.md",
                 "path": "/docs/javascript-api/mokapi-kafka/produceretry"
+              }
+            ]
+          },
+          {
+            "label": "mokapi/ldap",
+            "items": [
+              {
+                "label": "ResultCode",
+                "source": "javascript-api/mokapi-ldap/resultcode.md",
+                "path": "/docs/javascript-api/mokapi-ldap/resultcode"
+              },
+              {
+                "label": "SearchScope",
+                "source": "javascript-api/mokapi-ldap/searchscope.md",
+                "path": "/docs/javascript-api/mokapi-ldap/searchscope"
               }
             ]
           },

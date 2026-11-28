@@ -220,6 +220,15 @@ Functions for interacting with Kafka topics.
 |---------------------------------------------------------------------|----------------------------------------|
 | [produce( \[args\] )](/docs/javascript-api/mokapi-kafka/produce.md) | Publishes a message to a Kafka topic.  |
 
+### mokapi/ldap (LDAP Constants)
+
+Constants for LDAP event handlers.
+
+| Constants                                                            | Description                                   |
+|----------------------------------------------------------------------|-----------------------------------------------|
+| [ResultCode](/docs/javascript-api/mokapi-ldap/resultcode.md)         | LDAP result codes to use as `status`.         |
+| [SearchScope](/docs/javascript-api/mokapi-ldap/searchscope.md)       | Scope values of a search request.             |
+
 ### mokapi/mustache (Template Engine)
 
 Processes Mustache templates with dynamic data.

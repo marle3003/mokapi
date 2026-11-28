@@ -1,0 +1,78 @@
+ldap: 1.0.0
+info:
+  title: Company LDAP
+server:
+  address: 127.0.0.1:__LDAP_COMPANY__
+  rootDomainNamingContext: dc=example,dc=com
+entries:
+  - dn: dc=example,dc=com
+    objectClass: top
+  - dn: ou=people,dc=example,dc=com
+    objectClass: organizationalUnit
+  - dn: ou=groups,dc=example,dc=com
+    objectClass: organizationalUnit
+  - dn: ou=locked,dc=example,dc=com
+    objectClass: organizationalUnit
+  - dn: ou=tracked,dc=example,dc=com
+    objectClass: organizationalUnit
+  - dn: ou=throwing,dc=example,dc=com
+    objectClass: organizationalUnit
+  - dn: uid=alice,ou=people,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: alice
+    cn: Alice
+    mail: alice@example.com
+    userPassword: secret
+  - dn: uid=bob,ou=people,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: bob
+    cn: Bob
+    mail: bob@example.com
+    userPassword: secret
+  - dn: uid=carol,ou=people,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: carol
+    cn: Carol
+    mail: carol@example.com
+    userPassword: secret
+  - dn: uid=locked,ou=people,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: locked
+    cn: Locked
+    userPassword: secret
+  - dn: uid=guest,ou=people,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: guest
+    cn: Guest
+    userPassword: secret
+  - dn: cn=admins,ou=groups,dc=example,dc=com
+    objectClass: groupOfNames
+    cn: admins
+    member: uid=alice,ou=people,dc=example,dc=com
+  - dn: uid=reject-add,ou=locked,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: reject-add
+  - dn: uid=reject-modify,ou=locked,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: reject-modify
+    mail: before@example.com
+  - dn: uid=reject-delete,ou=locked,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: reject-delete
+  - dn: uid=reject-rename,ou=locked,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: reject-rename
+  - dn: uid=nomessage,ou=locked,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: nomessage
+  - dn: uid=t,ou=tracked,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: t
+    userPassword: secret
+    mail: t@example.com
+  - dn: uid=t-delete,ou=tracked,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: t-delete
+  - dn: uid=t-rename,ou=tracked,dc=example,dc=com
+    objectClass: inetOrgPerson
+    uid: t-rename

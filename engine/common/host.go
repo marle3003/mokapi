@@ -3,7 +3,6 @@ package common
 import (
 	"fmt"
 	"mokapi/config/dynamic"
-	"mokapi/ldap"
 	"mokapi/schema/json/generator"
 	"mokapi/smtp"
 	"net/http"
@@ -43,7 +42,7 @@ type MailEventEmitter interface {
 }
 
 type LdapEventEmitter interface {
-	EmitLdap(request *ldap.SearchRequest, response *ldap.SearchResponse) []*Action
+	EmitLdap(event *LdapEvent) []*Action
 }
 
 type Script interface {

@@ -450,6 +450,20 @@ func (h *stoppingHost) SetEventLogger(fn func(level, message string)) {
 	}
 }
 
+func TestModule_On_Ldap_UsesSearchOperation(t *testing.T) {
+	loop, host := newModuleLoop(t)
+	rec := &ldapRecorder{}
+	rec.attach(host)
+
+	_, err := evalOnLoop(loop, `require('mokapi').on('ldap', (req, res) => {}, { priority: 3 })`)
+
+	r.NoError(t, err)
+	handlers := rec.registered()
+	r.Len(t, handlers, 1)
+	r.Equal(t, common.LdapFilter{Operation: common.LdapSearch}, handlers[0].Filter)
+	r.Equal(t, 3, handlers[0].Args.Priority)
+}
+
 func TestModule_On_TrackAfterLoopStopped(t *testing.T) {
 	reg, err := require.NewRegistry(nil)
 	r.NoError(t, err)
