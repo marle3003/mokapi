@@ -151,6 +151,9 @@ export default function() {
 }
 ```
 
+See [Scripting WebSocket with Mokapi](/docs/websocket/scripting.md) for task-oriented examples with
+`app.websocket()`: welcome a client, reply to the sender, broadcast to a room and push messages.
+
 ### Error and Edge Case Simulation
 
 Use scripts to simulate conditions that are difficult to reproduce with a real backend:
@@ -189,4 +192,5 @@ A file with parse or validation errors is not applied. The last valid version st
 
 - [Quick Start Guide](/docs/websocket/quick-start.md): Run Mokapi and load your first AsyncAPI file.
 - [Mokapi CLI](/docs/configuration/static/cli-usage.md): Command-line options and runtime configuration.
+- [Scripting WebSocket with Mokapi](/docs/websocket/scripting.md): Welcome, reply, broadcast and push messages with a script.
 - [JavaScript API](/docs/javascript-api/overview.md): Write scripts to control mock behavior dynamically.

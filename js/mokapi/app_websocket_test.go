@@ -49,6 +49,22 @@ const p = m.app.websocket().sendAsync('/foo', undefined, { messageId: 'ack' })
 			expectedChannel: "/foo",
 			expectedId:      "ack",
 		},
+		{
+			name: "sendAsync with channel name only generates the message",
+			script: `
+const m = require('mokapi')
+const p = m.app.websocket().sendAsync('/foo')
+`,
+			expectedChannel: "/foo",
+		},
+		{
+			name: "sendAsync on channel without arguments generates the message",
+			script: `
+const m = require('mokapi')
+const p = m.app.websocket().channel('/foo').sendAsync()
+`,
+			expectedChannel: "/foo",
+		},
 	}
 
 	for _, tc := range testcases {
@@ -170,6 +186,20 @@ const m = require('mokapi')
 m.app.websocket().channel('/foo').send(undefined, { messageId: 'ack' })
 `,
 			expectedId: "ack",
+		},
+		{
+			name: "send with channel name only generates the message",
+			script: `
+const m = require('mokapi')
+m.app.websocket().send('/foo')
+`,
+		},
+		{
+			name: "send on channel without arguments generates the message",
+			script: `
+const m = require('mokapi')
+m.app.websocket().channel('/foo').send()
+`,
 		},
 	}
 

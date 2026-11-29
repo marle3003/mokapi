@@ -344,4 +344,3 @@ Jobs, such as the one that sends the digest, have their own log, see
 - [MailRouter](/docs/javascript-api/mokapi/app/mail-router.md): `app.mail()` with `mailbox()`, `message()`, `send()` and `sendAsync()`
 - [every](/docs/javascript-api/mokapi/every.md): schedule a job
 - [`on('smtp')`](/docs/javascript-api/mokapi/on.md): the event handler API behind `message()`
-- [`mokapi/smtp`](/docs/javascript-api/mokapi-smtp/send.md): send mails to an SMTP server with a client module instead of `app.mail()`

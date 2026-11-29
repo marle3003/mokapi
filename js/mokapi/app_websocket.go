@@ -169,11 +169,17 @@ func prepareWebsocketSend(vm *goja.Runtime, filter common.WebsocketFilter, vMsg 
 		panic(vm.ToValue(err.Error()))
 	}
 
+	// an omitted message is a nil value, Mokapi then generates one
+	var message any
+	if vMsg != nil {
+		message = vMsg.Export()
+	}
+
 	return common.WebsocketSendArgs{
 		Api:         filter.Api,
 		ChannelName: filter.Channel,
 		MessageId:   args.MessageId,
-		Message:     vMsg.Export(),
+		Message:     message,
 		ScriptFile:  util.GetScriptFile(vm).Info.Key(),
 		Retry:       args.Retry,
 	}, args.result

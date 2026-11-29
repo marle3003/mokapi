@@ -131,6 +131,11 @@
                 "path": "/docs/websocket/quick-start"
               },
               {
+                "label": "Scripting",
+                "source": "websocket/scripting.md",
+                "path": "/docs/websocket/scripting"
+              },
+              {
                 "label": "Dashboard",
                 "source": "websocket/dashboard.md",
                 "path": "/docs/websocket/dashboard"

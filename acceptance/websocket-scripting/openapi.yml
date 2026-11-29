@@ -1,0 +1,36 @@
+openapi: 3.0.0
+info:
+  title: Update Gateway
+  version: 1.0.0
+servers:
+  - url: http://localhost:__HTTP__
+paths:
+  /updates:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                symbol: { type: string }
+                price: { type: number }
+      responses:
+        '204':
+          description: Update pushed to the WebSocket clients
+        '422':
+          description: The update is not valid for the channel
+          content:
+            text/plain:
+              schema:
+                type: string
+  /sim/ready:
+    get:
+      description: Test-only, answers 'ready' once the script is loaded
+      responses:
+        '200':
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]

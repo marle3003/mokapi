@@ -1,0 +1,47 @@
+asyncapi: 3.0.0
+info:
+  title: Chat Service
+  version: 1.0.0
+servers:
+  mokapi:
+    host: localhost:__WS__
+    protocol: ws
+defaultContentType: application/json
+channels:
+  chat:
+    address: /chat/{roomId}
+    parameters:
+      roomId:
+        description: The chat room
+    messages:
+      chatMessage: { $ref: '#/components/messages/chatMessage' }
+  updates:
+    address: /updates
+    messages:
+      update: { $ref: '#/components/messages/update' }
+operations:
+  sendChatMessage:
+    action: send
+    channel: { $ref: '#/channels/chat' }
+  receiveChatMessage:
+    action: receive
+    channel: { $ref: '#/channels/chat' }
+  sendUpdate:
+    action: send
+    channel: { $ref: '#/channels/updates' }
+components:
+  messages:
+    chatMessage:
+      payload:
+        type: object
+        required: [user, text]
+        properties:
+          user: { type: string }
+          text: { type: string }
+    update:
+      payload:
+        type: object
+        required: [symbol, price]
+        properties:
+          symbol: { type: string, enum: [ACME, INIT, UMBR] }
+          price: { type: number, minimum: 1, maximum: 500 }

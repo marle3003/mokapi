@@ -276,4 +276,5 @@ export default function() {
 ## Next Steps
 
 - [WebSocket Overview](/docs/websocket/overview.md): Learn more about how Mokapi simulates WebSocket servers.
+- [Scripting WebSocket with Mokapi](/docs/websocket/scripting.md): Welcome, reply, broadcast and push messages with a script.
 - [JavaScript API](/docs/javascript-api/overview.md): Add dynamic behavior, simulate errors, or build stateful mock logic with Mokapi Scripts.
