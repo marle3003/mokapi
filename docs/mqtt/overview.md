@@ -80,12 +80,13 @@ without needing a running publisher or a real device.
 Use [Mokapi Scripts](/docs/javascript-api/overview.md) to simulate conditions that are difficult to
 trigger with real devices:
 
-- Inject network latency or jitter
-- Simulate dropped connections or delayed delivery
-- Build stateful mock behavior with JavaScript, for example a sensor that gradually drifts out of range
+- Delay the acknowledgment of a message with [`sleep()`](/docs/javascript-api/mokapi/sleep.md) in a [`message()` handler](/docs/mqtt/scripting.md#change-incoming-messages)
+- Simulate a sensor that publishes a reading every few seconds with `every()`, see [Publish messages periodically](/docs/mqtt/scripting.md#publish-messages-periodically)
+- Send messages that violate the schema, see [Publish invalid messages](/docs/mqtt/scripting.md#publish-invalid-messages)
 
 ## Next Steps
 
 - [Quick Start Guide](/docs/mqtt/quick-start.md): Run Mokapi and load your first AsyncAPI file.
 - [Mokapi CLI:](/docs/configuration/static/cli-usage.md): Command-line options and runtime configuration.
+- [Scripting MQTT with Mokapi](/docs/mqtt/scripting.md): Publish, change and react to messages with a script.
 - [JavaScript API](/docs/javascript-api/overview.md): Write scripts to control mock behavior dynamically.

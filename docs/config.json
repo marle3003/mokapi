@@ -109,6 +109,11 @@
                 "path": "/docs/mqtt/quick-start"
               },
               {
+                "label": "Scripting",
+                "source": "mqtt/scripting.md",
+                "path": "/docs/mqtt/scripting"
+              },
+              {
                 "label": "Dashboard",
                 "source": "mqtt/dashboard.md",
                 "path": "/docs/mqtt/dashboard"

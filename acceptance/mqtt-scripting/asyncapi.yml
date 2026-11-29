@@ -1,0 +1,106 @@
+asyncapi: 3.0.0
+info:
+  title: Sensor Service
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__MQTT__
+    protocol: mqtt
+defaultContentType: application/json
+channels:
+  motion:
+    address: sensors/motion
+    messages:
+      motion: { $ref: '#/components/messages/motion' }
+  humidity:
+    address: sensors/humidity
+    messages:
+      humidity: { $ref: '#/components/messages/humidity' }
+  pressure:
+    address: sensors/pressure
+    messages:
+      reading: { $ref: '#/components/messages/reading' }
+  temperature:
+    address: sensors/temperature
+    messages:
+      reading: { $ref: '#/components/messages/reading' }
+  alerts:
+    address: sensors/alerts
+    messages:
+      alert: { $ref: '#/components/messages/alert' }
+  status:
+    address: devices/status
+    messages:
+      status: { $ref: '#/components/messages/status' }
+  battery:
+    address: sensors/battery
+    messages:
+      battery: { $ref: '#/components/messages/battery' }
+operations:
+  receiveMotion:
+    action: receive
+    channel: { $ref: '#/channels/motion' }
+  receiveHumidity:
+    action: receive
+    channel: { $ref: '#/channels/humidity' }
+  receivePressure:
+    action: receive
+    channel: { $ref: '#/channels/pressure' }
+  receiveTemperature:
+    action: receive
+    channel: { $ref: '#/channels/temperature' }
+  sendAlerts:
+    action: send
+    channel: { $ref: '#/channels/alerts' }
+  sendStatus:
+    action: send
+    channel: { $ref: '#/channels/status' }
+  receiveBattery:
+    action: receive
+    channel: { $ref: '#/channels/battery' }
+components:
+  messages:
+    motion:
+      payload:
+        type: object
+        required: [sensorId, detected]
+        properties:
+          sensorId: { type: string }
+          detected: { type: boolean }
+    humidity:
+      payload:
+        type: object
+        required: [sensorId, value, unit]
+        properties:
+          sensorId: { type: string }
+          value: { type: number, minimum: 0, maximum: 100 }
+          unit: { type: string, enum: ['%'] }
+    reading:
+      payload:
+        type: object
+        required: [sensorId, value]
+        properties:
+          sensorId: { type: string }
+          value: { type: number }
+          unit: { type: string }
+    alert:
+      payload:
+        type: object
+        required: [sensorId, value, text]
+        properties:
+          sensorId: { type: string }
+          value: { type: number }
+          text: { type: string }
+    status:
+      payload:
+        type: object
+        required: [state]
+        properties:
+          state: { type: string, enum: [online, offline] }
+    battery:
+      payload:
+        type: object
+        required: [sensorId, level]
+        properties:
+          sensorId: { type: string }
+          level: { type: integer, minimum: 0, maximum: 100 }

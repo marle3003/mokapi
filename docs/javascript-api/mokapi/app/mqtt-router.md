@@ -7,6 +7,8 @@ description: Handle incoming MQTT messages and publish messages to MQTT topics u
 `MqttRouter` registers handlers for incoming MQTT messages and publishes messages to topics.
 Get one via `app.mqtt()` or `app.api('My API').mqtt()`.
 
+See [Scripting MQTT with Mokapi](/docs/mqtt/scripting.md) for task-oriented examples.
+
 ```javascript
 import { app } from 'mokapi'
 

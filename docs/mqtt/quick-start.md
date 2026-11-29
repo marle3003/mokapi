@@ -209,4 +209,5 @@ since it was never accepted.
 ## Next Steps
 
 - [Mocking MQTT with AsyncAPI](/docs/mqtt/overview.md): Learn more about how Mokapi simulates MQTT.
+- [Scripting MQTT with Mokapi](/docs/mqtt/scripting.md): Publish, change and react to messages with a script.
 - [JavaScript API](/docs/javascript-api/overview.md): Add dynamic behavior, generate test data, or simulate errors with Mokapi Scripts.
