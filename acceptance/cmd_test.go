@@ -21,6 +21,8 @@ import (
 	"mokapi/server"
 	"mokapi/server/cert"
 	"mokapi/version"
+	"testing"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -136,4 +138,12 @@ func registerDynamicTypes() {
 	dynamic.Register("mail", func(v version.Version) bool {
 		return true
 	}, &mail2.Config{})
+}
+
+// seedGenerator fixes the process-global data generator for a test that asserts exact generated
+// values. The generator is reseeded when the test ends, so later tests don't get pinned data.
+func seedGenerator(t *testing.T, seed int64) {
+	t.Helper()
+	generator.Seed(seed)
+	t.Cleanup(func() { generator.Seed(time.Now().UnixNano()) })
 }

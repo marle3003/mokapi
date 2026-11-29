@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"mokapi/config/static"
-	"mokapi/schema/json/generator"
 	"mokapi/try"
 	"net/http"
 	"testing"
@@ -24,10 +23,6 @@ func (suite *PetStoreSuite) SetupSuite() {
 	cfg.Api.Search.InMemory = true
 	cfg.Api.Search.NumIndexWorker = 1
 	suite.initCmd(cfg)
-}
-
-func (suite *PetStoreSuite) SetupTest() {
-	generator.Seed(11)
 }
 
 func (suite *PetStoreSuite) TestApi() {
@@ -96,6 +91,8 @@ func (suite *PetStoreSuite) TestLuaFile() {
 }
 
 func (suite *PetStoreSuite) TestGetOrderById() {
+	seedGenerator(suite.T(), 11)
+
 	try.GetRequest(suite.T(), "http://127.0.0.1:18080/store/order/1",
 		map[string]string{"Accept": "application/json"},
 		try.HasStatusCode(http.StatusOK),
