@@ -1,0 +1,22 @@
+mail: '1.0'
+info:
+  title: Mail Server
+servers:
+  smtp:
+    host: localhost:__SMTP__
+    protocol: smtp
+  imap:
+    host: localhost:__IMAP__
+    protocol: imap
+mailboxes:
+  alice@example.com:
+    username: alice
+    password: secret
+  bob@example.com:
+    username: bob
+    password: secret
+  support@example.com:
+    username: support
+    password: secret
+settings:
+  autoCreateMailbox: false

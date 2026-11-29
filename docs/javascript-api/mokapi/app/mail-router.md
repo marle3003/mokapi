@@ -7,6 +7,8 @@ description: Handle mails accepted by a mail API per API and mailbox, and delive
 `MailRouter` registers handlers for mails accepted by a mail API and delivers mails into the
 store of a mail API. Get one via `app.mail()` or `app.api('My API').mail()`.
 
+See [Scripting mail with Mokapi](/docs/mail/scripting.md) for task-oriented examples.
+
 ```javascript
 import { app } from 'mokapi'
 

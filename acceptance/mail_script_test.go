@@ -213,7 +213,13 @@ func (s *mailScriptBase) logEventFor(api, subject string) map[string]any {
 
 // imapHeaders returns the Subject headers of all mails in the INBOX of an IMAP user.
 func (s *mailScriptBase) imapHeaders(port int, user, password string) []string {
-	t := s.T()
+	s.T().Helper()
+	return fetchInboxHeaders(s.T(), port, user, password, "subject")
+}
+
+// fetchInboxHeaders returns the requested header fields (e.g. "from subject") of all mails
+// in the INBOX of an IMAP user, one entry per mail.
+func fetchInboxHeaders(t *testing.T, port int, user, password, fields string) []string {
 	t.Helper()
 	c := imap.NewClient(fmt.Sprintf("127.0.0.1:%d", port))
 	defer c.Close()
@@ -225,7 +231,7 @@ func (s *mailScriptBase) imapHeaders(port int, user, password string) []string {
 	if sel.NumMessages == 0 {
 		return nil
 	}
-	cmd, err := c.FetchRaw("FETCH 1:* (BODY.PEEK[HEADER.FIELDS (subject)])")
+	cmd, err := c.FetchRaw(fmt.Sprintf("FETCH 1:* (BODY.PEEK[HEADER.FIELDS (%s)])", fields))
 	require.NoError(t, err)
 	var headers []string
 	for _, m := range cmd.Messages {

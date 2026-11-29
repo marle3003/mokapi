@@ -67,6 +67,7 @@ You’ll see the received message under Mail → Messages, including its full co
 - [Test email workflows with Playwright and Mokapi](/resources/blogs/testing-email-workflows-with-playwright-and-mokapi)
 - [Add recipient rules](/docs/mail/rules.md) to allow or deny specific domains
 - [Patch the config](/docs/configuration/patching.md) to test different scenarios
+- [Send, change and answer mails with scripts](/docs/mail/scripting.md)
 
 > Mokapi gives you full control over your mail simulation environment — ideal for CI pipelines, 
 > development, or demos.

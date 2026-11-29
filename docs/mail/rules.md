@@ -33,6 +33,8 @@ rules:
 The rule name must match `^[A-Za-z0-9_-]+$`, otherwise Mokapi rejects the configuration. The
 name appears in the default error message and in the [dashboard](/docs/mail/dashboard.md).
 
+[Scripts](/docs/mail/scripting.md) can change a mail but can't reject it. Use rules for that.
+
 ``` box=info
 This page uses the `mail` format. The older format with `smtp: '1.0'` and `server:` is deprecated.
 Mokapi converts it when it loads the file and logs a warning.
