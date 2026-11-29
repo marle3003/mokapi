@@ -55,6 +55,10 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 	}
 	actions := s.eventEmitter.EmitMqtt(evt)
 	if actions != nil {
+		// compare as string to keep the original bytes if the handler left the value untouched
+		if evt.Value != string(msg.Data) {
+			msg.Data = []byte(evt.Value)
+		}
 		if !args.SkipValidation {
 			messageId, err = topic.validate(msg.Data)
 			if err != nil {
@@ -80,7 +84,7 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 		}
 	}()
 
-	s.logMessage(apiName, messageId, topic, publish, actions, args)
+	s.logMessage(apiName, messageId, topic, msg.Data, actions, args)
 	return mqtt.PublishSuccess, nil
 }
 
@@ -182,7 +186,7 @@ func parameterizedChannel(cfg *asyncapi3.Config, name string) *asyncapi3.Channel
 	return nil
 }
 
-func (s *Store) logMessage(apiName string, messageId string, topic *Topic, publish *mqtt.PublishRequest, actions []*engine.Action, args PublishArgs) {
+func (s *Store) logMessage(apiName string, messageId string, topic *Topic, data []byte, actions []*engine.Action, args PublishArgs) {
 	topicName := topic.cfg.ResolveAddress()
 	labels := []string{apiName, topicName}
 	if topic.Name != topicName {
@@ -207,8 +211,8 @@ func (s *Store) logMessage(apiName string, messageId string, topic *Topic, publi
 		Topic:     topic.Name,
 		MessageId: messageId,
 		Message: &LogValue{
-			Value:  string(publish.Data),
-			Binary: publish.Data,
+			Value:  string(data),
+			Binary: data,
 		},
 		Retain:     args.Retain,
 		Api:        apiName,

@@ -24,6 +24,13 @@ channels:
       TemperatureEvent:
         $ref: '#/components/messages/Temperature'
 
+  normalizedReading:
+    address: 'sensors/normalized'
+    description: Topic whose handler rewrites the reading before it is delivered.
+    messages:
+      TemperatureEvent:
+        $ref: '#/components/messages/Temperature'
+
   sensorEvents:
     address: 'sensors/events'
     description: Topic with several message types for scripts selecting a message by messageId.

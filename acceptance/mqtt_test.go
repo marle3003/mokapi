@@ -128,6 +128,57 @@ func (suite *MqttSuite) TestHandlerCanPublishToAnotherTopic() {
 	require.Equal(t, reading, string(topic.Retained.Data))
 }
 
+// TestHandlerCanChangeMessageValue verifies that a value changed by a message handler is what
+// subscribers and the retained message get.
+func (suite *MqttSuite) TestHandlerCanChangeMessageValue() {
+	time.Sleep(2 * time.Second)
+	t := suite.T()
+
+	subscriber := mqtttest.NewClient("localhost:8883")
+	defer subscriber.Close()
+	_, err := subscriber.Send(&mqtt.Message{
+		Header:  &mqtt.Header{Type: mqtt.CONNECT},
+		Payload: &mqtt.ConnectRequest{Protocol: "MQTT", Version: 5, CleanSession: true, KeepAlive: 60, ClientId: "client-rewrite-sub"},
+	})
+	require.NoError(t, err)
+	_, err = subscriber.Send(&mqtt.Message{
+		Header: &mqtt.Header{Type: mqtt.SUBSCRIBE},
+		Payload: &mqtt.SubscribeRequest{
+			MessageId: 1,
+			Topics:    []mqtt.SubscribeTopic{{Name: "sensors/normalized", QoS: 0}},
+		},
+	})
+	require.NoError(t, err)
+
+	publisher := mqtttest.NewClient("localhost:8883")
+	defer publisher.Close()
+	_, err = publisher.Send(&mqtt.Message{
+		Header:  &mqtt.Header{Type: mqtt.CONNECT},
+		Payload: &mqtt.ConnectRequest{Protocol: "MQTT", Version: 5, CleanSession: true, KeepAlive: 60, ClientId: "client-rewrite-pub"},
+	})
+	require.NoError(t, err)
+	res, err := publisher.Send(&mqtt.Message{
+		Header: &mqtt.Header{Type: mqtt.PUBLISH, QoS: 1, Retain: true},
+		Payload: &mqtt.PublishRequest{
+			Topic:     "sensors/normalized",
+			MessageId: 12,
+			Data:      []byte(`{"sensorId":"s1","value":21}`),
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, mqtt.PublishSuccess, res.Payload.(*mqtt.PublishResponse).ReasonCode)
+
+	expected := `{"sensorId":"s1","unit":"celsius","value":21}`
+	msg, err := subscriber.Recv()
+	require.NoError(t, err)
+	require.JSONEq(t, expected, string(msg.Payload.(*mqtt.PublishRequest).Data), "subscriber must get the value changed by the handler")
+
+	topic, ok := suite.cmd.App.Mqtt.Get("Sensor Service").Topic("sensors/normalized")
+	require.True(t, ok)
+	require.NotNil(t, topic.Retained)
+	require.JSONEq(t, expected, string(topic.Retained.Data), "retained message must be the value changed by the handler")
+}
+
 // simulatePublish asks the fixture script to publish a message to the topic and returns the
 // retained payload of that topic.
 func (suite *MqttSuite) simulatePublish(topic, message string, conditions ...try.ResponseCondition) []byte {
