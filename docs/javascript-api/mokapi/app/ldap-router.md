@@ -7,6 +7,8 @@ description: Handle LDAP bind, search, compare, add, modify, delete and modify D
 `LdapRouter` registers handlers for the requests of an LDAP API, per operation and per DN
 subtree. Get one via `app.ldap()` or `app.api('My API').ldap()`.
 
+For examples of what you can do with it, see [Scripting LDAP with Mokapi](/docs/ldap/scripting.md).
+
 ```javascript
 import { app } from 'mokapi'
 import { ResultCode } from 'mokapi/ldap'

@@ -1,0 +1,90 @@
+dn: dc=example,dc=com
+objectClass: top
+
+dn: ou=people,dc=example,dc=com
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=example,dc=com
+objectClass: organizationalUnit
+ou: groups
+
+dn: ou=reports,dc=example,dc=com
+objectClass: organizationalUnit
+ou: reports
+
+dn: ou=archive,dc=example,dc=com
+objectClass: organizationalUnit
+ou: archive
+
+dn: uid=alice,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: alice
+cn: Alice Smith
+givenName: Alice
+sn: Smith
+userPassword: secret
+
+dn: uid=bob,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: bob
+cn: Bob Jones
+givenName: Bob
+sn: Jones
+userPassword: secret
+
+dn: uid=carol,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: carol
+cn: Carol Miller
+givenName: Carol
+sn: Miller
+userPassword: secret
+
+dn: uid=locked,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: locked
+cn: Locked Account
+givenName: Locked
+sn: Account
+userPassword: secret
+
+dn: uid=guest,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: guest
+cn: Guest User
+givenName: Guest
+sn: User
+userPassword: secret
+
+dn: uid=dave,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: dave
+cn: Dave Brown
+givenName: Dave
+sn: Brown
+userPassword: secret
+nsAccountLock: true
+
+dn: cn=developers,ou=groups,dc=example,dc=com
+objectClass: groupOfNames
+cn: developers
+member: uid=alice,ou=people,dc=example,dc=com
+member: uid=bob,ou=people,dc=example,dc=com
+
+dn: cn=admins,ou=groups,dc=example,dc=com
+objectClass: groupOfNames
+cn: admins
+member: uid=alice,ou=people,dc=example,dc=com
+
+dn: cn=quarterly,ou=reports,dc=example,dc=com
+objectClass: device
+cn: quarterly
+
+dn: uid=old-user,ou=archive,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: old-user
+cn: Old User
+givenName: Old
+sn: User
+mail: old-user@example.com

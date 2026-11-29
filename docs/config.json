@@ -153,6 +153,11 @@
                 "path": "/docs/ldap/quick-start"
               },
               {
+                "label": "Scripting",
+                "source": "ldap/scripting.md",
+                "path": "/docs/ldap/scripting"
+              },
+              {
                 "label": "Dashboard",
                 "source": "ldap/dashboard.md",
                 "path": "/docs/ldap/dashboard"
