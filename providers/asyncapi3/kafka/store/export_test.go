@@ -19,3 +19,8 @@ func (p *Partition) IsSegmentClosed(head int64) bool {
 func (s *Store) BrokerByPort(addr string) *Broker {
 	return s.getBrokerByPort(addr)
 }
+
+// RegisterProducer lets tests write idempotent batches the way a producer client does.
+func (s *Store) RegisterProducer() ProducerState {
+	return s.registerProducer()
+}

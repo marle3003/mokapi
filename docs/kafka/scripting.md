@@ -264,10 +264,18 @@ export default function() {
 `topic('order-placed')` limits the handler to this topic. `app.kafka().message()` would also run for the
 reply on `order-confirmed`.
 
-``` box=warning
-A `message()` handler must not produce to its own topic or partition. The handler runs while Mokapi holds the
-lock of the partition, so the produce call waits for itself and blocks the script.
+```` box=info title="Reply on the same topic"
+A `message()` handler may also produce to its own topic. Mokapi stores the reply before the original record,
+so the reply gets the lower offset. The handler runs for the reply as well, so it needs a guard. Without one,
+it triggers itself again and never stops.
+
+```javascript
+app.kafka().topic('loop').message((message) => {
+    if (message.key === 'reply') return
+    app.kafka().produce('loop', { key: 'reply', data: { x: 1 } })
+})
 ```
+````
 
 Place an order and read the reply:
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"mokapi/config/static"
 	"mokapi/kafka"
+	"mokapi/kafka/fetch"
 	"mokapi/kafka/kafkatest"
 	"mokapi/kafka/produce"
 	"mokapi/try"
@@ -80,28 +81,64 @@ func (suite *KafkaHandlerOwnPartitionSuite) ping() string {
 	return b.String()
 }
 
-// TestHandlerProducesToOwnPartition verifies that the client gets its acknowledgement, both the
-// record of the client and the one of the handler are stored, and the script still answers.
-func (suite *KafkaHandlerOwnPartitionSuite) TestHandlerProducesToOwnPartition() {
-	t := suite.T()
+func (suite *KafkaHandlerOwnPartitionSuite) client() *kafkatest.Client {
 	c := kafkatest.NewClient(fmt.Sprintf("127.0.0.1:%d", suite.kafkaPort), "test")
 	c.Timeout = 3 * time.Second
-	defer c.Close()
+	return c
+}
 
+func (suite *KafkaHandlerOwnPartitionSuite) produce(c *kafkatest.Client, key string) *produce.Response {
 	r, err := c.Produce(0, &produce.Request{Topics: []produce.RequestTopic{{
 		Name: "loop",
 		Partitions: []produce.RequestPartition{{
 			Index: 0,
 			Record: kafka.RecordBatch{Records: []*kafka.Record{{
 				Time:  time.Now(),
-				Key:   kafka.NewBytes([]byte("k")),
+				Key:   kafka.NewBytes([]byte(key)),
 				Value: kafka.NewBytes([]byte(`{"x": 0}`)),
 			}}},
 		}},
 	}}})
+	require.NoError(suite.T(), err, "client gets no acknowledgement for its produce request")
+	require.Equal(suite.T(), kafka.None, r.Topics[0].Partitions[0].ErrorCode)
+	return r
+}
 
-	require.NoError(t, err, "client gets no acknowledgement for its produce request")
-	require.Equal(t, kafka.None, r.Topics[0].Partitions[0].ErrorCode)
+func (suite *KafkaHandlerOwnPartitionSuite) fetchKeys(c *kafkatest.Client, offset int64) []string {
+	r, err := c.Fetch(12, &fetch.Request{
+		MaxBytes:  100000,
+		MinBytes:  1,
+		MaxWaitMs: 5000,
+		Topics: []fetch.Topic{{
+			Name:       "loop",
+			Partitions: []fetch.RequestPartition{{Index: 0, FetchOffset: offset, MaxBytes: 100000}},
+		}},
+	})
+	require.NoError(suite.T(), err)
+	var keys []string
+	for _, rec := range r.Topics[0].Partitions[0].RecordSet.Records {
+		keys = append(keys, kafka.BytesToString(rec.Key))
+	}
+	return keys
+}
+
+// TestHandlerProducesToOwnPartition verifies that the client gets its acknowledgement for every
+// produce, the reply of the handler is stored before the record of the client, and the script
+// still answers.
+func (suite *KafkaHandlerOwnPartitionSuite) TestHandlerProducesToOwnPartition() {
+	t := suite.T()
+	c := suite.client()
+	defer c.Close()
+	partition := suite.cmd.App.Kafka.Get("Loop Service").Store.Topic("loop").Partition(0)
+
+	suite.produce(c, "first")
+
 	require.Equal(t, "pong", suite.ping(), "script does not answer after the produce")
-	require.Equal(t, int64(2), suite.cmd.App.Kafka.Get("Loop Service").Store.Topic("loop").Partition(0).Offset())
+	require.Equal(t, int64(2), partition.Offset())
+	require.Equal(t, []string{"reply", "first"}, suite.fetchKeys(c, 0))
+
+	suite.produce(c, "second")
+
+	require.Equal(t, int64(4), partition.Offset())
+	require.Equal(t, []string{"reply", "second"}, suite.fetchKeys(c, 2))
 }
