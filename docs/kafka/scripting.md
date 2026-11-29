@@ -26,100 +26,75 @@ defaultContentType: application/json
 channels:
   orders:
     address: orders
-    bindings:
-      kafka:
-        partitions: 1
+    bindings: { kafka: { partitions: 1 } }
     messages:
       order:
         payload:
           type: object
           required: [id, product]
           properties:
-            id:
-              type: integer
-            product:
-              type: string
+            id: { type: integer }
+            product: { type: string }
   stock-levels:
     address: stock-levels
-    bindings:
-      kafka:
-        partitions: 1
+    bindings: { kafka: { partitions: 1 } }
     messages:
       stockLevel:
         payload:
           type: object
           required: [product, quantity]
           properties:
-            product:
-              type: string
-            quantity:
-              type: integer
+            product: { type: string }
+            quantity: { type: integer }
   payments:
     address: payments
-    bindings:
-      kafka:
-        partitions: 1
+    bindings: { kafka: { partitions: 1 } }
     messages:
       payment:
         payload:
           type: object
           required: [orderId, amount, currency]
           properties:
-            orderId:
-              type: integer
-            amount:
-              type: number
-            currency:
-              type: string
+            orderId: { type: integer }
+            amount: { type: number }
+            currency: { type: string }
   order-placed:
     address: order-placed
-    bindings:
-      kafka:
-        partitions: 1
+    bindings: { kafka: { partitions: 1 } }
     messages:
       orderPlaced:
         payload:
           type: object
           required: [orderId]
           properties:
-            orderId:
-              type: integer
+            orderId: { type: integer }
   order-confirmed:
     address: order-confirmed
-    bindings:
-      kafka:
-        partitions: 1
+    bindings: { kafka: { partitions: 1 } }
     messages:
       orderConfirmed:
         payload:
           type: object
           required: [orderId, status]
           properties:
-            orderId:
-              type: integer
-            status:
-              type: string
+            orderId: { type: integer }
+            status: { type: string }
 operations:
   sendOrders:
     action: send
-    channel:
-      $ref: '#/channels/orders'
+    channel: { $ref: '#/channels/orders' }
   sendStockLevels:
     action: send
-    channel:
-      $ref: '#/channels/stock-levels'
+    channel: { $ref: '#/channels/stock-levels' }
   receivePayments:
     action: receive
-    channel:
-      $ref: '#/channels/payments'
+    channel: { $ref: '#/channels/payments' }
   receiveOrderPlaced:
     action: receive
-    channel:
-      $ref: '#/channels/order-placed'
+    channel: { $ref: '#/channels/order-placed' }
   sendOrderConfirmed:
     action: send
-    channel:
-      $ref: '#/channels/order-confirmed'
+    channel: { $ref: '#/channels/order-confirmed' }
 ```
 
 ```yaml tab=openapi.yml
@@ -154,8 +129,9 @@ paths:
           description: Order sent to Kafka without validation
 ```
 
-Each task shows its part of `script.js`. To run all examples, put the parts together in the function that
-the script exports. Start Mokapi with both specifications and the script:
+Each task shows its part of `script.js`. To run all examples, put the parts together: use a single
+`import { app, every } from 'mokapi'` at the top and move the code of every task into the one
+`export default function()` that the script exports. Start Mokapi with both specifications and the script:
 
 ```bash
 mokapi asyncapi.yml openapi.yml script.js
@@ -349,6 +325,9 @@ echo 'broken:{"id": "not-a-number"}' | kcat -P -b localhost:9092 -t orders -K:
 Every message that your script produces or a producer sends appears in the message log, see
 [Message log](/docs/kafka/dashboard.md#message-log). Select a message and open the **Details** sub tab to see
 which event handlers ran for it. For the message on `payments`, the handler that changed the currency is listed there.
+Each handler lists its tags. Mokapi sets some itself, such as the event type, and you can add your own with
+the `tags` option, for example `app.kafka().topic('payments').message(handler, { tags: { owner: 'billing' } })`.
+See [EventArgs](/docs/javascript-api/mokapi/eventhandler/eventargs.md).
 
 The broken order is listed like any other message, because Mokapi doesn't validate a message written with
 `value`. Its value shows the string as written.
