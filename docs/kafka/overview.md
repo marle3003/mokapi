@@ -91,9 +91,13 @@ running producer.
 Use [Mokapi Scripts](/docs/javascript-api/overview.md) to simulate conditions that are difficult to
 trigger in a real environment:
 
-- Inject network latency or jitter
-- Simulate broker-specific Kafka error codes
+- Produce invalid messages: `produce()` with `value` instead of `data` writes a message without schema
+  validation, so you can test how a consumer handles broken data
+- Add latency: `sleep()` in a `message()` handler delays the acknowledgement that the producer receives.
+  Other Kafka handlers of the same script wait while it sleeps.
 - Build stateful mock behavior with JavaScript
+
+See [Scripting Kafka with Mokapi](/docs/kafka/scripting.md) for examples.
 
 ## Architectural Design
 
@@ -122,4 +126,5 @@ or use Mokapi’s [patching](/docs/configuration/patching.md) mechanism.
 
 - [Quick Start Guide](/docs/kafka/quick-start.md): Run Mokapi and load your first AsyncAPI file.
 - [Mokapi CLI:](/docs/configuration/static/cli-usage.md): Command-line options and runtime configuration.
+- [Scripting Kafka with Mokapi](/docs/kafka/scripting.md): Produce, change and answer messages with a script.
 - [JavaScript API](/docs/javascript-api/overview.md): Write scripts to control mock behavior dynamically.

@@ -82,6 +82,11 @@
                 "path": "/docs/kafka/config"
               },
               {
+                "label": "Scripting",
+                "source": "kafka/scripting.md",
+                "path": "/docs/kafka/scripting"
+              },
+              {
                 "label": "Dashboard",
                 "source": "kafka/dashboard.md",
                 "path": "/docs/kafka/dashboard"

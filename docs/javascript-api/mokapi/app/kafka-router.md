@@ -7,6 +7,8 @@ description: Handle incoming Kafka messages and produce messages to Kafka topics
 `KafkaRouter` registers handlers for incoming Kafka messages and produces messages to topics.
 Get one via `app.kafka()` or `app.api('My API').kafka()`.
 
+For examples of what you can do with it, see [Scripting Kafka with Mokapi](/docs/kafka/scripting.md).
+
 ```javascript
 import { app } from 'mokapi'
 
