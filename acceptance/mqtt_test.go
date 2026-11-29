@@ -272,6 +272,63 @@ func (suite *MqttSuite) TestPublishEmptyRetainedValueRemovesRetainedMessage() {
 	require.Nil(suite.T(), data, "retained message must be removed, not replaced by an empty payload")
 }
 
+// TestConnectWithEmptyClientIdAndCleanSession verifies that a client which sends a zero-length client
+// id (e.g. mosquitto_sub without -i) is accepted and can use the connection (MQTT 3.1.1 3.1.3.1).
+func (suite *MqttSuite) TestConnectWithEmptyClientIdAndCleanSession() {
+	time.Sleep(2 * time.Second)
+	t := suite.T()
+
+	c := mqtttest.NewClient("localhost:8883")
+	defer c.Close()
+
+	res, err := c.Send(&mqtt.Message{
+		Header: &mqtt.Header{Type: mqtt.CONNECT},
+		Payload: &mqtt.ConnectRequest{
+			Protocol:     "MQTT",
+			Version:      4,
+			CleanSession: true,
+			KeepAlive:    60,
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, mqtt.CONNACK, res.Header.Type)
+	require.Equal(t, mqtt.Success.Code, res.Payload.(*mqtt.ConnectResponse).ReasonCode.Code)
+
+	res, err = c.Send(&mqtt.Message{
+		Header: &mqtt.Header{Type: mqtt.SUBSCRIBE},
+		Payload: &mqtt.SubscribeRequest{
+			MessageId: 1,
+			Topics:    []mqtt.SubscribeTopic{{Name: "sensors/temperature"}},
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, mqtt.SUBACK, res.Header.Type)
+}
+
+// TestConnectV5WithEmptyClientIdReturnsAssignedClientIdentifier verifies that an MQTT 5 client
+// with a zero-length client id learns the id chosen by the broker from the CONNACK (3.2.2.3.7).
+func (suite *MqttSuite) TestConnectV5WithEmptyClientIdReturnsAssignedClientIdentifier() {
+	time.Sleep(2 * time.Second)
+	t := suite.T()
+
+	c := mqtttest.NewClient("localhost:8883")
+	defer c.Close()
+
+	res, err := c.Send(&mqtt.Message{
+		Header: &mqtt.Header{Type: mqtt.CONNECT},
+		Payload: &mqtt.ConnectRequest{
+			Protocol:     "MQTT",
+			Version:      5,
+			CleanSession: true,
+			KeepAlive:    60,
+		},
+	})
+	require.NoError(t, err)
+	connack := res.Payload.(*mqtt.ConnectResponse)
+	require.Equal(t, mqtt.Success.Code, connack.ReasonCode.Code)
+	require.NotEmpty(t, connack.Properties[mqtt.AssignedClientIdentifier])
+}
+
 // MqttReloadSuite checks what happens to the broker state when the AsyncAPI file is reloaded.
 type MqttReloadSuite struct {
 	BaseSuite

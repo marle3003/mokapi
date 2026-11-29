@@ -20,18 +20,89 @@ func TestConnect(t *testing.T) {
 		test func(t *testing.T, s *store.Store)
 	}{
 		{
-			name: "missing clientId",
+			name: "MQTT 3.1.1 empty clientId with clean session is accepted",
+			test: func(t *testing.T, s *store.Store) {
+				rr := mqtttest.NewRecorder()
+				ctx, conn := mqtttest.NewTestClientContext()
+				defer conn.Close()
+
+				s.ServeMessage(rr, &mqtt.Message{
+					Payload: &mqtt.ConnectRequest{Version: 4, CleanSession: true},
+					Context: ctx,
+				})
+
+				res := rr.Message.Payload.(*mqtt.ConnectResponse)
+				require.Equal(t, mqtt.Success, res.ReasonCode)
+				require.True(t, strings.HasPrefix(mqtt.ClientFromContext(ctx).ClientId, "mokapi-"), "assigned id must be used for the session")
+			},
+		},
+		{
+			name: "MQTT 3.1.1 empty clientId without clean session is rejected",
 			test: func(t *testing.T, s *store.Store) {
 				rr := mqtttest.NewRecorder()
 				s.ServeMessage(rr, &mqtt.Message{
-					Payload: &mqtt.ConnectRequest{},
+					Payload: &mqtt.ConnectRequest{Version: 4},
 				})
 				res := rr.Message.Payload.(*mqtt.ConnectResponse)
 				require.Equal(t, mqtt.ErrIdentifierRejected, res.ReasonCode)
 			},
 		},
 		{
-			name: "clientId too long",
+			name: "MQTT 5 empty clientId returns assigned client identifier",
+			test: func(t *testing.T, s *store.Store) {
+				rr := mqtttest.NewRecorder()
+				ctx, conn := mqtttest.NewTestClientContext()
+				defer conn.Close()
+
+				s.ServeMessage(rr, &mqtt.Message{
+					Payload: &mqtt.ConnectRequest{Version: 5, CleanSession: true},
+					Context: ctx,
+				})
+
+				res := rr.Message.Payload.(*mqtt.ConnectResponse)
+				require.Equal(t, mqtt.Success, res.ReasonCode)
+				assigned, ok := res.Properties[mqtt.AssignedClientIdentifier].(string)
+				require.True(t, ok, "CONNACK must contain Assigned Client Identifier")
+				require.NotEmpty(t, assigned)
+				require.Equal(t, assigned, mqtt.ClientFromContext(ctx).ClientId)
+			},
+		},
+		{
+			name: "MQTT 5 empty clientId without clean start is accepted",
+			test: func(t *testing.T, s *store.Store) {
+				rr := mqtttest.NewRecorder()
+				ctx, conn := mqtttest.NewTestClientContext()
+				defer conn.Close()
+
+				s.ServeMessage(rr, &mqtt.Message{
+					Payload: &mqtt.ConnectRequest{Version: 5},
+					Context: ctx,
+				})
+
+				res := rr.Message.Payload.(*mqtt.ConnectResponse)
+				require.Equal(t, mqtt.Success, res.ReasonCode)
+				require.NotEmpty(t, res.Properties[mqtt.AssignedClientIdentifier])
+			},
+		},
+		{
+			name: "assigned client identifiers are unique",
+			test: func(t *testing.T, s *store.Store) {
+				ids := map[string]bool{}
+				for i := 0; i < 3; i++ {
+					rr := mqtttest.NewRecorder()
+					ctx, conn := mqtttest.NewTestClientContext()
+					defer conn.Close()
+					s.ServeMessage(rr, &mqtt.Message{
+						Payload: &mqtt.ConnectRequest{Version: 5, CleanSession: true},
+						Context: ctx,
+					})
+					ids[mqtt.ClientFromContext(ctx).ClientId] = true
+				}
+				require.Len(t, ids, 3)
+			},
+		},
+		{
+			name: "clientId longer than 23 characters is accepted",
 			test: func(t *testing.T, s *store.Store) {
 				rr := mqtttest.NewRecorder()
 				s.ServeMessage(rr, &mqtt.Message{
@@ -40,7 +111,18 @@ func TestConnect(t *testing.T) {
 					},
 				})
 				res := rr.Message.Payload.(*mqtt.ConnectResponse)
-				require.Equal(t, mqtt.ErrIdentifierRejected, res.ReasonCode)
+				require.Equal(t, mqtt.Success, res.ReasonCode)
+			},
+		},
+		{
+			name: "given clientId is not reported as assigned",
+			test: func(t *testing.T, s *store.Store) {
+				rr := mqtttest.NewRecorder()
+				s.ServeMessage(rr, &mqtt.Message{
+					Payload: &mqtt.ConnectRequest{Version: 5, ClientId: "foo"},
+				})
+				res := rr.Message.Payload.(*mqtt.ConnectResponse)
+				require.NotContains(t, res.Properties, mqtt.AssignedClientIdentifier)
 			},
 		},
 		{

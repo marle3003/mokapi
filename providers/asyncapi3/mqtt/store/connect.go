@@ -1,6 +1,8 @@
 package store
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"mokapi/mqtt"
 
 	log "github.com/sirupsen/logrus"
@@ -25,11 +27,18 @@ func (s *Store) connect(rw mqtt.MessageWriter, connect *mqtt.ConnectRequest, ctx
 		}
 	}
 
-	if ctx != nil {
-		ctx.ClientId = connect.ClientId
+	clientId := connect.ClientId
+	assigned := clientId == ""
+	// MQTT 3.1.1 allows an empty client id only together with CleanSession=1 (spec 3.1.3.1).
+	if assigned && (connect.Version == 5 || connect.CleanSession) {
+		clientId = s.newClientId()
 	}
 
-	if len(connect.ClientId) == 0 || len(connect.ClientId) > 23 {
+	if ctx != nil {
+		ctx.ClientId = clientId
+	}
+
+	if clientId == "" {
 		err := rw.Write(&mqtt.Message{
 			Header: &mqtt.Header{
 				Type: mqtt.CONNACK,
@@ -49,9 +58,9 @@ func (s *Store) connect(rw mqtt.MessageWriter, connect *mqtt.ConnectRequest, ctx
 
 	sessionPresent := false
 	if connect.CleanSession {
-		delete(s.clients, connect.ClientId)
+		delete(s.clients, clientId)
 	}
-	c, ok := s.clients[connect.ClientId]
+	c, ok := s.clients[clientId]
 	if ok {
 		sessionPresent = true
 		c.attach(ctx, connect.KeepAlive)
@@ -61,12 +70,12 @@ func (s *Store) connect(rw mqtt.MessageWriter, connect *mqtt.ConnectRequest, ctx
 			s.clients = map[string]*Client{}
 		}
 		c = &Client{
-			Id:                    connect.ClientId,
+			Id:                    clientId,
 			SessionExpiryInterval: connect.Properties.SessionExpiryInterval(),
 			state:                 ClientConnected,
 		}
 		c.attach(ctx, connect.KeepAlive)
-		s.clients[connect.ClientId] = c
+		s.clients[clientId] = c
 	}
 
 	if connect.Topic != "" {
@@ -101,6 +110,12 @@ func (s *Store) connect(rw mqtt.MessageWriter, connect *mqtt.ConnectRequest, ctx
 		}
 	}
 
+	props := mqtt.Properties{
+		mqtt.SessionExpiryInterval: c.SessionExpiryInterval,
+	}
+	if assigned {
+		props[mqtt.AssignedClientIdentifier] = clientId
+	}
 	err := rw.Write(&mqtt.Message{
 		Header: &mqtt.Header{
 			Type: mqtt.CONNACK,
@@ -108,9 +123,7 @@ func (s *Store) connect(rw mqtt.MessageWriter, connect *mqtt.ConnectRequest, ctx
 		Payload: &mqtt.ConnectResponse{
 			SessionPresent: sessionPresent,
 			ReasonCode:     mqtt.Success,
-			Properties: mqtt.Properties{
-				mqtt.SessionExpiryInterval: c.SessionExpiryInterval,
-			},
+			Properties:     props,
 		},
 	})
 	if err != nil {
@@ -123,4 +136,16 @@ func (s *Store) connect(rw mqtt.MessageWriter, connect *mqtt.ConnectRequest, ctx
 	}, ctx)
 
 	s.startQoS()
+}
+
+// newClientId returns a random client id that no known client uses.
+func (s *Store) newClientId() string {
+	for {
+		b := make([]byte, 8)
+		_, _ = rand.Read(b)
+		id := "mokapi-" + hex.EncodeToString(b)
+		if _, exists := s.clients[id]; !exists {
+			return id
+		}
+	}
 }
