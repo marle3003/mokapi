@@ -41,6 +41,7 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(SecurityEmptyOperationSuite))
 	suite.Run(t, new(GitRefSuite))
 	suite.Run(t, new(GitRefReloadSuite))
+	suite.Run(t, new(HttpScriptingSuite))
 }
 
 // waitForScript waits until the fixture script of a simulation endpoint has run. The script

@@ -97,6 +97,9 @@ Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+clic
 on a row does the same without selecting the row. In the Classic view, only the URL link of a row
 opens a browser tab this way.
 
+The full view has an **Event Handlers** card with the handlers of your [Mokapi Scripts](/docs/http/scripting.md#see-it-in-the-dashboard)
+that ran for the request. It lists only handlers that changed something or wrote a log entry.
+
 Use the arrow keys up and down to select the previous or next request of the current page. Press
 `Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
 a dialog is open.

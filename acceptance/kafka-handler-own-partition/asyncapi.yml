@@ -1,0 +1,17 @@
+asyncapi: 3.0.0
+info:
+  title: Loop Service
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__KAFKA__
+    protocol: kafka
+defaultContentType: application/json
+channels:
+  loop:
+    address: loop
+    bindings: { kafka: { partitions: 1 } }
+    messages:
+      event:
+        payload:
+          type: object

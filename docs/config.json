@@ -55,6 +55,11 @@
                 "path": "/docs/http/security"
               },
               {
+                "label": "Scripting",
+                "source": "http/scripting.md",
+                "path": "/docs/http/scripting"
+              },
+              {
                 "label": "Dashboard",
                 "source": "http/dashboard.md",
                 "path": "/docs/http/dashboard"
