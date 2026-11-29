@@ -141,6 +141,43 @@ test.describe('pre-rendered docs sidebar', () => {
     })
 })
 
+test.describe('pre-rendered table of contents of a docs page', () => {
+    const path = '/docs/http/overview'
+
+    test('the HTML has the "On this page" list with links to the heading ids', async ({ request }) => {
+        const html = await (await request.get(path)).text()
+
+        expect(html).toContain('aria-label="On this page"')
+        expect(html).toMatch(/<a [^>]*href="\/docs\/http\/overview#basic-usage"[^>]*>Basic Usage<\/a>/)
+        expect(html).toMatch(/<h2 id="basic-usage">Basic Usage<\/h2>/)
+        expect(html).not.toContain('aria-current="location"')
+    })
+
+    test.describe('at 1400px', () => {
+        test.use({ viewport: { width: 1400, height: 900 } })
+
+        test('the list keeps the pre-rendered DOM instead of rendering it again', async ({ page }) => {
+            const releaseScripts = await holdScripts(page)
+
+            try {
+                await page.goto(path, { waitUntil: 'commit' })
+                const toc = page.getByRole('navigation', { name: 'On this page' })
+                await expect(toc).toBeVisible()
+                expect(await isAppMounted(page)).toBe(false)
+                const prerendered = await toc.elementHandle()
+
+                releaseScripts()
+                await expectAppMounted(page)
+
+                expect(await prerendered!.evaluate((node) => node === document.querySelector('nav[aria-label="On this page"]'))).toBe(true)
+                await expect(toc.locator('a[aria-current="location"]')).toHaveCount(1)
+            } finally {
+                releaseScripts()
+            }
+        })
+    })
+})
+
 test.describe('without JavaScript', () => {
     test.use({ javaScriptEnabled: false })
 

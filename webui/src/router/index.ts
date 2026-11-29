@@ -531,10 +531,12 @@ const router = createRouter({
     }
 
     if (to.hash) {
-      if (await waitForElement(to.hash) ) {
-        // if anchor is set go to element
+      const target = await waitForElement(to.hash)
+      if (target) {
+        // if anchor is set go to element, below the fixed header (the router ignores scroll-margin-top)
         return {
-          el: to.hash,
+          el: target,
+          top: parseFloat(getComputedStyle(target).scrollMarginTop) || 0,
           behavior: 'smooth' as const,
         }
       }
@@ -642,21 +644,23 @@ export function useRouter() {
   return router
 }
 
-function waitForElement(selector: string, timeout = 2000): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
+// getElementById, not querySelector: an id like "1-define-a-server" is no valid CSS selector
+function waitForElement(hash: string, timeout = 2000): Promise<HTMLElement | null> {
+  return new Promise<HTMLElement | null>((resolve) => {
     const start = Date.now()
 
     const check = () => {
       try {
-        if (document.querySelector(selector)) {
-          resolve(true)
+        const element = document.getElementById(decodeURIComponent(hash.slice(1)))
+        if (element) {
+          resolve(element)
         } else if (Date.now() - start > timeout) {
-          resolve(false)
+          resolve(null)
         } else {
           requestAnimationFrame(check)
         }
       } catch {
-        resolve(false)
+        resolve(null)
       }
     }
 

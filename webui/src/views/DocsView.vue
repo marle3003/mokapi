@@ -10,6 +10,7 @@ import type { Modal } from 'bootstrap'
 import { loadModal } from '@/composables/bootstrap-modal'
 import { useFileResolver } from '@/composables/file-resolver';
 import DocNav from '@/components/docs/DocNav.vue';
+import DocToc from '@/components/docs/DocToc.vue';
 import { copyCode, selectCode } from '@/composables/code-block'
 
 // The footer (merch shop, landing pages) is not part of the dashboard build
@@ -45,7 +46,8 @@ watch(current, async (entry) => {
   }
 }, { immediate: true })
 
-const data = computed(() => useMarkdown(raw.value))
+const data = computed(() => useMarkdown(raw.value, false, { headingIds: true }))
+const headings = computed(() => data.value?.headings ?? [])
 
 const metadata = computed(() => {
   const meta = data.value?.metadata
@@ -72,6 +74,9 @@ const showNavigation = computed(() => {
   }
   return !current.value.index?.hideNavigation
 })
+
+// the column right of the content needs two entries to be an overview
+const showToc = computed(() => showNavigation.value && !component.value && headings.value.length >= 2)
 
 onMounted(async () => {
   const Modal = await loadModal()
@@ -129,7 +134,7 @@ function isLast(breadcrumb: DocEntry[], index: number) {
 </script>
 
 <template>
-  <main :class="{ 'has-sidebar': showNavigation, 'resources': route.path.startsWith('/resources') && !route.params.level2, 'resource-article': route.name === 'resources' && route.params.level2 }">
+  <main :class="{ 'has-sidebar': showNavigation, 'has-toc': showToc, 'resources': route.path.startsWith('/resources') && !route.params.level2, 'resource-article': route.name === 'resources' && route.params.level2 }">
     <aside class="d-none d-md-block sidebar" v-if="showNavigation">
       <DocNav :config="nav" />
     </aside>
@@ -149,6 +154,9 @@ function isLast(breadcrumb: DocEntry[], index: number) {
         <page-not-found v-else-if="!loading" />
       </div>
     </div>
+    <aside class="d-none d-xxl-block toc" v-if="showToc">
+      <DocToc :headings="headings" />
+    </aside>
   </main>
   <component :is="Footer" v-if="Footer" />
   <div v-else class="d-flex justify-content-center py-4">
@@ -197,6 +205,20 @@ main.resource-article {
   margin-left: 1rem;
   padding-top: calc(1.5rem + var(--promo-height));
   padding-bottom: 3rem;
+}
+/* Bootstrap xxl: sidebar 290px, content 800px (50em) and the column of the table of contents */
+@media (min-width: 1400px) {
+  main.has-sidebar.has-toc {
+    grid-template-columns: 290px minmax(0, 54em) 220px;
+    grid-template-areas: "sd doc toc";
+    justify-content: start;
+  }
+}
+.toc {
+  grid-area: toc;
+}
+.content :is(h2, h3, h4, h5, h6)[id] {
+  scroll-margin-top: calc(var(--header-height) + 1rem);
 }
 .breadcrumb {
   --bs-breadcrumb-divider: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' fill='currentColor' class='bi bi-chevron-right' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708'/%3E%3C/svg%3E");;

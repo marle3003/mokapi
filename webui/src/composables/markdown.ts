@@ -10,19 +10,23 @@ import { MarkdownItTitle } from './markdown-title';
 import { MarkdownItTable } from './markdown-table';
 import { imageCaption } from './markdown-image';
 import { MarkdownItCtaLinks } from './markdown-cta-links';
+import { MarkdownItHeadings, type DocHeading, type HeadingEnv } from './markdown-headings';
 import hljs from '@/plugins/highlight'
 import { images } from '#docs-images'
 import { sitePath } from './site-base'
 import { parseMetadata, removeMetadata, replaceAppVersion } from './markdown-text'
 
-export function useMarkdown(content: string | undefined, linkify = false): {content: string | undefined, metadata?: DocMeta} {
+// headingIds: ids for h2 to h6 and the list of h2/h3 (docs pages). Other callers render many
+// fragments on one page, which would produce duplicate ids.
+export function useMarkdown(content: string | undefined, linkify = false, options: { headingIds?: boolean } = {}): {content: string | undefined, metadata?: DocMeta, headings: DocHeading[]} {
     if (!content) {
-        return { content }
+        return { content, headings: [] }
     }
     try {
         const metadata = parseMetadata(content)
 
         content = removeMetadata(replaceAppVersion(content, APP_VERSION))
+        const env: HeadingEnv = {}
 
         if (content) {
             const md = new MarkdownIt({
@@ -49,15 +53,18 @@ export function useMarkdown(content: string | undefined, linkify = false): {cont
                 .use(MarkdownItCtaLinks(metadata))
                 .use(imageCaption)
                 .set({html: true})
-            content = md.render(content)
+            if (options.headingIds) {
+                md.use(MarkdownItHeadings)
+            }
+            content = md.render(content, env)
         }
 
         content = replaceImageUrls(content) 
 
-        return {content, metadata}
+        return { content, metadata, headings: env.headings ?? [] }
     } catch (e) {
         console.error('invalid markdown: '+e)
-        return { content: '' }
+        return { content: '', headings: [] }
     }
 }
 
