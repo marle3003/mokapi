@@ -221,11 +221,11 @@ ol.breadcrumb {
 
 .content h1 {
   margin-top: 0;
-  font-size: 2.0rem;
   font-weight: 900
 }
 
 .content h2 {
+  margin-top: 3rem;
   font-size: 1.75rem;
   font-weight: 700;
 }
@@ -268,7 +268,7 @@ ol.breadcrumb {
 }
 
 .content em {
-  color: var(--color-emphasis)
+  font-style: italic;
 }
 
 .content img {
@@ -332,26 +332,22 @@ table.selectable tbody tr:hover {
 }
 
 pre {
-  max-width: 760px;
-  margin: 0 auto auto;
-  white-space: pre-wrap;
-  word-break: break-all;
+  margin: 0;
+  white-space: pre;
+  word-break: normal;
+  overflow-x: auto;
   box-shadow: none;
   line-height: 1.4;
   font-family: Menlo,Monaco,Consolas,"Courier New",monospace !important;
   font-size: 0.85rem;
 }
-@media only screen and (max-width: 600px)  {
+@media only screen and (max-width: 767.98px)  {
   main.has-sidebar {
     display: grid;
     grid-template-columns: auto;
     grid-template-areas: "doc";
   }
 
-
-  pre {
-    max-width: 350px !important;
-  }
   .doc-main {
     margin-left: 0;
   }
