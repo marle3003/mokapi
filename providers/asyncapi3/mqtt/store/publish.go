@@ -6,7 +6,9 @@ import (
 	"mokapi/mqtt"
 	"mokapi/providers/asyncapi3"
 	"mokapi/runtime/events"
+	"strings"
 	"time"
+	"unicode"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -121,7 +123,7 @@ func (s *Store) publish(rw mqtt.MessageWriter, publish *mqtt.PublishRequest, qos
 		}
 		if err != nil {
 			res.Properties = map[byte]any{
-				mqtt.ReasonString: err.Error(),
+				mqtt.ReasonString: singleLine(err),
 			}
 		}
 
@@ -223,4 +225,29 @@ func (s *Store) logMessage(apiName string, messageId string, topic *Topic, data 
 	if err != nil {
 		log.Errorf("mqtt: failed to log message: %s", err)
 	}
+}
+
+// singleLine flattens a (multi-line) validation error for the MQTT 5 Reason String.
+// The specification (1.5.4) says UTF-8 strings should not contain control
+// characters and clients such as mosquitto reject the whole packet otherwise.
+// "header:\n\t- first\n\t- second" becomes "header: first; second".
+func singleLine(err error) string {
+	var sb strings.Builder
+	for i, line := range strings.Split(err.Error(), "\n") {
+		line = strings.TrimPrefix(strings.TrimSpace(line), "- ")
+		switch i {
+		case 0:
+			sb.WriteString(line)
+		case 1:
+			sb.WriteString(" " + line)
+		default:
+			sb.WriteString("; " + line)
+		}
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, sb.String())
 }
