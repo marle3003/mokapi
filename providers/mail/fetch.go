@@ -125,22 +125,7 @@ func writeMessage(msg *Mail, opt imap.FetchOptions, w imap.MessageWriter) {
 
 		if body.Specifier == "header" {
 			if len(body.Fields) == 0 {
-				bw.WriteHeader("date", msg.Date.Format(imap.DateTimeLayout))
-				bw.WriteHeader("subject", msg.Subject)
-				bw.WriteHeader("from", addressListToString(msg.From))
-				bw.WriteHeader("to", addressListToString(msg.To))
-				if msg.Cc != nil {
-					bw.WriteHeader("cc", addressListToString(msg.Cc))
-				}
-				bw.WriteHeader("message-id", msg.MessageId)
-				bw.WriteHeader("content-type", msg.ContentType)
-				// Add any additional headers
-				for name, value := range msg.Headers {
-					// avoid writing duplicates
-					if !isStandardHeader(name) {
-						bw.WriteHeader(name, value)
-					}
-				}
+				writeMessageHeaders(msg, bw)
 			} else {
 				for _, field := range body.Fields {
 					switch strings.ToLower(field) {
@@ -186,9 +171,7 @@ func writeMessage(msg *Mail, opt imap.FetchOptions, w imap.MessageWriter) {
 			}
 		} else if body.Specifier == "" {
 			if body.Parts == nil {
-				for k, v := range msg.Headers {
-					bw.WriteHeader(k, v)
-				}
+				writeMessageHeaders(msg, bw)
 				bw.WriteBody(msg.Body)
 			} else {
 				index := body.Parts[0] - 1
@@ -205,6 +188,26 @@ func writeMessage(msg *Mail, opt imap.FetchOptions, w imap.MessageWriter) {
 
 		}
 		bw.Close()
+	}
+}
+
+// writeMessageHeaders writes the headers of the whole message: the ones
+// derived from the mail fields followed by any additional headers.
+func writeMessageHeaders(msg *Mail, bw imap.BodyWriter) {
+	bw.WriteHeader("date", msg.Date.Format(imap.DateTimeLayout))
+	bw.WriteHeader("subject", msg.Subject)
+	bw.WriteHeader("from", addressListToString(msg.From))
+	bw.WriteHeader("to", addressListToString(msg.To))
+	if msg.Cc != nil {
+		bw.WriteHeader("cc", addressListToString(msg.Cc))
+	}
+	bw.WriteHeader("message-id", msg.MessageId)
+	bw.WriteHeader("content-type", msg.ContentType)
+	for name, value := range msg.Headers {
+		// avoid writing duplicates
+		if !isStandardHeader(name) {
+			bw.WriteHeader(name, value)
+		}
 	}
 }
 
