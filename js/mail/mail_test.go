@@ -48,6 +48,27 @@ m.send('smtp://%v', {from: {name: 'Alice', address: 'alice@mokapi.io'}, to: ['bo
 			},
 		},
 		{
+			name: "Send mail with address values of a received mail",
+			run: func(t *testing.T, vm *goja.Runtime, addr string) {
+				received := struct {
+					From   []smtp.Address `json:"from"`
+					Sender *smtp.Address  `json:"sender"`
+				}{
+					From:   []smtp.Address{{Name: "Bob", Address: "bob@mokapi.io"}},
+					Sender: &smtp.Address{Address: "bob@mokapi.io"},
+				}
+				_ = vm.Set("received", &received)
+				_, err := vm.RunString(fmt.Sprintf(`const m = require('mokapi/smtp')
+m.send('smtp://%v', {from: [{address: 'alice@mokapi.io'}], to: received.from, subject: 'A test mail', body: 'Hello Bob'})
+`, addr))
+				r.NoError(t, err)
+			},
+			test: func(t *testing.T, store *mail.Store) {
+				bob, _ := store.Mailbox("bob@mokapi.io")
+				r.Equal(t, []smtp.Address{{Name: "Bob", Address: "bob@mokapi.io"}}, bob.Folders["INBOX"].Messages[0].To)
+			},
+		},
+		{
 			name: "Send mail with auth login",
 			cfg: &mail.Config{Mailboxes: map[string]*mail.MailboxConfig{
 				"alice@mokapi.io": {
@@ -184,6 +205,36 @@ func TestMail_ToMessage(t *testing.T) {
 				r.NoError(t, err)
 				r.Equal(t, []smtp.Address{{Address: "cc@mokapi.io"}}, msg.Cc)
 				r.Equal(t, []smtp.Address{{Address: "bcc@mokapi.io"}}, msg.Bcc)
+			},
+		},
+		{
+			name: "addresses as values of a received mail",
+			mail: &mod.Mail{
+				From:    &[]smtp.Address{{Name: "Alice", Address: "alice@mokapi.io"}},
+				Sender:  &smtp.Address{Name: "Alice", Address: "alice@mokapi.io"},
+				To:      &[]smtp.Address{{Address: "bob@mokapi.io"}},
+				ReplyTo: &[]smtp.Address{{Address: "reply@mokapi.io"}},
+			},
+			test: func(t *testing.T, msg *smtp.Message, err error) {
+				r.NoError(t, err)
+				r.Equal(t, []smtp.Address{{Address: "bob@mokapi.io"}}, msg.To)
+				r.Equal(t, []smtp.Address{{Address: "reply@mokapi.io"}}, msg.ReplyTo)
+				r.Equal(t, "alice@mokapi.io", msg.Sender.Address)
+			},
+		},
+		{
+			name: "nil address list of a received mail",
+			mail: &mod.Mail{From: "alice@mokapi.io", To: "bob@mokapi.io", Cc: (*[]smtp.Address)(nil)},
+			test: func(t *testing.T, msg *smtp.Message, err error) {
+				r.NoError(t, err)
+				r.Empty(t, msg.Cc)
+			},
+		},
+		{
+			name: "nil sender pointer is rejected",
+			mail: &mod.Mail{From: "alice@mokapi.io", To: "bob@mokapi.io", Sender: (*smtp.Address)(nil)},
+			test: func(t *testing.T, msg *smtp.Message, err error) {
+				r.Error(t, err)
 			},
 		},
 		{

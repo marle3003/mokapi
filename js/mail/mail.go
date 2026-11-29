@@ -255,14 +255,11 @@ func (m *Mail) ToMessage(host common.Host) (*smtp.Message, error) {
 	}
 
 	if m.Sender != nil {
-		sender, _, err := parseSender(m.Sender)
+		sender, err := toMailAddress(m.Sender)
 		if err != nil {
 			return nil, err
 		}
-		msg.Sender = &smtp.Address{Address: sender}
-		if a, ok := m.Sender.(map[string]interface{}); ok && a["name"] != nil {
-			msg.Sender.Name = fmt.Sprintf("%s", a["name"])
-		}
+		msg.Sender = &smtp.Address{Name: sender.Name, Address: sender.Address}
 	}
 	if _, err := msg.EnvelopeSender(); err != nil {
 		return nil, err
@@ -430,6 +427,12 @@ func toMailAddress(i interface{}) (*mail.Address, error) {
 		return addr, nil
 	case smtp.Address:
 		return &mail.Address{Name: v.Name, Address: v.Address}, nil
+	case *smtp.Address:
+		// goja exports address fields of an event back as pointers.
+		// A nil pointer falls through to the error on purpose.
+		if v != nil {
+			return toMailAddress(*v)
+		}
 	}
 	return nil, fmt.Errorf("expected mail address but got: %s", i)
 }
@@ -442,6 +445,11 @@ func toList(i interface{}) []interface{} {
 	switch v := i.(type) {
 	case []interface{}:
 		return v
+	case *[]smtp.Address:
+		if v == nil {
+			return nil
+		}
+		return toList(*v)
 	case []smtp.Address:
 		var r []interface{}
 		for _, a := range v {

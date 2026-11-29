@@ -7,6 +7,7 @@ import (
 	"mokapi/smtp"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/dop251/goja"
 	r "github.com/stretchr/testify/require"
@@ -368,4 +369,120 @@ m.app.mail().send({ from: 'a@b.io', to: 'c@d.io', subject: 'first' })
 	r.Len(t, sends, 2)
 	r.Equal(t, "first", sends[0].Message.Subject)
 	r.Equal(t, "reply", sends[1].Message.Subject)
+}
+
+// The documented way to reply: hand the address list of the received mail to send().
+func TestModule_AppMail_HandlerRepliesWithAddressesOfReceivedMail(t *testing.T) {
+	alice := smtp.Address{Name: "Alice", Address: "alice@example.com"}
+	testcases := []struct {
+		name     string
+		call     string
+		fields   string
+		received *smtp.Message
+		test     func(t *testing.T, msg *smtp.Message)
+	}{
+		{
+			name: "send to mail.from", call: "send", fields: "to: mail.from",
+			test: func(t *testing.T, msg *smtp.Message) { r.Equal(t, []smtp.Address{alice}, msg.To) },
+		},
+		{
+			name: "sendAsync to mail.from", call: "sendAsync", fields: "to: mail.from",
+			test: func(t *testing.T, msg *smtp.Message) { r.Equal(t, []smtp.Address{alice}, msg.To) },
+		},
+		{
+			name: "single address of mail.from", call: "send", fields: "to: [mail.from[0]]",
+			test: func(t *testing.T, msg *smtp.Message) { r.Equal(t, []smtp.Address{alice}, msg.To) },
+		},
+		{
+			name: "cc", call: "send", fields: "to: 'x@example.com', cc: mail.from",
+			test: func(t *testing.T, msg *smtp.Message) { r.Equal(t, []smtp.Address{alice}, msg.Cc) },
+		},
+		{
+			name: "bcc", call: "send", fields: "to: 'x@example.com', bcc: mail.from",
+			test: func(t *testing.T, msg *smtp.Message) { r.Equal(t, []smtp.Address{alice}, msg.Bcc) },
+		},
+		{
+			name: "replyTo", call: "send", fields: "to: 'x@example.com', replyTo: mail.from",
+			test: func(t *testing.T, msg *smtp.Message) { r.Equal(t, []smtp.Address{alice}, msg.ReplyTo) },
+		},
+		{
+			name: "sender", call: "send", fields: "to: 'x@example.com', sender: mail.sender",
+			test: func(t *testing.T, msg *smtp.Message) {
+				r.NotNil(t, msg.Sender)
+				r.Equal(t, &alice, msg.Sender)
+			},
+		},
+		{
+			name: "received mail without sender", call: "send", fields: "to: 'x@example.com', sender: mail.sender",
+			received: &smtp.Message{Subject: "Help", From: []smtp.Address{alice}},
+			test:     func(t *testing.T, msg *smtp.Message) { r.Nil(t, msg.Sender) },
+		},
+		{
+			name: "received mail without recipients", call: "send", fields: "to: 'x@example.com', cc: mail.cc",
+			test: func(t *testing.T, msg *smtp.Message) { r.Empty(t, msg.Cc) },
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			loop, host := newModuleLoop(t)
+			rec := &mailRecorder{}
+			rec.attach(host)
+			_, err := evalOnLoop(loop, fmt.Sprintf(`
+const m = require('mokapi')
+let result
+m.app.mail().message((mail) => {
+  result = m.app.mail().%s({ from: [{ address: 'support@example.com' }], %s, subject: 'Re: ' + mail.subject, body: 'ok' })
+})
+`, tc.call, tc.fields))
+			r.NoError(t, err)
+
+			rec.mu.Lock()
+			do := rec.handlers[0].Execute
+			rec.mu.Unlock()
+			received := tc.received
+			if received == nil {
+				received = &smtp.Message{
+					Subject: "Help",
+					Sender:  &alice,
+					From:    []smtp.Address{alice},
+					To:      []smtp.Address{{Address: "support@example.com"}},
+				}
+			}
+			_, err = do(&common.EventContext{Args: []any{common.NewMailEventMessage("Mail A", received)}})
+
+			r.NoError(t, err)
+			r.Eventually(t, func() bool { return len(rec.sent()) == 1 }, time.Second, 5*time.Millisecond)
+			tc.test(t, rec.sent()[0].Message)
+		})
+	}
+}
+
+func TestModule_AppMail_HandlerRepliesFromReceivedMailTo(t *testing.T) {
+	loop, host := newModuleLoop(t)
+	rec := &mailRecorder{}
+	rec.attach(host)
+	_, err := evalOnLoop(loop, `
+const m = require('mokapi')
+m.app.mail().message((mail) => {
+  m.app.mail().send({ from: mail.to, to: mail.from, subject: 'Re: ' + mail.subject, body: 'ok' })
+})
+`)
+	r.NoError(t, err)
+	rec.mu.Lock()
+	do := rec.handlers[0].Execute
+	rec.mu.Unlock()
+	received := &smtp.Message{
+		Subject: "Help",
+		From:    []smtp.Address{{Name: "Alice", Address: "alice@example.com"}},
+		To:      []smtp.Address{{Name: "Support", Address: "support@example.com"}},
+	}
+
+	_, err = do(&common.EventContext{Args: []any{common.NewMailEventMessage("Mail A", received)}})
+
+	r.NoError(t, err)
+	r.Len(t, rec.sent(), 1)
+	msg := rec.sent()[0].Message
+	r.Equal(t, []smtp.Address{{Name: "Support", Address: "support@example.com"}}, msg.From)
+	r.Equal(t, []smtp.Address{{Name: "Alice", Address: "alice@example.com"}}, msg.To)
 }
