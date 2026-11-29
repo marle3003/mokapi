@@ -115,8 +115,9 @@ Groups handlers and publishers for a single topic. The methods behave like those
 | retain (optional) | boolean | If `true`, the broker keeps the message and delivers it to new subscribers. Default: `false`    |
 
 `data` is encoded and validated with the selected message (or the matching message of the
-topic), also when you pass `data: null`. An empty `value` (`null` or `''`) publishes an empty
-payload without validation. With `retain: true`, an empty payload deletes the retained message
+topic), also when you pass `data: null`. A `value` is never validated, so an invalid payload is
+published as written. An empty `value` (`null` or `''`) publishes an empty payload. With
+`retain: true`, an empty payload deletes the retained message
 of the topic, as the MQTT specification defines. Connected subscribers still receive the empty
 message, new subscribers get no retained message.
 

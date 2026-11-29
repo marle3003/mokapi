@@ -30,8 +30,8 @@ func (c *MqttClient) Publish(args *common.MqttPublishArgs) (*common.MqttPublishR
 	}
 
 	pa := store.PublishArgs{
-		// an empty payload (value null or '') is the MQTT tombstone and is written as is
-		SkipValidation: args.Value != nil && len(args.Value) == 0,
+		// value is raw and written as is (an empty value is the MQTT tombstone), data is validated
+		SkipValidation: args.Value != nil,
 		Retain:         args.Retain,
 		ClientId:       args.ClientId,
 		ScriptFile:     args.ScriptFile,

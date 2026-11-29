@@ -250,6 +250,15 @@ func (suite *MqttSuite) TestPublishDataNullIsValidatedAgainstSelectedMessage() {
 		try.HasStatusCode(http.StatusUnprocessableEntity))
 }
 
+// TestPublishValueIsWrittenWithoutValidation verifies that value is raw: a payload that does not
+// match the schema of the topic is published as written, unlike data.
+func (suite *MqttSuite) TestPublishValueIsWrittenWithoutValidation() {
+	data := suite.simulatePublish("sensors/events", `{"value":"not a sensor event"}`,
+		try.HasStatusCode(http.StatusNoContent))
+
+	require.Equal(suite.T(), "not a sensor event", string(data))
+}
+
 // TestPublishEmptyRetainedValueRemovesRetainedMessage verifies the MQTT rule that a retained
 // publish with an empty payload deletes the retained message of the topic instead of storing the
 // empty payload.
