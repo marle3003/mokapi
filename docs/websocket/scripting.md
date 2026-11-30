@@ -371,9 +371,10 @@ Validation error count 1:
 ```
 
 `send()` validates the message for each connected client. With no client connected, nothing is validated and
-the same request returns `204`. `event.broadcast()` throws an error you can catch in the same way. An invalid
-message in `event.reply()` or `event.client.send()` is different: it doesn't throw an error that `catch` gets.
-The handler fails, the connection stays open, and the dashboard shows the error on the handler.
+the same request returns `204`. `event.broadcast()`, `event.reply()` and `event.client.send()` throw an error
+you can catch in the same way. In an event handler, the validation error is in `e.message`, for example
+`Validation error count 1: ...`. Without a `catch`, the handler fails and the dashboard shows the error on the
+handler. Either way, the invalid message isn't sent to the client and the connection stays open.
 
 ## See it in the dashboard
 
@@ -393,7 +394,8 @@ The `connect` and `close` handlers don't belong to a message. They appear on the
 Messages that `send()` pushed, such as the periodic update and the one from the HTTP request, have a **Script**
 field in the details that links to the script. Messages from `reply` and `broadcast` have none. The message
 that a client sent without `text` is listed with the **Invalid** badge, and the **Validation** sub tab shows
-the error. So does the invalid update from the HTTP request, which also links to the script.
+the error. So does the invalid update from the HTTP request, which also links to the script. An invalid message
+from `reply` or `client.send` is logged the same way, but the client doesn't receive it.
 
 Jobs, such as the one that pushes the updates, have their own log, see
 [Jobs](/docs/get-started/dashboard.md#jobs).

@@ -57,11 +57,8 @@ func (c *Client) serverCloseReason() (string, bool) {
 	}
 }
 
-func (c *Client) Send(message any) {
-	err := c.sendMessage(message, "")
-	if err != nil {
-		panic(err)
-	}
+func (c *Client) Send(message any) error {
+	return c.sendMessage(message, "")
 }
 
 func (c *Client) sendMessage(message any, scriptFile string) error {

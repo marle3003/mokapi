@@ -19,6 +19,13 @@ channels:
     address: /updates
     messages:
       update: { $ref: '#/components/messages/update' }
+  strict:
+    address: /strict/{caseId}
+    parameters:
+      caseId:
+        description: The test case
+    messages:
+      update: { $ref: '#/components/messages/update' }
 operations:
   sendChatMessage:
     action: send
@@ -29,6 +36,12 @@ operations:
   sendUpdate:
     action: send
     channel: { $ref: '#/channels/updates' }
+  sendStrict:
+    action: send
+    channel: { $ref: '#/channels/strict' }
+  receiveStrict:
+    action: receive
+    channel: { $ref: '#/channels/strict' }
 components:
   messages:
     chatMessage:

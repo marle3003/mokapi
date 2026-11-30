@@ -262,3 +262,25 @@ func (suite *WebsocketScriptingSuite) messageEvents() []map[string]any {
 	}
 	return all
 }
+
+// TestInvalidReplyInConnectHandlerThrows verifies that reply() throws an error the script can
+// catch, so that the client gets the valid fallback message and the connection stays open.
+func (suite *WebsocketScriptingSuite) TestInvalidReplyInConnectHandlerThrows() {
+	c := suite.connect("/strict/reply")
+
+	var got map[string]any
+	suite.Require().NoError(json.Unmarshal([]byte(suite.receive(c, 2*time.Second)), &got))
+	suite.Equal("ACME", got["symbol"])
+	suite.Contains(got["caught"], "required properties are missing")
+}
+
+// TestInvalidClientSendInMessageHandlerThrows verifies that event.client.send() throws an error
+// the script can catch, and that the connection stays usable afterwards.
+func (suite *WebsocketScriptingSuite) TestInvalidClientSendInMessageHandlerThrows() {
+	c := suite.connect("/strict/send")
+
+	suite.send(c, `{"symbol":"INIT","price":10}`)
+	suite.JSONEq(`{"symbol":"ACME","price":2}`, suite.receive(c, 2*time.Second))
+	suite.send(c, `{"symbol":"INIT","price":10}`)
+	suite.JSONEq(`{"symbol":"ACME","price":2}`, suite.receive(c, 2*time.Second))
+}

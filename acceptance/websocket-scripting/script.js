@@ -43,6 +43,24 @@ export default function() {
         }
     })
 
+    // Test-only, not part of the page: a script that catches the error of an invalid reply() or client.send()
+    app.websocket().channel('/strict/{caseId}')
+        .connect((event) => {
+            if (event.channel.params['caseId'] !== 'reply') return
+            try {
+                event.reply({ symbol: 'UMBR' })
+            } catch (e) {
+                event.reply({ symbol: 'ACME', price: 1, caught: String(e) })
+            }
+        })
+        .message((event) => {
+            try {
+                event.client.send({ symbol: 'UMBR' })
+            } catch (e) {
+                event.reply({ symbol: 'ACME', price: 2 })
+            }
+        })
+
     // Test-only, not part of the page: answers 'ready' once the script has run completely
     app.http().get('/sim/ready', (req, res) => {
         res.body = 'ready'
