@@ -58,6 +58,19 @@ const apiRoute = computed(() => {
                     <p>{{ format(event.time) }}</p>
                 </div>
             </div>
+            <div class="row mb-2" v-if="operationRoute || apiRoute">
+                <div class="col-8 full-width" v-if="operationRoute">
+                    <p class="label">Operation</p>
+                    <router-link :to="operationRoute">
+                        <span class="badge operation" :class="event.traits.method.toLowerCase()">{{ event.traits.method }}</span>
+                        {{ event.traits.path }}
+                    </router-link>
+                </div>
+                <div class="col" v-if="apiRoute">
+                    <p class="label">API</p>
+                    <router-link :to="apiRoute" class="text-truncate">{{ event.traits.name }}</router-link>
+                </div>
+            </div>
             <div class="row mb-2">
                 <div class="col-2">
                     <p class="label">Status</p>
@@ -78,14 +91,6 @@ const apiRoute = computed(() => {
                 <div class="col-2">
                     <p class="label">Client IP</p>
                     <p>{{ eventData.clientIP }}</p>
-                </div>
-                <div class="col-1" v-if="operationRoute">
-                    <p class="label">Specification</p>
-                    <router-link :to="operationRoute">Operation</router-link>
-                </div>
-                <div class="col" v-if="apiRoute">
-                    <p class="label">API</p>
-                    <router-link :to="apiRoute" class="text-truncate">{{ event.traits.name }}</router-link>
                 </div>
             </div>
             <div class="row" v-if="eventData.deprecated">

@@ -192,6 +192,14 @@ test.describe('HTTP request log: embedded logs keep the panel', () => {
     }
 })
 
+// Serves one request with other traits than the mock has (undefined removes a trait).
+async function patchRequestTraits(page: Page, requestId: string, traits: Record<string, string | undefined>) {
+    await page.route(`**/api/events/${requestId}`, async route => {
+        const event = await (await route.fetch()).json()
+        await route.fulfill({ json: { ...event, traits: { ...event.traits, ...traits } } })
+    })
+}
+
 test.describe('HTTP request log: detail panel', () => {
     test('a click on a row opens the panel with the summary and highlights the row', async ({ page }) => {
         const { log } = useRequestLog(page)
@@ -210,6 +218,63 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toContainText('201')
         await expect(log.panel.element).toContainText(await log.cell(row, 'Duration').innerText())
         await expect(log.panel.element).toContainText(await log.cell(row, 'Time').innerText())
+    })
+
+    test('the info card links the operation and the API', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        await expect(log.panel.element.getByText('Specification')).toHaveCount(0)
+        const operation = log.panel.element.getByRole('link', { name: 'POST /books' })
+        await expect(operation).toHaveAttribute('href', '/dashboard/http/services/Books%20API/books/post')
+        await expect(log.panel.element.getByRole('link', { name: 'Books API', exact: true }))
+            .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
+    })
+
+    test('a long path template wraps below the label and the API moves to its own line', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        const path = '/books/{bookId}/chapters/{chapterId}/sections/{sectionId}/paragraphs/{paragraphId}/annotations/{annotationId}/revisions/{revisionId}'
+        await patchRequestTraits(page, id(11), { path })
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        const operation = log.panel.element.getByRole('link', { name: `POST ${path}` })
+        const api = log.panel.element.getByRole('link', { name: 'Books API', exact: true })
+        await expect(operation).toBeVisible()
+        const panelBox = (await log.panel.element.boundingBox())!
+        const operationBox = (await operation.boundingBox())!
+        const apiBox = (await api.boundingBox())!
+        expect(operationBox.x).toBeGreaterThanOrEqual(panelBox.x)
+        expect(operationBox.x + operationBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width)
+        expect(operationBox.height).toBeGreaterThan(30)
+        expect(apiBox.y).toBeGreaterThanOrEqual(operationBox.y + operationBox.height)
+    })
+
+    test('without path and method the operation is hidden and the API is shown', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await patchRequestTraits(page, id(11), { path: undefined, method: undefined })
+        await page.goto(`${serviceLog}?request=${id(11)}`)
+
+        await expect(log.panel.element.getByRole('link', { name: 'Books API', exact: true })).toBeVisible()
+        await expect(log.panel.element.getByText('Operation', { exact: true })).toHaveCount(0)
+        await expect(log.panel.element.getByText('Specification')).toHaveCount(0)
+    })
+
+    test('the full view shows the same operation and API links', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        await log.panel.openAsTab.click()
+
+        await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
+        await expect(page.getByRole('link', { name: 'POST /books' }))
+            .toHaveAttribute('href', '/dashboard/http/services/Books%20API/books/post')
+        await expect(page.getByRole('link', { name: 'Books API', exact: true }))
+            .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
+        await expect(page.getByText('Specification')).toHaveCount(0)
     })
 
     test('a click on the URL of a row selects it instead of leaving the log', async ({ page }) => {

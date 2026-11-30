@@ -977,6 +977,9 @@ a.search-result:focus-visible {
 .log-detail-panel .card .row > .header {
   flex-basis: 100%;
 }
+.log-detail-panel .card .row > .full-width {
+  flex-basis: 100%;
+}
 .dashboard .log-detail-panel .card .header p:not(.label) {
   font-size: 1rem;
 }

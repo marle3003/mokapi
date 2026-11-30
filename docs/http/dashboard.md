@@ -92,6 +92,9 @@ highlighted. The panel has three sub tabs:
 | Request  | The parameters (except headers) and the body of the request                      |
 | Headers  | The request headers and the response headers                                     |
 
+The card at the top links the matched operation (method and path template, for example
+`GET /pet/{petId}`, linking to the endpoint page) and the API.
+
 Click **Open as tab** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the URL link of a row
@@ -106,8 +109,8 @@ a dialog is open.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request with a colleague. Mokapi only keeps
-a limited number of requests in memory. If Mokapi has dropped the request, the panel shows
-"HTTP Request not found".
+a limited number of requests in memory (see the [event store size](/docs/configuration/static/cli-flags#event-store-default-size)).
+If Mokapi has dropped the request, the panel shows "HTTP request not found".
 
 In windows narrower than 768 px, the panel is shown below the table.
 
