@@ -27,8 +27,13 @@ as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has four su
 Click the **HTTP** heading in the sidebar to open the HTTP page. It shows the
 [metrics](#metrics), the list of all HTTP APIs and the log of all their requests.
 
-The next image shows the Paths tab of a REST API. One path is deprecated and therefore marked with a
-warning icon. The last columns show the time of the last request and the number of requests and errors.
+The next image shows the Paths tab of a REST API. Each row starts with the method badges of the
+operations, followed by the path and its pin star. A deprecated operation gets a yellow triangle on
+its badge, an invalid one a red cross. The last columns show the time of the last request and the
+number of requests and errors.
+
+If all operations of a path are deprecated, the row shows a yellow triangle and `deprecated` in the
+**Warning** column. This column only appears when the API has such a path.
 
 <img src="/docs/http/dashboard-mock-rest-api.png" width="700" alt="The Paths tab of the Petstore API with the operations, the last request and the number of requests and errors of each path" />
 

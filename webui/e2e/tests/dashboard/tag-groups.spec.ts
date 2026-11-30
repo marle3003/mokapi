@@ -11,7 +11,7 @@ interface List {
     service: string
     path: string
     table: string
-    // the cell with the link of the row; the deprecated column of HTTP is not shown for these services
+    // the cell with the link of the row
     rowLink: string
     az: string[]
     groups: { heading: string, rows: string[] }[]
@@ -23,11 +23,11 @@ const lists: List[] = [
         service: 'Books API',
         path: '/dashboard/http/services/Books%20API',
         table: 'Paths',
-        rowLink: 'td:first-child a.row-link',
-        az: ['/books', '/users'],
+        rowLink: 'td:nth-child(2) a.row-link',
+        az: ['/books', '/books/{id}', '/users'],
         groups: [
             { heading: 'books Manage the books of the library', rows: ['/books'] },
-            { heading: 'Untagged', rows: ['/users'] },
+            { heading: 'Untagged', rows: ['/books/{id}', '/users'] },
         ],
     },
     {
@@ -151,12 +151,31 @@ test.describe('Dashboard A-Z / By tag: HTTP', () => {
             'pet Everything about your Pets',
             'post',
         ])
-        // the Petstore has deprecated operations, so the first column is not the path; badges are links too
+        // the first column holds the operation badges, which are links too: pick the links that start with a slash
         const rows = (i: number) => table.locator('tbody').nth(i).locator('a.row-link', { hasText: /^\s*\// })
         await expect(rows(0)).toHaveText(['/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'])
         await expect(rows(1)).toHaveText(['/pet', '/pet/{petId}', '/pet/findByStatus'])
         await expect(rows(2)).toHaveText(['/pet', '/pet/{petId}', '/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'])
     })
+})
+
+test.describe('Dashboard A-Z / By tag: HTTP group heading width', () => {
+    // the Warning column is only there when a path is fully deprecated; the heading spans every column
+    const services = [
+        { name: 'Books API (no Warning column)', path: '/dashboard/http/services/Books%20API', colspan: '5' },
+        { name: 'Swagger Petstore (with Warning column)', path: '/dashboard/http/services/Swagger%20Petstore', colspan: '6' },
+    ]
+    for (const { name, path, colspan } of services) {
+        test(`${name}: the group heading spans ${colspan} columns`, async ({ page }) => {
+            await page.goto(path)
+            const table = page.getByRole('table', { name: 'Paths' })
+
+            await page.getByRole('button', { name: 'By tag' }).click()
+
+            await expect(table.getByRole('rowheader').first()).toHaveAttribute('colspan', colspan)
+            await expect(table.getByRole('columnheader')).toHaveCount(Number(colspan))
+        })
+    }
 })
 
 test.describe('Dashboard A-Z / By tag: saved per service', () => {

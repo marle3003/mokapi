@@ -69,7 +69,7 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await expect(table.locator('tbody tr')).toHaveCount(5);
 
         const deprecatedRow = table.locator('tbody tr').nth(4);
-        await expect(deprecatedRow.getByRole('cell').nth(0)).toHaveText('Deprecated')
+        await expect(await getCellByColumnName(table, 'Warning', deprecatedRow)).toHaveText('deprecated')
     });
 
     await test.step('Verify Configs', async () => {
