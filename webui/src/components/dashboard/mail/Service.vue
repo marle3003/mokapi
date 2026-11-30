@@ -14,7 +14,7 @@ import { getRouteName } from '@/composables/dashboard';
 import { useRouter } from '@/router'
 import { withSelection } from '@/composables/log-selection'
 import { useService } from '@/composables/service.ts'
-import { provideBreadcrumb } from '@/composables/breadcrumb.ts'
+import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import Breadcrumb from '../Breadcrumb.vue'
 
 const route = useRoute()
@@ -36,18 +36,8 @@ watch(() => route.hash, (hash) => {
 )
 
 const tail = provideBreadcrumb()
-const breadcrumb = computed<BreadcrumbItem[]>(() => {
-  const base: BreadcrumbItem[] = [
-    { text: 'Mail', to: { name: getRouteName('mail').value } },
-  ]
-  if (!service.value) return base
-  const isOverview = route.name === getRouteName('mailService').value
-  base.push(isOverview
-    ? { text: service.value.name }
-    : { text: service.value.name, to: { name: getRouteName('mailService').value,
-        params: { service: service.value.name } } })
-  return [...base, ...tail.value]
-})
+const breadcrumb = computed<BreadcrumbItem[]>(() =>
+  [...serviceBreadcrumb('mail', service.value?.name, route), ...tail.value])
 </script>
 
 <template>

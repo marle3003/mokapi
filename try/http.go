@@ -50,26 +50,13 @@ func GetRequest(t *testing.T, url string, headers map[string]string, conditions 
 
 		tr := &TestResponse{res: res}
 
-		// run all conditions
-		ok := true
-		for _, cond := range conditions {
-			// use subtests to isolate failures
-			condT := &testing.T{}
-
-			if attempt == maxAttempts {
-				// final attempt: real t for real failure message
-				condT = t
+		if attempt == maxAttempts {
+			// final attempt: real t, in the test goroutine, for the real failure message
+			if conditionsHold(t, tr, conditions) {
+				return
 			}
-
-			cond(condT, tr)
-			if condT.Failed() {
-				ok = false
-				break
-			}
-		}
-
-		if ok {
-			return // success
+		} else if conditionsHoldOnThrowawayT(tr, conditions) {
+			return
 		}
 
 		// wait and retry
@@ -80,6 +67,29 @@ func GetRequest(t *testing.T, url string, headers map[string]string, conditions 
 	// fail test if we never satisfied conditions
 	require.NoError(t, lastErr, "conditions not met after %d attempts", maxAttempts)
 	t.Fatalf("conditions not met after %d attempts", maxAttempts)
+}
+
+func conditionsHold(t *testing.T, tr *TestResponse, conditions []ResponseCondition) bool {
+	for _, cond := range conditions {
+		cond(t, tr)
+		if t.Failed() {
+			return false
+		}
+	}
+	return true
+}
+
+// conditionsHoldOnThrowawayT keeps a failure on a non-final attempt from reaching the test. A
+// condition that fails with require ends its goroutine with runtime.Goexit, so the conditions run in
+// their own goroutine and a Goexit counts as a failed attempt.
+func conditionsHoldOnThrowawayT(tr *TestResponse, conditions []ResponseCondition) bool {
+	held := make(chan bool)
+	go func() {
+		ok := false
+		defer func() { held <- ok }()
+		ok = conditionsHold(&testing.T{}, tr, conditions)
+	}()
+	return <-held
 }
 
 func Request(t *testing.T, method, url string, headers map[string]string, body io.Reader, conditions ...ResponseCondition) {

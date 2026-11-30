@@ -336,10 +336,6 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
   overflow-y: auto;
   padding: 1.5rem 2rem;
 }
-/* the tab shows the location, so the views do not need their breadcrumb */
-.dashboard-layout-tabbed .dashboard-breadcrumb {
-  display: none;
-}
 
 .activity-bar {
   flex: 0 0 56px;
@@ -939,15 +935,19 @@ a.search-result:focus-visible {
   padding: 0.8rem;
   border: 1px solid var(--layout-border);
   border-radius: 6px;
-  background-color: var(--layout-panel-background);
+  /* the same background as the cards beside it, in both themes */
+  background-color: var(--color-background-soft);
   color: var(--layout-text);
   font-size: 0.9rem;
 }
 .log-detail-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   margin-bottom: 0.5rem;
+}
+/* stays on the right, also when "Open as tab" is left out */
+.log-detail-actions .btn-close {
+  margin-left: auto;
 }
 /* the panel shows the info card without its own frame, in the width of the panel */
 .dashboard .log-detail-panel .card,
@@ -973,11 +973,25 @@ a.search-result:focus-visible {
 .log-detail-panel .card .row > .header {
   flex-basis: 100%;
 }
+.log-detail-panel .card .row > .full-width {
+  flex-basis: 100%;
+}
+/* the API wraps into the row of the operation, keep the spacing of the other rows */
+.log-detail-panel .card .row > .full-width + [class*="col"] {
+  margin-top: 0.5rem;
+}
 .dashboard .log-detail-panel .card .header p:not(.label) {
   font-size: 1rem;
 }
 .log-detail-content {
   padding-top: 0.8rem;
+}
+.log-detail-not-found h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+}
+.log-detail-not-found p {
+  margin: 0;
 }
 
 @media only screen and (max-width: 767.98px) {

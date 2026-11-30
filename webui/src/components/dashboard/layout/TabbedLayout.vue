@@ -46,7 +46,9 @@ function targetPathOf(target: Element): string | undefined {
     if (target.closest(interactive)) {
         return undefined
     }
-    const rowLink = target.closest('tbody tr')?.querySelector('a')
+    // a row whose first link is not its target (the HTTP paths start with the operation badges) marks the target
+    const row = target.closest('tbody tr')
+    const rowLink = row?.querySelector<HTMLAnchorElement>('a[data-row-target]') ?? row?.querySelector('a')
     return rowLink ? dashboardPathOf(rowLink) : undefined
 }
 

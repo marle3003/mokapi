@@ -14,71 +14,78 @@ func parseFetch(d *Decoder) (*FetchRequest, error) {
 	}
 
 	if !d.SP().is("(") {
-		macro, err := d.String()
-		if err != nil {
-			return nil, err
-		}
-		switch macro {
+		err = parseFetchAttribute(d, r, true)
+	} else {
+		err = d.List(func() error {
+			return parseFetchAttribute(d, r, false)
+		})
+	}
+
+	return r, err
+}
+
+// parseFetchAttribute reads one fetch attribute into r. The macros ALL, FAST
+// and FULL are only valid as a single attribute without parentheses
+// (RFC 3501 fetch = sequence-set SP ("ALL" / "FULL" / "FAST" / fetch-att / "(" fetch-att *(SP fetch-att) ")")).
+func parseFetchAttribute(d *Decoder, r *FetchRequest, macrosAllowed bool) error {
+	key, err := d.String()
+	if err != nil {
+		return err
+	}
+	key = strings.ToUpper(key)
+
+	if macrosAllowed {
+		switch key {
 		case "FAST":
 			r.Options.Flags = true
 			r.Options.InternalDate = true
 			r.Options.RFC822Size = true
+			return nil
 		case "ALL":
 			r.Options.Flags = true
 			r.Options.InternalDate = true
 			r.Options.RFC822Size = true
 			r.Options.Envelope = true
+			return nil
 		case "FULL":
 			r.Options.Flags = true
 			r.Options.InternalDate = true
 			r.Options.RFC822Size = true
 			r.Options.Envelope = true
 			r.Options.BodyStructure = true
-		case "BODY":
-			r.Options.BodyStructure = true
-		}
-	} else {
-		err = d.List(func() error {
-			var key string
-			key, err = d.String()
-			if err != nil {
-				return err
-			}
-			switch strings.ToUpper(key) {
-			case "UID":
-				r.Options.UID = true
-			case "FLAGS":
-				r.Options.Flags = true
-			case "INTERNALDATE":
-				r.Options.InternalDate = true
-			case "RFC822.SIZE":
-				r.Options.RFC822Size = true
-			case "BODYSTRUCTURE":
-				r.Options.BodyStructure = true
-			case "BODY.PEEK":
-				body := FetchBodySection{Peek: true}
-				err = body.decode(d)
-				if err != nil {
-					return err
-				}
-				r.Options.Body = append(r.Options.Body, body)
-			case "BODY":
-				if !d.is("[") {
-					r.Options.BodyStructure = true
-				} else {
-					body := FetchBodySection{}
-					err = body.decode(d)
-					if err != nil {
-						return err
-					}
-					r.Options.Body = append(r.Options.Body, body)
-				}
-			}
 			return nil
-		})
+		}
 	}
 
-	return r, err
+	switch key {
+	case "UID":
+		r.Options.UID = true
+	case "FLAGS":
+		r.Options.Flags = true
+	case "INTERNALDATE":
+		r.Options.InternalDate = true
+	case "RFC822.SIZE":
+		r.Options.RFC822Size = true
+	case "BODYSTRUCTURE":
+		r.Options.BodyStructure = true
+	case "BODY.PEEK":
+		body := FetchBodySection{Peek: true}
+		if err = body.decode(d); err != nil {
+			return err
+		}
+		r.Options.Body = append(r.Options.Body, body)
+	case "BODY":
+		if !d.is("[") {
+			r.Options.BodyStructure = true
+			return nil
+		}
+		body := FetchBodySection{}
+		if err = body.decode(d); err != nil {
+			return err
+		}
+		r.Options.Body = append(r.Options.Body, body)
+	}
+	return nil
 }
 
 func (s *FetchBodySection) decode(d *Decoder) error {

@@ -3,11 +3,12 @@ package mqtt
 import "bytes"
 
 const (
-	PayloadFormatIndicator byte = 0x1
-	ContentType            byte = 0x3
-	SessionExpiryInterval  byte = 0x11
-	ReasonString           byte = 0x1F
-	UserProperty           byte = 0x26
+	PayloadFormatIndicator   byte = 0x1
+	ContentType              byte = 0x3
+	SessionExpiryInterval    byte = 0x11
+	AssignedClientIdentifier byte = 0x12
+	ReasonString             byte = 0x1F
+	UserProperty             byte = 0x26
 )
 
 type Properties map[byte]any
@@ -24,7 +25,7 @@ func (p Properties) Read(d *Decoder) {
 		switch propID {
 		case SessionExpiryInterval:
 			p[propID] = d.ReadInt32()
-		case ReasonString, ContentType:
+		case ReasonString, ContentType, AssignedClientIdentifier:
 			p[propID] = d.ReadString()
 		case UserProperty:
 			if p[propID] == nil {

@@ -132,6 +132,17 @@ test.describe('WebSocket message log: routes', () => {
     })
 })
 
+test.describe('WebSocket message log: breadcrumb', () => {
+    test('the log of all services shows Websocket and Messages as breadcrumb', async ({ page }) => {
+        const { breadcrumb } = useMessageLog(page)
+        await page.goto(allServicesLog)
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['Websocket', 'Messages'])
+        await expect(breadcrumb.getByRole('link', { name: 'Websocket' })).toHaveAttribute('href', '/dashboard/websocket')
+        await expect(breadcrumb.getByRole('link', { name: 'Messages' })).toHaveCount(0)
+    })
+})
+
 test.describe('WebSocket message log: tabs and selection', () => {
     test('selecting rows keeps one tab for the log', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)
@@ -616,11 +627,11 @@ test.describe('WebSocket message log: detail panel', () => {
         await expect(page).toHaveURL(/\/dashboard\/configs/)
     })
 
-    test('a message that is gone shows a message in the panel', async ({ page }) => {
+    test('a message that is gone shows the not found state in the panel', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(`${serviceLog}?message=00000000-0000-4000-8000-000000000000`)
 
-        await expect(log.panel.element.getByText('WebSocket Message not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'WebSocket message not found' })).toBeVisible()
         await expect(log.rows).toHaveCount(12)
     })
 

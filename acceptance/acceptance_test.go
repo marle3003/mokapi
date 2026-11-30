@@ -16,8 +16,12 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(PetStoreSuite))
 	suite.Run(t, new(KafkaSuite))
 	suite.Run(t, new(KafkaMessageIdSuite))
+	suite.Run(t, new(KafkaScriptingSuite))
 	suite.Run(t, new(MailSuite))
 	suite.Run(t, new(MailReloadSuite))
+	suite.Run(t, new(MailScriptSuite))
+	suite.Run(t, new(MailScriptTwoAutoCreateSuite))
+	suite.Run(t, new(LdapScriptSuite))
 	suite.Run(t, new(LdapSuite))
 	suite.Run(t, new(LdapReloadSuite))
 	suite.Run(t, new(MqttSuite))
@@ -35,6 +39,13 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(HttpPatchSuite))
 	suite.Run(t, new(SecurityUnknownSchemeSuite))
 	suite.Run(t, new(SecurityEmptyOperationSuite))
+	suite.Run(t, new(GitRefSuite))
+	suite.Run(t, new(GitRefReloadSuite))
+	suite.Run(t, new(HttpScriptingSuite))
+	suite.Run(t, new(MqttScriptingSuite))
+	suite.Run(t, new(MailScriptingSuite))
+	suite.Run(t, new(WebsocketScriptingSuite))
+	suite.Run(t, new(LdapScriptingSuite))
 }
 
 // waitForScript waits until the fixture script of a simulation endpoint has run. The script

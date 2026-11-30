@@ -111,6 +111,17 @@ test.describe('MQTT message log: routes', () => {
     })
 })
 
+test.describe('MQTT message log: breadcrumb', () => {
+    test('the log of all services shows MQTT and Messages as breadcrumb', async ({ page }) => {
+        const { breadcrumb } = useMessageLog(page)
+        await page.goto(allClustersLog)
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['MQTT', 'Messages'])
+        await expect(breadcrumb.getByRole('link', { name: 'MQTT' })).toHaveAttribute('href', '/dashboard/mqtt')
+        await expect(breadcrumb.getByRole('link', { name: 'Messages' })).toHaveCount(0)
+    })
+})
+
 test.describe('MQTT message log: tabs and selection', () => {
     test('selecting rows keeps one tab for the log', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)
@@ -511,11 +522,11 @@ test.describe('MQTT message log: detail panel', () => {
         await expect(page).toHaveURL(/\/dashboard\/configs/)
     })
 
-    test('a message that is gone shows a message in the panel', async ({ page }) => {
+    test('a message that is gone shows the not found state in the panel', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(`${serviceLog}?message=00000000-0000-4000-8000-000000000000`)
 
-        await expect(log.panel.element.getByText('MQTT Message not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'MQTT message not found' })).toBeVisible()
         await expect(log.rows).toHaveCount(12)
     })
 

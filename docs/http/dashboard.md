@@ -27,8 +27,13 @@ as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has four su
 Click the **HTTP** heading in the sidebar to open the HTTP page. It shows the
 [metrics](#metrics), the list of all HTTP APIs and the log of all their requests.
 
-The next image shows the Paths tab of a REST API. One path is deprecated and therefore marked with a
-warning icon. The last columns show the time of the last request and the number of requests and errors.
+The next image shows the Paths tab of a REST API. Each row starts with the method badges of the
+operations, followed by the path and its pin star. A deprecated operation gets a yellow triangle on
+its badge, an invalid one a red cross. The last columns show the time of the last request and the
+number of requests and errors.
+
+If all operations of a path are deprecated, the row shows a yellow triangle and `deprecated` in the
+**Warning** column. This column only appears when the API has such a path.
 
 <img src="/docs/http/dashboard-mock-rest-api.png" width="700" alt="The Paths tab of the Petstore API with the operations, the last request and the number of requests and errors of each path" />
 
@@ -92,10 +97,16 @@ highlighted. The panel has three sub tabs:
 | Request  | The parameters (except headers) and the body of the request                      |
 | Headers  | The request headers and the response headers                                     |
 
+The card at the top links the matched operation (method and path template, for example
+`GET /pet/{petId}`, linking to the endpoint page) and the API.
+
 Click **Open as tab** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the URL link of a row
 opens a browser tab this way.
+
+The full view has an **Event Handlers** card with the handlers of your [Mokapi Scripts](/docs/http/scripting.md#see-it-in-the-dashboard)
+that ran for the request. It lists only handlers that changed something or wrote a log entry.
 
 Use the arrow keys up and down to select the previous or next request of the current page. Press
 `Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
@@ -103,8 +114,8 @@ a dialog is open.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request with a colleague. Mokapi only keeps
-a limited number of requests in memory. If Mokapi has dropped the request, the panel shows
-"HTTP Request not found".
+a limited number of requests in memory (see the [event store size](/docs/configuration/static/cli-flags#event-store-default-size)).
+If Mokapi has dropped the request, the panel shows "HTTP request not found".
 
 In windows narrower than 768 px, the panel is shown below the table.
 

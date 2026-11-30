@@ -144,6 +144,23 @@ func TestMqttClient_Publish(t *testing.T) {
 			},
 		},
 		{
+			name: "non-empty value is written retained as is without validation",
+			args: common.MqttPublishArgs{MessageId: "alarm", Value: []byte(`not an alarm`)},
+			test: func(t *testing.T, retained string, result *common.MqttPublishResult, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `not an alarm`, retained)
+				require.Equal(t, `not an alarm`, result.Value)
+			},
+		},
+		{
+			name: "unknown messageId with value is an error",
+			args: common.MqttPublishArgs{MessageId: "alrm", Value: []byte(`not an alarm`)},
+			test: func(t *testing.T, retained string, result *common.MqttPublishResult, err error) {
+				require.EqualError(t, err, "message 'alrm' not found in channel 'sensors/events'")
+				require.Empty(t, retained)
+			},
+		},
+		{
 			name: "messageId on a topic without channel is an error",
 			args: common.MqttPublishArgs{Topic: "$SYS/broker/version", MessageId: "alarm"},
 			test: func(t *testing.T, retained string, result *common.MqttPublishResult, err error) {

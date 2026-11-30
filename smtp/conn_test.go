@@ -84,6 +84,74 @@ func TestServer(t *testing.T) {
 			},
 		},
 		{
+			name: "auth plain without initial response",
+			handler: func(rw smtp.ResponseWriter, req smtp.Request) {
+				require.IsType(t, &smtp.LoginRequest{}, req)
+				login := req.(*smtp.LoginRequest)
+				require.Equal(t, "alice", login.Username)
+				require.Equal(t, "secret", login.Password)
+				rw.Write(&smtp.LoginResponse{Result: &smtp.AuthSucceeded})
+			},
+			test: func(t *testing.T, conn *textproto.Conn) {
+				testGetGreeting(t, conn)
+				testSendElho(t, conn)
+				testSendPlainWithoutInitialResponse(t, conn)
+			},
+		},
+		{
+			name: "auth plain with initial response",
+			handler: func(rw smtp.ResponseWriter, req smtp.Request) {
+				require.IsType(t, &smtp.LoginRequest{}, req)
+				login := req.(*smtp.LoginRequest)
+				require.Equal(t, "alice", login.Username)
+				require.Equal(t, "secret", login.Password)
+				rw.Write(&smtp.LoginResponse{Result: &smtp.AuthSucceeded})
+			},
+			test: func(t *testing.T, conn *textproto.Conn) {
+				testGetGreeting(t, conn)
+				testSendElho(t, conn)
+				credentials := base64.StdEncoding.EncodeToString([]byte("\x00alice\x00secret"))
+				mustSendLine(t, conn, "AUTH PLAIN %s", credentials)
+				mustReadLine(t, conn, "235 [2 0 0] Authentication succeeded")
+			},
+		},
+		{
+			name: "auth plain without initial response cancelled",
+			test: func(t *testing.T, conn *textproto.Conn) {
+				testGetGreeting(t, conn)
+				testSendElho(t, conn)
+				mustSendLine(t, conn, "AUTH PLAIN")
+				mustReadLine(t, conn, "334 ")
+				mustSendLine(t, conn, "*")
+				mustReadLine(t, conn, "501 [5 5 2] Expected plain credentials encoded base64")
+			},
+		},
+		{
+			name: "auth plain without initial response invalid credentials",
+			handler: func(rw smtp.ResponseWriter, req smtp.Request) {
+				require.IsType(t, &smtp.LoginRequest{}, req)
+				rw.Write(&smtp.LoginResponse{Result: &smtp.InvalidAuthCredentials})
+			},
+			test: func(t *testing.T, conn *textproto.Conn) {
+				testGetGreeting(t, conn)
+				testSendElho(t, conn)
+				mustSendLine(t, conn, "AUTH PLAIN")
+				mustReadLine(t, conn, "334 ")
+				credentials := base64.StdEncoding.EncodeToString([]byte("\x00alice\x00wrong"))
+				mustSendLine(t, conn, "%s", credentials)
+				mustReadLine(t, conn, "535 [5 7 8] Authentication credentials invalid")
+			},
+		},
+		{
+			name: "auth plain with too many parts",
+			test: func(t *testing.T, conn *textproto.Conn) {
+				testGetGreeting(t, conn)
+				testSendElho(t, conn)
+				mustSendLine(t, conn, "AUTH PLAIN abc def")
+				mustReadLine(t, conn, "501 [5 5 2] Expected plain message")
+			},
+		},
+		{
 			name: "MAIL TO:",
 			handler: func(rw smtp.ResponseWriter, req smtp.Request) {
 				require.IsType(t, &smtp.MailRequest{}, req)
@@ -250,6 +318,17 @@ func testSendLoginLong(t *testing.T, conn *textproto.Conn) {
 
 	password := base64.StdEncoding.EncodeToString([]byte("foo"))
 	mustSendLine(t, conn, "%s", password)
+
+	mustReadLine(t, conn, "235 [2 0 0] Authentication succeeded")
+}
+
+// RFC 4954: the initial response is optional. If the client omits it, the server sends an empty challenge.
+func testSendPlainWithoutInitialResponse(t *testing.T, conn *textproto.Conn) {
+	mustSendLine(t, conn, "AUTH PLAIN")
+	mustReadLine(t, conn, "334 ")
+
+	credentials := base64.StdEncoding.EncodeToString([]byte("\x00alice\x00secret"))
+	mustSendLine(t, conn, "%s", credentials)
 
 	mustReadLine(t, conn, "235 [2 0 0] Authentication succeeded")
 }

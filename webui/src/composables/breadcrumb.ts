@@ -1,5 +1,7 @@
 // composables/breadcrumb.ts
 import { type InjectionKey, type Ref, inject, provide, ref, watchEffect, onUnmounted } from 'vue'
+import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from 'vue-router'
+import { getRouteName } from '@/composables/dashboard'
 
 const key: InjectionKey<Ref<BreadcrumbItem[]>> = Symbol('breadcrumb-tail')
 
@@ -16,4 +18,129 @@ export function useBreadcrumb(items: () => BreadcrumbItem[]) {
   if (!tail) return
   watchEffect(() => { tail.value = items() })
   onUnmounted(() => { tail.value = [] })
+}
+
+type BreadcrumbRoute = Pick<RouteLocationNormalizedLoaded, 'name' | 'params'>
+
+const protocolText: Record<ServiceType, string> = {
+  http: 'HTTP', kafka: 'Kafka', mqtt: 'MQTT', websocket: 'Websocket', mail: 'Mail', ldap: 'LDAP',
+}
+
+const logLabels: Record<ServiceType, string> = {
+  http: 'Requests', ldap: 'Requests', kafka: 'Messages', mqtt: 'Messages', websocket: 'Messages', mail: 'Mails',
+}
+
+/** Resources of an event that sit between the service and the event: Kafka/MQTT topic, Websocket channel */
+const eventResources: Partial<Record<ServiceType, { trait: string, route: string, param: string }>> = {
+  kafka: { trait: 'topic', route: 'kafkaTopic', param: 'topic' },
+  mqtt: { trait: 'topic', route: 'mqttTopic', param: 'topic' },
+  websocket: { trait: 'channel', route: 'websocketChannel', param: 'channel' },
+}
+
+export function logLabel(type: ServiceType): string {
+  return logLabels[type]
+}
+
+export function protocolBreadcrumb(type: ServiceType): BreadcrumbItem {
+  return { text: protocolText[type], to: { name: getRouteName(type).value } }
+}
+
+function serviceRoute(type: ServiceType, serviceName: string) {
+  return { name: getRouteName(`${type}Service`).value, params: { service: serviceName } }
+}
+
+export function httpServiceRoute(serviceName: string) {
+  return serviceRoute('http', serviceName)
+}
+
+export function httpPathRoute(serviceName: string, path: string): RouteLocationRaw {
+  return {
+    name: getRouteName('httpEndpoint').value,
+    params: { service: serviceName, endpoint: path.substring(1).split('/') },
+  }
+}
+
+export function httpOperationRoute(serviceName: string, path: string, method: string): RouteLocationRaw {
+  return {
+    name: getRouteName('httpEndpoint').value,
+    params: { service: serviceName, endpoint: [...path.substring(1).split('/'), method.toLowerCase()] },
+  }
+}
+
+/** Base of a service view: protocol, service and, on the service log, the log label */
+export function serviceBreadcrumb(type: ServiceType, serviceName: string | undefined, route: BreadcrumbRoute): BreadcrumbItem[] {
+  const base = [protocolBreadcrumb(type)]
+  if (!serviceName) return base
+
+  if (route.name === getRouteName(`${type}Service`).value) {
+    return [...base, { text: serviceName }]
+  }
+  base.push({ text: serviceName, to: serviceRoute(type, serviceName) })
+  if (route.name === getRouteName(`${type}ServiceLog`).value) {
+    base.push({ text: logLabel(type) })
+  }
+  return base
+}
+
+const serviceTypes = Object.keys(protocolText) as ServiceType[]
+
+/**
+ * Base of the views that DashboardViews renders outside a service view: protocol logs, Job and Config.
+ * Job and Config add their tail themselves.
+ */
+export function outsideServiceBreadcrumb(route: Pick<RouteLocationNormalizedLoaded, 'name'>): BreadcrumbItem[] {
+  const type = serviceTypes.find(t => route.name === getRouteName(`${t}Log`).value)
+  if (type) {
+    return [protocolBreadcrumb(type), { text: logLabel(type) }]
+  }
+  if (route.name === getRouteName('job').value) {
+    return [{ text: 'Jobs', to: { name: getRouteName('jobs').value } }]
+  }
+  if (route.name === getRouteName('config').value) {
+    return [{ text: 'Configs', to: { name: getRouteName('configs').value } }]
+  }
+  return []
+}
+
+/** The file name of a config URL, the full URL when it has none */
+export function configLabel(url: string): string {
+  return url.split(/[?#]/)[0].split('/').pop() || url
+}
+
+/**
+ * Tail of an event detail page, built from the traits only. Levels without trait data are left out.
+ * A route with a :service param is inside a service view that already shows the service.
+ */
+export function eventBreadcrumb(type: ServiceType, traits: Traits, route: BreadcrumbRoute, lastLabel: string): BreadcrumbItem[] {
+  const hasServiceInBase = !!route.params.service
+  const service = hasServiceInBase ? route.params.service.toString() : traits.name
+  const tail: BreadcrumbItem[] = []
+
+  if (service && !hasServiceInBase) {
+    tail.push({ text: service, to: serviceRoute(type, service) })
+  }
+  if (service) {
+    tail.push(...resourceBreadcrumbs(type, service, traits))
+  }
+  return [...tail, { text: lastLabel }]
+}
+
+function resourceBreadcrumbs(type: ServiceType, service: string, traits: Traits): BreadcrumbItem[] {
+  if (type === 'http') {
+    return httpResourceBreadcrumbs(service, traits)
+  }
+  const resource = eventResources[type]
+  const name = resource && traits[resource.trait]
+  if (!resource || !name) return []
+  return [{ text: name, to: { name: getRouteName(resource.route).value, params: { service, [resource.param]: name } } }]
+}
+
+function httpResourceBreadcrumbs(service: string, traits: Traits): BreadcrumbItem[] {
+  const { path, method } = traits
+  if (!path) return []
+  const items: BreadcrumbItem[] = [{ text: path, to: httpPathRoute(service, path) }]
+  if (method) {
+    items.push({ text: method.toUpperCase(), to: httpOperationRoute(service, path, method) })
+  }
+  return items
 }

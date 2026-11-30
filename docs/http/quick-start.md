@@ -90,11 +90,11 @@ Generated data is fine for a first look. For a test you often need a known value
 file `petstore.js` that returns a fixed pet for ID 4:
 
 ```javascript tab=petstore.js
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('http', (request, response) => {
-    if (request.key === '/pet/{petId}' && request.path.petId === 4) {
+  app.http().get('/pet/{petId}', (request, response) => {
+    if (request.path.petId === 4) {
       response.data = {
         id: 4,
         name: 'Garfield',
@@ -107,7 +107,7 @@ export default function() {
 }
 ```
 
-`request.key` is the path from the specification, so the script doesn't depend on the base path
+`app.http()` matches the path template from the specification, so the script doesn't depend on the base path
 `/api/v3`. Start Mokapi with the specification and the script:
 
 ```bash
@@ -132,13 +132,10 @@ The Petstore defines a `404` response for `getPetById`. To test how your applica
 missing pet, set the status code in the same handler. Extend `petstore.js`:
 
 ```javascript tab=petstore.js
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('http', (request, response) => {
-    if (request.key !== '/pet/{petId}') {
-      return
-    }
+  app.http().get('/pet/{petId}', (request, response) => {
     if (request.path.petId === 4) {
       response.data = {
         id: 4,
@@ -165,6 +162,7 @@ dashboard with that status code.
 
 ## Next Steps
 
-- [Mocking HTTP APIs](/docs/http/overview.md): Delays, stateful mocks and Swagger 2.0 support.
+- [Scripting HTTP with Mokapi](/docs/http/scripting.md): Specific responses, errors, delays, state and middleware.
+- [Mocking HTTP APIs](/docs/http/overview.md): Specifications, proxies and Swagger 2.0 support.
 - [Generate Realistic Test Data](/docs/get-started/test-data.md): Control the data Mokapi generates.
 - [JavaScript API](/docs/javascript-api/overview.md): Everything you can do in a Mokapi Script.

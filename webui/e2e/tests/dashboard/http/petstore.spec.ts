@@ -11,11 +11,17 @@ test.describe('Visit Swagger Petstore', () => {
         await page.getByRole('tab', { name: 'Paths' }).click()
 
         await test.step('Verify paths are sorted', async () => {
-            const paths = useTable(page.getByRole('table', { name: 'Paths' }), ['Deprecated', 'Path'])
+            const paths = useTable(page.getByRole('table', { name: 'Paths' }), ['Operations', 'Path', 'Summary', 'Last Request', 'Req / Err', 'Warning'])
             await expect(paths.getRow(1).getCellByName('Path')).toHaveText('/pet')
             await expect(paths.getRow(2).getCellByName('Path')).toHaveText('/pet/{petId}')
             await expect(paths.getRow(3).getCellByName('Path')).toHaveText('/pet/findByStatus')
             await expect(paths.getRow(4).getCellByName('Path')).toContainText('/Zorem/ipsum')
+        })
+
+        await test.step('Verify the Warning column marks only the deprecated path', async () => {
+            const paths = useTable(page.getByRole('table', { name: 'Paths' }), ['Operations', 'Path', 'Summary', 'Last Request', 'Req / Err', 'Warning'])
+            await expect(paths.getRow(1).getCellByName('Warning')).toHaveText('deprecated')
+            await expect(paths.getRow(2).getCellByName('Warning')).toHaveText('')
         })
 
         await test.step('Verify methods and parameters of /pet/{petId}', async () => {

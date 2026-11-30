@@ -6,6 +6,7 @@ description: Handle WebSocket connect, message and close events and send message
 
 `WebsocketRouter` registers handlers for WebSocket lifecycle events and sends messages to
 connected clients. Get one via `app.websocket()` or `app.api('My API').websocket()`.
+See [Scripting WebSocket with Mokapi](/docs/websocket/scripting.md) for task-oriented examples.
 
 ```javascript
 import { app } from 'mokapi'

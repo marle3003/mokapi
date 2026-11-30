@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"mokapi/config/static"
-	"mokapi/schema/json/generator"
 	"mokapi/try"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type PetStoreSuite struct{ BaseSuite }
@@ -24,10 +24,6 @@ func (suite *PetStoreSuite) SetupSuite() {
 	cfg.Api.Search.InMemory = true
 	cfg.Api.Search.NumIndexWorker = 1
 	suite.initCmd(cfg)
-}
-
-func (suite *PetStoreSuite) SetupTest() {
-	generator.Seed(11)
 }
 
 func (suite *PetStoreSuite) TestApi() {
@@ -96,6 +92,8 @@ func (suite *PetStoreSuite) TestLuaFile() {
 }
 
 func (suite *PetStoreSuite) TestGetOrderById() {
+	seedGenerator(suite.T(), 11)
+
 	try.GetRequest(suite.T(), "http://127.0.0.1:18080/store/order/1",
 		map[string]string{"Accept": "application/json"},
 		try.HasStatusCode(http.StatusOK),
@@ -152,6 +150,42 @@ func (suite *PetStoreSuite) TestEvents() {
 			assert.Equal(t, "Swagger Petstore", params["traits.name"])
 		}),
 	)
+}
+
+// TestEvents_ResponseBody verifies that the dashboard event contains the body
+// Mokapi sent, not only its size.
+func (suite *PetStoreSuite) TestEvents_ResponseBody() {
+	try.GetRequest(suite.T(), "http://127.0.0.1:18080/user/alice",
+		map[string]string{"Accept": "application/json"},
+		try.HasStatusCode(http.StatusOK))
+
+	try.GetRequest(suite.T(), fmt.Sprintf("http://127.0.0.1:%v/api/events?namespace=http&name=Swagger%%20Petstore&path=/user/{username}", suite.cfg.Api.Port),
+		nil,
+		try.HasStatusCode(http.StatusOK),
+		try.AssertBody(func(t *testing.T, body string) {
+			var page struct {
+				Items []struct {
+					Data struct {
+						Request struct {
+							Url string `json:"url"`
+						} `json:"request"`
+						Response struct {
+							Body string `json:"body"`
+							Size int    `json:"size"`
+						} `json:"response"`
+					} `json:"data"`
+				}
+			}
+			require.NoError(t, json.Unmarshal([]byte(body), &page))
+			for _, e := range page.Items {
+				if e.Data.Request.Url == "http://127.0.0.1:18080/user/alice" {
+					assert.Greater(t, e.Data.Response.Size, 0)
+					assert.Len(t, e.Data.Response.Body, e.Data.Response.Size)
+					return
+				}
+			}
+			t.Fatal("event for /user/alice not found")
+		}))
 }
 
 func (suite *PetStoreSuite) TestSearch_Paging() {

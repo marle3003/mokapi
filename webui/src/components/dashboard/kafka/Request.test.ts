@@ -125,4 +125,18 @@ describe('Request', () => {
 
     expect(text(view)).toContain('Kafka Request not found')
   })
+
+  it('shows only Request as breadcrumb tail, the service is in the base of the service view', async () => {
+    const { withBreadcrumb, tailTexts } = await import('@/test-support/breadcrumb-host')
+    const { wrapper } = await api.mountAt(withBreadcrumb(Request), {}, { name: 'kafkaRequest', params: { service: 'Kafka World', id: requests.joinGroup.id } })
+
+    expect(tailTexts(wrapper)).toEqual(['Request'])
+  })
+
+  it('has no breadcrumb tail for an unknown request', async () => {
+    const { withBreadcrumb, tailTexts } = await import('@/test-support/breadcrumb-host')
+    const { wrapper } = await api.mountAt(withBreadcrumb(Request), {}, { name: 'kafkaRequest', params: { service: 'Kafka World', id: 'unknown' } })
+
+    expect(tailTexts(wrapper)).toEqual([])
+  })
 })

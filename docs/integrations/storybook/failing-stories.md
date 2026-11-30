@@ -48,6 +48,12 @@ export const Legacy = {
 };
 ```
 
+A story gets its test mode in this order: `parameters.mokapi.test`, the global
+`mokapiTest`, then `defaultTest`. The global starts with the value of
+`defaultTest`. Override it with `globals=mokapiTest:warning` in the URL or with
+`initialGlobals` in `storybookTest`, see [Vitest](#vitest). An invalid
+`parameters.mokapi.test` falls back to the global.
+
 The test mode only applies while validation is on. It never turns validation on
 by itself. In CI, set `defaultValidation: true`, set
 `initialGlobals: { mokapiValidation: 'on' }` in `storybookTest` (see
@@ -60,7 +66,7 @@ A failing result is:
 - an invalid response
 - Mokapi is not reachable, or the Mokapi at `dashboardUrl` has no validation endpoint
 - a story with partial responses and a Mokapi older than 0.60.0, which ignores the option
-- a configuration error, for example an unknown `api`, an invalid `parameters.mokapi.test`, `parameters.mokapi.partial` or `parameters.mokapi.timeout`
+- a configuration error, for example an unknown `api`, an invalid `parameters.mokapi.test`, `parameters.mokapi.partial` or `parameters.mokapi.timeout`, or an invalid global `mokapiTest`
 - a validation that did not finish within the [wait limit](#wait-limit), although MSW had answered the request
 
 These don't count, they only show in the panel: responses that are not in the
@@ -74,7 +80,7 @@ matches are dropped, so they don't block the story. The wait is capped at 4 s by
 default, including the short quiet window described in
 [Limitations](/docs/integrations/storybook/reference.md#limitations). If MSW had answered a request and its validation is
 still open then, the story fails with
-`Mokapi validation did not finish within 4 s (GET /api/profile/1). Increase parameters.mokapi.timeout or defaultTimeout.`,
+`Mokapi validation did not finish within 4 s (GET /orders/1). Increase parameters.mokapi.timeout or defaultTimeout.`,
 one request per line if several.
 
 ## Wait limit
@@ -85,7 +91,7 @@ Two things can still be open when the limit is reached, and they end differently
   above.
 - The handler did not answer in time: nothing was validated and nothing failed.
   The story passes, the panel shows `SKIP` with the notice
-  `No response from the MSW handler within 4 s (GET /api/profile), not validated. If the response is delayed on purpose, increase parameters.mokapi.timeout or defaultTimeout.`
+  `No response from the MSW handler within 4 s (GET /orders), not validated. If the response is delayed on purpose, increase parameters.mokapi.timeout or defaultTimeout.`
 
 Change the limit for all stories with `defaultTimeout` and for a story, a
 component or the whole project with `parameters.mokapi.timeout`, both in
@@ -107,7 +113,7 @@ export default {
 
 ```ts
 // A story whose handler delays the response on purpose
-export const SlowProfile = {
+export const SlowOrders = {
   parameters: {
     mokapi: { timeout: 10000 },
     msw: { handlers: [/* ... */] },
@@ -150,6 +156,8 @@ has never checked a response has no status.
 Switching to another story keeps the status. **Clear all statuses** in the
 testing module removes all Mokapi statuses, the success statuses included.
 Without a new report, a status stays when you switch validation off.
+
+<img src="/docs/integrations/storybook/sidebar-status.png" width="700" alt="Storybook sidebar with the Orders stories in test mode error: stories with a contract error show the error icon, the valid story shows the green success icon" />
 
 ### Context menu
 
@@ -222,15 +230,25 @@ in `.storybook/main.ts`, Mokapi's box comes first and Storybook's divider stays.
 
 The error message looks like this. Under Vitest a failed story throws it as a
 `MokapiContractError`. The text after `Mokapi contract validation failed: ` is
-the headline. The panel and the description of the sidebar status show the
-headline alone:
+the headline. The description of the sidebar status shows the headline alone.
+The panel shows it as well for invalid responses. For a notice, the panel shows a
+short headline and the full text in the notice row below it, see
+[Toolbar](/docs/integrations/storybook/usage.md#toolbar). The example is the
+Renamed field story, whose mock still has `customer.name` while the contract
+has `firstName` and `lastName`:
 
 ```
 MokapiContractError: Mokapi contract validation failed: 1 response does not match the contract.
 
-GET /api/profile/1 -> GET /profile/{id} (http://localhost:8080/dashboard/http/services/Profile%20API/profile/%7Bid%7D/get)
-  response.body: missing required property 'name'
+GET /orders/1 -> GET /orders/{id} (http://localhost:8080/dashboard/http/services/Shop%20API/orders/%7Bid%7D/get)
+  response.body: required properties are missing: firstName, lastName
 ```
+
+In test mode `error` the panel shows the `FAIL` badge, the headline and the
+entry with the same error text. A Vitest run throws the whole message as the
+error of the failed test.
+
+<img src="/docs/integrations/storybook/error-message.png" width="700" alt="Mokapi panel of the Renamed field story in test mode error: FAIL badge, the headline 1 response does not match the contract and the entry with the error required properties are missing: firstName, lastName" />
 
 With several invalid responses, the headline reads
 `N responses do not match the contract.` The headline counts invalid
@@ -239,7 +257,8 @@ configuration error, timeout) follow as lines with the same text as in the
 panel. Without an invalid response, the headline is the text of the first
 failing notice, for example
 `Mokapi is not reachable at http://localhost:8080. Check the dashboardUrl option and that Mokapi is running.`
-and the details don't repeat it.
+and the details don't repeat it. The panel shows `Mokapi is not reachable.` as
+the headline and the full text in the notice row.
 
 ## Test with Playwright
 
@@ -263,7 +282,7 @@ test('a drifted mock fails the story', async ({ page }) => {
       },
     });
   });
-  await page.goto('http://localhost:6006/iframe.html?id=profile--invalid&viewMode=story&globals=mokapiValidation:on');
+  await page.goto('http://localhost:6006/iframe.html?id=orders--renamed-field&viewMode=story&globals=mokapiValidation:on');
 
   await expect
     .poll(() => page.evaluate(() => window.__storyFinished.at(-1)?.status))
@@ -293,7 +312,9 @@ passes, because nothing was validated in it.
 
 To validate in the tests, set `defaultValidation: true`, or turn validation on
 for the Vitest project only with `initialGlobals` of `storybookTest`. Then the
-Storybook UI starts with validation off and the tests always validate:
+Storybook UI starts with validation off and the tests always validate. The same
+option sets the test mode with `mokapiTest`, so the example below also changes
+the mode for the Vitest project only:
 
 ```ts
 // vitest.config.ts
@@ -309,7 +330,7 @@ export default defineConfig({
         plugins: [
           storybookTest({
             configDir: fileURLToPath(new URL('./.storybook', import.meta.url)),
-            initialGlobals: { mokapiValidation: 'on' },
+            initialGlobals: { mokapiValidation: 'on', mokapiTest: 'warning' },
           }),
         ],
         // test: { name: 'storybook', browser: { ... } }
@@ -334,8 +355,10 @@ export default {
 };
 ```
 
-With this setup a contract error fails the component test in `'error'` mode,
-whatever the toolbar shows.
+With this setup Storybook runs with `defaultTest: 'error'`, while the Vitest run
+uses `'warning'`. That keeps CI green while you fix existing mock violations.
+Drop `mokapiTest` from `initialGlobals` and a contract error fails the component
+test in `'error'` mode, whatever the toolbar shows.
 
 The wait limit counts inside Vitest's own limit. If you set a large
 `parameters.mokapi.timeout` or `defaultTimeout`, raise `testTimeout` of the
@@ -374,7 +397,7 @@ widget opens the **Mokapi** panel, see [Run tests widget](#run-tests-widget). Th
 widget row shows the result right after the run.
 
 The panel shows the result of the story as it does after a validation in the
-preview: badge, headline, counts, notices and entries with their Request /
+preview: badge, headline, notices and entries with their Request /
 Response details. This includes a passed run with its valid entries. A line above the notices says `Result of the last test run.`
 A story with [partial responses](/docs/integrations/storybook/usage.md#partial-responses) shows `PARTIAL` and the
 partial line there as well.

@@ -3,6 +3,7 @@ import Loading from '@/components/Loading.vue'
 import Message from '@/components/Message.vue'
 import { useRoute } from '@/router'
 import { useRequestEvent } from '@/composables/request-event'
+import { useBreadcrumb } from '@/composables/breadcrumb'
 import JobSummary from './blocks/JobSummary.vue'
 import JobLogs from './blocks/JobLogs.vue'
 import JobDetails from './blocks/JobDetails.vue'
@@ -10,6 +11,7 @@ import JobTags from './blocks/JobTags.vue'
 
 const route = useRoute()
 const { event, data, isLoading } = useRequestEvent<JobExecution>(() => route.params.id as string)
+useBreadcrumb(() => event.value?.traits.name ? [{ text: event.value.traits.name }] : [])
 </script>
 
 <template>

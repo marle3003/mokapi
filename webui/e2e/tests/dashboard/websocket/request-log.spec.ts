@@ -308,11 +308,11 @@ test.describe('WebSocket connection request log', () => {
             await expect(page).toHaveURL(/\/dashboard\/configs/)
         })
 
-        test('an event that is gone shows a message in the panel', async ({ page }) => {
+        test('an event that is gone shows the not found state in the panel', async ({ page }) => {
             const { log } = useRequestLog(page)
             await page.goto(`${client}?request=00000000-0000-4000-8000-000000000000`)
 
-            await expect(log.panel.element.getByText('WebSocket Event not found')).toBeVisible()
+            await expect(log.panel.element.getByRole('heading', { name: 'WebSocket event not found' })).toBeVisible()
             await expect(log.rows).toHaveCount(2)
         })
 

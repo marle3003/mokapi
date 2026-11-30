@@ -195,31 +195,17 @@ function operationCssClass(operation: HttpOperationInfo): string {
                 <table class="table dataTable selectable" data-testid="endpoints"  aria-labelledby="paths">
                     <thead>
                         <tr>
-                            <th v-if="hasDeprecated" scope="col" class="text-center" style="width: 5px"></th>
+                            <th scope="col" class="text-left col-1">Operations</th>
                             <th scope="col" class="text-left">Path</th>
                             <th scope="col" class="text-left col-3">Summary</th>
-                            <th scope="col" class="text-left col-1">Operations</th>
                             <th scope="col" class="text-center col-2">Last Request</th>
                             <th scope="col" class="text-center col-1" title="Total requests / error responses">Req / Err</th>
+                            <th v-if="hasDeprecated" scope="col" class="text-left col-1">Warning</th>
                         </tr>
                     </thead>
                     <tbody v-for="group in groups" :key="group.heading ?? ''">
                         <tag-group-heading v-if="group.heading" :heading="group.heading" :description="group.description" :columns="hasDeprecated ? 6 : 5" />
                         <tr v-for="path in group.rows" :key="path.path" @mouseup.left="goToPath(path)" @mousedown.middle="goToPath(path, true)">
-                            <td v-if="hasDeprecated" style="padding-left:0;">
-                                <span class="bi bi-exclamation-triangle-fill yellow pe-1" v-if="allOperationsDeprecated(path)" aria-hidden="true"></span>
-                                <span class="visually-hidden">Deprecated</span>
-                            </td>
-                            <td>
-                                <pin-button class="float-end" :to="route.httpPath(props.service, path)" :label="path.path" />
-                                <router-link @click.stop class="row-link" :to="route.httpPath(props.service, path)">
-                                    {{ path.path }}
-                                </router-link>
-                            </td>
-                            <td>
-                                <span v-if="path.summary">{{ path.summary }}</span>
-                                <span v-else-if="path.operations && path.operations.length === 1">{{ path.operations[0]?.summary }}</span>
-                            </td>
                             <td>
                                 <router-link v-for="operation in operations(path)" :key="operation.method" @click.stop class="row-link" :to="route.httpOperation(props.service, path, operation)">
                                     <span :title="operationTitle(operation)" class="badge operation me-1" :class="operationCssClass(operation)">
@@ -229,11 +215,24 @@ function operationCssClass(operation: HttpOperationInfo): string {
                                     </span>
                                 </router-link>
                             </td>
+                            <td>
+                                <pin-button class="float-end" :to="route.httpPath(props.service, path)" :label="path.path" />
+                                <router-link @click.stop class="row-link" data-row-target :to="route.httpPath(props.service, path)">
+                                    {{ path.path }}
+                                </router-link>
+                            </td>
+                            <td>
+                                <span v-if="path.summary">{{ path.summary }}</span>
+                                <span v-else-if="path.operations && path.operations.length === 1">{{ path.operations[0]?.summary }}</span>
+                            </td>
                             <td class="text-center">{{ lastRequest(path) }}</td>
                             <td class="text-center">
                                 <span>{{ requests(path) }}</span>
                                 <span> / </span>
                                 <span v-bind:class="{'text-danger': errors(path) > 0}">{{ errors(path) }}</span>
+                            </td>
+                            <td v-if="hasDeprecated">
+                                <span v-if="allOperationsDeprecated(path)"><span class="bi bi-exclamation-triangle-fill yellow"></span> deprecated</span>
                             </td>
                         </tr>
                     </tbody>

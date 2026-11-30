@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"mokapi/engine/common"
+	"mokapi/engine/enginetest"
 	"mokapi/ldap"
 	"mokapi/ldap/ldaptest"
 	"mokapi/providers/directory"
@@ -20,7 +21,7 @@ import (
 
 type slowEmitter struct{}
 
-func (e *slowEmitter) EmitLdap(_ *ldap.SearchRequest, _ *ldap.SearchResponse) []*common.Action {
+func (e *slowEmitter) EmitLdap(_ *common.LdapEvent) []*common.Action {
 	time.Sleep(10 * time.Millisecond)
 	return []*common.Action{{Duration: 1}}
 }
@@ -94,7 +95,7 @@ func TestDirectory_LogDurationIsWrittenAfterPush(t *testing.T) {
 				"user2": {Dn: "cn=user2,dc=foo,dc=com"},
 			})}
 			sm := newLdapStoreManager(10)
-			h := directory.NewHandler(cfg, nil, sm)
+			h := directory.NewHandler(cfg, enginetest.NewEngine(), sm)
 
 			ctx := monitor.NewLdapContext(context.WithValue(context.Background(), "time", time.Now().Add(-time.Second)), monitor.NewLdap())
 			rw := &responseReader{ResponseRecorder: ldaptest.NewRecorder(), sm: sm}

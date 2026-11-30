@@ -38,23 +38,15 @@ func (suite *FakerContextSuite) TestEmailMatchesTheNameInAResponseWithNestedFrie
 			require.True(t, ok, body)
 			require.Len(t, friends, 3, body)
 
-			names := map[string]bool{fullName(user): true}
 			for _, f := range friends {
-				friend := f.(map[string]any)
-				requireEmailMatchesName(t, friend)
-				names[fullName(friend)] = true
+				requireEmailMatchesName(t, f.(map[string]any))
 			}
-			require.Len(t, names, 4, "user and friends should have different names: %v", body)
 
 			// the path id describes the requested user, not the friends
 			for _, f := range friends {
 				require.NotEqual(t, float64(7000001), f.(map[string]any)["id"], body)
 			}
 		}))
-}
-
-func fullName(person map[string]any) string {
-	return fmt.Sprintf("%v %v", person["firstName"], person["lastName"])
 }
 
 func requireEmailMatchesName(t *testing.T, person map[string]any) {

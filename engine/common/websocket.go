@@ -64,23 +64,23 @@ type WebsocketChannelConn interface {
 }
 
 type WebsocketClientConn interface {
-	Send(message any)
+	Send(message any) error
 }
 
-func (c *WebsocketEventClient) Send(message any) {
-	c.Conn.Send(message)
+func (c *WebsocketEventClient) Send(message any) error {
+	return c.Conn.Send(message)
 }
 
-func (c *WebsocketConnectEvent) Reply(message any) {
-	c.Conn.Send(message)
+func (c *WebsocketConnectEvent) Reply(message any) error {
+	return c.Conn.Send(message)
 }
 
-func (c *WebsocketCloseEvent) Reply(message any) {
-	c.Conn.Send(message)
+func (c *WebsocketCloseEvent) Reply(message any) error {
+	return c.Conn.Send(message)
 }
 
-func (c *WebsocketMessageEvent) Reply(message any) {
-	c.Conn.Send(message)
+func (c *WebsocketMessageEvent) Reply(message any) error {
+	return c.Conn.Send(message)
 }
 
 func (c *WebsocketEvent) Broadcast(message any) error {

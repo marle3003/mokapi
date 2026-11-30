@@ -40,10 +40,13 @@ describe('Requests', () => {
     expect(links[0].getAttribute('href')).toBe(router.resolve({ name: 'ldapRequest', params: { id: search } }).href)
   })
 
-  it('shows a message in the panel for a request that is gone', async () => {
+  it('shows the not found state in the panel for a request that is gone', async () => {
     const { requests, rows } = await mountRequests('?request=00000000-0000-4000-8000-000000000000')
 
-    expect(text(requests.get('[aria-label="Request details"]').element)).toContain('LDAP Request not found')
+    const panelText = text(requests.get('[aria-label="Request details"]').element)
+    expect(panelText).toContain('LDAP request not found')
+    expect(panelText).toContain('Event store size')
+    expect(panelText).not.toContain('Open as tab')
     expect(rows()).toHaveLength(12)
   })
 })

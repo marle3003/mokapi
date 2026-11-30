@@ -1,0 +1,43 @@
+openapi: 3.0.0
+info:
+  title: Sensor Gateway
+  version: 1.0.0
+servers:
+  - url: http://localhost:__HTTP__
+paths:
+  /motion:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sensorId, detected]
+              properties:
+                sensorId: { type: string }
+                detected: { type: boolean }
+      responses:
+        '204':
+          description: Motion published to MQTT
+  /devices/status:
+    delete:
+      description: Removes the retained status
+      responses:
+        '204':
+          description: Retained status removed
+  /sensors/battery/invalid:
+    post:
+      description: Publishes a battery reading that doesn't match the schema, on purpose
+      responses:
+        '204':
+          description: Reading published without validation
+  /sim/ready:
+    get:
+      description: Test-only, answers 'ready' once the script is loaded
+      responses:
+        '200':
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]

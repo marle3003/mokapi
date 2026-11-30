@@ -73,10 +73,13 @@ describe('KafkaMessages', () => {
     expect(links[0].getAttribute('href')).toBe(router.resolve({ name: 'kafkaMessage', params: { id: newId(1) } }).href)
   })
 
-  it('shows a message in the panel for a message that is gone', async () => {
+  it('shows the not found state in the panel for a message that is gone', async () => {
     const { messages, rows } = await mountMessages(true, '?message=00000000-0000-4000-8000-000000000000')
 
-    expect(text(messages.get('[aria-label="Message details"]').element)).toContain('Kafka Message not found')
+    const panelText = text(messages.get('[aria-label="Message details"]').element)
+    expect(panelText).toContain('Kafka message not found')
+    expect(panelText).toContain('Event store size')
+    expect(panelText).not.toContain('Open as tab')
     expect(rows()).toHaveLength(12)
   })
 })

@@ -11,7 +11,6 @@ import (
 	"mokapi/kafka/metaData"
 	"mokapi/kafka/produce"
 	"mokapi/providers/asyncapi3/kafka/store"
-	"mokapi/schema/json/generator"
 	"mokapi/try"
 	"net/http"
 	"strings"
@@ -32,10 +31,6 @@ func (suite *KafkaSuite) SetupSuite() {
 	cfg.Api.Search.InMemory = true
 	cfg.Api.Search.NumIndexWorker = 1
 	suite.initCmd(cfg)
-}
-
-func (suite *KafkaSuite) SetupTest() {
-	generator.Seed(11)
 }
 
 func (suite *KafkaSuite) TestApi() {

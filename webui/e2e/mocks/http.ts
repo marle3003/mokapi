@@ -699,6 +699,43 @@ export const apps = [
                 ]
             },
             {
+                // six methods: their badges must wrap inside the narrow Operations column
+                path: "/books/{id}",
+                status: 'valid',
+                operations: [
+                    {
+                        method: "get",
+                        operationId: "getBook",
+                        status: 'valid',
+                    },
+                    {
+                        method: "put",
+                        operationId: "putBook",
+                        status: 'valid',
+                    },
+                    {
+                        method: "patch",
+                        operationId: "patchBook",
+                        status: 'valid',
+                    },
+                    {
+                        method: "delete",
+                        operationId: "deleteBook",
+                        status: 'valid',
+                    },
+                    {
+                        method: "head",
+                        operationId: "headBook",
+                        status: 'valid',
+                    },
+                    {
+                        method: "options",
+                        operationId: "optionsBook",
+                        status: 'valid',
+                    },
+                ]
+            },
+            {
                 path: "/users",
                 status: 'valid',
                 operations: [

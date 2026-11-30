@@ -1310,3 +1310,79 @@ func TestImapHandler(t *testing.T) {
 		})
 	}
 }
+
+// newHandlerWithMail returns a logged in handler with INBOX selected that contains msg as message 1.
+func newHandlerWithMail(t *testing.T, msg *smtp.Message) (*mail.Handler, context.Context) {
+	cfg := &mail.Config{
+		Mailboxes: map[string]*mail.MailboxConfig{
+			"alice@mokapi.io": {Username: "alice", Password: "foo"},
+		},
+	}
+	ctx := imap.NewClientContext(context.Background(), "127.0.0.1:84793")
+	s := mail.NewStore(cfg)
+	h := mail.NewHandler(cfg, s, enginetest.NewEngine(), &eventstest.Handler{})
+	require.NoError(t, h.Login("alice", "foo", ctx))
+	_, err := h.Select("Inbox", false, ctx)
+	require.NoError(t, err)
+
+	mb, _ := s.Mailbox("alice@mokapi.io")
+	inbox := mb.Folders["INBOX"]
+	inbox.Messages = append(inbox.Messages, &mail.Mail{UId: 1, Message: msg})
+	return h, ctx
+}
+
+func fetchBodySection(t *testing.T, h *mail.Handler, ctx context.Context, section imap.FetchBodySection) *imaptest.BodyRecorder {
+	r := &imaptest.FetchRecorder{}
+	err := h.Fetch(&imap.FetchRequest{
+		Sequence: imap.IdSet{Ids: []imap.Set{imap.IdNum(1)}},
+		Options:  imap.FetchOptions{Body: []imap.FetchBodySection{section}},
+	}, r, ctx)
+	require.NoError(t, err)
+	require.Len(t, r.Messages, 1)
+	require.Len(t, r.Messages[0].Body, 1)
+	return r.Messages[0].Body[0]
+}
+
+func helloMessage() *smtp.Message {
+	return &smtp.Message{
+		Subject:     "Hello",
+		From:        []smtp.Address{{Address: "bob@mokapi.io"}},
+		To:          []smtp.Address{{Address: "alice@mokapi.io"}},
+		MessageId:   "<1@mokapi.io>",
+		ContentType: "text/plain",
+		Body:        "Hello World",
+	}
+}
+
+// RFC 3501 6.4.5: BODY[] (empty section) is the entire RFC 822 message, headers included.
+func TestImapHandler_Fetch_BodyEmptySection_ContainsHeaders(t *testing.T) {
+	h, ctx := newHandlerWithMail(t, helloMessage())
+
+	body := fetchBodySection(t, h, ctx, imap.FetchBodySection{})
+
+	require.Equal(t, "Hello", body.Headers["subject"], "headers are part of BODY[]")
+	require.Equal(t, "Hello World", body.Body)
+}
+
+func TestImapHandler_Fetch_BodyEmptySection_SameHeadersAsHeaderSection(t *testing.T) {
+	msg := helloMessage()
+	msg.Headers = map[string]string{"x-custom": "foo"}
+	h, ctx := newHandlerWithMail(t, msg)
+
+	full := fetchBodySection(t, h, ctx, imap.FetchBodySection{})
+	header := fetchBodySection(t, h, ctx, imap.FetchBodySection{Specifier: "header"})
+
+	require.Equal(t, header.Headers, full.Headers)
+	require.Equal(t, "foo", full.Headers["x-custom"])
+}
+
+func TestImapHandler_Fetch_BodyEmptySection_StandardHeaderNotDuplicated(t *testing.T) {
+	msg := helloMessage()
+	msg.Headers = map[string]string{"Subject": "ignored"}
+	h, ctx := newHandlerWithMail(t, msg)
+
+	body := fetchBodySection(t, h, ctx, imap.FetchBodySection{})
+
+	require.Equal(t, "Hello", body.Headers["subject"])
+	require.NotContains(t, body.Headers, "Subject", "the additional header must not repeat a standard header")
+}

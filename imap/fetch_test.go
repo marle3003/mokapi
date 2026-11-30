@@ -771,6 +771,139 @@ func TestFetch_Response(t *testing.T) {
 	}
 }
 
+// RFC 3501: a single fetch attribute may be sent without parentheses.
+// parsedFetchRequest sends request to a server and returns the FetchRequest the handler received.
+func parsedFetchRequest(t *testing.T, request string) *imap.FetchRequest {
+	var got *imap.FetchRequest
+	p := try.GetFreePort()
+	s := &imap.Server{
+		Addr: fmt.Sprintf(":%v", p),
+		Handler: &imaptest.Handler{
+			FetchFunc: func(request *imap.FetchRequest, response imap.FetchResponse, session map[string]interface{}) error {
+				got = request
+				return nil
+			},
+		},
+	}
+	defer s.Close()
+	go func() {
+		_ = s.ListenAndServe()
+	}()
+
+	c := imap.NewClient(fmt.Sprintf("localhost:%v", p))
+	defer func() { _ = c.Close() }()
+	_, err := c.Dial()
+	require.NoError(t, err)
+	require.NoError(t, c.PlainAuth("", "bob", "password"))
+
+	_, err = c.Send(request)
+	require.NoError(t, err)
+
+	require.NotNil(t, got)
+	return got
+}
+
+func TestServer_Fetch_SingleAttributeWithoutParentheses(t *testing.T) {
+	testcases := []struct {
+		request string
+		peek    bool
+	}{
+		{request: "FETCH 1 BODY[]"},
+		{request: "FETCH 1 BODY.PEEK[]", peek: true},
+	}
+
+	for _, tc := range testcases {
+		tc := tc
+		t.Run(tc.request, func(t *testing.T) {
+			got := parsedFetchRequest(t, tc.request)
+			require.False(t, got.Options.BodyStructure, "BODY[] is not BODYSTRUCTURE")
+			require.Len(t, got.Options.Body, 1)
+			require.Equal(t, "", got.Options.Body[0].Specifier)
+			require.Nil(t, got.Options.Body[0].Parts)
+			require.Equal(t, tc.peek, got.Options.Body[0].Peek)
+		})
+	}
+}
+
+func TestServer_Fetch_ParseAttributes(t *testing.T) {
+	testcases := []struct {
+		request string
+		test    func(t *testing.T, o imap.FetchOptions)
+	}{
+		{
+			request: "fetch 1 body[]",
+			test: func(t *testing.T, o imap.FetchOptions) {
+				require.Len(t, o.Body, 1)
+				require.False(t, o.Body[0].Peek)
+				require.False(t, o.BodyStructure)
+			},
+		},
+		{
+			request: "FETCH 1 body.peek[header]",
+			test: func(t *testing.T, o imap.FetchOptions) {
+				require.Len(t, o.Body, 1)
+				require.True(t, o.Body[0].Peek)
+				require.Equal(t, "header", o.Body[0].Specifier)
+			},
+		},
+		{
+			request: "FETCH 1 BODY[]<0.100>",
+			test: func(t *testing.T, o imap.FetchOptions) {
+				require.Len(t, o.Body, 1)
+				require.Equal(t, imap.BodyPart{Offset: 0, Limit: 100}, *o.Body[0].Partially)
+			},
+		},
+		{
+			request: "FETCH 1 BODY",
+			test: func(t *testing.T, o imap.FetchOptions) {
+				require.True(t, o.BodyStructure)
+				require.Empty(t, o.Body)
+			},
+		},
+		{
+			request: "FETCH 1 FAST",
+			test: func(t *testing.T, o imap.FetchOptions) {
+				require.Equal(t, imap.FetchOptions{Flags: true, InternalDate: true, RFC822Size: true}, o)
+			},
+		},
+		{
+			request: "fetch 1 all",
+			test: func(t *testing.T, o imap.FetchOptions) {
+				require.Equal(t, imap.FetchOptions{Flags: true, InternalDate: true, RFC822Size: true, Envelope: true}, o)
+			},
+		},
+		{
+			request: "FETCH 1 FULL",
+			test: func(t *testing.T, o imap.FetchOptions) {
+				require.Equal(t, imap.FetchOptions{Flags: true, InternalDate: true, RFC822Size: true, Envelope: true, BodyStructure: true}, o)
+			},
+		},
+		{
+			request: "FETCH 1 (UID FLAGS INTERNALDATE RFC822.SIZE BODYSTRUCTURE BODY.PEEK[] BODY[TEXT])",
+			test: func(t *testing.T, o imap.FetchOptions) {
+				require.True(t, o.UID)
+				require.True(t, o.Flags)
+				require.True(t, o.InternalDate)
+				require.True(t, o.RFC822Size)
+				require.True(t, o.BodyStructure)
+				require.Len(t, o.Body, 2)
+				require.True(t, o.Body[0].Peek)
+				require.Equal(t, "", o.Body[0].Specifier)
+				require.False(t, o.Body[1].Peek)
+				require.Equal(t, "text", o.Body[1].Specifier)
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		tc := tc
+		t.Run(tc.request, func(t *testing.T) {
+			got := parsedFetchRequest(t, tc.request)
+			tc.test(t, got.Options)
+		})
+	}
+}
+
 func num(i int) imap.IdSet {
 	s := &imap.Range{}
 	s.Start.Value = uint32(i)

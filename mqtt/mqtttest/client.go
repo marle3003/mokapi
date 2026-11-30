@@ -62,6 +62,8 @@ func (c *Client) Recv() (*mqtt.Message, error) {
 		return nil, err
 	}
 
+	// Send leaves a short deadline behind, a client waiting for a pushed message needs its own
+	_ = c.conn.SetReadDeadline(time.Now().Add(c.Timeout))
 	res := &mqtt.Message{}
 	err := res.Read(c.conn, c.ctx)
 	return res, err

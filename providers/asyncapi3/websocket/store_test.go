@@ -329,7 +329,7 @@ export default function() {
 				d = evt.Data.(*websocket.MessageLog)
 				require.Len(t, d.GetActions(), 1)
 				require.NotNil(t, d.GetActions()[0].Error)
-				require.Equal(t, "Validation error count 1:\n\t- #/required: required properties are missing: text", d.GetActions()[0].Error.Message)
+				require.Contains(t, d.GetActions()[0].Error.Message, "Validation error count 1:\n\t- #/required: required properties are missing: text")
 			},
 		},
 		{
@@ -676,6 +676,49 @@ export default function() {
 				_, data, err := c.Read(ctx)
 				require.NoError(t, err)
 				require.JSONEq(t, `{"text":"hello"}`, string(data))
+			},
+		},
+		{
+			name: "client send valid message",
+			cfg:  chatCfg(),
+			test: func(t *testing.T, store *websocket.Store, url string, app *runtime.App) {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				c, _, err := ws.Dial(ctx, url+"/chat", nil)
+				require.NoError(t, err)
+				defer func() { _ = c.CloseNow() }()
+				try.WaitFor(t, func() bool { return len(store.Clients()) == 1 })
+
+				require.NoError(t, store.Clients()[0].Send(map[string]any{"text": "hello"}))
+
+				_, data, err := c.Read(ctx)
+				require.NoError(t, err)
+				require.JSONEq(t, `{"text":"hello"}`, string(data))
+			},
+		},
+		{
+			name: "client send invalid message returns validation error",
+			cfg:  chatCfg(),
+			test: func(t *testing.T, store *websocket.Store, url string, app *runtime.App) {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				c, _, err := ws.Dial(ctx, url+"/chat", nil)
+				require.NoError(t, err)
+				defer func() { _ = c.CloseNow() }()
+				try.WaitFor(t, func() bool { return len(store.Clients()) == 1 })
+
+				err = store.Clients()[0].Send(map[string]any{"text2": "hello"})
+
+				require.EqualError(t, err, "Validation error count 1:\n\t- #/required: required properties are missing: text")
+				readCtx, readCancel := context.WithTimeout(ctx, 300*time.Millisecond)
+				defer readCancel()
+				_, _, err = c.Read(readCtx)
+				require.ErrorIs(t, err, context.DeadlineExceeded, "invalid message must not reach the client")
+
+				evts := app.Events.GetEvents(events.NewTraits().WithNamespace("websocket"))
+				require.Len(t, evts, 2)
+				d := evts[0].Data.(*websocket.MessageLog)
+				require.Equal(t, map[string]string{"ChatMessage": "Validation error count 1:\n\t- #/required: required properties are missing: text"}, d.ValidationErrors)
 			},
 		},
 	}

@@ -364,3 +364,128 @@ func TestPartition_Record(t *testing.T) {
 		require.Nil(t, p.Record(-1))
 	})
 }
+
+// newIdempotentPartition returns a partition of a store with one registered producer. The
+// returned counter holds how often the handlers ran.
+func newIdempotentPartition(t *testing.T) (p *Partition, producer ProducerState, handlerRuns *int) {
+	s := NewEmpty(nil, nil, nil)
+	producer = s.registerProducer()
+	handlerRuns = new(int)
+	p = newPartition(
+		0,
+		[]*Broker{{Id: 1}},
+		func(log *KafkaMessageLog, traits events.Traits) {},
+		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			*handlerRuns++
+			return nil
+		},
+		&Topic{Name: "foo", s: s},
+	)
+	return
+}
+
+func producerRecord(producer ProducerState, sequence int32) *kafka.Record {
+	return &kafka.Record{
+		Time:           time.Now(),
+		Key:            kafka.NewBytes([]byte("key")),
+		Value:          kafka.NewBytes([]byte("value")),
+		ProducerId:     producer.ProducerId,
+		ProducerEpoch:  producer.ProducerEpoch,
+		SequenceNumber: sequence,
+	}
+}
+
+func TestPartition_Write_DuplicateBatch(t *testing.T) {
+	p, producer, handlerRuns := newIdempotentPartition(t)
+	batch := kafka.RecordBatch{Records: []*kafka.Record{producerRecord(producer, 0)}}
+	_, err := p.Write(batch)
+	require.NoError(t, err)
+
+	wr, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{producerRecord(producer, 0)}})
+
+	require.NoError(t, err)
+	require.Equal(t, kafka.DuplicateSequenceNumber, wr.ErrorCode)
+	require.Equal(t, int64(1), p.Offset())
+	require.Equal(t, 1, *handlerRuns, "retry must not run the handlers again")
+}
+
+func TestPartition_Write_SecondBatchWithMultipleRecords(t *testing.T) {
+	p, producer, _ := newIdempotentPartition(t)
+	_, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{producerRecord(producer, 0), producerRecord(producer, 1)}})
+	require.NoError(t, err)
+
+	wr, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{producerRecord(producer, 2), producerRecord(producer, 3)}})
+
+	require.NoError(t, err)
+	require.Equal(t, kafka.None, wr.ErrorCode)
+	require.Equal(t, int64(4), p.Offset())
+	require.Equal(t, int32(3), p.producers[producer.ProducerId].LastSequence)
+}
+
+func TestPartition_Write_OutOfOrderSequence(t *testing.T) {
+	p, producer, _ := newIdempotentPartition(t)
+
+	wr, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{producerRecord(producer, 1)}})
+
+	require.NoError(t, err)
+	require.Equal(t, kafka.OutOfOrderSequenceNumber, wr.ErrorCode)
+	require.Equal(t, "expected sequence number 0 but got 1", wr.ErrorMessage)
+	require.Equal(t, int64(0), p.Offset())
+}
+
+func TestPartition_Write_UnknownProducerId(t *testing.T) {
+	p, producer, handlerRuns := newIdempotentPartition(t)
+	producer.ProducerId = 42
+
+	wr, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{producerRecord(producer, 0)}})
+
+	require.NoError(t, err)
+	require.Equal(t, kafka.InvalidProducerIdMapping, wr.ErrorCode)
+	require.Equal(t, int64(0), p.Offset())
+	require.Equal(t, 0, *handlerRuns)
+}
+
+func TestPartition_Write_InvalidProducerEpoch(t *testing.T) {
+	p, producer, handlerRuns := newIdempotentPartition(t)
+	producer.ProducerEpoch = 5
+
+	wr, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{producerRecord(producer, 0)}})
+
+	require.NoError(t, err)
+	require.Equal(t, kafka.InvalidProducerEpoch, wr.ErrorCode)
+	require.Equal(t, int64(0), p.Offset())
+	require.Equal(t, 0, *handlerRuns)
+}
+
+// A batch is committed as a whole: handlers of earlier records have run, but nothing is stored
+// and the producer state does not advance, so the client can retry the batch.
+func TestPartition_Write_RejectedLastRecord(t *testing.T) {
+	p, producer, handlerRuns := newIdempotentPartition(t)
+	p.Topic.config.Store(&asyncapi3.Channel{Bindings: &asyncapi3.ChannelBindings{
+		Kafka: asyncapi3.TopicBindings{ValueSchemaValidation: new(true)},
+	}})
+	p.validator.Store(&validator{
+		validators: []recordValidator{
+			&messageValidator{
+				messageId: "message-foo-id",
+				payload: &schemaValidator{
+					parser:      &parser.Parser{Schema: schematest.New("string")},
+					contentType: "application/json",
+				},
+			},
+		}})
+	valid := producerRecord(producer, 0)
+	valid.Value = kafka.NewBytes([]byte(`"ok"`))
+	invalid := producerRecord(producer, 1)
+	invalid.Value = kafka.NewBytes([]byte(`12`))
+
+	wr, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{valid, invalid}})
+
+	require.NoError(t, err)
+	require.Equal(t, kafka.InvalidRecord, wr.ErrorCode)
+	require.Len(t, wr.Records, 1)
+	require.Equal(t, int32(1), wr.Records[0].BatchIndex)
+	require.Equal(t, int64(0), p.Offset())
+	require.NotContains(t, p.producers, producer.ProducerId)
+	require.Equal(t, 1, *handlerRuns)
+}

@@ -1,5 +1,6 @@
 import { test, expect } from '../models/fixture-dashboard'
 import { DashboardModel } from '../models/dashboard'
+import { layoutLocators } from '../models/layout'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { getCellByColumnName } from '../helpers/table'
 import { useMqttMessages } from '../components/mqtt'
@@ -11,6 +12,7 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
         await page.goto('/dashboard-demo')
     }
     const { sidebar } = new DashboardModel(page)
+    const { breadcrumb } = layoutLocators(page)
     const { openFullView } = useMqttMessages(page)
 
     await test.step('Verify Dashboard', async () => {
@@ -71,8 +73,7 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
                 await expect(page.getByLabel('Type of API')).toHaveText('MQTT');
                 await expect(messages.locator('tbody tr')).toHaveCount(1);
 
-                // the new layout has no breadcrumb: back to the topic page
-                await page.goBack();
+                await breadcrumb.getByRole('link', { name: 'sensors/{sensorId}/data' }).click();
 
             });
 

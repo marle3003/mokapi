@@ -131,7 +131,7 @@ func (m *Mokapi) on(l *lua.LState) int {
 	case "smtp":
 		m.host.OnMail(common.MailFilter{}, fn, common.EventArgs{Tags: args.Tags})
 	case "ldap":
-		m.host.OnLdap(common.LdapFilter{}, fn, common.EventArgs{Tags: args.Tags})
+		m.host.OnLdap(common.LdapFilter{Operation: common.LdapSearch}, fn, common.EventArgs{Tags: args.Tags})
 	default:
 		log.Error(fmt.Errorf("unknown event: %s", evt))
 	}

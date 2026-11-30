@@ -7,9 +7,11 @@ import { useRequestEvent } from '@/composables/request-event';
 import RequestCards from '../log/RequestCards.vue';
 import RequestHead from './requests/RequestHead.vue';
 import { kafkaRequestTypes } from './requests/request-types';
+import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb';
 
 const route = useRoute();
 const { event, data, isLoading } = useRequestEvent<KafkaRequestLog>(() => route.params.id as string)
+useBreadcrumb(() => event.value ? eventBreadcrumb('kafka', event.value.traits, route, 'Request') : [])
 const type = computed(() => data.value ? kafkaRequestTypes[data.value.header.requestKey] : undefined)
 </script>
 

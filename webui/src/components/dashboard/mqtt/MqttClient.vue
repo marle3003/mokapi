@@ -6,10 +6,13 @@ import Message from '../../Message.vue';
 import MqttMessages from './MqttMessages.vue'
 import MqttRequests from './MqttRequests.vue'
 import { useMqtt } from '@/composables/mqtt';
+import { useBreadcrumb } from '@/composables/breadcrumb';
 
 const route = useRoute();
 const { formatAddress, fromatVersion } = useMqtt();
 const { dashboard } = useDashboard();
+
+useBreadcrumb(() => route.params.clientId ? [{ text: route.params.clientId.toString() }] : [])
 
 const serviceName = route.params.service!.toString();
 const clientId = route.params.clientId!.toString();

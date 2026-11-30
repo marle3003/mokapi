@@ -44,7 +44,7 @@ names of the matching APIs. To fix it, set the API's `info.title`:
 // .storybook/preview.ts, a story file or a single story
 export default {
   parameters: {
-    mokapi: { api: 'Profile API' },
+    mokapi: { api: 'Shop API' },
   },
 };
 ```
@@ -131,6 +131,29 @@ isn't read as "complete", see [Toolbar](#toolbar). Mokapi describes the checks i
 Requires Mokapi 0.60.0. With an older Mokapi, the panel shows a notice, see
 [Notices](#notices).
 
+In this story the mock returns only `id` and `status` of an order:
+
+```ts
+export const Partial = {
+  parameters: {
+    mokapi: { partial: true },
+    msw: {
+      handlers: [
+        http.get('/orders/:id', () => HttpResponse.json({ id: 1, status: 'in_transit' })),
+      ],
+    },
+  },
+};
+```
+
+The panel shows the `PARTIAL` badge and the partial line in its toolbar.
+
+<img src="/docs/integrations/storybook/partial.png" width="700" alt="Partial story: the mock contains only id and status, the Mokapi panel shows the PARTIAL badge and the line Partial responses: missing properties are not checked" />
+
+The properties the body does contain are still checked. The `PartialInvalid` story is the `Partial` example above with one change: it returns `status: 'shipped'`, which the enum doesn't list. The panel shows the `WARN` badge together with the partial line.
+
+<img src="/docs/integrations/storybook/partial-invalid.png" width="700" alt="PartialInvalid story: the Mokapi panel shows the WARN badge and the line Partial responses: missing properties are not checked, and the response is invalid with the error value 'shipped' does not match one in the enumeration [pending, in_transit, delivered]" />
+
 ## Panel and badge
 
 The **Mokapi** panel shows the responses of the selected story since it was
@@ -150,22 +173,36 @@ has:
 
 - A report badge: `PASS`, `PARTIAL`, `WARN`, `FAIL`, `SKIP` or `WAIT`. Hover it to see the
   test mode of the story. See the table below.
-- A headline in bold, only for `WARN`, `FAIL` and `SKIP`. For `WARN` and `FAIL` it
-  is the headline of the [error message](/docs/integrations/storybook/failing-stories.md#error-message), for example
-  `1 response does not match the contract.` For `SKIP` it is
-  `No response was checked against the contract.`, or the message about the
-  missing MSW worker if `context.msw` is not set, or the message about a handler
-  that did not answer in time.
-- The counts in one line, for example
-  `2 responses validated, 1 valid, 1 invalid`. The line counts all entries since
-  the story was mounted and updates as results come in. Kinds that don't occur
-  are left out (`valid`, `invalid`, `not in contract`, `Mokapi not reachable`).
+- A headline in bold, only for `WARN`, `FAIL` and `SKIP`. With an invalid response
+  it is the headline of the [error message](/docs/integrations/storybook/failing-stories.md#error-message), for example
+  `1 response does not match the contract.` Without one, it is a short headline
+  for the first notice, see the table below. For `SKIP` without such a notice it
+  is `No response was checked against the contract.`
 - The line `Partial responses: missing properties are not checked.`, only while
   the story validates with [partial responses](#partial-responses). It is shown
-  in every state, also next to `WARN` and `FAIL`.
-- On the right: the **Rerun** icon button, a help icon that opens the
-  [addon documentation](https://mokapi.io/docs/integrations/storybook), and a
-  link to the Mokapi dashboard.
+  in every state, also with `WARN` and `FAIL`, in its own row below the badge
+  and the icons.
+- On the right: three icon buttons. **Rerun** runs the validation again, the
+  help icon opens the
+  [addon documentation](https://mokapi.io/docs/integrations/storybook), and
+  **Open Mokapi dashboard** opens the dashboard in a new tab. A long headline
+  wraps next to the icons.
+
+The full message of the notice, with its hint, is the first row below the
+toolbar. The headline only names the problem:
+
+| Notice | Headline in the toolbar |
+|--------|-------------------------|
+| Mokapi not reachable | `Mokapi is not reachable.` |
+| Mokapi too old (endpoint missing or no partial support) | `Mokapi needs an update.` |
+| Invalid configuration | `Invalid Mokapi configuration.` |
+| Mokapi did not answer in time | `Mokapi validation timed out.` |
+| MSW handler did not answer in time (`SKIP`) | `No response from the MSW handler.` |
+| MSW worker missing (`SKIP`) | `MSW worker not found.` |
+
+A result that has no notice rows, such as the failed result of a
+[test run](/docs/integrations/storybook/failing-stories.md#results-of-run-tests), shows the full
+text in the toolbar instead, so nothing is lost.
 
 The badge depends on the test mode of the story, see
 [Failing stories](/docs/integrations/storybook/failing-stories.md):
@@ -248,9 +285,9 @@ on the right. The result is one of these:
 | Mokapi not reachable   | empty circle | The request to Mokapi failed. The entry shows the URL and a hint to `dashboardUrl` |
 
 In valid and invalid entries, the URL of the request (for example
-`/api/profile/1`) links to the page of the operation Mokapi matched in the Mokapi
+`/orders/1`) links to the page of the operation Mokapi matched in the Mokapi
 dashboard and opens in a new tab. The method badge in front of it is not part of
-the link. Hover the link to see the operation, for example `GET /profile/{id}`.
+the link. Hover the link to see the operation, for example `GET /orders/{id}`.
 Entries that are not in the contract or not reachable have no link.
 
 The method is a badge with the method in upper case, colored by method:
@@ -280,6 +317,17 @@ Client error or Server error. For a code outside 100-599 (for example `0` for
 `HttpResponse.error()`), the tooltip shows only the code. A method and a status
 can have the same color, for example `GET` and a 3xx status are both blue. The
 time is `HH:mm:ss` in the time zone of your browser.
+
+The panel below shows three requests of one story: a valid response, an invalid
+one and a request that is not in the contract.
+
+<img src="/docs/integrations/storybook/panel-entries.png" width="700" alt="Mokapi panel of the Order page story with three entries: a valid GET /orders/1, an invalid GET /orders/2 with the enum error and GET /v1/orders/1, which is not in the contract" />
+
+An invalid request is listed like an invalid response, with the location
+`request.body`. In the Request bug story, the form sends `quantity` as a string
+and no `currency`:
+
+<img src="/docs/integrations/storybook/request-invalid.png" width="700" alt="Mokapi panel of the Request bug story: the POST /orders entry is invalid, with the error invalid type, expected integer but got string at request.body" />
 
 Under each entry, **Request / Response** is collapsed. Its **Request** heading
 shows the method badge and its **Response** heading shows the status badge. Open

@@ -1,0 +1,39 @@
+openapi: 3.0.0
+info:
+  title: LDAP Script Control
+  version: 1.0.0
+servers:
+  - url: http://127.0.0.1:__HTTP__
+paths:
+  /sim/ready:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /received:
+    get:
+      description: Every LDAP request the handlers of script.js have seen
+      responses:
+        '200':
+          description: The recorded requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+  /constants:
+    get:
+      description: ResultCode and SearchScope of the module mokapi/ldap
+      responses:
+        '200':
+          description: The constants as the script sees them
+          content:
+            application/json:
+              schema:
+                type: object

@@ -48,7 +48,7 @@ test.describe('MQTT message log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}${serviceLog}?message=00000000-0000-4000-8000-000000000000`)
 
         const log = new MqttMessageLogModel(page)
-        await expect(log.panel.element.getByText('MQTT Message not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'MQTT message not found' })).toBeVisible()
     })
 
     test('the Topic chip with the name of the template matches its instances', async ({ page }) => {

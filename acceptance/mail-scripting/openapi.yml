@@ -1,0 +1,23 @@
+openapi: 3.0.0
+info:
+  title: Backend
+  version: 1.0.0
+servers:
+  - url: http://localhost:__HTTP__
+paths:
+  /password-reset:
+    post:
+      description: Starts a password reset, the backend notifies the user by mail
+      responses:
+        '204':
+          description: Reset mail sent
+  /sim/ready:
+    get:
+      description: Test-only, answers 'ready' once the script is loaded
+      responses:
+        '200':
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]

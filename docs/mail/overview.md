@@ -17,6 +17,7 @@ With Mokapi's Mail configuration, you can:
 - Set up one or more SMTP and IMAP endpoints
 - Define user mailboxes with credentials and custom folders
 - Create rules to allow or block specific messages
+- Send, change and answer mails with [scripts](/docs/mail/scripting.md)
 - Test your application’s email flows in a consistent and repeatable way
 
 ``` box=info

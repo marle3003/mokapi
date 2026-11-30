@@ -1,6 +1,7 @@
 package directory
 
 import (
+	"mokapi/ldap"
 	"mokapi/sortedmap"
 	"sync"
 
@@ -21,7 +22,7 @@ func NewEntryStore() *EntryStore {
 }
 
 func newEntryMap() *sortedmap.LinkedHashMap[string, Entry] {
-	return &sortedmap.LinkedHashMap[string, Entry]{KeyNormalizer: normalizeDN}
+	return &sortedmap.LinkedHashMap[string, Entry]{KeyNormalizer: ldap.NormalizeDN}
 }
 
 func (s *EntryStore) Get(dn string) (Entry, bool) {

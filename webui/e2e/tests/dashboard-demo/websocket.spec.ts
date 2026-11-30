@@ -1,5 +1,6 @@
 import { test, expect } from '../models/fixture-dashboard'
 import { DashboardModel } from '../models/dashboard'
+import { layoutLocators } from '../models/layout'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { getCellByColumnName } from '../helpers/table'
 import { useWebsocketMessages } from '../components/websocket'
@@ -11,6 +12,7 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
         await page.goto('/dashboard-demo')
     }
     const { sidebar } = new DashboardModel(page)
+    const { breadcrumb } = layoutLocators(page)
     const { openFullView } = useWebsocketMessages(page)
 
     await test.step('Verify Dashboard', async () => {
@@ -73,8 +75,7 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
                 await expect(info.getByLabel('Type of API')).toHaveText('Websocket');
                 await expect(messages.locator('tbody tr')).toHaveCount(4);
 
-                // the new layout has no breadcrumb: back to the channel page
-                await page.goBack();
+                await breadcrumb.getByRole('link', { name: '/chats/{roomId}' }).click();
 
             });
 

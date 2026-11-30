@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { HttpRequestLogModel } from '../../models/http'
@@ -91,6 +91,17 @@ test.describe('HTTP request log: routes', () => {
     })
 })
 
+test.describe('HTTP request log: breadcrumb', () => {
+    test('the log of all services shows HTTP and Requests as breadcrumb', async ({ page }) => {
+        const { breadcrumb } = useRequestLog(page)
+        await page.goto(allServicesLog)
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Requests'])
+        await expect(breadcrumb.getByRole('link', { name: 'HTTP' })).toHaveAttribute('href', '/dashboard/http')
+        await expect(breadcrumb.getByRole('link', { name: 'Requests' })).toHaveCount(0)
+    })
+})
+
 test.describe('HTTP request log: tabs and selection', () => {
     test('selecting rows keeps one tab for the log', async ({ page }) => {
         const { tabs, log } = useRequestLog(page)
@@ -150,6 +161,18 @@ test.describe('HTTP request log: Requests sub tab', () => {
         await expect(page).toHaveURL(/\/dashboard\/http\/log\/Books%20API$/)
     })
 
+    test('the log tab opened with Open as tab shows HTTP, the service and Requests as breadcrumb', async ({ page }) => {
+        const { breadcrumb, log } = useRequestLog(page)
+        await page.goto('/dashboard/http/services/Books%20API#tab-requests')
+        await expect(log.rows).toHaveCount(12)
+
+        await page.getByRole('link', { name: 'Open as tab' }).click()
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Books API', 'Requests'])
+        await expect(breadcrumb.getByRole('link', { name: 'Books API' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Books%20API$/)
+        await expect(breadcrumb.getByRole('link', { name: 'HTTP' })).toHaveAttribute('href', '/dashboard/http')
+    })
+
     test('Paths does not show the log anymore', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto('/dashboard/http/services/Books%20API')
@@ -192,6 +215,37 @@ test.describe('HTTP request log: embedded logs keep the panel', () => {
     }
 })
 
+// Serves one request with other traits than the mock has (undefined removes a trait).
+async function patchRequestTraits(page: Page, requestId: string, traits: Record<string, string | undefined>) {
+    await page.route(`**/api/events/${requestId}`, async route => {
+        const event = await (await route.fetch()).json()
+        await route.fulfill({ json: { ...event, traits: { ...event.traits, ...traits } } })
+    })
+}
+
+// Serves one request with another URL than the mock has.
+async function patchRequestUrl(page: Page, requestId: string, url: string) {
+    await page.route(`**/api/events/${requestId}`, async route => {
+        const event = await (await route.fetch()).json()
+        event.data.request.url = url
+        await route.fulfill({ json: event })
+    })
+}
+
+// True if the first line of the text after the badge starts on the badge's line.
+async function textStartsOnBadgeLine(container: Locator) {
+    return container.evaluate(el => {
+        const badge = el.querySelector('.badge')!.getBoundingClientRect()
+        const text = el.querySelector('.break-anywhere')!
+        const range = document.createRange()
+        range.selectNodeContents(text)
+        const first = range.getClientRects()[0]
+        return first.top < badge.bottom
+    })
+}
+
+const longUrl = 'http://127.0.0.1:18080/books/' + 'verylongsegment'.repeat(12)
+
 test.describe('HTTP request log: detail panel', () => {
     test('a click on a row opens the panel with the summary and highlights the row', async ({ page }) => {
         const { log } = useRequestLog(page)
@@ -210,6 +264,108 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toContainText('201')
         await expect(log.panel.element).toContainText(await log.cell(row, 'Duration').innerText())
         await expect(log.panel.element).toContainText(await log.cell(row, 'Time').innerText())
+    })
+
+    test('the info card links the operation and the API', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        await expect(log.panel.element.getByText('Specification')).toHaveCount(0)
+        const operation = log.panel.element.getByRole('link', { name: 'POST /books' })
+        await expect(operation).toHaveAttribute('href', '/dashboard/http/services/Books%20API/books/post')
+        await expect(log.panel.element.getByRole('link', { name: 'Books API', exact: true }))
+            .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
+    })
+
+    test('a long path template stays inside the panel and the API moves below it', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        const path = '/books/{bookId}/chapters/{chapterId}/sections/{sectionId}/paragraphs/{paragraphId}/annotations/{annotationId}/revisions/{revisionId}'
+        await patchRequestTraits(page, id(11), { path })
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        const operation = log.panel.element.getByRole('link', { name: `POST ${path}` })
+        const api = log.panel.element.getByRole('link', { name: 'Books API', exact: true })
+        await expect(operation).toBeVisible()
+        const panelBox = (await log.panel.element.boundingBox())!
+        const operationBox = (await operation.boundingBox())!
+        const apiBox = (await api.boundingBox())!
+        expect(operationBox.x).toBeGreaterThanOrEqual(panelBox.x)
+        expect(operationBox.x + operationBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width)
+        const singleLineHeight = (await log.panel.element.getByRole('link', { name: 'Books API', exact: true }).boundingBox())!.height
+        expect(operationBox.height).toBeGreaterThan(singleLineHeight * 1.5)
+        expect(apiBox.y).toBeGreaterThanOrEqual(operationBox.y + operationBox.height)
+    })
+
+    test('the API keeps a gap to the operation link above it', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        const operation = (await log.panel.element.getByRole('link', { name: 'POST /books' }).boundingBox())!
+        const api = (await log.panel.element.getByText('API', { exact: true }).boundingBox())!
+        expect(api.y - (operation.y + operation.height)).toBeGreaterThanOrEqual(6)
+    })
+
+    test('a long URL starts on the line of the method badge', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await patchRequestUrl(page, id(11), longUrl)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        const url = log.panel.element.locator('.header p:not(.label)')
+        await expect(url).toContainText(longUrl)
+        expect(await textStartsOnBadgeLine(url)).toBe(true)
+    })
+
+    test('a long path template starts on the line of the method badge', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        const path = '/books/' + 'verylongsegment'.repeat(12)
+        await patchRequestTraits(page, id(11), { path })
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        const operation = log.panel.element.getByRole('link', { name: `POST ${path}` })
+        await expect(operation).toBeVisible()
+        expect(await textStartsOnBadgeLine(operation)).toBe(true)
+    })
+
+    test('in the full view a long URL starts on the line of the method badge', async ({ page }) => {
+        await patchRequestUrl(page, id(11), longUrl)
+        await page.goto(`/dashboard/http/requests/${id(11)}`)
+
+        const url = page.locator('.header p:not(.label)')
+        await expect(url).toContainText(longUrl)
+        expect(await textStartsOnBadgeLine(url)).toBe(true)
+    })
+
+    test('without path and method the operation is hidden and the API is shown', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await patchRequestTraits(page, id(11), { path: undefined, method: undefined })
+        await page.goto(`${serviceLog}?request=${id(11)}`)
+
+        await expect(log.panel.element.getByRole('link', { name: 'Books API', exact: true })).toBeVisible()
+        await expect(log.panel.element.getByText('Operation', { exact: true })).toHaveCount(0)
+        await expect(log.panel.element.getByText('Specification')).toHaveCount(0)
+    })
+
+    test('the full view shows the same operation and API links', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        await log.panel.openAsTab.click()
+
+        await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
+        // the breadcrumb above the card has the same links
+        const infoCard = page.locator('.card').first()
+        await expect(infoCard.getByRole('link', { name: 'POST /books' }))
+            .toHaveAttribute('href', '/dashboard/http/services/Books%20API/books/post')
+        await expect(infoCard.getByRole('link', { name: 'Books API', exact: true }))
+            .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
+        await expect(page.getByText('Specification')).toHaveCount(0)
     })
 
     test('a click on the URL of a row selects it instead of leaving the log', async ({ page }) => {
@@ -444,12 +600,44 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(page).toHaveURL(/\/dashboard\/configs/)
     })
 
-    test('a request that is gone shows a message in the panel', async ({ page }) => {
+    test('a request that is gone shows the not found state in the panel', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto(`${serviceLog}?request=00000000-0000-4000-8000-000000000000`)
 
-        await expect(log.panel.element.getByText('HTTP Request not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toBeVisible()
+        await expect(log.panel.element).toContainText('Mokapi keeps only the latest events and loses them when it restarts.')
+        await expect(log.panel.element.getByRole('link', { name: 'Event store size' }))
+            .toHaveAttribute('href', '/docs/configuration/static/mokapi#event-store-default-size')
+        await expect(log.panel.openAsTab).toHaveCount(0)
         await expect(log.rows).toHaveCount(12)
+    })
+
+    test('the close button and Escape close the panel of a request that is gone', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        const gone = `${serviceLog}?request=00000000-0000-4000-8000-000000000000`
+        await page.goto(gone)
+        await expect(log.panel.element).toBeVisible()
+
+        await log.panel.closeButton.click()
+
+        await expect(log.panel.element).toHaveCount(0)
+
+        await page.goto(gone)
+        await expect(log.panel.element).toBeVisible()
+
+        await page.keyboard.press('Escape')
+
+        await expect(log.panel.element).toHaveCount(0)
+    })
+
+    test('Open as tab is shown again when an existing request is selected', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(`${serviceLog}?request=00000000-0000-4000-8000-000000000000`)
+        await expect(log.panel.openAsTab).toHaveCount(0)
+
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        await expect(log.panel.openAsTab).toBeVisible()
     })
 
     test('is shown below the table in a narrow window', async ({ page }) => {

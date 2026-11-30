@@ -229,10 +229,22 @@ func (c *conn) serveAuth(param string) error {
 	parts := strings.Fields(param)
 	switch strings.ToUpper(parts[0]) {
 	case "PLAIN":
-		if len(parts) != 2 {
+		switch len(parts) {
+		case 1:
+			// RFC 4954: the initial response is optional, ask for it with an empty challenge
+			if err := write(c.tpc, StatusAuthMethodAccepted, Undefined, ""); err != nil {
+				return err
+			}
+			message, err := c.tpc.ReadLine()
+			if err != nil {
+				return err
+			}
+			return c.servePlainAuth(message)
+		case 2:
+			return c.servePlainAuth(parts[1])
+		default:
 			return write(c.tpc, 501, SyntaxError, "Expected plain message")
 		}
-		return c.servePlainAuth(parts[1])
 	case "LOGIN":
 		msg := ""
 		if len(parts) == 2 {

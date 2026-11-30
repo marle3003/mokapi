@@ -7,6 +7,7 @@ import { useRequestEvent } from '@/composables/request-event'
 import Actions from '../Actions.vue'
 import EventSummary from './event/EventSummary.vue'
 import EventDetails from './event/EventDetails.vue'
+import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const props = defineProps<{
     service: WebsocketService,
@@ -14,6 +15,7 @@ const props = defineProps<{
 
 const route = useRoute()
 const { event, data, isLoading } = useRequestEvent<WebsocketConnectionLog>(() => route.params.id as string)
+useBreadcrumb(() => event.value ? eventBreadcrumb('websocket', event.value.traits, route, 'Event') : [])
 const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 </script>
 

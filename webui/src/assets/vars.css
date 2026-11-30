@@ -112,7 +112,6 @@
  
     --footer-background:   #0f0e11;
  
-    --color-emphasis:      #f7e9e0;
     --color-code-inline:   #f4a7a0;
 
     /* Dashboard layout with tabs (activity bar, sidebar, tab bar) */
@@ -140,7 +139,6 @@
 
     /* HTTP request log: detail panel, filter chips and popover */
     --layout-panel-width:            440px;
-    --layout-panel-background:       #1b1a20;
     --layout-chip-background:        #24232c;
     --layout-popover-background:     #1b1a20;
     --layout-popover-shadow:         0 6px 16px rgba(0, 0, 0, 0.5);
@@ -168,7 +166,7 @@
     --color-text-light: rgb(101, 109, 118);
 
     --color-doc-link: rgb(8, 109, 215);
-    --color-doc-link-active: rgb(8, 109, 215);
+    --color-doc-link-active: rgb(5, 84, 170);
     --color-doc-text-hover: rgb(8, 109, 215);
     --color-doc-border-hover: rgb(22, 19, 21);
 
@@ -238,7 +236,6 @@
 
     --footer-background: rgb(244 244 246);
 
-    --color-emphasis: rgb(8,109,215);
     --color-code-inline: #c92a3a;
 
     --scrollbar-thumb: rgba(0, 0, 0, 0.18);
@@ -266,7 +263,6 @@
     --layout-status-error:           #b3122e;
     --layout-status-other:           #7a4a00;
 
-    --layout-panel-background:       #fff;
     --layout-chip-background:        rgb(234, 236, 240);
     --layout-popover-background:     #fff;
     --layout-popover-shadow:         0 6px 16px rgba(0, 0, 0, 0.18);

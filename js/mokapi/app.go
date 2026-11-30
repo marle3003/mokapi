@@ -28,6 +28,14 @@ func (a *App) Mqtt() *Mqtt {
 	return &Mqtt{filter: common.MqttFilter{Api: a.api}, m: a.m}
 }
 
+func (a *App) Mail() *Mail {
+	return &Mail{filter: common.MailFilter{Api: a.api}, m: a.m}
+}
+
+func (a *App) Ldap() *Ldap {
+	return &Ldap{filter: common.LdapFilter{Api: a.api}, m: a.m}
+}
+
 func (a *App) Websocket() *Websocket {
 	return &Websocket{filter: common.WebsocketFilter{Api: a.api}, m: a.m}
 }

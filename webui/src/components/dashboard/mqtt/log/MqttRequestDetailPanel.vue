@@ -5,7 +5,6 @@ import LogTabs from '../../log/LogTabs.vue'
 import RequestHead from '../requests/RequestHead.vue'
 import { mqttRequestTypes } from '../requests/request-types'
 import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useRequestEvent } from '@/composables/request-event'
 
@@ -28,6 +27,7 @@ const activeTab = computed({
 
 <template>
     <log-detail-panel label="Request details" :full-view="{ name: getRouteName('mqttRequest').value, params: { service, id: requestId } }"
+        :not-found="!event && !isLoading ? 'MQTT request' : undefined"
         @close="$emit('close')">
         <template v-if="event && data">
             <div class="card">
@@ -49,6 +49,5 @@ const activeTab = computed({
             </template>
         </template>
         <loading v-if="!event && isLoading" />
-        <message v-if="!event && !isLoading" message="MQTT Request not found" />
     </log-detail-panel>
 </template>

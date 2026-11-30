@@ -169,6 +169,63 @@ func TestHandler_Response(t *testing.T) {
 			},
 		},
 		{
+			name:   "response body from res.Data is logged",
+			config: getConfig(schematest.New("object", schematest.WithProperty("foo", schematest.New("string"))), "application/json"),
+			handler: func(req *common.HttpEventRequest, res *common.HttpEventResponse) {
+				res.Data = map[string]any{"foo": "bar"}
+			},
+			req: func() *http.Request {
+				return httptest.NewRequest("get", "http://localhost/foo", nil)
+			},
+			test: func(t *testing.T, rr *httptest.ResponseRecorder, eh events.Handler) {
+				require.Equal(t, `{"foo":"bar"}`, rr.Body.String())
+
+				evt := eh.GetEvents(events.NewTraits())
+				require.Len(t, evt, 1)
+				data := evt[0].Data.(*openapi.HttpLog)
+				require.Equal(t, len(rr.Body.String()), data.Response.Size)
+				require.Equal(t, `{"foo":"bar"}`, data.Response.Body)
+			},
+		},
+		{
+			name:   "response body from res.Body is logged",
+			config: getConfig(schematest.New("string"), "application/json"),
+			handler: func(req *common.HttpEventRequest, res *common.HttpEventResponse) {
+				res.Body = "foo"
+			},
+			req: func() *http.Request {
+				return httptest.NewRequest("get", "http://localhost/foo", nil)
+			},
+			test: func(t *testing.T, rr *httptest.ResponseRecorder, eh events.Handler) {
+				require.Equal(t, "foo", rr.Body.String())
+
+				evt := eh.GetEvents(events.NewTraits())
+				require.Len(t, evt, 1)
+				data := evt[0].Data.(*openapi.HttpLog)
+				require.Equal(t, 3, data.Response.Size)
+				require.Equal(t, "foo", data.Response.Body)
+			},
+		},
+		{
+			name:   "binary response body from res.Data is logged",
+			config: getConfig(schematest.New("string", schematest.WithFormat("binary")), "application/octet-stream"),
+			handler: func(req *common.HttpEventRequest, res *common.HttpEventResponse) {
+				res.Data = []byte("foo")
+			},
+			req: func() *http.Request {
+				return httptest.NewRequest("get", "http://localhost/foo", nil)
+			},
+			test: func(t *testing.T, rr *httptest.ResponseRecorder, eh events.Handler) {
+				require.Equal(t, "foo", rr.Body.String())
+
+				evt := eh.GetEvents(events.NewTraits())
+				require.Len(t, evt, 1)
+				data := evt[0].Data.(*openapi.HttpLog)
+				require.Equal(t, 3, data.Response.Size)
+				require.Equal(t, "foo", data.Response.Body)
+			},
+		},
+		{
 			name: "set response header",
 			config: func() *openapi.Config {
 				return openapitest.NewConfig("3.0",

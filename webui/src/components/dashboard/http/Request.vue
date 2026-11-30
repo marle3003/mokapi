@@ -9,9 +9,12 @@ import Message from '@/components/Message.vue'
 import { computed } from 'vue'
 import Actions from '../Actions.vue'
 import { useHttpEvent } from '@/composables/http-event'
+import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute()
 const { event, eventData, isLoading, operation, responseContentType } = useHttpEvent(() => route.params.id as string)
+
+useBreadcrumb(() => event.value ? eventBreadcrumb('http', event.value.traits, route, 'Request') : [])
 
 const hasActions = computed(() => {
     if (!eventData.value) {

@@ -5,12 +5,15 @@ import { useRoute, useRouter } from '@/router';
 import { computed, ref, watch, type Ref } from 'vue';
 import Message from '../../Message.vue';
 import { useKafka } from '@/composables/kafka';
+import { useBreadcrumb } from '@/composables/breadcrumb';
 
 const route = useRoute();
 const router = useRouter();
 const { format } = usePrettyDates();
 const { formatAddress } = useKafka();
 const { dashboard } = useDashboard();
+
+useBreadcrumb(() => route.params.group ? [{ text: route.params.group.toString() }] : [])
 
 const serviceName = route.params.service!.toString();
 const groupName = route.params.group?.toString();

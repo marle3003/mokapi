@@ -60,7 +60,7 @@ test.describe('LDAP request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}${serviceLog}?request=00000000-0000-4000-8000-000000000000`)
 
         const log = new LdapRequestLogModel(page)
-        await expect(log.panel.element.getByText('LDAP Request not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'LDAP request not found' })).toBeVisible()
     })
 
     test('the Operation chip filters the log', async ({ page }) => {

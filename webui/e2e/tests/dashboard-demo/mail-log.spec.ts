@@ -62,7 +62,7 @@ test.describe('Mail log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}${serviceLog}?message=00000000-0000-4000-8000-000000000000`)
 
         const log = new MailLogModel(page)
-        await expect(log.panel.element.getByText('Mail not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'Mail not found' })).toBeVisible()
     })
 
     test('the Service chip filters the log', async ({ page }) => {

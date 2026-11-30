@@ -204,4 +204,5 @@ in the dashboard either, since it was never accepted.
 ## Next Steps
 
 - [Mocking Kafka with AsyncAPI](/docs/kafka/overview.md): Learn more about how Mokapi simulates Kafka.
+- [Scripting Kafka with Mokapi](/docs/kafka/scripting.md): Produce, change and answer messages with a script.
 - [JavaScript API](/docs/javascript-api/overview.md): Add dynamic behavior, generate test data, or simulate errors with Mokapi Scripts.

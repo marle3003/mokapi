@@ -59,7 +59,7 @@ test.describe('WebSocket message log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}${serviceLog}?message=00000000-0000-4000-8000-000000000000`)
 
         const log = new WebsocketMessageLogModel(page)
-        await expect(log.panel.element.getByText('WebSocket Message not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'WebSocket message not found' })).toBeVisible()
     })
 
     test('the Path chip with the template matches its instances', async ({ page }) => {

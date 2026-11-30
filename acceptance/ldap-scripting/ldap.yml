@@ -1,0 +1,9 @@
+ldap: 1.0 # version of the file format, not the LDAP protocol version
+info:
+  title: Company Directory
+host: 127.0.0.1:__LDAP__
+server:
+  namingContexts:
+    - dc=example,dc=com
+files:
+  - ./users.ldif

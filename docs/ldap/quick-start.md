@@ -189,4 +189,4 @@ request by its address.
 - [Mocking an LDAP Server](/docs/ldap/overview.md): Bind rules, search filters, write operations and the full configuration reference.
 - [Mock LDAP Authentication in Node.js](/resources/tutorials/mock-ldap-authentication-in-node): Test the login of a Node.js backend against Mokapi.
 - [Mocking LDAP using Group Permission](/resources/tutorials/mock-ldap-group-permission-in-node): Test group-based permissions with a mocked directory.
-- [JavaScript API](/docs/javascript-api/overview.md): `on('ldap', ...)` lets a script change the response of a search request. It isn't called for bind or write requests.
+- [Scripting LDAP with Mokapi](/docs/ldap/scripting.md): Reject logins, change search results, return errors and make a subtree read-only with a script.

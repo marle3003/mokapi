@@ -6,6 +6,7 @@ description: Register HTTP handlers by path, method or operationId, and add midd
 
 `HttpRouter` registers HTTP handlers by path, method or OpenAPI operation.
 Get one via `app.http()` or `app.api('My API').http()`.
+For examples of what you can do with it, see [Scripting HTTP with Mokapi](/docs/http/scripting.md).
 
 ```javascript
 import { app } from 'mokapi'

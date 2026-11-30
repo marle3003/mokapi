@@ -8,9 +8,11 @@ import MessageHeaderTable from './MessageHeaderTable.vue'
 import MessageSummary from './message/MessageSummary.vue'
 import MessageDetails from './message/MessageDetails.vue'
 import { useKafkaMessageEvent } from '@/composables/kafka-message-event'
+import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute()
 const { event, data, isLoading, message, hasActions } = useKafkaMessageEvent(() => route.params.id as string)
+useBreadcrumb(() => event.value ? eventBreadcrumb('kafka', event.value.traits, route, 'Message') : [])
 </script>
 
 <template>

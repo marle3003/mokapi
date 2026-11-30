@@ -62,7 +62,7 @@ test.describe('Job log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/jobs?job=00000000-0000-4000-8000-000000000000`)
 
         const log = new JobLogModel(page)
-        await expect(log.panel.element.getByText('Job not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'Job not found' })).toBeVisible()
     })
 
     test('the Name chip filters the log', async ({ page }) => {

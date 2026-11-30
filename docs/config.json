@@ -55,6 +55,11 @@
                 "path": "/docs/http/security"
               },
               {
+                "label": "Scripting",
+                "source": "http/scripting.md",
+                "path": "/docs/http/scripting"
+              },
+              {
                 "label": "Dashboard",
                 "source": "http/dashboard.md",
                 "path": "/docs/http/dashboard"
@@ -82,6 +87,11 @@
                 "path": "/docs/kafka/config"
               },
               {
+                "label": "Scripting",
+                "source": "kafka/scripting.md",
+                "path": "/docs/kafka/scripting"
+              },
+              {
                 "label": "Dashboard",
                 "source": "kafka/dashboard.md",
                 "path": "/docs/kafka/dashboard"
@@ -97,6 +107,11 @@
                 "label": "Quick Start",
                 "source": "mqtt/quick-start.md",
                 "path": "/docs/mqtt/quick-start"
+              },
+              {
+                "label": "Scripting",
+                "source": "mqtt/scripting.md",
+                "path": "/docs/mqtt/scripting"
               },
               {
                 "label": "Dashboard",
@@ -116,6 +131,11 @@
                 "path": "/docs/websocket/quick-start"
               },
               {
+                "label": "Scripting",
+                "source": "websocket/scripting.md",
+                "path": "/docs/websocket/scripting"
+              },
+              {
                 "label": "Dashboard",
                 "source": "websocket/dashboard.md",
                 "path": "/docs/websocket/dashboard"
@@ -133,6 +153,11 @@
                 "path": "/docs/ldap/quick-start"
               },
               {
+                "label": "Scripting",
+                "source": "ldap/scripting.md",
+                "path": "/docs/ldap/scripting"
+              },
+              {
                 "label": "Dashboard",
                 "source": "ldap/dashboard.md",
                 "path": "/docs/ldap/dashboard"
@@ -145,6 +170,11 @@
             "path":  "/docs/mail/overview",
             "items": [
               {
+                "label": "Quick Start",
+                "source": "mail/quick-start.md",
+                "path": "/docs/mail/quick-start"
+              },
+              {
                 "label": "Clients",
                 "source":  "mail/client.md",
                 "path":  "/docs/mail/client"
@@ -153,6 +183,11 @@
                 "label": "Rules",
                 "source":  "mail/rules.md",
                 "path":  "/docs/mail/rules"
+              },
+              {
+                "label": "Scripting",
+                "source": "mail/scripting.md",
+                "path": "/docs/mail/scripting"
               },
               {
                 "label": "Dashboard",
@@ -396,6 +431,16 @@
                     "path": "/docs/javascript-api/mokapi/app/mqtt-router"
                   },
                   {
+                    "label": "MailRouter",
+                    "source": "javascript-api/mokapi/app/mail-router.md",
+                    "path": "/docs/javascript-api/mokapi/app/mail-router"
+                  },
+                  {
+                    "label": "LdapRouter",
+                    "source": "javascript-api/mokapi/app/ldap-router.md",
+                    "path": "/docs/javascript-api/mokapi/app/ldap-router"
+                  },
+                  {
                     "label": "WebsocketRouter",
                     "source": "javascript-api/mokapi/app/websocket-router.md",
                     "path": "/docs/javascript-api/mokapi/app/websocket-router"
@@ -611,6 +656,21 @@
                 "label": "ProduceRetry",
                 "source": "javascript-api/mokapi-kafka/produceretry.md",
                 "path": "/docs/javascript-api/mokapi-kafka/produceretry"
+              }
+            ]
+          },
+          {
+            "label": "mokapi/ldap",
+            "items": [
+              {
+                "label": "ResultCode",
+                "source": "javascript-api/mokapi-ldap/resultcode.md",
+                "path": "/docs/javascript-api/mokapi-ldap/resultcode"
+              },
+              {
+                "label": "SearchScope",
+                "source": "javascript-api/mokapi-ldap/searchscope.md",
+                "path": "/docs/javascript-api/mokapi-ldap/searchscope"
               }
             ]
           },

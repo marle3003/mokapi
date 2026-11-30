@@ -59,20 +59,34 @@ test.describe('Visit Books API', () => {
 
             const table = page.getByRole('table', { name: 'Paths' });
             const rows = table.locator('tbody tr');
-            await expect(rows).toHaveCount(2);
+            await expect(table.getByRole('columnheader')).toHaveText(['Operations', 'Path', 'Summary', 'Last Request', 'Req / Err']);
+            await expect(rows).toHaveCount(3);
             await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('/books');
             await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('');
             await expect(await getCellByColumnName(table, 'Operations', rows.nth(0))).toHaveText('GET POST');
             await expect(await getCellByColumnName(table, 'Last Request', rows.nth(0))).toHaveText('-');
             await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(0))).toHaveText('0 / 0');
 
-            await expect(await getCellByColumnName(table, 'Path', rows.nth(1))).toHaveText('/users');
-            await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('Get users from the store');
-            await expect(await getCellByColumnName(table, 'Operations', rows.nth(1))).toHaveText('GET');
-            const operations = await getCellByColumnName(table, 'Operations', rows.nth(1))
+            await expect(await getCellByColumnName(table, 'Path', rows.nth(1))).toHaveText('/books/{id}');
+            await expect(await getCellByColumnName(table, 'Operations', rows.nth(1))).toHaveText('GET PUT PATCH DELETE HEAD OPTIONS');
+
+            await expect(await getCellByColumnName(table, 'Path', rows.nth(2))).toHaveText('/users');
+            await expect(await getCellByColumnName(table, 'Summary', rows.nth(2))).toHaveText('Get users from the store');
+            await expect(await getCellByColumnName(table, 'Operations', rows.nth(2))).toHaveText('GET');
+            const operations = await getCellByColumnName(table, 'Operations', rows.nth(2))
             await expect(operations.getByTitle('An example error message for this operation')).toHaveCSS('border-color', 'rgb(220, 53, 69)');
-            await expect(await getCellByColumnName(table, 'Last Request', rows.nth(1))).toHaveText('-');
-            await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(1))).toHaveText('0 / 0');
+            await expect(await getCellByColumnName(table, 'Last Request', rows.nth(2))).toHaveText('-');
+            await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(2))).toHaveText('0 / 0');
+
+            await test.step('Verify all paths start at the same position', async () => {
+                const pathLinks = table.locator('tbody tr').getByRole('link', { name: /^\// })
+                const positions: (number | undefined)[] = []
+                for (const link of await pathLinks.all()) {
+                    positions.push((await link.boundingBox())?.x)
+                }
+                expect(positions).toHaveLength(3)
+                expect(new Set(positions).size, `x positions of the path links: ${positions}`).toBe(1)
+            })
 
             await test.step('Verify path', async () => {
 

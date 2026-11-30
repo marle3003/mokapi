@@ -80,10 +80,13 @@ describe('Mails', () => {
     expect(cells(rejectedRow(ruleRejected.error))[3]).toBe('Rejected')
   })
 
-  it('shows a message in the panel for a mail event that is gone', async () => {
+  it('shows the not found state in the panel for a mail event that is gone', async () => {
     const { mails, rows } = await mountMails('?message=00000000-0000-4000-8000-000000000000')
 
-    expect(text(mails.get('[aria-label="Mail details"]').element)).toContain('Mail not found')
+    const panelText = text(mails.get('[aria-label="Mail details"]').element)
+    expect(panelText).toContain('Mail not found')
+    expect(panelText).toContain('Event store size')
+    expect(panelText).not.toContain('Open as tab')
     expect(rows()).toHaveLength(8)
   })
 })

@@ -18,7 +18,7 @@ import '@/assets/mqtt.css'
 import ExportAsyncApi from './export/AsyncAPI.vue'
 import { useToolbarItem } from '@/composables/toolbar-items.ts'
 import Breadcrumb from '../Breadcrumb.vue'
-import { provideBreadcrumb } from '@/composables/breadcrumb.ts'
+import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import { useService } from '@/composables/service.ts'
 import { withSelection } from '@/composables/log-selection'
 
@@ -52,18 +52,8 @@ useToolbarItem(
 )
 
 const tail = provideBreadcrumb()
-const breadcrumb = computed<BreadcrumbItem[]>(() => {
-  const base: BreadcrumbItem[] = [
-    { text: 'MQTT', to: { name: getRouteName('mqtt').value } },
-  ]
-  if (!service.value) return base
-  const isOverview = route.name === getRouteName('mqttService').value
-  base.push(isOverview
-    ? { text: service.value.name }
-    : { text: service.value.name, to: { name: getRouteName('mqttService').value,
-        params: { service: service.value.name } } })
-  return [...base, ...tail.value]
-})
+const breadcrumb = computed<BreadcrumbItem[]>(() =>
+  [...serviceBreadcrumb('mqtt', service.value?.name, route), ...tail.value])
 </script>
 
 <template>

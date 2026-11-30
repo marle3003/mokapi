@@ -54,7 +54,10 @@ export interface PublishArgs {
      */
     messageId?: string;
 
-    /** MQTT message value. If not specified, a random value will be generated based on the topic configuration. */
+    /**
+     * MQTT message value, written as is without validation. Use `data` to validate against the schema.
+     * If not specified, a random value will be generated based on the topic configuration.
+     */
     value?: string;
 
     /** Whether the message should be retained */

@@ -23,6 +23,8 @@ type conn struct {
 	handler   Handler
 }
 
+var errLoggedOut = errors.New("client logged out")
+
 func (c *conn) serve() {
 	_, cancel := context.WithCancel(c.ctx)
 	defer func() {
@@ -47,7 +49,7 @@ func (c *conn) serve() {
 		err = c.readCmd()
 		if err != nil {
 			switch {
-			case clientDisconnected(err):
+			case clientDisconnected(err), errors.Is(err, errLoggedOut):
 			default:
 				log.Errorf("imap: %v", err)
 			}
@@ -102,8 +104,7 @@ func (c *conn) readCmd() error {
 	case "UID":
 		err = c.handleUid(tag, param)
 	case "LOGOUT":
-		c.tpc.PrintfLine("BYE logout")
-		return nil
+		err = c.handleLogout(tag)
 	case "STORE":
 		err = c.handleStore(tag, param)
 	case "CREATE":
@@ -144,6 +145,18 @@ func (c *conn) readCmd() error {
 		return c.writeResponse(tag, res)
 	}
 	return nil
+}
+
+// handleLogout answers as defined in RFC 3501 6.1.3 and ends the serve loop,
+// which closes the connection.
+func (c *conn) handleLogout(tag string) error {
+	if err := c.tpc.PrintfLine("* BYE Mokapi logging out"); err != nil {
+		return err
+	}
+	if err := c.writeResponse(tag, &response{status: ok, text: "LOGOUT completed"}); err != nil {
+		return err
+	}
+	return errLoggedOut
 }
 
 func (c *conn) writeResponse(tag string, res *response) error {

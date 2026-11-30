@@ -75,4 +75,19 @@ describe('Mail', () => {
 
     expect(mail.text()).toContain('Mail not found')
   })
+
+  it('shows the service and Mail as breadcrumb tail', async () => {
+    const { withBreadcrumb, tailOf, tailTexts } = await import('@/test-support/breadcrumb-host')
+    const { wrapper } = await api.mountAt(withBreadcrumb(Mail), {}, { name: 'smtpMail', params: { id: testMail.messageId } })
+
+    expect(tailTexts(wrapper)).toEqual(['Mail Testserver', 'Mail'])
+    expect(tailOf(wrapper)[0].to).toEqual({ name: 'mailService', params: { service: 'Mail Testserver' } })
+  })
+
+  it('has no breadcrumb tail for an unknown mail', async () => {
+    const { withBreadcrumb, tailTexts } = await import('@/test-support/breadcrumb-host')
+    const { wrapper } = await api.mountAt(withBreadcrumb(Mail), {}, { name: 'smtpMail', params: { id: 'unknown@mokapi.io' } })
+
+    expect(tailTexts(wrapper)).toEqual([])
+  })
 })

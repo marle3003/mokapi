@@ -110,7 +110,6 @@ func (c *Client) Fetch(set IdSet, options FetchOptions) (*FetchCommand, error) {
 
 	d := Decoder{}
 	cmd := &FetchCommand{}
-	var msg Message
 	for {
 		d.msg, err = c.tpc.ReadLine()
 		if err != nil {
@@ -125,6 +124,7 @@ func (c *Client) Fetch(set IdSet, options FetchOptions) (*FetchCommand, error) {
 			return nil, err
 		}
 
+		var msg Message
 		var num uint32
 		num, err = d.SP().Number()
 		if err != nil {
@@ -247,7 +247,6 @@ func (c *Client) FetchRaw(fetch string) (*FetchCommand, error) {
 
 	d := Decoder{}
 	cmd := &FetchCommand{}
-	var msg Message
 	for {
 		d.msg, err = c.tpc.ReadLine()
 		if err != nil {
@@ -262,6 +261,7 @@ func (c *Client) FetchRaw(fetch string) (*FetchCommand, error) {
 			return nil, err
 		}
 
+		var msg Message
 		var num uint32
 		num, err = d.SP().Number()
 		if err != nil {

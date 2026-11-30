@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"io"
+	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
 	"mokapi/mqtt"
 	"mokapi/mqtt/mqtttest"
@@ -13,11 +14,13 @@ import (
 	"mokapi/runtime/events/eventstest"
 	"mokapi/runtime/metrics"
 	"mokapi/runtime/monitor"
+	"mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
 	"net"
 	"os"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
@@ -539,6 +542,77 @@ func TestPublish(t *testing.T) {
 
 			tc.test(t, s, eh, m)
 		})
+	}
+}
+
+// MQTT 5 (1.5.4) forbids control characters in UTF-8 strings. Clients such as
+// mosquitto_pub reject the whole PUBACK as malformed otherwise and never see the reason code.
+func TestPublish_QoS1ReasonString(t *testing.T) {
+	publishQoS1 := func(t *testing.T, emitter common.EventEmitter, payload *schema.Schema, data string) *mqtt.PublishResponse {
+		s := store.New(asyncapi3test.NewConfig(
+			asyncapi3test.WithInfo("test-server", "", ""),
+			asyncapi3test.WithChannel("/foo/bar",
+				asyncapi3test.WithMessage("bar",
+					asyncapi3test.WithContentType("application/json"),
+					asyncapi3test.WithPayload(payload),
+				),
+			),
+		), emitter, &eventstest.Handler{}, monitor.NewMqtt())
+		defer s.Close()
+
+		publisher := newClient("publisher", s)
+		defer publisher.close()
+		publisher.connect()
+
+		rr := publisher.send(&mqtt.Message{
+			Header: &mqtt.Header{QoS: 1},
+			Payload: &mqtt.PublishRequest{
+				MessageId: uint16(123),
+				Topic:     "/foo/bar",
+				Data:      []byte(data),
+			},
+			Context: publisher.ctx,
+		})
+
+		res := rr.Message.Payload.(*mqtt.PublishResponse)
+		require.Equal(t, mqtt.PayloadFormatInvalid, res.ReasonCode)
+		return res
+	}
+
+	t.Run("single validation error", func(t *testing.T) {
+		res := publishQoS1(t, enginetest.NewEngine(), schematest.New("integer"), `"hello world"`)
+
+		require.Equal(t,
+			"mqtt: topic validation error '/foo/bar': Validation error count 1: #/type: invalid type, expected integer but got string",
+			res.Properties.ReasonString())
+	})
+
+	t.Run("several validation errors", func(t *testing.T) {
+		payload := schematest.New("object",
+			schematest.WithProperty("a", schematest.New("integer")),
+			schematest.WithProperty("b", schematest.New("integer")),
+		)
+		res := publishQoS1(t, enginetest.NewEngine(), payload, `{"a": "x", "b": "y"}`)
+
+		reason := res.Properties.ReasonString()
+		require.Contains(t, reason, "Validation error count 2: ")
+		require.Contains(t, reason, "#/a/type: invalid type, expected integer but got string")
+		require.Contains(t, reason, "; #/b/type: invalid type, expected integer but got string")
+		requireNoControlCharacters(t, reason)
+	})
+
+	t.Run("value changed by handler", func(t *testing.T) {
+		res := publishQoS1(t, changeValue(`"hello world"`), schematest.New("integer"), `1`)
+
+		require.Equal(t,
+			"mqtt: topic validation error '/foo/bar': Validation error count 1: #/type: invalid type, expected integer but got string",
+			res.Properties.ReasonString())
+	})
+}
+
+func requireNoControlCharacters(t *testing.T, s string) {
+	for _, r := range s {
+		require.Falsef(t, unicode.IsControl(r), "contains control character %U: %q", r, s)
 	}
 }
 

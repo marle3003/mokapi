@@ -3,6 +3,8 @@ package directory
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	engine "mokapi/engine/common"
 	"mokapi/ldap"
 	"mokapi/runtime/events"
@@ -55,38 +57,18 @@ func (d *Directory) serveBind(rw ldap.ResponseWriter, r *ldap.Request) {
 	}
 
 	var res *ldap.BindResponse
+	var actions []*engine.Action
 	switch msg.Auth {
 	case ldap.Simple:
 		log.Debugf("received bind request with messageId %v, version %v. auth: %v", r.MessageId, msg.Version, msg.Name)
-
-		if msg.Name != "" {
-			e := d.getEntry(msg.Name)
-			if e == nil {
-				res = &ldap.BindResponse{
-					Result: ldap.InvalidCredentials,
-				}
-			} else {
-				pw, ok := e.Attributes["userPassword"]
-				if !ok {
-					res = &ldap.BindResponse{
-						Result: ldap.Success,
-					}
-				} else if pw[0] == msg.Password {
-					res = &ldap.BindResponse{
-						Result: ldap.Success,
-					}
-				} else {
-					res = &ldap.BindResponse{
-						Result: ldap.InvalidCredentials,
-					}
-				}
-			}
-		} else {
-			res = &ldap.BindResponse{
-				Result: ldap.Success,
-			}
-		}
+		res = d.simpleBind(msg)
+		var answer outcome
+		answer, actions = d.emitAnswer(engine.LdapBind, msg.Name,
+			&engine.LdapBindRequest{Api: d.apiName(), Dn: msg.Name, Password: msg.Password},
+			outcome{res.Result, res.Message})
+		res.Result, res.Message = answer.status, answer.message
 	default:
+		// handlers don't see SASL, there is no DN and password to look at
 		res = &ldap.BindResponse{
 			Result:  ldap.AuthMethodNotSupported,
 			Message: "server supports only simple auth method",
@@ -95,7 +77,8 @@ func (d *Directory) serveBind(rw ldap.ResponseWriter, r *ldap.Request) {
 
 	m, doMonitor := monitor.LdapFromContext(r.Context)
 	if doMonitor {
-		l := NewBindLogEvent(msg, res, d.eh, events.NewTraits().WithName(d.config.Info.Name))
+		l := NewBindLogEvent(msg, res, d.eh, d.traits())
+		l.SetActions(actions)
 		defer func() {
 			i := r.Context.Value("time")
 			if i != nil {
@@ -108,6 +91,22 @@ func (d *Directory) serveBind(rw ldap.ResponseWriter, r *ldap.Request) {
 	}
 
 	rw.Write(res)
+}
+
+// simpleBind is the directory's own answer to a simple bind. An empty DN is an anonymous bind.
+func (d *Directory) simpleBind(msg *ldap.BindRequest) *ldap.BindResponse {
+	if msg.Name == "" {
+		return &ldap.BindResponse{Result: ldap.Success}
+	}
+	e := d.getEntry(msg.Name)
+	if e == nil {
+		return &ldap.BindResponse{Result: ldap.InvalidCredentials}
+	}
+	pw, ok := e.Attributes["userPassword"]
+	if !ok || pw[0] == msg.Password {
+		return &ldap.BindResponse{Result: ldap.Success}
+	}
+	return &ldap.BindResponse{Result: ldap.InvalidCredentials}
 }
 
 // isHiddenSubschema reports whether a search omits e: the subschema entry named by the root DSE
@@ -133,7 +132,80 @@ func (d *Directory) getEntry(dn string) *Entry {
 	return &e
 }
 
+// outcome is the result code and message of an operation, as the directory computed it or as
+// the handlers left it.
+type outcome struct {
+	status  uint8
+	message string
+}
+
+func (d *Directory) apiName() string {
+	return d.config.Info.Name
+}
+
+func (d *Directory) traits() events.Traits {
+	return events.NewTraits().WithName(d.apiName())
+}
+
+func (d *Directory) newLdapEvent(op engine.LdapOperation, dn string, request, response any) *engine.LdapEvent {
+	return &engine.LdapEvent{Api: d.apiName(), Operation: op, Dn: dn, Request: request, Response: response}
+}
+
+// emitAnswer runs the handlers of an operation with the answer so far and returns the answer
+// they leave. Handlers run without any lock of the directory held.
+func (d *Directory) emitAnswer(op engine.LdapOperation, dn string, request any, answer outcome) (outcome, []*engine.Action) {
+	res := &engine.LdapResponse{Status: int64(answer.status), Message: answer.message}
+	actions := d.emitter.EmitLdap(d.newLdapEvent(op, dn, request, res))
+
+	if res.Status < 0 || res.Status > math.MaxUint8 {
+		// not a result code: keep the answer and show the mistake in the log
+		actions = append(actions, &engine.Action{
+			Tags:  map[string]string{},
+			Error: &engine.Error{Message: fmt.Sprintf("invalid status %d: a result code is a number from 0 to 255", res.Status)},
+		})
+		return answer, actions
+	}
+	return answerAfterHandlers(answer, outcome{uint8(res.Status), res.Message}), actions
+}
+
+// answerAfterHandlers gives a status changed by a handler its standard message, unless the
+// handler set a message itself.
+func answerAfterHandlers(before, after outcome) outcome {
+	if after.status != before.status && after.message == before.message {
+		after.message = ldap.StatusText[after.status]
+	}
+	return after
+}
+
 func (d *Directory) serveModify(rw ldap.ResponseWriter, r *ldap.ModifyRequest, ctx context.Context) {
+	answer, actions := d.emitAnswer(engine.LdapModify, r.Dn, engine.NewLdapModifyRequest(d.apiName(), r), outcome{status: ldap.Success})
+
+	var res *ldap.ModifyResponse
+	if answer.status != ldap.Success {
+		res = &ldap.ModifyResponse{ResultCode: answer.status, Message: answer.message}
+	} else {
+		res = d.applyModify(r)
+	}
+
+	m, doMonitor := monitor.LdapFromContext(ctx)
+	if doMonitor {
+		l := NewModifyLogEvent(r, res, d.eh, d.traits())
+		l.SetActions(actions)
+		defer func() {
+			i := ctx.Value("time")
+			if i != nil {
+				t := i.(time.Time)
+				l.SetDuration(time.Now().Sub(t).Milliseconds())
+			}
+		}()
+		m.RequestCounter.WithLabel(d.config.Info.Name, "modify").Add(1)
+		m.LastRequest.WithLabel(d.config.Info.Name).Set(float64(time.Now().Unix()))
+	}
+
+	rw.Write(res)
+}
+
+func (d *Directory) applyModify(r *ldap.ModifyRequest) *ldap.ModifyResponse {
 	modify := &ModifyRecord{Dn: r.Dn}
 	for _, m := range r.Items {
 		var t string
@@ -153,31 +225,12 @@ func (d *Directory) serveModify(rw ldap.ResponseWriter, r *ldap.ModifyRequest, c
 		modify.Actions = append(modify.Actions, &a)
 	}
 
-	err := d.config.Entries.Apply(modify, d.config.Schema)
-	var res *ldap.ModifyResponse
-	if err != nil {
+	if err := d.config.Entries.Apply(modify, d.config.Schema); err != nil {
 		var ee *EntryError
 		errors.As(err, &ee)
-		res = &ldap.ModifyResponse{ResultCode: ee.Code, MatchedDn: r.Dn, Message: err.Error()}
-	} else {
-		res = &ldap.ModifyResponse{ResultCode: ldap.Success, MatchedDn: r.Dn}
+		return &ldap.ModifyResponse{ResultCode: ee.Code, MatchedDn: r.Dn, Message: err.Error()}
 	}
-
-	m, doMonitor := monitor.LdapFromContext(ctx)
-	if doMonitor {
-		l := NewModifyLogEvent(r, res, d.eh, events.NewTraits().WithName(d.config.Info.Name))
-		defer func() {
-			i := ctx.Value("time")
-			if i != nil {
-				t := i.(time.Time)
-				l.SetDuration(time.Now().Sub(t).Milliseconds())
-			}
-		}()
-		m.RequestCounter.WithLabel(d.config.Info.Name, "modify").Add(1)
-		m.LastRequest.WithLabel(d.config.Info.Name).Set(float64(time.Now().Unix()))
-	}
-
-	rw.Write(res)
+	return &ldap.ModifyResponse{ResultCode: ldap.Success, MatchedDn: r.Dn}
 }
 
 func (d *Directory) Unbind(ctx context.Context) {
@@ -195,27 +248,19 @@ func (d *Directory) Unbind(ctx context.Context) {
 }
 
 func (d *Directory) serveAdd(rw ldap.ResponseWriter, r *ldap.AddRequest, ctx context.Context) {
-	add := &AddRecord{
-		Dn:         r.Dn,
-		Attributes: map[string][]string{},
-	}
-	for _, attr := range r.Attributes {
-		add.Attributes[attr.Type] = attr.Values
-	}
+	answer, actions := d.emitAnswer(engine.LdapAdd, r.Dn, engine.NewLdapAddRequest(d.apiName(), r), outcome{status: ldap.Success})
 
-	err := d.config.Entries.Apply(add, d.config.Schema)
 	var res *ldap.AddResponse
-	if err != nil {
-		var ee *EntryError
-		errors.As(err, &ee)
-		res = &ldap.AddResponse{ResultCode: ee.Code, Message: err.Error()}
+	if answer.status != ldap.Success {
+		res = &ldap.AddResponse{ResultCode: answer.status, Message: answer.message}
 	} else {
-		res = &ldap.AddResponse{ResultCode: ldap.Success, MatchedDn: r.Dn}
+		res = d.applyAdd(r)
 	}
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewAddLogEvent(r, res, d.eh, events.NewTraits().WithName(d.config.Info.Name))
+		l := NewAddLogEvent(r, res, d.eh, d.traits())
+		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
 			if i != nil {
@@ -230,23 +275,37 @@ func (d *Directory) serveAdd(rw ldap.ResponseWriter, r *ldap.AddRequest, ctx con
 	rw.Write(res)
 }
 
-func (d *Directory) serveDelete(rw ldap.ResponseWriter, r *ldap.DeleteRequest, ctx context.Context) {
-	del := &DeleteRecord{
-		Dn: r.Dn,
+func (d *Directory) applyAdd(r *ldap.AddRequest) *ldap.AddResponse {
+	add := &AddRecord{
+		Dn:         r.Dn,
+		Attributes: map[string][]string{},
 	}
-	err := d.config.Entries.Apply(del, d.config.Schema)
-	var res *ldap.DeleteResponse
-	if err != nil {
+	for _, attr := range r.Attributes {
+		add.Attributes[attr.Type] = attr.Values
+	}
+
+	if err := d.config.Entries.Apply(add, d.config.Schema); err != nil {
 		var ee *EntryError
 		errors.As(err, &ee)
-		res = &ldap.DeleteResponse{ResultCode: ee.Code, MatchedDn: del.Dn, Message: err.Error()}
+		return &ldap.AddResponse{ResultCode: ee.Code, Message: err.Error()}
+	}
+	return &ldap.AddResponse{ResultCode: ldap.Success, MatchedDn: r.Dn}
+}
+
+func (d *Directory) serveDelete(rw ldap.ResponseWriter, r *ldap.DeleteRequest, ctx context.Context) {
+	answer, actions := d.emitAnswer(engine.LdapDelete, r.Dn, &engine.LdapDeleteRequest{Api: d.apiName(), Dn: r.Dn}, outcome{status: ldap.Success})
+
+	var res *ldap.DeleteResponse
+	if answer.status != ldap.Success {
+		res = &ldap.DeleteResponse{ResultCode: answer.status, Message: answer.message}
 	} else {
-		res = &ldap.DeleteResponse{ResultCode: ldap.Success, MatchedDn: del.Dn}
+		res = d.applyDelete(r)
 	}
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewDeleteLogEvent(r, res, d.eh, events.NewTraits().WithName(d.config.Info.Name))
+		l := NewDeleteLogEvent(r, res, d.eh, d.traits())
+		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
 			if i != nil {
@@ -261,26 +320,37 @@ func (d *Directory) serveDelete(rw ldap.ResponseWriter, r *ldap.DeleteRequest, c
 	rw.Write(res)
 }
 
-func (d *Directory) serveModifyDn(rw ldap.ResponseWriter, r *ldap.ModifyDNRequest, ctx context.Context) {
-	del := &ModifyDnRecord{
-		Dn:            r.Dn,
-		NewRdn:        r.NewRdn,
-		NewSuperiorDn: r.NewSuperiorDn,
-		DeleteOldDn:   r.DeleteOldDn,
-	}
-	err := d.config.Entries.Apply(del, d.config.Schema)
-	var res *ldap.ModifyDNResponse
-	if err != nil {
+func (d *Directory) applyDelete(r *ldap.DeleteRequest) *ldap.DeleteResponse {
+	del := &DeleteRecord{Dn: r.Dn}
+	if err := d.config.Entries.Apply(del, d.config.Schema); err != nil {
 		var ee *EntryError
 		errors.As(err, &ee)
-		res = &ldap.ModifyDNResponse{ResultCode: ee.Code, MatchedDn: r.Dn, Message: err.Error()}
+		return &ldap.DeleteResponse{ResultCode: ee.Code, MatchedDn: del.Dn, Message: err.Error()}
+	}
+	return &ldap.DeleteResponse{ResultCode: ldap.Success, MatchedDn: del.Dn}
+}
+
+func (d *Directory) serveModifyDn(rw ldap.ResponseWriter, r *ldap.ModifyDNRequest, ctx context.Context) {
+	request := &engine.LdapModifyDnRequest{
+		Api:          d.apiName(),
+		Dn:           r.Dn,
+		NewRdn:       r.NewRdn,
+		DeleteOldRdn: r.DeleteOldDn,
+		NewSuperior:  r.NewSuperiorDn,
+	}
+	answer, actions := d.emitAnswer(engine.LdapModifyDn, r.Dn, request, outcome{status: ldap.Success})
+
+	var res *ldap.ModifyDNResponse
+	if answer.status != ldap.Success {
+		res = &ldap.ModifyDNResponse{ResultCode: answer.status, Message: answer.message}
 	} else {
-		res = &ldap.ModifyDNResponse{ResultCode: ldap.Success, MatchedDn: r.Dn}
+		res = d.applyModifyDn(r)
 	}
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewModifyDNLogEvent(r, res, d.eh, events.NewTraits().WithName(d.config.Info.Name))
+		l := NewModifyDNLogEvent(r, res, d.eh, d.traits())
+		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
 			if i != nil {
@@ -295,23 +365,32 @@ func (d *Directory) serveModifyDn(rw ldap.ResponseWriter, r *ldap.ModifyDNReques
 	rw.Write(res)
 }
 
+func (d *Directory) applyModifyDn(r *ldap.ModifyDNRequest) *ldap.ModifyDNResponse {
+	modifyDn := &ModifyDnRecord{
+		Dn:            r.Dn,
+		NewRdn:        r.NewRdn,
+		NewSuperiorDn: r.NewSuperiorDn,
+		DeleteOldDn:   r.DeleteOldDn,
+	}
+	if err := d.config.Entries.Apply(modifyDn, d.config.Schema); err != nil {
+		var ee *EntryError
+		errors.As(err, &ee)
+		return &ldap.ModifyDNResponse{ResultCode: ee.Code, MatchedDn: r.Dn, Message: err.Error()}
+	}
+	return &ldap.ModifyDNResponse{ResultCode: ldap.Success, MatchedDn: r.Dn}
+}
+
 func (d *Directory) serveCompare(rw ldap.ResponseWriter, r *ldap.CompareRequest, ctx context.Context) {
-	e := d.getEntry(r.Dn)
-	var res *ldap.CompareResponse
-	if e != nil {
-		if a, ok := e.Attributes[r.Attribute]; ok {
-			if slices.Contains(a, r.Value) {
-				res = &ldap.CompareResponse{ResultCode: ldap.CompareTrue}
-			}
-		}
-	}
-	if res == nil {
-		res = &ldap.CompareResponse{ResultCode: ldap.CompareFalse}
-	}
+	res := &ldap.CompareResponse{ResultCode: d.compare(r)}
+
+	request := &engine.LdapCompareRequest{Api: d.apiName(), Dn: r.Dn, Attribute: r.Attribute, Value: r.Value}
+	answer, actions := d.emitAnswer(engine.LdapCompare, r.Dn, request, outcome{res.ResultCode, res.Message})
+	res.ResultCode, res.Message = answer.status, answer.message
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewCompareLogEvent(r, res, d.eh, events.NewTraits().WithName(d.config.Info.Name))
+		l := NewCompareLogEvent(r, res, d.eh, d.traits())
+		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
 			if i != nil {
@@ -324,4 +403,11 @@ func (d *Directory) serveCompare(rw ldap.ResponseWriter, r *ldap.CompareRequest,
 	}
 
 	rw.Write(res)
+}
+
+func (d *Directory) compare(r *ldap.CompareRequest) uint8 {
+	if e := d.getEntry(r.Dn); e != nil && slices.Contains(e.Attributes[r.Attribute], r.Value) {
+		return ldap.CompareTrue
+	}
+	return ldap.CompareFalse
 }

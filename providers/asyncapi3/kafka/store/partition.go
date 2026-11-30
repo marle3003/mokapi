@@ -26,8 +26,8 @@ type Partition struct {
 	// only for log cleaner
 	leader *Broker
 
-	// atomic: Update replaces it without the partition lock, because a script handler
-	// running inside write holds that lock and may need the store lock Update holds.
+	// atomic: write validates without the partition lock (the handlers may write to this
+	// partition), and Update replaces it without that lock.
 	validator atomic.Pointer[validator]
 	logger    LogRecord
 	trigger   Trigger
@@ -158,65 +158,50 @@ func (p *Partition) WriteWithOptions(batch kafka.RecordBatch, opts WriteOptions)
 	return p.write(batch, opts)
 }
 
+// preparedRecord is a record that passed validation and the handlers and waits for its offset.
+type preparedRecord struct {
+	data *kafka.Record
+	log  *KafkaMessageLog
+}
+
+// write validates the records and runs the handlers without the partition lock, so a handler
+// can write to this partition itself. Only the commit takes the lock.
 func (p *Partition) write(batch kafka.RecordBatch, opts WriteOptions) (WriteResult, error) {
 	if p == nil {
 		return WriteResult{}, fmt.Errorf("partition is nil")
 	}
 
-	p.m.Lock()
-	defer p.m.Unlock()
-
-	result := WriteResult{}
-
-	var writeFuncs []func()
-	var producer *ProducerState
-	sequenceNumber := int32(-1)
+	// Reject what is already known to be wrong before any handler runs: a retry of a committed
+	// batch, an unknown producer, a wrong epoch. A gap (OutOfOrderSequenceNumber) is left to the
+	// commit, because the batches before it may be committed by then. A retry that arrives while
+	// the original is still in its handlers is not known as a duplicate yet: the handlers run
+	// twice and the commit rejects one of them (at-least-once, like Kafka).
+	p.m.RLock()
+	result, _, _ := p.checkIdempotenceLocked(batch.Records)
+	p.m.RUnlock()
+	if result.ErrorCode != kafka.None && result.ErrorCode != kafka.OutOfOrderSequenceNumber {
+		return result, nil
+	}
 
 	now := time.Now()
-	result.BaseOffset = p.Tail
-	var baseTime time.Time
-	for i, r := range batch.Records {
-		// validate producer idempotence
-		if r.ProducerId > 0 {
-			if producer == nil {
-				if ps, ok := p.Topic.s.producer(r.ProducerId); ok {
-					producer = &ps
-				}
-			}
-			state, ok := p.producers[r.ProducerId]
-			if ok {
-				sequenceNumber = state.LastSequence
-			}
+	prepared, result := p.prepare(batch.Records, opts, now)
+	if result.ErrorCode != kafka.None {
+		return result, nil
+	}
 
-			if producer == nil {
-				result.fail(i, kafka.InvalidProducerIdMapping, "unknown producer id")
-				return result, nil
-			} else if producer.ProducerEpoch != r.ProducerEpoch {
-				// this is without transactional produce not possible
-				// due to producer will always get a new producer id
-				// should return PRODUCER_FENCED when record epoch is lower as current known
-				// this should be adjusted when transactional is implemented
-				result.fail(i, kafka.InvalidProducerEpoch, "producer epoch does not match")
-				return result, nil
-			} else if r.SequenceNumber != sequenceNumber+1 {
-				var msg string
-				if r.SequenceNumber <= sequenceNumber {
-					msg = fmt.Sprintf("message sequence number already received: %d", r.SequenceNumber)
-					result.fail(i, kafka.DuplicateSequenceNumber, msg)
+	return p.commit(batch.Records, prepared, now), nil
+}
 
-				} else {
-					msg = fmt.Sprintf("expected sequence number %d but got %d", sequenceNumber+1, r.SequenceNumber)
-					result.fail(i, kafka.OutOfOrderSequenceNumber, msg)
-				}
-				return result, nil
-			}
-			sequenceNumber++
-		}
-
+// prepare validates the records and runs the handlers. It reads no field that the partition
+// lock guards, because the handlers may write to this partition.
+func (p *Partition) prepare(records []*kafka.Record, opts WriteOptions, now time.Time) ([]preparedRecord, WriteResult) {
+	result := WriteResult{}
+	prepared := make([]preparedRecord, 0, len(records))
+	for i, r := range records {
 		kLog, err := p.validator.Load().Validate(r)
 		if err != nil && !opts.SkipValidation {
 			result.fail(i, kafka.InvalidRecord, err.Error())
-			return result, nil
+			return nil, result
 		}
 		actions := p.trigger(p.Topic.Name, p.Index, r, kLog.SchemaId)
 		if len(actions) > 0 && !opts.SkipValidation {
@@ -224,7 +209,7 @@ func (p *Partition) write(batch kafka.RecordBatch, opts WriteOptions) (WriteResu
 			kLog, err = p.validator.Load().Validate(r)
 			if err != nil {
 				result.fail(i, kafka.InvalidRecord, err.Error())
-				return result, nil
+				return nil, result
 			}
 		}
 		kLog.Actions = actions
@@ -232,57 +217,107 @@ func (p *Partition) write(batch kafka.RecordBatch, opts WriteOptions) (WriteResu
 		if r.Time.IsZero() {
 			r.Time = now
 		}
-		if baseTime.IsZero() {
-			baseTime = r.Time
-		}
 
 		kLog.Topic = p.Topic.Name
 		kLog.ClientId = opts.ClientId
 		kLog.ScriptFile = opts.ScriptFile
 
-		writeFuncs = append(writeFuncs, func() {
-			r.Offset = p.Tail
+		prepared = append(prepared, preparedRecord{data: r, log: kLog})
+	}
+	return prepared, result
+}
 
-			if len(p.Segments) == 0 {
-				p.Segments[p.ActiveSegment] = newSegment(p.Tail)
-			}
+// commit assigns the offsets and stores the prepared records. The idempotence check is repeated
+// under the lock, because other writers may have committed since the pre-check.
+func (p *Partition) commit(records []*kafka.Record, prepared []preparedRecord, now time.Time) WriteResult {
+	p.m.Lock()
+	defer p.m.Unlock()
 
-			segment, ok := p.Segments[p.ActiveSegment]
-			if !ok {
-				segment = p.addSegmentLocked()
-			}
-
-			segment.Log = append(segment.Log, &record{Data: r, Log: kLog})
-			segment.Tail++
-			segment.LastWritten = now
-			segment.Size += r.Size(result.BaseOffset, baseTime)
-			p.Tail++
-
-			kLog.Partition = p.Index
-			kLog.Offset = r.Offset
-			p.logger(kLog, events.NewTraits().With("partition", strconv.Itoa(p.Index)))
-		})
+	result, producerId, lastSequence := p.checkIdempotenceLocked(records)
+	if result.ErrorCode != kafka.None {
+		return result
 	}
 
-	if len(result.Records) > 0 && isValueSchemaValidationEnabled(p.Topic.Config()) {
-		return result, nil
+	result.BaseOffset = p.Tail
+	for _, r := range prepared {
+		p.appendLocked(r, result.BaseOffset, prepared[0].data.Time, now)
 	}
 
-	for _, writeFunc := range writeFuncs {
-		writeFunc()
-	}
-
-	if sequenceNumber >= 0 && producer != nil {
-		state, ok := p.producers[producer.ProducerId]
-		if !ok {
-			state = &PartitionProducerState{LastSequence: sequenceNumber}
-			p.producers[producer.ProducerId] = state
+	if producerId > 0 {
+		if state, ok := p.producers[producerId]; ok {
+			state.LastSequence = lastSequence
 		} else {
-			state.LastSequence = sequenceNumber
+			p.producers[producerId] = &PartitionProducerState{LastSequence: lastSequence}
 		}
 	}
+	return result
+}
 
-	return result, nil
+func (p *Partition) appendLocked(r preparedRecord, baseOffset int64, baseTime time.Time, now time.Time) {
+	r.data.Offset = p.Tail
+
+	if len(p.Segments) == 0 {
+		p.Segments[p.ActiveSegment] = newSegment(p.Tail)
+	}
+
+	segment, ok := p.Segments[p.ActiveSegment]
+	if !ok {
+		segment = p.addSegmentLocked()
+	}
+
+	segment.Log = append(segment.Log, &record{Data: r.data, Log: r.log})
+	segment.Tail++
+	segment.LastWritten = now
+	segment.Size += r.data.Size(baseOffset, baseTime)
+	p.Tail++
+
+	r.log.Partition = p.Index
+	r.log.Offset = r.data.Offset
+	p.logger(r.log, events.NewTraits().With("partition", strconv.Itoa(p.Index)))
+}
+
+// checkIdempotenceLocked checks the sequence numbers of the records against the last sequence
+// stored for their producer. A batch has one producer, the first idempotent record names it.
+// It returns the failure, if any, and the producer id and last sequence number the batch
+// leaves behind (producerId 0 for a batch without producer).
+func (p *Partition) checkIdempotenceLocked(records []*kafka.Record) (result WriteResult, producerId int64, lastSequence int32) {
+	var producer ProducerState
+	var next int32
+	for i, r := range records {
+		if r.ProducerId <= 0 {
+			continue
+		}
+		if producerId == 0 {
+			ps, ok := p.Topic.s.producer(r.ProducerId)
+			if !ok {
+				result.fail(i, kafka.InvalidProducerIdMapping, "unknown producer id")
+				return result, 0, 0
+			}
+			producer, producerId = ps, ps.ProducerId
+			if state, ok := p.producers[producerId]; ok {
+				next = state.LastSequence + 1
+			}
+		}
+
+		if producer.ProducerEpoch != r.ProducerEpoch {
+			// this is without transactional produce not possible
+			// due to producer will always get a new producer id
+			// should return PRODUCER_FENCED when record epoch is lower as current known
+			// this should be adjusted when transactional is implemented
+			result.fail(i, kafka.InvalidProducerEpoch, "producer epoch does not match")
+			return result, 0, 0
+		}
+		if r.SequenceNumber < next {
+			result.fail(i, kafka.DuplicateSequenceNumber, fmt.Sprintf("message sequence number already received: %d", r.SequenceNumber))
+			return result, 0, 0
+		}
+		if r.SequenceNumber > next {
+			result.fail(i, kafka.OutOfOrderSequenceNumber, fmt.Sprintf("expected sequence number %d but got %d", next, r.SequenceNumber))
+			return result, 0, 0
+		}
+		next++
+	}
+	return result, producerId, next - 1
 }
 
 func (p *Partition) Offset() int64 {

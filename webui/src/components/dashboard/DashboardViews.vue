@@ -35,6 +35,7 @@ import WebsocketServicesCard from './websocket/WebsocketServicesCard.vue'
 import WebsocketMessages from '@/components/dashboard/websocket/WebsocketMessages.vue'
 
 import Message from '@/components/Message.vue'
+import Breadcrumb from './Breadcrumb.vue'
 
 import JobsPage from '@/components/dashboard/job/JobsPage.vue'
 import Job from '@/components/dashboard/job/Job.vue'
@@ -47,7 +48,9 @@ import WebsocketService from '@/components/dashboard/websocket/WebsocketService.
 import { getRouteName } from '@/composables/dashboard'
 import { useDashboardLayout } from '@/composables/dashboard-layout'
 import type { AppInfo } from '@/types/dashboard'
+import { outsideServiceBreadcrumb, provideBreadcrumb } from '@/composables/breadcrumb'
 import { computed, type PropType } from 'vue'
+import { useRoute } from 'vue-router'
 
 const props = defineProps({
     appInfo: { type: Object as PropType<AppInfo>, required: true },
@@ -57,6 +60,11 @@ const props = defineProps({
 // metrics, each one as a link to the page of its protocol.
 const { layout } = useDashboardLayout()
 const isNewLayout = computed(() => layout.value === 'new')
+
+// Job and Config add their tail; the service views provide their own breadcrumb below this one.
+const route = useRoute()
+const tail = provideBreadcrumb()
+const breadcrumb = computed(() => [...outsideServiceBreadcrumb(route), ...tail.value])
 
 function metricLink(route: string) {
     return isNewLayout.value ? { name: getRouteName(route).value } : undefined
@@ -75,6 +83,7 @@ function isAnyServiceAvailable() {
 </script>
 
 <template>
+    <Breadcrumb :items="breadcrumb" />
     <div v-if="$route.name === getRouteName('dashboard').value">
         <div class="card-group">
             <app-start-card />

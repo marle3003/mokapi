@@ -6,7 +6,9 @@ import (
 	"mokapi/mqtt"
 	"mokapi/providers/asyncapi3"
 	"mokapi/runtime/events"
+	"strings"
 	"time"
+	"unicode"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -55,6 +57,10 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 	}
 	actions := s.eventEmitter.EmitMqtt(evt)
 	if actions != nil {
+		// compare as string to keep the original bytes if the handler left the value untouched
+		if evt.Value != string(msg.Data) {
+			msg.Data = []byte(evt.Value)
+		}
 		if !args.SkipValidation {
 			messageId, err = topic.validate(msg.Data)
 			if err != nil {
@@ -80,7 +86,7 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 		}
 	}()
 
-	s.logMessage(apiName, messageId, topic, publish, actions, args)
+	s.logMessage(apiName, messageId, topic, msg.Data, actions, args)
 	return mqtt.PublishSuccess, nil
 }
 
@@ -117,7 +123,7 @@ func (s *Store) publish(rw mqtt.MessageWriter, publish *mqtt.PublishRequest, qos
 		}
 		if err != nil {
 			res.Properties = map[byte]any{
-				mqtt.ReasonString: err.Error(),
+				mqtt.ReasonString: singleLine(err),
 			}
 		}
 
@@ -182,7 +188,7 @@ func parameterizedChannel(cfg *asyncapi3.Config, name string) *asyncapi3.Channel
 	return nil
 }
 
-func (s *Store) logMessage(apiName string, messageId string, topic *Topic, publish *mqtt.PublishRequest, actions []*engine.Action, args PublishArgs) {
+func (s *Store) logMessage(apiName string, messageId string, topic *Topic, data []byte, actions []*engine.Action, args PublishArgs) {
 	topicName := topic.cfg.ResolveAddress()
 	labels := []string{apiName, topicName}
 	if topic.Name != topicName {
@@ -207,8 +213,8 @@ func (s *Store) logMessage(apiName string, messageId string, topic *Topic, publi
 		Topic:     topic.Name,
 		MessageId: messageId,
 		Message: &LogValue{
-			Value:  string(publish.Data),
-			Binary: publish.Data,
+			Value:  string(data),
+			Binary: data,
 		},
 		Retain:     args.Retain,
 		Api:        apiName,
@@ -219,4 +225,29 @@ func (s *Store) logMessage(apiName string, messageId string, topic *Topic, publi
 	if err != nil {
 		log.Errorf("mqtt: failed to log message: %s", err)
 	}
+}
+
+// singleLine flattens a (multi-line) validation error for the MQTT 5 Reason String.
+// The specification (1.5.4) says UTF-8 strings should not contain control
+// characters and clients such as mosquitto reject the whole packet otherwise.
+// "header:\n\t- first\n\t- second" becomes "header: first; second".
+func singleLine(err error) string {
+	var sb strings.Builder
+	for i, line := range strings.Split(err.Error(), "\n") {
+		line = strings.TrimPrefix(strings.TrimSpace(line), "- ")
+		switch i {
+		case 0:
+			sb.WriteString(line)
+		case 1:
+			sb.WriteString(" " + line)
+		default:
+			sb.WriteString("; " + line)
+		}
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, sb.String())
 }

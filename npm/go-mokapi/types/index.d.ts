@@ -10,6 +10,8 @@
  */
 
 import "./global";
+import type { Message } from "./mail";
+import type { ResultCode, SearchScope } from "./ldap";
 
 /**
  * Attaches an event handler for the given event.
@@ -597,6 +599,8 @@ export interface WebsocketEventMessage extends WebsocketEventBase {
      *
      * @param message - The message payload to send. Will be encoded
      *   according to the channel's `contentType`.
+     * @throws Error if the message is not valid for the channel. Catch it
+     *   to send a fallback message instead.
      *
      * @example
      * on('websocket', function(event) {
@@ -637,6 +641,17 @@ export interface WebsocketEventMessage extends WebsocketEventBase {
  */
 export interface WebsocketEventConnect extends WebsocketEventBase {
     readonly type: 'connect'
+
+    /**
+     * Sends a message back to the client that has just connected.
+     * Shorthand for `event.client.send(message)`.
+     *
+     * @param message - The message payload to send. Will be encoded
+     *   according to the channel's `contentType`.
+     *
+     * @throws Error if the message is not valid for the channel. Catch it
+     *   to send a fallback message instead.
+     */
     reply(message: any): void;
 }
 
@@ -784,6 +799,9 @@ export interface WebsocketClient {
      * @param message - The message payload to send. Will be encoded
      *   according to the channel's `contentType`.
      *
+     * @throws Error if the message is not valid for the channel. Catch it
+     *   to send a fallback message instead.
+     *
      * @example
      * // Immediate send (equivalent to event.reply)
      * on('websocket', function(event) {
@@ -886,11 +904,14 @@ export type LdapEventHandler = (request: LdapSearchRequest, response: LdapSearch
  * LdapSearchRequest is an object used by LdapEventHandler that contains request-specific data.
  */
 export interface LdapSearchRequest {
+    /** The `info.title` of the LDAP API that received the request */
+    readonly api: string;
+
     /** Search base DN. */
     baseDN: string;
 
-    /** Search scope. */
-    scope: LdapSearchScope;
+    /** Search scope. `SearchScope` from `mokapi/ldap` has the same values as `LdapSearchScope`. */
+    scope: LdapSearchScope | SearchScope;
 
     /** Alias dereference policy. */
     dereferencePolicy: number;
@@ -902,7 +923,7 @@ export interface LdapSearchRequest {
     timeLimit: number;
 
     /** Only retrieve attribute names but not their values. */
-    typesOnly: number;
+    typesOnly: boolean;
 
     /** String representation of an LDAP search filter. */
     filter: string;
@@ -918,8 +939,8 @@ export interface LdapSearchResponse {
     /** List of search result */
     results: LdapSearchResult[];
 
-    /** Status of search operation */
-    status: LdapResultStatus;
+    /** Status of search operation. See `ResultCode` in `mokapi/ldap`. */
+    status: LdapResultStatus | ResultCode;
 
     /** Search response message */
     message: string;
@@ -980,9 +1001,156 @@ export enum LdapResultStatus {
     SizeLimitExceeded = 4,
 }
 
+/**
+ * Result of an LDAP operation except search, as a handler sees it and can change it.
+ */
+export interface LdapResponse {
+    /**
+     * Result code, e.g. `ResultCode.InvalidCredentials` from `mokapi/ldap`. A value
+     * outside 0-255 is recorded as an error of the handler and ignored.
+     *
+     * For bind and compare it holds the answer of the directory. For add, modify, delete
+     * and modifyDn it starts as `Success`: if it isn't `Success` after all handlers ran,
+     * the change is not applied and the client gets this status.
+     */
+    status: number;
+
+    /**
+     * Diagnostic message for the client. If a handler changes `status` but not
+     * `message`, the standard text of the new status is used.
+     */
+    message: string;
+}
+
+/** A simple bind request. The password is visible to handlers, the dashboard hides it. */
+export interface LdapBindRequest {
+    /** The `info.title` of the LDAP API that received the request */
+    readonly api: string;
+    /** The DN to bind as. Empty for an anonymous bind. */
+    readonly dn: string;
+    readonly password: string;
+}
+
+export interface LdapCompareRequest {
+    /** The `info.title` of the LDAP API that received the request */
+    readonly api: string;
+    /** The DN of the entry to compare */
+    readonly dn: string;
+    readonly attribute: string;
+    readonly value: string;
+}
+
+export interface LdapAttribute {
+    readonly type: string;
+    readonly values: readonly string[];
+}
+
+export interface LdapAddRequest {
+    /** The `info.title` of the LDAP API that received the request */
+    readonly api: string;
+    /** The DN of the new entry */
+    readonly dn: string;
+    readonly attributes: readonly LdapAttribute[];
+}
+
+export interface LdapModifyChange {
+    readonly operation: 'add' | 'delete' | 'replace';
+    readonly attribute: string;
+    readonly values: readonly string[];
+}
+
+export interface LdapModifyRequest {
+    /** The `info.title` of the LDAP API that received the request */
+    readonly api: string;
+    /** The DN of the entry to modify */
+    readonly dn: string;
+    readonly changes: readonly LdapModifyChange[];
+}
+
+export interface LdapDeleteRequest {
+    /** The `info.title` of the LDAP API that received the request */
+    readonly api: string;
+    /** The DN of the entry to delete */
+    readonly dn: string;
+}
+
+export interface LdapModifyDnRequest {
+    /** The `info.title` of the LDAP API that received the request */
+    readonly api: string;
+    /** The DN of the entry to rename or move */
+    readonly dn: string;
+    readonly newRdn: string;
+    readonly deleteOldRdn: boolean;
+    readonly newSuperior: string;
+}
+
+export type LdapBindHandler = (request: LdapBindRequest, response: LdapResponse) => void | boolean | Promise<void | boolean>;
+export type LdapSearchHandler = (request: LdapSearchRequest, response: LdapSearchResponse) => void | boolean | Promise<void | boolean>;
+export type LdapCompareHandler = (request: LdapCompareRequest, response: LdapResponse) => void | boolean | Promise<void | boolean>;
+export type LdapAddHandler = (request: LdapAddRequest, response: LdapResponse) => void | boolean | Promise<void | boolean>;
+export type LdapModifyHandler = (request: LdapModifyRequest, response: LdapResponse) => void | boolean | Promise<void | boolean>;
+export type LdapDeleteHandler = (request: LdapDeleteRequest, response: LdapResponse) => void | boolean | Promise<void | boolean>;
+export type LdapModifyDnHandler = (request: LdapModifyDnRequest, response: LdapResponse) => void | boolean | Promise<void | boolean>;
+
+/**
+ * Registers LDAP handlers per operation, limited to an LDAP API and the subtree below a DN.
+ *
+ * Get an `LdapRouter` via `app.ldap()` or `app.api('My API').ldap()`. All matching handlers
+ * run in `priority` order. Requests are read-only copies: writes are ignored.
+ *
+ * Read operations (bind, search, compare): the handler runs after the directory computed its
+ * answer and sees it in `response`. Write operations (add, modify, delete, modifyDn): the handler
+ * runs before the change; a status other than `Success` rejects it.
+ *
+ * @example
+ * import { app } from 'mokapi'
+ * import { ResultCode } from 'mokapi/ldap'
+ * export default function() {
+ *   app.api('Company LDAP').ldap()
+ *     .dn('ou=people,dc=example,dc=com')
+ *       .modify((req, res) => { res.status = ResultCode.InsufficientAccessRights })
+ * }
+ */
+export interface LdapRouter {
+    /**
+     * Returns a router whose handlers run for operations whose target DN is `dn` or below it.
+     *
+     * The target DN is the bind DN, the base DN of a search (the DNs of the result entries
+     * don't count) or the entry DN. Matching is case-insensitive and ignores spaces around
+     * `,` and `=`. An empty string matches all DNs. Chained on a router that has a DN, `dn()`
+     * can only narrow the subtree: any other DN matches nothing.
+     *
+     * @param dn The DN of the subtree, e.g. `ou=people,dc=example,dc=com`.
+     */
+    dn(dn: string): LdapRouter
+
+    /** Registers a handler for bind requests. Anonymous binds run it with an empty `dn` and `password`. */
+    bind(handler: LdapBindHandler, opts?: LdapEventArgs<LdapBindRequest, LdapResponse>): LdapRouter
+
+    /** Registers a handler for search requests, like `on('ldap')` but scoped. */
+    search(handler: LdapSearchHandler, opts?: LdapEventArgs): LdapRouter
+
+    /** Registers a handler for compare requests. */
+    compare(handler: LdapCompareHandler, opts?: LdapEventArgs<LdapCompareRequest, LdapResponse>): LdapRouter
+
+    /** Registers a handler for add requests. A status other than `Success` prevents the entry from being added. */
+    add(handler: LdapAddHandler, opts?: LdapEventArgs<LdapAddRequest, LdapResponse>): LdapRouter
+
+    /** Registers a handler for modify requests. A status other than `Success` prevents the modification. */
+    modify(handler: LdapModifyHandler, opts?: LdapEventArgs<LdapModifyRequest, LdapResponse>): LdapRouter
+
+    /** Registers a handler for delete requests. A status other than `Success` prevents the deletion. */
+    delete(handler: LdapDeleteHandler, opts?: LdapEventArgs<LdapDeleteRequest, LdapResponse>): LdapRouter
+
+    /** Registers a handler for modify DN requests. A status other than `Success` prevents the rename or move. */
+    modifyDn(handler: LdapModifyDnHandler, opts?: LdapEventArgs<LdapModifyDnRequest, LdapResponse>): LdapRouter
+}
+
 export type SmtpEventHandler = (message: SmtpEventMessage) => void | Promise<void>;
 
 export interface SmtpEventMessage {
+    /** The `info.title` of the mail API that accepted the mail */
+    readonly api: string;
     server: string;
     sender?: Address;
     from: Address[];
@@ -1189,7 +1357,7 @@ export interface WebsocketEventArgs extends EventArgs {
  * These arguments control execution behavior such as
  * priority, tagging, and dashboard tracking.
  */
-export interface LdapEventArgs extends EventArgs {
+export interface LdapEventArgs<Request = LdapSearchRequest, Response = LdapSearchResponse> extends EventArgs {
     /**
      * Controls whether this event handler is tracked in the dashboard.
      *
@@ -1198,7 +1366,7 @@ export interface LdapEventArgs extends EventArgs {
      * - undefined: Mokapi determines tracking automatically based on
      *   whether the response object was modified by the handler
      */
-    track?: boolean | ((request: LdapSearchRequest, response: LdapSearchResponse) => boolean);
+    track?: boolean | ((request: Request, response: Response) => boolean);
 }
 
 /**
@@ -1552,6 +1720,49 @@ export interface App {
     mqtt(): MqttRouter
 
     /**
+     * Returns a `MailRouter` not bound to any specific API.
+     * Handlers registered here will run for all mail APIs.
+     *
+     * Use this for cross-cutting concerns such as logging every incoming mail.
+     * Without scope, `send()` picks the mail API for you and throws if the
+     * choice is ambiguous.
+     *
+     * Use `app.api('My API').mail()` instead when multiple mail APIs exist,
+     * to avoid unintended matches.
+     *
+     * @returns A `MailRouter` with no API scope.
+     *
+     * @example
+     * // Handle all incoming mails across all mail APIs
+     * import { app } from 'mokapi'
+     * export default function() {
+     *   app.mail().message((mail) => {
+     *     console.log(`[${mail.api}] ${mail.subject}`)
+     *   })
+     * }
+     */
+    mail(): MailRouter
+
+    /**
+     * Returns an `LdapRouter` not bound to any specific API.
+     * Handlers registered here will run for all LDAP APIs.
+     *
+     * Use `app.api('My API').ldap()` to limit handlers to one LDAP API.
+     *
+     * @returns An `LdapRouter` with no API scope.
+     *
+     * @example
+     * // Log every search of all LDAP APIs
+     * import { app } from 'mokapi'
+     * export default function() {
+     *   app.ldap().search((req) => {
+     *     console.log(`[${req.api}] search ${req.baseDN} ${req.filter}`)
+     *   })
+     * }
+     */
+    ldap(): LdapRouter
+
+    /**
      * Returns a `WebsocketRouter` not bound to any specific API.
      * Handlers registered here will run for all WebSocket APIs
      * that match the given channel.
@@ -1687,6 +1898,44 @@ export interface ApiScope {
      * }
      */
     mqtt(): MqttRouter
+
+    /**
+     * Returns a `MailRouter` scoped to this API.
+     *
+     * Handlers and `send()` calls on this router only apply to the mail API
+     * identified by this scope's title, as defined in the `info.title`
+     * field of the mail configuration.
+     *
+     * @returns A `MailRouter` bound to this API scope.
+     *
+     * @example
+     * import { app } from 'mokapi'
+     * export default function() {
+     *   app.api('Mail Server').mail()
+     *     .mailbox('alice@example.com')
+     *       .message((mail) => { console.log(`alice got: ${mail.subject}`) })
+     * }
+     */
+    mail(): MailRouter
+
+    /**
+     * Returns an `LdapRouter` scoped to this API.
+     *
+     * Handlers registered on this router only run for operations of the LDAP API
+     * identified by this scope's title, as defined in the `info.title` field of the
+     * LDAP configuration.
+     *
+     * @returns An `LdapRouter` bound to this API scope.
+     *
+     * @example
+     * import { app } from 'mokapi'
+     * export default function() {
+     *   app.api('Company LDAP').ldap()
+     *     .dn('ou=people,dc=example,dc=com')
+     *       .bind((req) => { console.log(`bind ${req.dn}`) })
+     * }
+     */
+    ldap(): LdapRouter
 
     /**
      * Returns a `WebsocketRouter` scoped to this API.
@@ -3613,4 +3862,173 @@ export interface WebsocketSendResult {
      * The message payload that was sent to the connected clients.
      */
     readonly message: any;
+}
+
+/**
+ * Handler for mails accepted by a mail API, received over SMTP or delivered with `send()`.
+ */
+export type MailEventHandler = (message: MailEventMessage) => void | Promise<void>;
+
+/**
+ * A mail as seen by a mail event handler.
+ *
+ * Changes to the content fields are written back before the mail is stored.
+ * The envelope recipients stay fixed: changing `to`, `cc` or `bcc` only
+ * changes the headers.
+ */
+export interface MailEventMessage extends SmtpEventMessage {
+    /** The `info.title` of the mail API that accepted the mail */
+    readonly api: string;
+}
+
+/**
+ * Configuration options for mail event handlers.
+ *
+ * These arguments control execution behavior such as
+ * priority, tagging, and dashboard tracking.
+ */
+export type MailEventArgs = SmtpEventArgs;
+
+/**
+ * A mail to deliver with `MailRouter.send()`. It has the fields of `Message`
+ * from `mokapi/smtp` without `server`. The envelope recipients are
+ * `to`, `cc` and `bcc`.
+ *
+ * `messageId` and `time` are generated if missing. `contentType`, `encoding`
+ * and `attachments` are optional, a mail without them has no content type,
+ * encoding or attachments.
+ */
+export type MailMessage = Omit<Message, 'server' | 'messageId' | 'contentType' | 'encoding' | 'attachments'> &
+    Partial<Pick<Message, 'messageId' | 'contentType' | 'encoding' | 'attachments'>>;
+
+/**
+ * Registers mail handlers by mailbox and delivers mails into the store of a mail API.
+ *
+ * Get a `MailRouter` via `app.mail()` or `app.api('My API').mail()`.
+ *
+ * @example
+ * import { app } from 'mokapi'
+ * export default function() {
+ *   app.api('Mail Server').mail()
+ *     .message((mail) => { console.log(mail.subject) })
+ *     .mailbox('alice@example.com')
+ *       .message((mail) => { console.log(`alice got: ${mail.subject}`) })
+ * }
+ */
+export interface MailRouter {
+    /**
+     * Returns a `MailboxRouter` for the given mailbox address.
+     *
+     * Handlers on it run only for mails whose envelope recipients (`to`, `cc`,
+     * `bcc`) contain the address. The match is exact, like Mokapi's mailbox lookup.
+     * A mail to two watched mailboxes runs each mailbox's handler once.
+     *
+     * @param address The mailbox address, e.g. `alice@example.com`.
+     * @returns A `MailboxRouter` scoped to the given address.
+     *
+     * @example
+     * import { app } from 'mokapi'
+     * export default function() {
+     *   app.api('Mail Server').mail()
+     *     .mailbox('alice@example.com')
+     *       .message((mail) => { console.log(`alice got: ${mail.subject}`) })
+     * }
+     */
+    mailbox(address: string): MailboxRouter
+
+    /**
+     * Registers a handler for every mail accepted by a mail API.
+     *
+     * The handler runs after the delivery checks and before the mail is stored.
+     * It can modify the content of the mail. Use `mailbox()` to scope the
+     * handler to a recipient.
+     *
+     * @param handler The event handler to invoke for each mail.
+     * @param opts Optional handler configuration such as priority and tracking.
+     * @returns This `MailRouter` instance for chaining.
+     *
+     * @example
+     * import { app } from 'mokapi'
+     * export default function() {
+     *   app.mail().message((mail) => {
+     *     console.log(`[${mail.api}] ${mail.subject}`)
+     *   })
+     * }
+     */
+    message(handler: MailEventHandler, opts?: MailEventArgs): MailRouter
+
+    /**
+     * Delivers a mail into the store of the mail API.
+     *
+     * No SMTP server is needed and no authentication is applied. The checks of
+     * a real SMTP client still apply (rules, `allowUnknownSenders`,
+     * `maxRecipients`, unknown recipients without `autoCreateMailbox`). If one
+     * rejects the mail, it is not stored and an error is thrown.
+     *
+     * Without API scope, the API is resolved from the recipients and
+     * `autoCreateMailbox`. Use `app.api('My API').mail()` to be explicit.
+     *
+     * @param message The mail to deliver.
+     * @returns This `MailRouter` instance for chaining.
+     *
+     * @example
+     * import { app } from 'mokapi'
+     * export default function() {
+     *   app.api('Mail Server').mail().send({
+     *     from: [{ address: 'bob@example.com' }],
+     *     to: [{ address: 'alice@example.com' }],
+     *     subject: 'Hello',
+     *     body: 'Hi Alice'
+     *   })
+     * }
+     */
+    send(message: MailMessage): MailRouter
+
+    /**
+     * Delivers a mail into the store of the mail API asynchronously.
+     *
+     * Use this instead of `send()` when sending from within a handler.
+     *
+     * @param message The mail to deliver.
+     * @returns A `Promise` resolving to this `MailRouter` instance for chaining,
+     *          rejected with the error that rejected the mail.
+     *
+     * @example
+     * import { app } from 'mokapi'
+     * export default function() {
+     *   app.api('Mail Server').mail()
+     *     .sendAsync({
+     *       from: [{ address: 'bob@example.com' }],
+     *       to: [{ address: 'alice@example.com' }],
+     *       subject: 'Hello',
+     *       body: 'Hi Alice'
+     *     })
+     *     .catch((err) => console.log(err))
+     * }
+     */
+    sendAsync(message: MailMessage): Promise<MailRouter>
+}
+
+/**
+ * Represents a single mailbox within a `MailRouter`.
+ *
+ * Get a `MailboxRouter` via `router.mailbox(address)`. It has no `send()`:
+ * recipients belong in the message.
+ */
+export interface MailboxRouter {
+    /**
+     * Registers a handler for mails delivered to this mailbox.
+     *
+     * @param handler The event handler to invoke for each mail.
+     * @param opts Optional handler configuration such as priority and tracking.
+     * @returns This `MailboxRouter` instance for chaining.
+     *
+     * @example
+     * import { app } from 'mokapi'
+     * export default function() {
+     *   app.mail().mailbox('alice@example.com')
+     *     .message((mail) => { console.log(`alice got: ${mail.subject}`) })
+     * }
+     */
+    message(handler: MailEventHandler, opts?: MailEventArgs): MailboxRouter
 }

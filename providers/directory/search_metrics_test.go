@@ -21,7 +21,8 @@ type statusEmitter struct {
 	status *uint8
 }
 
-func (e *statusEmitter) EmitLdap(_ *ldap.SearchRequest, res *ldap.SearchResponse) []*common.Action {
+func (e *statusEmitter) EmitLdap(event *common.LdapEvent) []*common.Action {
+	res := event.Response.(*ldap.SearchResponse)
 	if e.status != nil {
 		res.Status = *e.status
 	}
@@ -263,7 +264,8 @@ type resultsEmitter struct {
 	results []ldap.SearchResult
 }
 
-func (e *resultsEmitter) EmitLdap(_ *ldap.SearchRequest, res *ldap.SearchResponse) []*common.Action {
+func (e *resultsEmitter) EmitLdap(event *common.LdapEvent) []*common.Action {
+	res := event.Response.(*ldap.SearchResponse)
 	if e.results != nil {
 		res.Results = e.results
 	}

@@ -1,5 +1,6 @@
 import Search from '@/components/dashboard/Search.vue'
 import { getRouteName } from '@/composables/dashboard'
+import { httpOperationRoute, httpPathRoute } from '@/composables/breadcrumb'
 import { siteBasePath } from '@/composables/site-base'
 import { removeHeadTag, setHeadTag } from '@/composables/meta'
 import { createRouter, createWebHistory, createMemoryHistory, useRoute as baseRoute, type RouteLocationRaw, type RouteRecordRaw, type MatcherLocation } from 'vue-router'
@@ -28,20 +29,11 @@ export function useRoute() {
   }
 
   function httpPath(service: Service, path: HttpPath): RouteLocationRaw {
-    return {
-      name: getRouteName('httpEndpoint').value,
-      params: { service: service.name, endpoint: path.path.substring(1).split('/') },
-    }
+    return httpPathRoute(service.name, path.path)
   }
 
-  function httpOperation(service: Service, path: HttpPath, operation: HttpOperationInfo){
-    const endpoint = path.path.substring(1).split('/')
-    endpoint.push(operation.method)
-
-    return {
-        name: getRouteName('httpEndpoint').value,
-        params: { service: service.name, endpoint: endpoint },
-    }
+  function httpOperation(service: Service, path: HttpPath, operation: HttpOperationInfo): RouteLocationRaw {
+    return httpOperationRoute(service.name, path.path, operation.method)
   }
 
   return {service, httpPath, httpOperation, context, router, ...route}
@@ -531,10 +523,12 @@ const router = createRouter({
     }
 
     if (to.hash) {
-      if (await waitForElement(to.hash) ) {
-        // if anchor is set go to element
+      const target = await waitForElement(to.hash)
+      if (target) {
+        // if anchor is set go to element, below the fixed header (the router ignores scroll-margin-top)
         return {
-          el: to.hash,
+          el: target,
+          top: parseFloat(getComputedStyle(target).scrollMarginTop) || 0,
           behavior: 'smooth' as const,
         }
       }
@@ -642,21 +636,23 @@ export function useRouter() {
   return router
 }
 
-function waitForElement(selector: string, timeout = 2000): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
+// getElementById, not querySelector: an id like "1-define-a-server" is no valid CSS selector
+function waitForElement(hash: string, timeout = 2000): Promise<HTMLElement | null> {
+  return new Promise<HTMLElement | null>((resolve) => {
     const start = Date.now()
 
     const check = () => {
       try {
-        if (document.querySelector(selector)) {
-          resolve(true)
+        const element = document.getElementById(decodeURIComponent(hash.slice(1)))
+        if (element) {
+          resolve(element)
         } else if (Date.now() - start > timeout) {
-          resolve(false)
+          resolve(null)
         } else {
           requestAnimationFrame(check)
         }
       } catch {
-        resolve(false)
+        resolve(null)
       }
     }
 
