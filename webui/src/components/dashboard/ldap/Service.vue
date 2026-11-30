@@ -10,7 +10,7 @@ import { useRouter } from '@/router'
 import { withSelection } from '@/composables/log-selection'
 import '@/assets/ldap.css'
 import { useService } from '@/composables/service.ts'
-import { provideBreadcrumb } from '@/composables/breadcrumb.ts'
+import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import { computed, ref, watch } from 'vue'
 import Breadcrumb from '../Breadcrumb.vue'
 
@@ -33,18 +33,8 @@ watch(() => route.hash, (hash) => {
 )
 
 const tail = provideBreadcrumb()
-const breadcrumb = computed<BreadcrumbItem[]>(() => {
-  const base: BreadcrumbItem[] = [
-    { text: 'LDAP', to: { name: getRouteName('ldap').value } },
-  ]
-  if (!service.value) return base
-  const isOverview = route.name === getRouteName('ldapService').value
-  base.push(isOverview
-    ? { text: service.value.name }
-    : { text: service.value.name, to: { name: getRouteName('ldapService').value,
-        params: { service: service.value.name } } })
-  return [...base, ...tail.value]
-})
+const breadcrumb = computed<BreadcrumbItem[]>(() =>
+  [...serviceBreadcrumb('ldap', service.value?.name, route), ...tail.value])
 </script>
 
 <template>

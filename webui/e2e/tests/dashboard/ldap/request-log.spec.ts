@@ -121,6 +121,17 @@ test.describe('LDAP request log: routes', () => {
     })
 })
 
+test.describe('LDAP request log: breadcrumb', () => {
+    test('the log of all services shows LDAP and Requests as breadcrumb', async ({ page }) => {
+        const { breadcrumb } = useRequestLog(page)
+        await page.goto(allServicesLog)
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['LDAP', 'Requests'])
+        await expect(breadcrumb.getByRole('link', { name: 'LDAP' })).toHaveAttribute('href', '/dashboard/ldap')
+        await expect(breadcrumb.getByRole('link', { name: 'Requests' })).toHaveCount(0)
+    })
+})
+
 test.describe('LDAP request log: Requests sub tab', () => {
     test('has the sub tabs Requests, Servers and Configs, Requests is selected', async ({ page }) => {
         const { log } = useRequestLog(page)

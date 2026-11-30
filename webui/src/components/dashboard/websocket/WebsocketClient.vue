@@ -6,10 +6,13 @@ import Message from '../../Message.vue';
 import WebsocketMessages from './WebsocketMessages.vue'
 import WebsocketEvents from './WebsocketEvents.vue'
 import { useWebsocket } from '@/composables/websocket';
+import { useBreadcrumb } from '@/composables/breadcrumb';
 
 const route = useRoute();
 const { dashboard } = useDashboard();
 const { formatAddress } = useWebsocket();
+
+useBreadcrumb(() => route.params.id ? [{ text: route.params.id.toString() }] : [])
 
 const serviceName = route.params.service!.toString();
 const clientId = route.params.id!.toString();

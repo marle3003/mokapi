@@ -8,12 +8,16 @@ import MailSummary from './blocks/MailSummary.vue'
 import MailAttachments from './MailAttachments.vue'
 import { useDashboard } from "@/composables/dashboard";
 import { ref, watch } from "vue";
+import { eventBreadcrumb, useBreadcrumb } from "@/composables/breadcrumb";
 
 const route = useRoute()
 const { dashboard } = useDashboard()
 
 const mail = ref<Message | null>(null);
 const isLoading = ref<boolean>(true)
+
+// a mail is no event, so the service name takes the place of the traits
+useBreadcrumb(() => mail.value ? eventBreadcrumb('mail', { name: mail.value.service }, route, 'Mail') : [])
 
 // the id changes with the In-Reply-To link, which stays in this view
 watch([() => dashboard.value, () => route.params.id as string],

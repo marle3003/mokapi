@@ -52,4 +52,22 @@ test.describe('Visit Kafka cluster "Kafka World"', () => {
         await expect(partitions.getRow(1).getCellByName('Topic')).toHaveText('mokapi.shop.userSignedUp')
         await expect(partitions.getRow(1).getCellByName('Partition')).toHaveText('1')
     })
+
+    test('Verify breadcrumb of a group and of a member', async ({ page }) => {
+        const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+        await page.getByRole('tab', { name: 'Groups' }).click()
+        await page.getByRole('table', { name: 'Groups' }).getByRole('link', { name: 'foo' }).click()
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['Kafka', 'Kafka World', 'foo'])
+
+        await page.getByRole('table', { name: 'Members' }).getByRole('link', { name: 'julie' }).click()
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['Kafka', 'Kafka World', 'foo', 'julie'])
+        await expect(breadcrumb.getByRole('link', { name: 'foo' })).toHaveAttribute('href', /\/dashboard\/kafka\/service\/Kafka%20World\/groups\/foo$/)
+
+        await breadcrumb.getByRole('link', { name: 'foo' }).click()
+
+        await expect(page).toHaveURL(/\/groups\/foo$/)
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['Kafka', 'Kafka World', 'foo'])
+    })
 })

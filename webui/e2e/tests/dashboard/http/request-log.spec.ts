@@ -91,6 +91,17 @@ test.describe('HTTP request log: routes', () => {
     })
 })
 
+test.describe('HTTP request log: breadcrumb', () => {
+    test('the log of all services shows HTTP and Requests as breadcrumb', async ({ page }) => {
+        const { breadcrumb } = useRequestLog(page)
+        await page.goto(allServicesLog)
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Requests'])
+        await expect(breadcrumb.getByRole('link', { name: 'HTTP' })).toHaveAttribute('href', '/dashboard/http')
+        await expect(breadcrumb.getByRole('link', { name: 'Requests' })).toHaveCount(0)
+    })
+})
+
 test.describe('HTTP request log: tabs and selection', () => {
     test('selecting rows keeps one tab for the log', async ({ page }) => {
         const { tabs, log } = useRequestLog(page)
@@ -148,6 +159,18 @@ test.describe('HTTP request log: Requests sub tab', () => {
 
         await expect(tabs).toHaveText(['Books API requests'])
         await expect(page).toHaveURL(/\/dashboard\/http\/log\/Books%20API$/)
+    })
+
+    test('the log tab opened with Open as tab shows HTTP, the service and Requests as breadcrumb', async ({ page }) => {
+        const { breadcrumb, log } = useRequestLog(page)
+        await page.goto('/dashboard/http/services/Books%20API#tab-requests')
+        await expect(log.rows).toHaveCount(12)
+
+        await page.getByRole('link', { name: 'Open as tab' }).click()
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Books API', 'Requests'])
+        await expect(breadcrumb.getByRole('link', { name: 'Books API' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Books%20API$/)
+        await expect(breadcrumb.getByRole('link', { name: 'HTTP' })).toHaveAttribute('href', '/dashboard/http')
     })
 
     test('Paths does not show the log anymore', async ({ page }) => {
@@ -336,9 +359,11 @@ test.describe('HTTP request log: detail panel', () => {
         await log.panel.openAsTab.click()
 
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
-        await expect(page.getByRole('link', { name: 'POST /books' }))
+        // the breadcrumb above the card has the same links
+        const infoCard = page.locator('.card').first()
+        await expect(infoCard.getByRole('link', { name: 'POST /books' }))
             .toHaveAttribute('href', '/dashboard/http/services/Books%20API/books/post')
-        await expect(page.getByRole('link', { name: 'Books API', exact: true }))
+        await expect(infoCard.getByRole('link', { name: 'Books API', exact: true }))
             .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
         await expect(page.getByText('Specification')).toHaveCount(0)
     })

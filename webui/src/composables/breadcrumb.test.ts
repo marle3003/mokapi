@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest'
+import { configLabel, eventBreadcrumb, outsideServiceBreadcrumb, httpOperationRoute, httpPathRoute, httpServiceRoute, logLabel, protocolBreadcrumb, serviceBreadcrumb } from './breadcrumb'
+
+const noService = { name: 'x', params: {} }
+const inService = (service: string) => ({ name: 'x', params: { service } })
+
+describe('protocolBreadcrumb', () => {
+  it.each([
+    ['http', 'HTTP'], ['kafka', 'Kafka'], ['mqtt', 'MQTT'],
+    ['websocket', 'Websocket'], ['mail', 'Mail'], ['ldap', 'LDAP'],
+  ] as const)('links %s to its protocol page', (type, text) => {
+    expect(protocolBreadcrumb(type)).toEqual({ text, to: { name: type } })
+  })
+})
+
+describe('logLabel', () => {
+  it.each([
+    ['http', 'Requests'], ['ldap', 'Requests'],
+    ['kafka', 'Messages'], ['mqtt', 'Messages'], ['websocket', 'Messages'],
+    ['mail', 'Mails'],
+  ] as const)('is the label of the %s log', (type, label) => {
+    expect(logLabel(type)).toBe(label)
+  })
+})
+
+describe('serviceBreadcrumb', () => {
+  it('is only the protocol while the service is not loaded', () => {
+    expect(serviceBreadcrumb('http', undefined, { name: 'httpService', params: {} }))
+      .toEqual([{ text: 'HTTP', to: { name: 'http' } }])
+  })
+
+  it('shows the service as text on the service overview', () => {
+    expect(serviceBreadcrumb('http', 'Petstore', { name: 'httpService', params: { service: 'Petstore' } }))
+      .toEqual([{ text: 'HTTP', to: { name: 'http' } }, { text: 'Petstore' }])
+  })
+
+  it('links the service on a sub view', () => {
+    expect(serviceBreadcrumb('http', 'Petstore', { name: 'httpEndpoint', params: { service: 'Petstore' } }))
+      .toEqual([
+        { text: 'HTTP', to: { name: 'http' } },
+        { text: 'Petstore', to: { name: 'httpService', params: { service: 'Petstore' } } },
+      ])
+  })
+
+  it('links the Kafka crumb to the Kafka page, not to MQTT', () => {
+    const [kafka] = serviceBreadcrumb('kafka', 'Orders', { name: 'kafkaService', params: {} })
+    expect(kafka).toEqual({ text: 'Kafka', to: { name: 'kafka' } })
+  })
+
+  it.each([
+    ['http', 'HTTP', 'Requests'], ['kafka', 'Kafka', 'Messages'], ['mqtt', 'MQTT', 'Messages'],
+    ['websocket', 'Websocket', 'Messages'], ['mail', 'Mail', 'Mails'], ['ldap', 'LDAP', 'Requests'],
+  ] as const)('adds the log label on the %s service log', (type, protocol, label) => {
+    expect(serviceBreadcrumb(type, 'Svc', { name: `${type}ServiceLog`, params: { service: 'Svc' } }))
+      .toEqual([
+        { text: protocol, to: { name: type } },
+        { text: 'Svc', to: { name: `${type}Service`, params: { service: 'Svc' } } },
+        { text: label },
+      ])
+  })
+})
+
+describe('route builders', () => {
+  it('builds the service route', () => {
+    expect(httpServiceRoute('Petstore')).toEqual({ name: 'httpService', params: { service: 'Petstore' } })
+  })
+
+  it('builds the path route from the path segments', () => {
+    expect(httpPathRoute('Petstore', '/pet/{petId}'))
+      .toEqual({ name: 'httpEndpoint', params: { service: 'Petstore', endpoint: ['pet', '{petId}'] } })
+  })
+
+  it('builds the operation route with the lower case method as last segment', () => {
+    expect(httpOperationRoute('Petstore', '/pet/{petId}', 'GET'))
+      .toEqual({ name: 'httpEndpoint', params: { service: 'Petstore', endpoint: ['pet', '{petId}', 'get'] } })
+  })
+})
+
+describe('eventBreadcrumb', () => {
+  it('HTTP: service, path, operation and type', () => {
+    expect(eventBreadcrumb('http', { name: 'Petstore', path: '/pet/{petId}', method: 'GET' }, noService, 'Request'))
+      .toEqual([
+        { text: 'Petstore', to: httpServiceRoute('Petstore') },
+        { text: '/pet/{petId}', to: httpPathRoute('Petstore', '/pet/{petId}') },
+        { text: 'GET', to: httpOperationRoute('Petstore', '/pet/{petId}', 'GET') },
+        { text: 'Request' },
+      ])
+  })
+
+  it('HTTP without path and method: service and type', () => {
+    expect(eventBreadcrumb('http', { name: 'Petstore' }, noService, 'Request'))
+      .toEqual([{ text: 'Petstore', to: httpServiceRoute('Petstore') }, { text: 'Request' }])
+  })
+
+  it('HTTP with a path but no method leaves out the operation', () => {
+    expect(eventBreadcrumb('http', { name: 'Petstore', path: '/pet' }, noService, 'Request').map(i => i.text))
+      .toEqual(['Petstore', '/pet', 'Request'])
+  })
+
+  it('HTTP without name: only the type', () => {
+    expect(eventBreadcrumb('http', { path: '/pet', method: 'GET' }, noService, 'Request'))
+      .toEqual([{ text: 'Request' }])
+  })
+
+  it('Kafka message: service, topic and type', () => {
+    expect(eventBreadcrumb('kafka', { name: 'Orders', topic: 'order-created' }, noService, 'Message'))
+      .toEqual([
+        { text: 'Orders', to: { name: 'kafkaService', params: { service: 'Orders' } } },
+        { text: 'order-created', to: { name: 'kafkaTopic', params: { service: 'Orders', topic: 'order-created' } } },
+        { text: 'Message' },
+      ])
+  })
+
+  it('MQTT message: service, topic and type', () => {
+    expect(eventBreadcrumb('mqtt', { name: 'Broker', topic: 'sensors/temp' }, noService, 'Message'))
+      .toEqual([
+        { text: 'Broker', to: { name: 'mqttService', params: { service: 'Broker' } } },
+        { text: 'sensors/temp', to: { name: 'mqttTopic', params: { service: 'Broker', topic: 'sensors/temp' } } },
+        { text: 'Message' },
+      ])
+  })
+
+  it('Websocket message: service, channel and type', () => {
+    expect(eventBreadcrumb('websocket', { name: 'Chat', channel: '/chat' }, noService, 'Message'))
+      .toEqual([
+        { text: 'Chat', to: { name: 'websocketService', params: { service: 'Chat' } } },
+        { text: '/chat', to: { name: 'websocketChannel', params: { service: 'Chat', channel: '/chat' } } },
+        { text: 'Message' },
+      ])
+  })
+
+  it('Websocket event with channel: channel below the service and type Event', () => {
+    expect(eventBreadcrumb('websocket', { name: 'Chat', channel: '/chat' }, inService('Chat'), 'Event'))
+      .toEqual([
+        { text: '/chat', to: { name: 'websocketChannel', params: { service: 'Chat', channel: '/chat' } } },
+        { text: 'Event' },
+      ])
+  })
+
+  it('Kafka request on a route with :service: no service again, no client level', () => {
+    expect(eventBreadcrumb('kafka', { name: 'Orders', clientId: 'client-1' }, inService('Orders'), 'Request'))
+      .toEqual([{ text: 'Request' }])
+  })
+
+  it('MQTT request on a route with :service: only the type', () => {
+    expect(eventBreadcrumb('mqtt', { name: 'Broker', clientId: 'c1' }, inService('Broker'), 'Request'))
+      .toEqual([{ text: 'Request' }])
+  })
+
+  it('Mail: service and type', () => {
+    expect(eventBreadcrumb('mail', { name: 'Mail Server' }, noService, 'Mail'))
+      .toEqual([{ text: 'Mail Server', to: { name: 'mailService', params: { service: 'Mail Server' } } }, { text: 'Mail' }])
+  })
+
+  it('LDAP: service and type', () => {
+    expect(eventBreadcrumb('ldap', { name: 'Directory' }, noService, 'Request'))
+      .toEqual([{ text: 'Directory', to: { name: 'ldapService', params: { service: 'Directory' } } }, { text: 'Request' }])
+  })
+
+  it('is only the type while the traits are empty', () => {
+    expect(eventBreadcrumb('kafka', {}, noService, 'Message')).toEqual([{ text: 'Message' }])
+  })
+})
+
+describe('outsideServiceBreadcrumb', () => {
+  it.each([
+    ['http', 'HTTP', 'Requests'], ['kafka', 'Kafka', 'Messages'], ['mqtt', 'MQTT', 'Messages'],
+    ['websocket', 'Websocket', 'Messages'], ['mail', 'Mail', 'Mails'], ['ldap', 'LDAP', 'Requests'],
+  ] as const)('%s log: protocol and log label', (type, protocol, label) => {
+    expect(outsideServiceBreadcrumb({ name: `${type}Log` }))
+      .toEqual([{ text: protocol, to: { name: type } }, { text: label }])
+  })
+
+  it('job: Jobs links to the job list', () => {
+    expect(outsideServiceBreadcrumb({ name: 'job' })).toEqual([{ text: 'Jobs', to: { name: 'jobs' } }])
+  })
+
+  it('config: Configs links to the config list', () => {
+    expect(outsideServiceBreadcrumb({ name: 'config' })).toEqual([{ text: 'Configs', to: { name: 'configs' } }])
+  })
+
+  it.each(['dashboard', 'http', 'jobs', 'configs', 'faker', 'search', 'httpService'])('%s: no base', (name) => {
+    expect(outsideServiceBreadcrumb({ name })).toEqual([])
+  })
+})
+
+describe('configLabel', () => {
+  it('is the file name', () => {
+    expect(configLabel('file:///etc/mokapi/petstore.yml')).toBe('petstore.yml')
+  })
+
+  it('is the file name of a URL without path separator before it', () => {
+    expect(configLabel('file://cron.js')).toBe('cron.js')
+  })
+
+  it('leaves out query and fragment', () => {
+    expect(configLabel('https://example.com/specs/api.json?token=1#top')).toBe('api.json')
+  })
+
+  it('falls back to the full URL when there is no file name', () => {
+    expect(configLabel('https://example.com/')).toBe('https://example.com/')
+  })
+})

@@ -132,6 +132,17 @@ test.describe('WebSocket message log: routes', () => {
     })
 })
 
+test.describe('WebSocket message log: breadcrumb', () => {
+    test('the log of all services shows Websocket and Messages as breadcrumb', async ({ page }) => {
+        const { breadcrumb } = useMessageLog(page)
+        await page.goto(allServicesLog)
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['Websocket', 'Messages'])
+        await expect(breadcrumb.getByRole('link', { name: 'Websocket' })).toHaveAttribute('href', '/dashboard/websocket')
+        await expect(breadcrumb.getByRole('link', { name: 'Messages' })).toHaveCount(0)
+    })
+})
+
 test.describe('WebSocket message log: tabs and selection', () => {
     test('selecting rows keeps one tab for the log', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)

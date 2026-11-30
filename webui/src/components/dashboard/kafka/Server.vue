@@ -8,6 +8,7 @@ import { usePrettyDates } from '@/composables/usePrettyDate';
 import { useRoute } from '@/router';
 import type { ServiceResult } from '@/types/dashboard';
 import { computed, ref, watch } from 'vue';
+import { useBreadcrumb } from '@/composables/breadcrumb';
 
 const route = useRoute();
 const { dashboard } = useDashboard()
@@ -35,6 +36,8 @@ const server = computed(() => {
     }
     return undefined;
 })
+
+useBreadcrumb(() => route.params.server ? [{ text: route.params.server.toString() }] : [])
 
 watch(() => dashboard.value,
     (db, _, onCleanup) => {

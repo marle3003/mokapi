@@ -60,4 +60,19 @@ describe('Message', () => {
     expect(label('Producer Epoch')).toBe('1')
     expect(label('Sequence Number')).toBe('1')
   })
+
+  it('shows the service, the topic and Message as breadcrumb tail', async () => {
+    const { withBreadcrumb, tailOf, tailTexts } = await import('@/test-support/breadcrumb-host')
+    const { wrapper } = await api.mountAt(withBreadcrumb(Message), {}, { name: 'kafkaMessage', params: { id: withoutProducer.id } })
+
+    expect(tailTexts(wrapper)).toEqual(['Kafka World', 'mokapi.shop.products', 'Message'])
+    expect(tailOf(wrapper)[1].to).toEqual({ name: 'kafkaTopic', params: { service: 'Kafka World', topic: 'mokapi.shop.products' } })
+  })
+
+  it('has no breadcrumb tail for an unknown message', async () => {
+    const { withBreadcrumb, tailTexts } = await import('@/test-support/breadcrumb-host')
+    const { wrapper } = await api.mountAt(withBreadcrumb(Message), {}, { name: 'kafkaMessage', params: { id: 'unknown' } })
+
+    expect(tailTexts(wrapper)).toEqual([])
+  })
 })

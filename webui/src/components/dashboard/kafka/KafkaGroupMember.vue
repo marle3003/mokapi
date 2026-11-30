@@ -4,6 +4,7 @@ import { usePrettyDates } from '@/composables/usePrettyDate';
 import { useRoute, useRouter } from '@/router';
 import { computed, ref, watch } from 'vue';
 import Message from '../../Message.vue';
+import { useBreadcrumb } from '@/composables/breadcrumb';
 
 interface Partition {
   index: number, 
@@ -14,6 +15,11 @@ const route = useRoute();
 const router = useRouter();
 const { format } = usePrettyDates();
 const { dashboard } = useDashboard();
+
+useBreadcrumb(() => route.params.group && route.params.member ? [
+  { text: route.params.group.toString(), to: { name: getRouteName('kafkaGroup').value, params: { service: route.params.service, group: route.params.group } } },
+  { text: route.params.member.toString() },
+] : [])
 
 const serviceName = route.params.service!.toString();
 const groupName = route.params.group?.toString();

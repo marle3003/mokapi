@@ -336,10 +336,6 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
   overflow-y: auto;
   padding: 1.5rem 2rem;
 }
-/* the tab shows the location, so the views do not need their breadcrumb */
-.dashboard-layout-tabbed .dashboard-breadcrumb {
-  display: none;
-}
 
 .activity-bar {
   flex: 0 0 56px;

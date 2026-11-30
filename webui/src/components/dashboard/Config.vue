@@ -9,11 +9,14 @@ import Message from '@/components/Message.vue'
 import ConfigCard from '@/components/dashboard/ConfigCard.vue'
 import SourceView from './SourceView.vue'
 import { useDashboard } from '@/composables/dashboard'
+import { configLabel, useBreadcrumb } from '@/composables/breadcrumb'
 
 const configId = useRoute().params.id as string
 const { dashboard } = useDashboard()
 const { config, isLoading, close } = dashboard.value.getConfig(configId);
 const { data, isLoading: isDataLoading, filename, close: closeData } = dashboard.value.getConfigData(configId);
+
+useBreadcrumb(() => config.value ? [{ text: configLabel(config.value.url) }] : [])
 
 const { format } = usePrettyDates()
 const { getContentType, formatLanguage } = usePrettyLanguage()

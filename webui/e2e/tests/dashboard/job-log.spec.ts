@@ -565,6 +565,15 @@ test.describe('Job log: full view', () => {
         await expect(tags.getByRole('link', { name: 'cron.js' })).toHaveAttribute('href', `/dashboard/config/${cron.tags.fileKey}`)
     })
 
+    test('shows Jobs and the job name as breadcrumb, Jobs links to the job list', async ({ page }) => {
+        const { breadcrumb } = useJobLog(page)
+        await page.goto(jobPath(errorRun))
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['Jobs', 'cron'])
+        await expect(breadcrumb.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', jobsPath)
+        await expect(breadcrumb.getByRole('link', { name: 'cron' })).toHaveCount(0)
+    })
+
     test('shows the hint on console.log() for a run without logs', async ({ page }) => {
         await page.goto(jobPath(plain))
 

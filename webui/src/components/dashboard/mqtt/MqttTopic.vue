@@ -26,7 +26,7 @@ useBreadcrumb(() => {
         { 
           text: channel.name, to: { 
             name: getRouteName('mqttTopic').value,
-            params: { service: props.service?.name, channel: channel.name }
+            params: { service: props.service?.name, topic: channel.name }
           }
         },
        { text: instance.name }

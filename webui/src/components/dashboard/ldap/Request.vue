@@ -8,9 +8,11 @@ import RequestCards from '../log/RequestCards.vue'
 import Actions from '../Actions.vue'
 import RequestSummary from './RequestSummary.vue'
 import { ldapRequestTypes } from './requests/request-types'
+import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute()
 const { event, data, isLoading } = useRequestEvent<LdapEventData>(() => route.params.id as string)
+useBreadcrumb(() => event.value ? eventBreadcrumb('ldap', event.value.traits, route, 'Request') : [])
 const type = computed(() => data.value ? ldapRequestTypes[data.value.request.operation] : undefined)
 const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 </script>

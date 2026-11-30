@@ -1,5 +1,6 @@
 import Search from '@/components/dashboard/Search.vue'
 import { getRouteName } from '@/composables/dashboard'
+import { httpOperationRoute, httpPathRoute } from '@/composables/breadcrumb'
 import { siteBasePath } from '@/composables/site-base'
 import { removeHeadTag, setHeadTag } from '@/composables/meta'
 import { createRouter, createWebHistory, createMemoryHistory, useRoute as baseRoute, type RouteLocationRaw, type RouteRecordRaw, type MatcherLocation } from 'vue-router'
@@ -28,20 +29,11 @@ export function useRoute() {
   }
 
   function httpPath(service: Service, path: HttpPath): RouteLocationRaw {
-    return {
-      name: getRouteName('httpEndpoint').value,
-      params: { service: service.name, endpoint: path.path.substring(1).split('/') },
-    }
+    return httpPathRoute(service.name, path.path)
   }
 
-  function httpOperation(service: Service, path: HttpPath, operation: HttpOperationInfo){
-    const endpoint = path.path.substring(1).split('/')
-    endpoint.push(operation.method)
-
-    return {
-        name: getRouteName('httpEndpoint').value,
-        params: { service: service.name, endpoint: endpoint },
-    }
+  function httpOperation(service: Service, path: HttpPath, operation: HttpOperationInfo): RouteLocationRaw {
+    return httpOperationRoute(service.name, path.path, operation.method)
   }
 
   return {service, httpPath, httpOperation, context, router, ...route}

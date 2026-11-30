@@ -7,9 +7,11 @@ import { useRequestEvent } from '@/composables/request-event';
 import RequestCards from '../log/RequestCards.vue';
 import RequestHead from './requests/RequestHead.vue';
 import { mqttRequestTypes } from './requests/request-types';
+import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb';
 
 const route = useRoute();
 const { event, data, isLoading } = useRequestEvent<MqttRequestLog>(() => route.params.id as string)
+useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, route, 'Request') : [])
 const type = computed(() => data.value ? mqttRequestTypes[data.value.type] : undefined)
 </script>
 

@@ -104,6 +104,17 @@ test.describe('Kafka message log: routes', () => {
     })
 })
 
+test.describe('Kafka message log: breadcrumb', () => {
+    test('the log of all services shows Kafka and Messages as breadcrumb', async ({ page }) => {
+        const { breadcrumb } = useMessageLog(page)
+        await page.goto(allClustersLog)
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['Kafka', 'Messages'])
+        await expect(breadcrumb.getByRole('link', { name: 'Kafka' })).toHaveAttribute('href', '/dashboard/kafka')
+        await expect(breadcrumb.getByRole('link', { name: 'Messages' })).toHaveCount(0)
+    })
+})
+
 test.describe('Kafka message log: tabs and selection', () => {
     test('selecting rows keeps one tab for the log', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)

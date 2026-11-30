@@ -122,4 +122,19 @@ describe('Request', () => {
 
     expect(text(view)).toContain('LDAP Request not found')
   })
+
+  it('shows the service and Request as breadcrumb tail', async () => {
+    const { withBreadcrumb, tailOf, tailTexts } = await import('@/test-support/breadcrumb-host')
+    const { wrapper } = await api.mountAt(withBreadcrumb(Request), {}, { name: 'ldapRequest', params: { id: search.id } })
+
+    expect(tailTexts(wrapper)).toEqual(['LDAP Testserver', 'Request'])
+    expect(tailOf(wrapper)[0].to).toEqual({ name: 'ldapService', params: { service: 'LDAP Testserver' } })
+  })
+
+  it('has no breadcrumb tail for an unknown request', async () => {
+    const { withBreadcrumb, tailTexts } = await import('@/test-support/breadcrumb-host')
+    const { wrapper } = await api.mountAt(withBreadcrumb(Request), {}, { name: 'ldapRequest', params: { id: '00000000-0000-4000-8000-000000000000' } })
+
+    expect(tailTexts(wrapper)).toEqual([])
+  })
 })

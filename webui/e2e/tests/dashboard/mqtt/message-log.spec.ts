@@ -111,6 +111,17 @@ test.describe('MQTT message log: routes', () => {
     })
 })
 
+test.describe('MQTT message log: breadcrumb', () => {
+    test('the log of all services shows MQTT and Messages as breadcrumb', async ({ page }) => {
+        const { breadcrumb } = useMessageLog(page)
+        await page.goto(allClustersLog)
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['MQTT', 'Messages'])
+        await expect(breadcrumb.getByRole('link', { name: 'MQTT' })).toHaveAttribute('href', '/dashboard/mqtt')
+        await expect(breadcrumb.getByRole('link', { name: 'Messages' })).toHaveCount(0)
+    })
+})
+
 test.describe('MQTT message log: tabs and selection', () => {
     test('selecting rows keeps one tab for the log', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)

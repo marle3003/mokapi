@@ -8,9 +8,11 @@ import WebsocketValidationErrors from "./WebsocketValidationErrors.vue";
 import MessageSummary from './message/MessageSummary.vue'
 import MessageDetails from './message/MessageDetails.vue'
 import { useWebsocketMessageEvent } from '@/composables/websocket-message-event'
+import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute();
 const { event, data, isLoading, channel, message, value, hasActions, isClientAvailable } = useWebsocketMessageEvent(() => route.params.id as string)
+useBreadcrumb(() => event.value ? eventBreadcrumb('websocket', event.value.traits, route, 'Message') : [])
 </script>
 
 <template>

@@ -7,9 +7,11 @@ import Actions from '../Actions.vue'
 import MessageSummary from './message/MessageSummary.vue'
 import MessageDetails from './message/MessageDetails.vue'
 import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
+import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute()
 const { event, data, isLoading, message, hasActions } = useMqttMessageEvent(() => route.params.id as string)
+useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, route, 'Message') : [])
 </script>
 
 <template>

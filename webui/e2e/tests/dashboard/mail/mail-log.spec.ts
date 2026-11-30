@@ -118,6 +118,17 @@ test.describe('Mail log: routes', () => {
     })
 })
 
+test.describe('Mail log: breadcrumb', () => {
+    test('the log of all services shows Mail and Mails as breadcrumb', async ({ page }) => {
+        const { breadcrumb } = useMailLog(page)
+        await page.goto(allServicesLog)
+
+        await expect(breadcrumb.getByRole('listitem')).toHaveText(['Mail', 'Mails'])
+        await expect(breadcrumb.getByRole('link', { name: 'Mail' })).toHaveAttribute('href', '/dashboard/mail')
+        await expect(breadcrumb.getByRole('link', { name: 'Mails' })).toHaveCount(0)
+    })
+})
+
 test.describe('Mail log: Mails sub tab', () => {
     test('has the sub tabs Mailboxes, Mails, Servers, Rules, Settings and Configs, Mailboxes is selected', async ({ page }) => {
         const { log } = useMailLog(page)

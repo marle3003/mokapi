@@ -4,7 +4,7 @@ import { usePrettyBytes } from '@/composables/usePrettyBytes'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyHttp } from '@/composables/http'
 import { useRoute } from 'vue-router';
-import { getRouteName } from '@/composables/dashboard';
+import { httpOperationRoute, httpServiceRoute } from '@/composables/breadcrumb';
 
 const prop = defineProps({
     event: { type: Object as PropType<ServiceEvent>, required: true },
@@ -17,28 +17,17 @@ const eventData = computed(() => <HttpEventData>prop.event.data)
 const route = useRoute()
 
 const operationRoute = computed(() => {
-    if (!prop.event.traits.path || !prop.event.traits.method) {
+    const { name, path, method } = prop.event.traits
+    if (!path || !method) {
         return undefined
     }
-
-    const endpoint = prop.event.traits.path.substring(1).split('/')
-    endpoint.push(prop.event.traits.method.toLowerCase())
-
-    return {
-        name: getRouteName('httpEndpoint').value,
-        params: { service: prop.event.traits.name, endpoint: endpoint },
-    }
+    return httpOperationRoute(name, path, method)
 })
 const apiRoute = computed(() => {
     if (!prop.event.traits.name) {
         return undefined
     }
-
-    return {
-        name: getRouteName('httpService').value,
-        params: { service: prop.event.traits.name },
-        query: { refresh: route.query.refresh }
-    }
+    return { ...httpServiceRoute(prop.event.traits.name), query: { refresh: route.query.refresh } }
 })
 </script>
 

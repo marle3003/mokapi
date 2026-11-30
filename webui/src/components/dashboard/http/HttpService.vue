@@ -18,7 +18,7 @@ import { useToolbarItem } from '@/composables/toolbar-items'
 import ExportOpenAPI from './export/OpenAPI.vue'
 import ExportBruno from './export/Bruno.vue'
 import Breadcrumb from '../Breadcrumb.vue'
-import { provideBreadcrumb } from '@/composables/breadcrumb.ts'
+import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import { useService } from '@/composables/service.ts'
 import { withSelection } from '@/composables/log-selection'
 
@@ -137,18 +137,8 @@ useToolbarItem(
 )
 
 const tail = provideBreadcrumb()
-const breadcrumb = computed<BreadcrumbItem[]>(() => {
-  const base: BreadcrumbItem[] = [
-    { text: 'HTTP', to: { name: getRouteName('http').value } },
-  ]
-  if (!service.value) return base
-  const isOverview = route.name === getRouteName('httpService').value
-  base.push(isOverview
-    ? { text: service.value.name }
-    : { text: service.value.name, to: { name: getRouteName('httpService').value,
-        params: { service: service.value.name } } })
-  return [...base, ...tail.value]
-})
+const breadcrumb = computed<BreadcrumbItem[]>(() =>
+  [...serviceBreadcrumb('http', service.value?.name, route), ...tail.value])
 </script>
 
 <template>
