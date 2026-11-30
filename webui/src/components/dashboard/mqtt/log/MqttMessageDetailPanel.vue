@@ -6,7 +6,6 @@ import Actions from '../../Actions.vue'
 import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
 import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
 
@@ -22,6 +21,7 @@ const activeTab = ref<typeof tabs[number]>('Value')
 
 <template>
     <log-detail-panel label="Message details" :full-view="{ name: getRouteName('mqttMessage').value, params: { id: messageId } }"
+        :not-found="!event && !isLoading ? 'MQTT message' : undefined"
         @close="$emit('close')">
         <template v-if="event && data">
             <div class="card">
@@ -55,6 +55,5 @@ const activeTab = ref<typeof tabs[number]>('Value')
             </div>
         </template>
         <loading v-if="!event && isLoading" />
-        <message v-if="!event && !isLoading" message="MQTT Message not found" />
     </log-detail-panel>
 </template>

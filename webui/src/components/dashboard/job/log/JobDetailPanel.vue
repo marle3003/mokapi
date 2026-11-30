@@ -7,7 +7,6 @@ import JobLogs from '../blocks/JobLogs.vue'
 import JobDetails from '../blocks/JobDetails.vue'
 import JobTags from '../blocks/JobTags.vue'
 import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { jobTabs, type JobTab } from '@/composables/job'
 import { useRequestEvent } from '@/composables/request-event'
@@ -24,7 +23,9 @@ const activeTab = ref<JobTab>('Logs')
 </script>
 
 <template>
-    <log-detail-panel label="Job details" :full-view="fullView" @close="$emit('close')">
+    <log-detail-panel label="Job details" :full-view="fullView"
+        :not-found="!event && !isLoading ? 'Job' : undefined"
+        @close="$emit('close')">
         <template v-if="event && data">
             <div class="card">
                 <div class="card-body">
@@ -44,6 +45,5 @@ const activeTab = ref<JobTab>('Logs')
             </div>
         </template>
         <loading v-if="!event && isLoading" />
-        <message v-if="!event && !isLoading" message="Job not found" />
     </log-detail-panel>
 </template>

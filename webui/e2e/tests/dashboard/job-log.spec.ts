@@ -510,11 +510,11 @@ test.describe('Job log: detail panel', () => {
         await expect(tabs).toHaveText(['Jobs'])
     })
 
-    test('a run that does not exist shows a message in the panel', async ({ page }) => {
+    test('a run that does not exist shows the not found state in the panel', async ({ page }) => {
         const { log } = useJobLog(page)
         await page.goto(`${jobsPath}?job=unknown`)
 
-        await expect(log.panel.element.getByText('Job not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'Job not found' })).toBeVisible()
         await expect(log.rows).toHaveCount(14)
     })
 

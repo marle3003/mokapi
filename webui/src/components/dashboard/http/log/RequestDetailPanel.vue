@@ -6,7 +6,6 @@ import HttpBody from '../HttpBody.vue'
 import HttpEventHeader from '../HttpEventHeader.vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useHttpEvent } from '@/composables/http-event'
 
@@ -27,6 +26,7 @@ const requestHeaders = computed(() => Object.fromEntries(
 
 <template>
     <log-detail-panel label="Request details" :full-view="{ name: getRouteName('httpRequest').value, params: { id: requestId } }"
+        :not-found="!event && !isLoading ? 'HTTP request' : undefined"
         @close="$emit('close')">
 
         <template v-if="event && eventData">
@@ -59,6 +59,5 @@ const requestHeaders = computed(() => Object.fromEntries(
             </div>
         </template>
         <loading v-if="!event && isLoading" />
-        <message v-if="!event && !isLoading" message="HTTP Request not found" />
     </log-detail-panel>
 </template>

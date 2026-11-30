@@ -8,7 +8,6 @@ import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
 import ValidationErrorsTable from '../message/ValidationErrorsTable.vue'
 import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useWebsocketMessageEvent } from '@/composables/websocket-message-event'
 
@@ -30,6 +29,7 @@ const activeTab = computed({
 
 <template>
     <log-detail-panel label="Message details" :full-view="{ name: getRouteName('websocketMessage').value, params: { id: messageId } }"
+        :not-found="!event && !isLoading ? 'WebSocket message' : undefined"
         @close="$emit('close')">
         <template v-if="event && data">
             <div class="card">
@@ -64,6 +64,5 @@ const activeTab = computed({
             </div>
         </template>
         <loading v-if="!event && isLoading" />
-        <message v-if="!event && !isLoading" message="WebSocket Message not found" />
     </log-detail-panel>
 </template>

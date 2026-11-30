@@ -616,11 +616,11 @@ test.describe('WebSocket message log: detail panel', () => {
         await expect(page).toHaveURL(/\/dashboard\/configs/)
     })
 
-    test('a message that is gone shows a message in the panel', async ({ page }) => {
+    test('a message that is gone shows the not found state in the panel', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(`${serviceLog}?message=00000000-0000-4000-8000-000000000000`)
 
-        await expect(log.panel.element.getByText('WebSocket Message not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'WebSocket message not found' })).toBeVisible()
         await expect(log.rows).toHaveCount(12)
     })
 

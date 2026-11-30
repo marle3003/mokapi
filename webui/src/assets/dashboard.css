@@ -979,6 +979,16 @@ a.search-result:focus-visible {
 .log-detail-content {
   padding-top: 0.8rem;
 }
+.log-detail-not-found {
+  padding-top: 0.8rem;
+}
+.log-detail-not-found h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.1rem;
+}
+.log-detail-not-found p {
+  margin: 0;
+}
 
 @media only screen and (max-width: 767.98px) {
   /* below the table instead of beside it */

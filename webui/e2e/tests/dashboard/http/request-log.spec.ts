@@ -444,12 +444,44 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(page).toHaveURL(/\/dashboard\/configs/)
     })
 
-    test('a request that is gone shows a message in the panel', async ({ page }) => {
+    test('a request that is gone shows the not found state in the panel', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto(`${serviceLog}?request=00000000-0000-4000-8000-000000000000`)
 
-        await expect(log.panel.element.getByText('HTTP Request not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toBeVisible()
+        await expect(log.panel.element).toContainText('Mokapi keeps only the latest events and loses them when it restarts.')
+        await expect(log.panel.element.getByRole('link', { name: 'Event store size' }))
+            .toHaveAttribute('href', '/docs/configuration/static/mokapi#event-store-default-size')
+        await expect(log.panel.openAsTab).toHaveCount(0)
         await expect(log.rows).toHaveCount(12)
+    })
+
+    test('the close button and Escape close the panel of a request that is gone', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        const gone = `${serviceLog}?request=00000000-0000-4000-8000-000000000000`
+        await page.goto(gone)
+        await expect(log.panel.element).toBeVisible()
+
+        await log.panel.closeButton.click()
+
+        await expect(log.panel.element).toHaveCount(0)
+
+        await page.goto(gone)
+        await expect(log.panel.element).toBeVisible()
+
+        await page.keyboard.press('Escape')
+
+        await expect(log.panel.element).toHaveCount(0)
+    })
+
+    test('Open as tab is shown again when an existing request is selected', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(`${serviceLog}?request=00000000-0000-4000-8000-000000000000`)
+        await expect(log.panel.openAsTab).toHaveCount(0)
+
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        await expect(log.panel.openAsTab).toBeVisible()
     })
 
     test('is shown below the table in a narrow window', async ({ page }) => {

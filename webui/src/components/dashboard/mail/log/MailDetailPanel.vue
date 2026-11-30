@@ -37,7 +37,9 @@ const activeTab = computed({
 </script>
 
 <template>
-    <log-detail-panel label="Mail details" :full-view="fullView" @close="$emit('close')">
+    <log-detail-panel label="Mail details" :full-view="fullView"
+        :not-found="!event && !isLoading ? 'Mail' : undefined"
+        @close="$emit('close')">
         <template v-if="event && data">
             <div class="card">
                 <div class="card-body">
@@ -84,6 +86,5 @@ const activeTab = computed({
             </div>
         </template>
         <loading v-if="!event && isLoading" />
-        <message v-if="!event && !isLoading" message="Mail not found" />
     </log-detail-panel>
 </template>

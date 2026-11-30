@@ -45,7 +45,10 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore?request=00000000-0000-4000-8000-000000000000`)
 
         const log = new HttpRequestLogModel(page)
-        await expect(log.panel.element.getByText('HTTP Request not found')).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toBeVisible()
+        await expect(log.panel.element.getByRole('link', { name: 'Event store size' }))
+            .toHaveAttribute('href', '/docs/configuration/static/mokapi#event-store-default-size')
+        await expect(log.panel.openAsTab).toHaveCount(0)
     })
 
     test('Pause is not offered', async ({ page }) => {
