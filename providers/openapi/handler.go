@@ -250,6 +250,7 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		log.Errorf("write HTTP body failed for %v: %v", r.URL.String(), err)
 	}
 	if logHttp != nil {
+		logHttp.Response.Body = string(body)
 		logHttp.Response.Size = len(body)
 	}
 }
