@@ -939,15 +939,19 @@ a.search-result:focus-visible {
   padding: 0.8rem;
   border: 1px solid var(--layout-border);
   border-radius: 6px;
-  background-color: var(--layout-panel-background);
+  /* the same background as the cards beside it, in both themes */
+  background-color: var(--color-background-soft);
   color: var(--layout-text);
   font-size: 0.9rem;
 }
 .log-detail-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   margin-bottom: 0.5rem;
+}
+/* stays on the right, also when "Open as tab" is left out */
+.log-detail-actions .btn-close {
+  margin-left: auto;
 }
 /* the panel shows the info card without its own frame, in the width of the panel */
 .dashboard .log-detail-panel .card,
@@ -979,11 +983,8 @@ a.search-result:focus-visible {
 .log-detail-content {
   padding-top: 0.8rem;
 }
-.log-detail-not-found {
-  padding-top: 0.8rem;
-}
 .log-detail-not-found h2 {
-  margin-bottom: 0.5rem;
+  margin: 0 0 0.5rem;
   font-size: 1.1rem;
 }
 .log-detail-not-found p {
