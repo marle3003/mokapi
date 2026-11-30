@@ -49,8 +49,7 @@ const apiRoute = computed(() => {
                 <div class="col-10 header">
                     <p class="label">URL</p>
                     <p>
-                        <span class="badge operation" :class="eventData.request.method.toLowerCase()">{{ eventData.request.method }}</span>
-                        {{ eventData.request.url }}
+                        <span class="badge operation" :class="eventData.request.method.toLowerCase()">{{ eventData.request.method }}</span> <span class="break-anywhere">{{ eventData.request.url }}</span>
                     </p>
                 </div>
                 <div class="col">
@@ -62,8 +61,7 @@ const apiRoute = computed(() => {
                 <div class="col-8 full-width" v-if="operationRoute">
                     <p class="label">Operation</p>
                     <router-link :to="operationRoute">
-                        <span class="badge operation" :class="event.traits.method.toLowerCase()">{{ event.traits.method }}</span>
-                        {{ event.traits.path }}
+                        <span class="badge operation" :class="event.traits.method.toLowerCase()">{{ event.traits.method }}</span> <span class="break-anywhere">{{ event.traits.path }}</span>
                     </router-link>
                 </div>
                 <div class="col" v-if="apiRoute">
@@ -104,6 +102,10 @@ const apiRoute = computed(() => {
 </template>
 
 <style scoped>
+/* URLs and path templates have no spaces: without this the whole value moves below the badge */
+.break-anywhere {
+    word-break: break-all;
+}
 .badge.status-code {
     line-height: 1.4;
 }

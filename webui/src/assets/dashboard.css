@@ -980,6 +980,10 @@ a.search-result:focus-visible {
 .log-detail-panel .card .row > .full-width {
   flex-basis: 100%;
 }
+/* the API wraps into the row of the operation, keep the spacing of the other rows */
+.log-detail-panel .card .row > .full-width + [class*="col"] {
+  margin-top: 0.5rem;
+}
 .dashboard .log-detail-panel .card .header p:not(.label) {
   font-size: 1rem;
 }
