@@ -246,6 +246,17 @@ func (suite *WebsocketScriptingSuite) TestInvalidMessageFromScriptThrows() {
 	suite.NotEmpty(logged[0]["script"])
 }
 
+// TestInvalidMessageFromScriptThrowsError verifies that the exception of send() is an Error
+// whose message is the validation text, like the one of reply().
+func (suite *WebsocketScriptingSuite) TestInvalidMessageFromScriptThrowsError() {
+	suite.dial("/updates")
+
+	suite.request(http.MethodPost, "/sim/send-error", `{"symbol":"ACME"}`,
+		try.HasStatusCode(http.StatusUnprocessableEntity),
+		try.BodyContains("true: "),
+		try.BodyContains("required properties are missing"))
+}
+
 // messageEvents returns the data of all message events of the websocket namespace.
 func (suite *WebsocketScriptingSuite) messageEvents() []map[string]any {
 	res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/events?traits[namespace]=websocket&traits[type]=message&size=1000", suite.cfg.Api.Port))

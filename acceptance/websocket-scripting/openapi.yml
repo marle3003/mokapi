@@ -24,6 +24,26 @@ paths:
             text/plain:
               schema:
                 type: string
+  /sim/send-error:
+    post:
+      description: Test-only, answers with the Error check and message for the error caught from an invalid send()
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                symbol: { type: string }
+                price: { type: number }
+      responses:
+        '204':
+          description: The message was sent
+        '422':
+          description: The message is not valid for the channel
+          content:
+            text/plain:
+              schema:
+                type: string
   /sim/ready:
     get:
       description: Test-only, answers 'ready' once the script is loaded

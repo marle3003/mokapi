@@ -134,11 +134,11 @@ func sendWebsocket(m *Module, filter common.WebsocketFilter, vMsg goja.Value, vA
 	args, callback := prepareWebsocketSend(m.vm, filter, vMsg, vArgs)
 	result, err := m.host.WebsocketClient().Send(args)
 	if err != nil {
-		panic(m.vm.ToValue(err.Error()))
+		panic(m.vm.NewGoError(err))
 	}
 	if callback != nil {
 		if err := callback(result); err != nil {
-			panic(m.vm.ToValue(err.Error()))
+			panic(m.vm.NewGoError(err))
 		}
 	}
 }
@@ -166,7 +166,7 @@ func prepareWebsocketSend(vm *goja.Runtime, filter common.WebsocketFilter, vMsg 
 
 	args, err := mapSendArgs(vArgs, vm)
 	if err != nil {
-		panic(vm.ToValue(err.Error()))
+		panic(vm.NewGoError(err))
 	}
 
 	// an omitted message is a nil value, Mokapi then generates one

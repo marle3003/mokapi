@@ -50,11 +50,15 @@ func recoverToError[T any](f func() (T, error)) (result T, err error) {
 }
 
 // ThrowPanic turns a Go panic into a JavaScript exception, so that e.g. a failed type
-// assertion on script input does not crash the event loop. It has to be deferred directly:
+// assertion on script input does not crash the event loop. A panic with a JavaScript object,
+// e.g. an Error created by the runtime, is thrown unchanged. It has to be deferred directly:
 //
 //	defer util.ThrowPanic(vm)
 func ThrowPanic(vm *goja.Runtime) {
 	if r := recover(); r != nil {
+		if obj, ok := r.(*goja.Object); ok {
+			panic(obj)
+		}
 		panic(vm.ToValue(fmt.Sprintf("%v", r)))
 	}
 }

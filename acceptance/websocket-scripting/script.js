@@ -61,6 +61,17 @@ export default function() {
             }
         })
 
+    // Test-only, not part of the page: reports what a script can read from the error of an invalid send()
+    app.http().post('/sim/send-error', (req, res) => {
+        try {
+            app.websocket().send('/updates', req.body)
+            res.statusCode = 204
+        } catch (e) {
+            res.statusCode = 422
+            res.data = `${e instanceof Error}: ${e.message}`
+        }
+    })
+
     // Test-only, not part of the page: answers 'ready' once the script has run completely
     app.http().get('/sim/ready', (req, res) => {
         res.body = 'ready'

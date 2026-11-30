@@ -287,7 +287,7 @@ export default function() {
             res.statusCode = 204
         } catch (e) {
             res.statusCode = 422
-            res.data = String(e)
+            res.data = e.message
         }
     })
 }
@@ -341,7 +341,7 @@ Without `-v`, websocat prints only the welcome message and exits.
 ### A script sends an invalid message
 
 A script can't send an invalid message. `app.websocket().send()` validates the message and throws an error,
-which the script can catch. It throws a string, so use `String(e)` and not `e.message`. The handler from the
+which the script can catch. The validation error is in `e.message`. The handler from the
 previous task answers such a request with `422` and the validation error as text:
 
 ```javascript
@@ -350,7 +350,7 @@ try {
     res.statusCode = 204
 } catch (e) {
     res.statusCode = 422
-    res.data = String(e)
+    res.data = e.message
 }
 ```
 
@@ -372,7 +372,7 @@ Validation error count 1:
 
 `send()` validates the message for each connected client. With no client connected, nothing is validated and
 the same request returns `204`. `event.broadcast()`, `event.reply()` and `event.client.send()` throw an error
-you can catch in the same way. In an event handler, the validation error is in `e.message`, for example
+you can catch in the same way, and the validation error is in `e.message` as well, for example
 `Validation error count 1: ...`. Without a `catch`, the handler fails and the dashboard shows the error on the
 handler. Either way, the invalid message isn't sent to the client and the connection stays open.
 

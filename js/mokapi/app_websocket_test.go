@@ -375,3 +375,70 @@ func TestModule_AppWebsocket_Send_Errors(t *testing.T) {
 		})
 	}
 }
+
+func TestModule_AppWebsocket_Send_ThrowsError(t *testing.T) {
+	testcases := []struct {
+		name    string
+		script  string
+		client  func(common.WebsocketSendArgs) (*common.WebsocketSendResult, error)
+		message string
+	}{
+		{
+			name:   "send",
+			script: `m.app.websocket().send('/foo', { text: 'hello' })`,
+			client: func(common.WebsocketSendArgs) (*common.WebsocketSendResult, error) {
+				return nil, fmt.Errorf("TEST ERROR")
+			},
+			message: "TEST ERROR",
+		},
+		{
+			name:   "channel send",
+			script: `m.app.websocket().channel('/foo').send({ text: 'hello' })`,
+			client: func(common.WebsocketSendArgs) (*common.WebsocketSendResult, error) {
+				return nil, fmt.Errorf("TEST ERROR")
+			},
+			message: "TEST ERROR",
+		},
+		{
+			name:   "result callback error",
+			script: `m.app.websocket().send('/foo', { text: 'hello' }, { result: () => { throw new Error('CALLBACK ERROR') } })`,
+			client: func(common.WebsocketSendArgs) (*common.WebsocketSendResult, error) {
+				return &common.WebsocketSendResult{}, nil
+			},
+			message: "CALLBACK ERROR",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			loop, host := newModuleLoop(t)
+			host.WebsocketClientTest = &enginetest.WebsocketClient{
+				SendFunc: func(args common.WebsocketSendArgs) (*common.WebsocketSendResult, error) {
+					return tc.client(args)
+				},
+			}
+			_, err := evalOnLoop(loop, `const m = require('mokapi')`)
+			r.NoError(t, err)
+
+			v, err := evalOnLoop(loop, `
+				(() => { try { `+tc.script+` } catch (e) { return [e instanceof Error, e.message, String(e)] } })()`)
+			r.NoError(t, err)
+			r.Equal(t, true, v.([]any)[0])
+			r.Contains(t, v.([]any)[1], tc.message)
+			r.Equal(t, "GoError: "+v.([]any)[1].(string), v.([]any)[2])
+		})
+	}
+}
+
+// An invalid argument is thrown by prepareWebsocketSend, whose deferred util.ThrowPanic
+// turns the panic into a string again.
+func TestModule_AppWebsocket_Send_InvalidArgumentThrowsError(t *testing.T) {
+	loop, _ := newModuleLoop(t)
+	_, err := evalOnLoop(loop, `const m = require('mokapi')`)
+	r.NoError(t, err)
+
+	v, err := evalOnLoop(loop, `
+		(() => { try { m.app.websocket().send('/foo', { text: 'hello' }, { messageId: 12 }) } catch (e) { return [e instanceof Error, e.message] } })()`)
+	r.NoError(t, err)
+	r.Equal(t, []any{true, "unexpected type for 'messageId': expected string, got Integer"}, v)
+}

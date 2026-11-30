@@ -185,6 +185,27 @@ func TestThrowPanic(t *testing.T) {
 		require.EqualError(t, err, "TEST PANIC")
 	})
 
+	t.Run("converts a Go error to a string", func(t *testing.T) {
+		err := call(func() {
+			defer util.ThrowPanic(vm)
+			panic(fmt.Errorf("TEST ERROR"))
+		})
+		require.EqualError(t, err, "TEST ERROR")
+	})
+
+	t.Run("throws a JavaScript object unchanged", func(t *testing.T) {
+		thrown := vm.NewGoError(fmt.Errorf("TEST ERROR"))
+		var recovered any
+		func() {
+			defer func() { recovered = recover() }()
+			func() {
+				defer util.ThrowPanic(vm)
+				panic(thrown)
+			}()
+		}()
+		require.Same(t, thrown, recovered)
+	})
+
 	t.Run("passes through when nothing panics", func(t *testing.T) {
 		err := call(func() {
 			defer util.ThrowPanic(vm)

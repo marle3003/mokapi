@@ -393,7 +393,7 @@ func TestWebsocketClient(t *testing.T) {
 						})
 					}
 				`))
-				require.EqualError(t, err, "websocket API 'bar' not found at reflect.methodValueCall (native)")
+				require.EqualError(t, err, "GoError: websocket API 'bar' not found at reflect.methodValueCall (native)")
 			},
 		},
 	}
