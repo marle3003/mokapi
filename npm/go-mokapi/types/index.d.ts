@@ -599,6 +599,8 @@ export interface WebsocketEventMessage extends WebsocketEventBase {
      *
      * @param message - The message payload to send. Will be encoded
      *   according to the channel's `contentType`.
+     * @throws Error if the message is not valid for the channel. Catch it
+     *   to send a fallback message instead.
      *
      * @example
      * on('websocket', function(event) {
@@ -639,6 +641,17 @@ export interface WebsocketEventMessage extends WebsocketEventBase {
  */
 export interface WebsocketEventConnect extends WebsocketEventBase {
     readonly type: 'connect'
+
+    /**
+     * Sends a message back to the client that has just connected.
+     * Shorthand for `event.client.send(message)`.
+     *
+     * @param message - The message payload to send. Will be encoded
+     *   according to the channel's `contentType`.
+     *
+     * @throws Error if the message is not valid for the channel. Catch it
+     *   to send a fallback message instead.
+     */
     reply(message: any): void;
 }
 
@@ -785,6 +798,9 @@ export interface WebsocketClient {
      *
      * @param message - The message payload to send. Will be encoded
      *   according to the channel's `contentType`.
+     *
+     * @throws Error if the message is not valid for the channel. Catch it
+     *   to send a fallback message instead.
      *
      * @example
      * // Immediate send (equivalent to event.reply)
