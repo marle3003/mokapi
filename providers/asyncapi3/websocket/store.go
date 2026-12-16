@@ -187,6 +187,19 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		closeCh:    make(chan struct{}),
 		closing:    &closeRequest{},
 	}
+	// a new map per event: Traits.With changes the map in place
+	connTraits := func() events.Traits {
+		return events.NewTraits().
+			With("channel", ch.Name).
+			With("type", "connection").
+			With("clientId", client.Id)
+	}
+
+	// Log before the client is registered, so every message sent to it is logged after its
+	// connect event.
+	l := connectLog(ch, client)
+	s.log(l, connTraits())
+
 	// Register before Accept: the client's Dial returns with the handshake response, so a
 	// message sent right after it must already find the client. It is buffered in client.send
 	// until writeLoop starts.
@@ -197,6 +210,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Accept writes the error response itself, no need to write again
 		log.Errorf("websocket: %s", err)
+		s.log(closeLog(ch, client, err.Error(), "server"), connTraits())
 		return
 	}
 	defer func() { _ = conn.CloseNow() }()
@@ -204,12 +218,6 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	l := connectLog(ch, client)
-	// log event before run event engine to have the correct log order if event handler sends a message
-	s.log(l, events.NewTraits().
-		With("channel", ch.Name).
-		With("type", "connection").
-		With("clientId", client.Id))
 	l.SetActions(ch.runConnectEvent(client))
 
 	errCh := make(chan error, 2)
@@ -245,10 +253,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		cl := closeLog(ch, client, reason, closedBy)
 		cl.Actions = ch.runCloseEvent(client, reason, closedBy)
-		s.log(cl, events.NewTraits().
-			With("channel", ch.Name).
-			With("type", "connection").
-			With("clientId", client.Id))
+		s.log(cl, connTraits())
 	}
 }
 
