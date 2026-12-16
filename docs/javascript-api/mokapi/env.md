@@ -1,6 +1,6 @@
 ---
 title: env( name )
-description: Gets the value of an environment variable.
+description: Use env() in a Mokapi script to read an environment variable, so API keys, URLs and other settings stay out of your mock code and specs.
 ---
 # env( name )
 

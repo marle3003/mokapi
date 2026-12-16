@@ -1,6 +1,6 @@
 ---
 title: Email Client Documentation
-description: Setting up a mocked email account within a mail client using Mokapi.
+description: Set up a mocked email account in Thunderbird or another mail client with Mokapi. Enter the IMAP and SMTP settings and send test mail without a real server.
 thunderbird:
   - title: Add Your Email Account in Thunderbird
     description: Enter your full name and mocked email address to begin setting up your account.

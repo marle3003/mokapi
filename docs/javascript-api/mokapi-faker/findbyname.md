@@ -1,6 +1,6 @@
 ---
 title: findByName( name )
-description: Retrieves a node from the faker tree to customize the generated data.
+description: Use findByName() from mokapi/faker to get a node of the faker tree and replace its logic, so generated data fits your business domain.
 ---
 # findByName( name )
 

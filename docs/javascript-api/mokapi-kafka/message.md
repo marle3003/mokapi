@@ -1,6 +1,6 @@
 ---
 title: Message
-description: Message represents a Kafka message used by produce function.
+description: The Kafka Message object sets the key, data or value, headers and partition of a message you send with produce() in a Mokapi script.
 ---
 # Message
 

@@ -110,7 +110,7 @@ test.describe('loading docs content per page', () => {
         await expect(page.getByRole('heading', { name: 'Mocking HTTP APIs' })).toBeVisible()
 
         await expect(page).toHaveTitle(/^How to mock HTTP APIs with Mokapi/)
-        await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Mock any HTTP API with OpenAPI specification')
+        await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Mock any HTTP API from an OpenAPI specification with Mokapi. Get realistic responses, request validation and scripting for your own logic in minutes.')
         await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://mokapi.io/docs/http/overview')
     })
 

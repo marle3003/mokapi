@@ -15,7 +15,8 @@
 //   - a URL of sitemap.xml has no generated file,
 //   - a generated page has no <h1> (the page not found view has none either),
 //   - there is no valid 404.html or .htaccess has no `ErrorDocument 404 /404.html`,
-//   - public/website/.htaccess still switches on HTTP_USER_AGENT (every visitor gets the same files).
+//   - public/website/.htaccess still switches on HTTP_USER_AGENT (every visitor gets the same files),
+//   - an image in the built site is larger than 300 KB (videos are not checked).
 // Internal links without a target are only printed.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -57,6 +58,30 @@ export function checkPageHasContent(distDir, paths) {
     }
   }
   return errors
+}
+
+export const maxImageBytes = 300 * 1024
+
+// Images that may exceed maxImageBytes: { file: 'assets/name.png' (relative to dist), reason: '...' }
+export const imageSizeAllowlist = []
+
+const imageExtensions = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.svg'])
+
+function filesOf(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(dir, entry.name)
+    return entry.isDirectory() ? filesOf(file) : [file]
+  })
+}
+
+// Large images slow down the first load (and the Core Web Vitals that search engines rank by).
+export function checkImageSizes(distDir, allowlist = imageSizeAllowlist) {
+  const allowed = new Set(allowlist.map(({ file }) => file))
+  return filesOf(distDir)
+    .filter((file) => imageExtensions.has(path.extname(file).toLowerCase()))
+    .map((file) => ({ name: path.relative(distDir, file).split(path.sep).join('/'), bytes: fs.statSync(file).size }))
+    .filter(({ name, bytes }) => bytes > maxImageBytes && !allowed.has(name))
+    .map(({ name, bytes }) => `${name} is ${Math.ceil(bytes / 1024)} KB, larger than the limit of ${maxImageBytes / 1024} KB`)
 }
 
 export function checkHtaccessIsNotUserAgentBased(file = htaccessFile) {
@@ -272,6 +297,7 @@ export function runChecks(distDir, paths = ['/', ...sitemapPaths(distDir)]) {
     ...checkHtaccessIsNotUserAgentBased(),
     ...checkHtaccessHasErrorDocument(),
     ...checkNotFoundPage(distDir),
+    ...checkImageSizes(distDir),
   ]
   const warnings = findLinksWithoutTarget(distDir, paths)
   return { errors, warnings }

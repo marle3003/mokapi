@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
+import { ViteImageOptimizer } from 'vite-plugin-image-optimizer'
 import { docsIndex } from './vite-plugin-docs-index.ts'
 
 // The dashboard embedded in the Mokapi binary ships only what it needs (logos, icons), the
@@ -19,8 +20,21 @@ function removeWebsiteLinksFromIndexHtml(): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig(({ mode, isSsrBuild }) => {
   const isDashboard = mode === 'dashboard'
+  // Only the client build of the website: the dashboard is embedded in the Mokapi binary and the
+  // SSR bundle has no assets. The plugin has one PNG setting for all files; every PNG on the website
+  // is a screenshot, so all of them become palette PNGs.
+  const optimizeImages = mode === 'website' && !isSsrBuild
   return {
-    plugins: [vue(), docsIndex(isDashboard), ...(isDashboard ? [removeWebsiteLinksFromIndexHtml()] : [])],
+    plugins: [
+      vue(),
+      docsIndex(isDashboard),
+      ...(isDashboard ? [removeWebsiteLinksFromIndexHtml()] : []),
+      ...(optimizeImages ? [ViteImageOptimizer({
+        png: { palette: true, quality: 80 },
+        cache: true,
+        cacheLocation: 'node_modules/.cache/vite-plugin-image-optimizer'
+      })] : [])
+    ],
     publicDir: isDashboard ? 'public/dashboard' : 'public/website',
     define: {
       APP_VERSION: JSON.stringify(process.env.npm_package_version),
@@ -50,7 +64,7 @@ export default defineConfig(({ mode, isSsrBuild }) => {
     },
     test: {
       environment: 'jsdom',
-      include: ['src/**/*.test.ts', 'scripts/docs-screenshots/**/*.test.ts'],
+      include: ['src/**/*.test.ts', 'scripts/docs-screenshots/**/*.test.ts', 'ssg/**/*.test.js', '*.test.js'],
       coverage: {
         provider: 'v8',
         include: ['src/composables/**/*.ts'],

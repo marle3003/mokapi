@@ -1,6 +1,6 @@
 ---
 title: Analyze your mocked WebSocket API in Dashboard
-description: See the channels of your mocked WebSocket APIs in the dashboard, inspect the messages and connection requests Mokapi handled and filter them by service, path or client.
+description: See the channels of your mocked WebSocket APIs in the dashboard, inspect the messages and connections Mokapi handled and filter them by path or client.
 ---
 # Analyze your mocked WebSocket API in Dashboard
 

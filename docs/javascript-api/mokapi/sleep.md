@@ -1,6 +1,6 @@
 ---
 title: sleep( time )
-description: Suspends the execution for the specified duration.
+description: Use sleep() in a Mokapi script to pause execution for a number of milliseconds or a duration string such as 2s, for example to simulate a slow backend.
 ---
 # sleep( time )
 

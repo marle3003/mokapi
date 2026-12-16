@@ -101,7 +101,7 @@ function showImage(evt: MouseEvent) {
           </div>
           <div class="col-12 col-lg-5">
             <img 
-              src="/logo.svg" 
+              src="/logo.png" 
               alt="Mokapi logo - open-source multi-protocol mock API tool" 
               title="Mokapi – Modern API Mocking" 
               class="mx-auto d-block no-dialog"
@@ -601,7 +601,10 @@ function showImage(evt: MouseEvent) {
 
               <!-- accordion content -->
               <div id="collapse-action-init" class="collapse show pt-lg-0 pt-3 position-relative" role="tabpanel" data-bs-parent="#tab-demo" aria-labelledby="heading-action-init">
-                <img class="img-fluid" src="/mokapi-swagger-petstore.gif" alt="Mocking a REST API and Sending HTTP Requests in Action" style="max-width: 100%; border-radius: 12px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);">
+                <video class="img-fluid" autoplay muted loop playsinline aria-label="Mocking a REST API and Sending HTTP Requests in Action" style="max-width: 100%; border-radius: 12px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);">
+                  <source src="/mokapi-swagger-petstore.webm" type="video/webm">
+                  <source src="/mokapi-swagger-petstore.mp4" type="video/mp4">
+                </video>
                 <div class="overlay d-none position-absolute top-0 start-0 w-100 h-100 bg-dark bg-opacity-50"></div>
                 <a class="btn btn-outline-primary position-absolute top-50 start-50 translate-middle opacity-0 hover-visible" href="/resources/tutorials/get-started-with-rest-api">Get Started</a>
               </div>
@@ -617,7 +620,10 @@ function showImage(evt: MouseEvent) {
 
               <!-- accordion content -->
               <div id="collapse-action-mock-data" class="collapse pt-lg-0 pt-3 position-relative" role="tabpanel" data-bs-parent="#tab-demo" aria-labelledby="heading-action-mock-data">
-                <img class="img-fluid" src="/mock-realistic-data.gif" alt="Mokapi uses schema definitions and smart defaults to generate realistic and relevant data." style="max-width: 100%; border-radius: 12px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);">
+                <video class="img-fluid" autoplay muted loop playsinline aria-label="Mokapi uses schema definitions and smart defaults to generate realistic and relevant data." style="max-width: 100%; border-radius: 12px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);">
+                  <source src="/mock-realistic-data.webm" type="video/webm">
+                  <source src="/mock-realistic-data.mp4" type="video/mp4">
+                </video>
                 <div class="overlay d-none position-absolute top-0 start-0 w-100 h-100 bg-dark bg-opacity-50"></div>
                 <a class="btn btn-outline-primary position-absolute top-50 start-50 translate-middle opacity-0 hover-visible" href="/docs/get-started/test-data">Learn more</a>
               </div>

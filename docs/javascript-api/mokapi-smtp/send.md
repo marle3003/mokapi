@@ -1,6 +1,6 @@
 ---
 title: send( host, mail, [auth] ) (mokapi/smtp)
-description: Sends an email message to an SMTP server for delivery.
+description: Use send() from mokapi/smtp in a Mokapi script to send an email to an SMTP server, with optional authentication, for example to test a mail workflow.
 ---
 # send( host, mail, [auth] )
 

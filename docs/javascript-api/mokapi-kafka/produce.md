@@ -1,6 +1,6 @@
 ---
 title: produce( [args] )
-description: Send a single message to a Kafka topic.
+description: Use produce() from mokapi/kafka in a Mokapi script to send a message to a Kafka topic, with key, headers and partition, and read where it was written.
 ---
 # produce( [args] )
 

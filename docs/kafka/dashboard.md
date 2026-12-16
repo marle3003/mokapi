@@ -1,6 +1,6 @@
 ---
 title: Analyze your mocked Kafka API in Dashboard
-description: See the topics, consumer groups and clients of your mocked Kafka clusters in the dashboard, read the messages produced to them and filter the message log by cluster, topic, partition or client.
+description: See the topics, consumer groups and clients of your mocked Kafka clusters in the dashboard, read produced messages and filter the log by topic or client.
 ---
 # Analyze your mocked Kafka API in Dashboard
 

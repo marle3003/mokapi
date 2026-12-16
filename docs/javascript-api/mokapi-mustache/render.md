@@ -1,6 +1,6 @@
 ---
 title: render( template, scope )
-description: Renders the given mustache template with the given data.
+description: Use render() from mokapi/mustache in a Mokapi script to fill a mustache template with data, for example to build a text or HTML response body.
 ---
 # render( template, scope )
 

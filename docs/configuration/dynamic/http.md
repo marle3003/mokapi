@@ -1,6 +1,6 @@
 ---
 title: HTTP Provider for dynamic configuration
-description: Reads your dynamic configuration from an HTTP(S) source.
+description: Load OpenAPI and AsyncAPI specs from an HTTP(S) URL with the Mokapi HTTP provider. Set the URL, poll interval and timeout, and use HTTP proxy variables.
 ---
 # HTTP
 

@@ -1,6 +1,6 @@
 ---
 title: encode( input )
-description: Encode base64 string
+description: Use encode() from mokapi/encoding in a Mokapi script to convert a string into base64, for example to build a Basic auth header or an encoded payload.
 ---
 # encode( input )
 

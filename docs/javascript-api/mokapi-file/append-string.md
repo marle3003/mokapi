@@ -1,6 +1,6 @@
 ---
 title: appendString( path, s )
-description: Appends a string to a file at the given path.
+description: Use appendString() from mokapi/file in a Mokapi script to add text to the end of a file, for example to write a request log during a test run.
 ---
 # appendString( path, s )
 

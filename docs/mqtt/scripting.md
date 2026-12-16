@@ -1,6 +1,6 @@
 ---
 title: Scripting MQTT with Mokapi
-description: Use Mokapi Scripts to publish MQTT messages on an HTTP request or on a schedule, change or react to incoming messages, keep a retained status and publish invalid messages to test your clients.
+description: Use Mokapi Scripts to publish MQTT messages on an HTTP request or a schedule, react to incoming messages, keep a retained status and test your clients.
 ---
 # Scripting MQTT with Mokapi
 

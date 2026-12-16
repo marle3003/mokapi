@@ -1,6 +1,6 @@
 ---
 title: ScheduledEventArgs
-description: ScheduledEventArgs is an object used by every and cron function.
+description: ScheduledEventArgs sets how often a job from every() or cron() runs, whether it starts immediately and which tags identify the job.
 ---
 # ScheduledEventArgs
 

@@ -80,7 +80,7 @@ func TestHandler_FileServer(t *testing.T) {
 			fn: func(t *testing.T, h http.Handler) {
 				try.Handler(t,
 					http.MethodGet,
-					"http://foo.api/mokapi/dashboard/logo.svg",
+					"http://foo.api/mokapi/dashboard/icon.svg",
 					nil,
 					"",
 					h,

@@ -1,6 +1,6 @@
 ---
 title: every( interval, handler, [args] )
-description: Schedules a new periodic job with an interval
+description: Use every() in a Mokapi script to run a job at a fixed interval such as 30s or 5m, for example to produce Kafka messages or update shared state.
 ---
 # every( interval, handler, [args] )
 

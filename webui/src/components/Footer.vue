@@ -7,7 +7,7 @@ import KofiLink from './KofiLink.vue'
     <div class="container text-lg-start text-center">
       <div class="row justify-content-center">
         <div class="col-12 col-lg-2">
-          <img src="/logo.svg" height="120" alt="Mokapi - Open-Source Multi-Protocol Mock API Tool"/>
+          <img src="/logo.png" width="132" height="120" alt="Mokapi - Open-Source Multi-Protocol Mock API Tool"/>
         </div>
         <div class="col-12 col-lg-2 mt-5 mt-lg-0">
           <div class="row">
@@ -147,10 +147,10 @@ import KofiLink from './KofiLink.vue'
           title="Mokapi Gear for True API Nerds"
         >
           <picture>
-            <source media="(max-width: 576px)" srcset="/merch-2x2.png">
-            <source media="(min-width: 577px)" srcset="/merch-4x1.png">
+            <source media="(max-width: 576px)" srcset="/merch-2x2.jpg">
+            <source media="(min-width: 577px)" srcset="/merch-4x1.jpg">
             <img 
-              src="/merch-4x1.png" 
+              src="/merch-4x1.jpg" 
               alt="Mokapi Gear for True API Nerds" 
               style="width: 100%; max-width: 600px; border-radius: 6px;"
             >

@@ -1,6 +1,6 @@
 ---
 title: Running Mokapi in Docker and Docker Compose
-description: Run the official Mokapi image with docker run or Docker Compose, mount specs and scripts, publish ports, configure Mokapi with environment variables and add a health check.
+description: Run the official Mokapi image with docker run or Docker Compose, mount specs and scripts, publish ports, set environment variables and add a health check.
 ---
 # Running Mokapi in Docker and Docker Compose
 

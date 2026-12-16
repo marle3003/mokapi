@@ -1,6 +1,6 @@
 ---
 title: GIT Provider for dynamic configuration
-description: Pull your dynamic configuration from a GIT repository.
+description: Load OpenAPI and AsyncAPI specs and scripts from a Git repository with the Mokapi Git provider. Pick a branch and set the URL with YAML, CLI or env vars.
 ---
 # GIT
 

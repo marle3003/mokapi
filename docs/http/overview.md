@@ -1,6 +1,6 @@
 ---
 title: How to mock HTTP APIs with Mokapi
-description: Mock any HTTP API with OpenAPI specification
+description: Mock any HTTP API from an OpenAPI specification with Mokapi. Get realistic responses, request validation and scripting for your own logic in minutes.
 ---
 
 # Mocking HTTP APIs

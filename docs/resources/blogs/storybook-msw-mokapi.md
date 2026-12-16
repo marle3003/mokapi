@@ -1,6 +1,6 @@
 ---
 title: "Storybook Stories That Check Your OpenAPI Contract with Mokapi"
-description: Validate the MSW responses of your Storybook stories against your OpenAPI contract with mokapi-storybook-addon. Switch validation on with a toolbar toggle and see contract errors in a panel.
+description: Validate the MSW responses of your Storybook stories against your OpenAPI contract with mokapi-storybook-addon. Toggle validation and see errors in a panel.
 subtitle: Your stories already run on MSW handlers. Add one toolbar toggle, and Mokapi checks every mocked response against your OpenAPI contract. You see in the Storybook panel when a mock no longer matches the API.
 image:
   url: "/mokapi-storybook-addon-panel.png"

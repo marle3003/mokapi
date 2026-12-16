@@ -1,6 +1,6 @@
 ---
 title: Analyze your mocked MQTT API in Dashboard
-description: See the topics, clients and messages of your mocked MQTT clusters in the dashboard, inspect each message and request and filter the message log by cluster, topic or client.
+description: See the topics, clients and messages of your mocked MQTT clusters in the dashboard, inspect each message and request and filter the log by topic or client.
 ---
 # Analyze your mocked MQTT API in Dashboard
 

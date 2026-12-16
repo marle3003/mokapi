@@ -1,6 +1,6 @@
 ---
 title: shared.delete( key )
-description: Removes a key and its value from Mokapi's shared storage.
+description: Use shared.delete() in a Mokapi script to remove a single key and its value from the shared storage that Mokapi keeps across script runs.
 ---
 # shared.delete( key )
 

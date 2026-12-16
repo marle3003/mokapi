@@ -1,6 +1,6 @@
 ---
 title: shared.set( key, value )
-description: Sets a value for the given key in Mokapi's shared storage.
+description: Use shared.set() in a Mokapi script to store a value under a key, so handlers and script files can share state across requests and events.
 ---
 # shared.set( key, value )
 

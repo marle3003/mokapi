@@ -27,3 +27,12 @@ export function replaceAppVersion(markdown: string, version: string): string {
 export function toSearchText(markdown: string, version: string): string {
     return removeMetadata(replaceAppVersion(markdown, version))
 }
+
+// Images below the fold are not needed for the first paint. An image that sets `loading` itself
+// (e.g. "eager" for the first image of a page) is left alone.
+export function addLazyLoading(html: string): string {
+    return html.replace(/<img(\s[^>]*?)(\s*\/?)>/gi, (tag, attributes: string, ending: string) =>
+        /\sloading\s*=/i.test(attributes)
+            ? tag
+            : `<img${attributes} loading="lazy" decoding="async"${ending}>`)
+}

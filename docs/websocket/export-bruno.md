@@ -1,6 +1,6 @@
 ---
 title: Export a Bruno Collection for a WebSocket API
-description: Export a ready-to-use Bruno collection from the Mokapi Dashboard, with one WebSocket request per channel, example messages, query values and headers from your AsyncAPI spec.
+description: Export a Bruno collection from the Mokapi dashboard with one WebSocket request per channel, plus example messages, query values and headers from AsyncAPI.
 ---
 
 # Export a Bruno Collection for a WebSocket API

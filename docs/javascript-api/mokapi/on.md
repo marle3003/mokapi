@@ -1,6 +1,6 @@
 ---
 title: on( event, handler, [args] )
-description: Attaches an event handler for the given event.
+description: Use on() in a Mokapi script to attach a handler to http, kafka, ldap or smtp events, change responses and react to incoming requests.
 ---
 # on( event, handler, [args] )
 

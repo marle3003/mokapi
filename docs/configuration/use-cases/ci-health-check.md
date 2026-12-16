@@ -1,6 +1,6 @@
 ---
 title: Start Mokapi in CI and Wait for the Health Check
-description: Start Mokapi in a CI pipeline as a background process or Docker container, wait until the health endpoint answers 200 before the tests run, and stop it afterwards.
+description: Start Mokapi in a CI pipeline as a background process or Docker container, wait until the health endpoint answers 200 and stop it after the tests.
 ---
 # Start Mokapi in CI and Wait for the Health Check
 

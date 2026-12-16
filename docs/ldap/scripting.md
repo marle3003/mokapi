@@ -1,6 +1,6 @@
 ---
 title: Scripting LDAP with Mokapi
-description: Use Mokapi Scripts to reject or accept a login, change search results, return errors, make a subtree read-only, delay a response and lock an account after failed binds in your mocked LDAP directory.
+description: Use Mokapi Scripts to accept or reject a login, change search results, return errors, make a subtree read-only and lock an account in a mocked LDAP server.
 ---
 # Scripting LDAP with Mokapi
 

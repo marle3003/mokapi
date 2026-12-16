@@ -1,6 +1,6 @@
 ---
 title: read( path )
-description: Reads the contents of a file and returns it as a string.
+description: Use read() from mokapi/file in a Mokapi script to load a file as a string, with relative paths resolved from the entry script, for example a JSON fixture.
 ---
 # read( path )
 
