@@ -31,4 +31,34 @@ describe('addLazyLoading', () => {
     const html = '<imgx src="a.png">'
     expect(addLazyLoading(html)).toBe(html)
   })
+
+  it('does not end the tag at a ">" inside a double-quoted attribute value', () => {
+    expect(addLazyLoading('<img src="a.png" alt="a > b">')).toBe('<img src="a.png" alt="a > b" loading="lazy" decoding="async">')
+  })
+
+  it('does not end the tag at a ">" inside a single-quoted attribute value', () => {
+    expect(addLazyLoading("<img src='a.png' alt='a > b'>")).toBe("<img src='a.png' alt='a > b' loading=\"lazy\" decoding=\"async\">")
+  })
+
+  it('adds lazy loading when "loading=" only appears inside another attribute value', () => {
+    expect(addLazyLoading('<img src="a.png" alt="x loading=y">')).toBe('<img src="a.png" alt="x loading=y" loading="lazy" decoding="async">')
+  })
+
+  it('keeps a self-closing ending when a value contains ">"', () => {
+    expect(addLazyLoading('<img src="a.png" alt="a > b" />')).toBe('<img src="a.png" alt="a > b" loading="lazy" decoding="async" />')
+  })
+
+  it('leaves a real loading attribute unchanged when another value contains ">"', () => {
+    const html = '<img src="a.png" alt="a > b" loading="eager">'
+    expect(addLazyLoading(html)).toBe(html)
+  })
+
+  it('leaves an unquoted loading attribute unchanged', () => {
+    const html = '<img src="a.png" loading=eager>'
+    expect(addLazyLoading(html)).toBe(html)
+  })
+
+  it('handles unquoted attribute values', () => {
+    expect(addLazyLoading('<img src=a.png width=100>')).toBe('<img src=a.png width=100 loading="lazy" decoding="async">')
+  })
 })
