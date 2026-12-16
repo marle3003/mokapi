@@ -15,18 +15,29 @@ function toKey(source: string): string {
   return `/src/assets/docs/${source}`
 }
 
-// Each Markdown file is its own chunk, so a page only downloads its own content. A resource (blog,
-// tutorial) also loads the Git dates, so its structured data has dateModified on the first render.
+// The Git dates only feed the structured data of a resource (blog, tutorial). If their chunk can't
+// be loaded, the page still renders, just without an article node, and the next navigation tries again.
+async function loadDates(source: string): Promise<void> {
+  if (!source.startsWith('resources/')) {
+    return
+  }
+  try {
+    dates = (await import('virtual:docs-dates')).default
+  } catch (error) {
+    console.error(`Failed to load the dates of ${source}`, error)
+  }
+}
+
+// Each Markdown file is its own chunk, so a page only downloads its own content. A resource also
+// loads the Git dates, so its structured data has dateModified on the first render.
 // A chunk that can't be loaded (offline, gone after a deploy) counts as no content and is not
 // cached, so the next navigation tries again.
 export async function loadMarkdown(source: string): Promise<string | undefined> {
   const key = toKey(source)
   const load = loaders[key]
   if (!loaded.has(key) && load) {
+    await loadDates(source)
     try {
-      if (source.startsWith('resources/')) {
-        dates = (await import('virtual:docs-dates')).default
-      }
       loaded.set(key, await load() as string)
     } catch (error) {
       console.error(`Failed to load Markdown of ${source}`, error)
