@@ -1,6 +1,7 @@
 ---
 title: Get started with Kafka
 description: Learn how to mock a Kafka Topic and verify that your producer generates valid messages according your AsyncAPI specification.
+date: 2023-09-05
 subtitle: Learn how to mock a Kafka topic using AsyncAPI specifications with Mokapi. Validate producer messages and test consumers without requiring a live Kafka cluster.
 tags: [Kafka, AsyncAPI]
 icon: bi-lightning

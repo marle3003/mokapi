@@ -1,6 +1,7 @@
 ---
 title: "Mock SMTP Server with Mokapi: Send Emails Using a Node.js Client"
 description: Learn how to mock an SMTP server using Mokapi and send emails with a Node.js client. Perfect for testing email workflows without real mail servers.
+date: 2025-03-16
 icon: bi-envelope-at-fill
 tech: mail
 ---

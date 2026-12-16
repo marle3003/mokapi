@@ -1,6 +1,7 @@
 ---
 title: Debugging Mokapi JavaScript
 description: Learn how to debug your JavaScript code inside Mokapi using console.log, console.error, and event handler tracing.
+date: 2025-04-28
 subtitle: Master console logging, error tracking, and event handler tracing to build bulletproof Mokapi scripts
 tags: [Development]
 ---

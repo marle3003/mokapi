@@ -1,6 +1,7 @@
 ---
 title: "Record and Replay Real API Traffic for Testing and Offline Development"
 description: Capture live API interactions with Mokapi and replay them in CI, demos, or offline dev. No backend required.
+date: 2026-02-15
 subtitle: Stop depending on live backends for tests and demos. Capture real API traffic once with Mokapi and replay it whenever you need it.
 tech: http
 tags: ['HTTP']

@@ -1,27 +1,41 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Plugin } from 'vite'
+import { lastModified } from './sitemap-lastmod.js'
 import { useFileResolver } from './src/composables/file-resolver.ts'
 import { parseMetadata, toSearchText } from './src/composables/markdown-text.ts'
 
-// Two virtual modules built from the Markdown files in src/assets/docs (see `npm run copy-docs`):
+// Three virtual modules built from the Markdown files in src/assets/docs (see `npm run copy-docs`):
 //  - virtual:docs-search-index: title, description, path and text of every docs page for the search
 //  - virtual:docs-meta: front matter of the resources (blogs, tutorials, examples) for the resource list
-// Both are imported dynamically, so they are not part of the initial JavaScript.
+//  - virtual:docs-dates: date of the last Git commit of every resource, for dateModified in the structured data
+// All are imported dynamically, so they are not part of the initial JavaScript.
 
 const docsDir = path.resolve(import.meta.dirname, 'src/assets/docs')
 const configFile = path.join(docsDir, 'config.json')
 const searchIndexId = 'virtual:docs-search-index'
 const docsMetaId = 'virtual:docs-meta'
+const docsDatesId = 'virtual:docs-dates'
 const resourcesDir = 'resources/'
+// src/assets/docs is a copy without Git history, the dates come from the original
+const gitDocsDir = path.resolve(import.meta.dirname, '../docs')
 
 const { getEntryBySource } = useFileResolver()
+
+// Same value as the lastmod of the sitemap (sitemap-lastmod.js).
+export function resourceDates(sources: string[], docsRoot: string): Record<string, string> {
+  return Object.fromEntries(
+    sources
+      .filter((source) => source.startsWith(resourcesDir))
+      .map((source) => [source, lastModified(path.join(docsRoot, source))]),
+  )
+}
 
 export function docsIndex(isDashboard: boolean): Plugin {
   return {
     name: 'docs-index',
     resolveId(id) {
-      if (id === searchIndexId || id === docsMetaId) {
+      if (id === searchIndexId || id === docsMetaId || id === docsDatesId) {
         return '\0' + id
       }
     },
@@ -32,6 +46,9 @@ export function docsIndex(isDashboard: boolean): Plugin {
       }
       if (id === '\0' + docsMetaId) {
         return `export default ${JSON.stringify(buildResourceMeta(watch))}`
+      }
+      if (id === '\0' + docsDatesId) {
+        return `export default ${JSON.stringify(resourceDates(listMarkdown(watch).map(({ source }) => source), gitDocsDir))}`
       }
     },
   }

@@ -1,6 +1,7 @@
 ---
 title: How to Test Kafka Workflows End-to-End Without a Real Broker
 description: Mock a Kafka broker with Mokapi and test your Node.js event-driven service end-to-end. No Docker, no Zookeeper.
+date: 2025-08-18
 subtitle: "Testing event-driven services is hard. You either spin up a real Kafka cluster and deal with the infrastructure overhead, or you stub out your Kafka client and end up testing nothing real. This guide shows a third way: mocking the broker with Mokapi so your actual service code runs against a lightweight, spec-validated fake. No Docker, no Zookeeper, and no changes to your application code."
 icon: bi-lightning
 tech: kafka

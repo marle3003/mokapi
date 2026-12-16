@@ -9,12 +9,14 @@ const loaders = import.meta.env.VITE_WEBSITE === 'true'
   : import.meta.glob(['/src/assets/docs/**/*.md', '!/src/assets/docs/resources/**'], { query: '?raw', import: 'default' })
 
 const loaded = new Map<string, string>()
+let dates: { [source: string]: string } = {}
 
 function toKey(source: string): string {
   return `/src/assets/docs/${source}`
 }
 
-// Each Markdown file is its own chunk, so a page only downloads its own content.
+// Each Markdown file is its own chunk, so a page only downloads its own content. A resource (blog,
+// tutorial) also loads the Git dates, so its structured data has dateModified on the first render.
 // A chunk that can't be loaded (offline, gone after a deploy) counts as no content and is not
 // cached, so the next navigation tries again.
 export async function loadMarkdown(source: string): Promise<string | undefined> {
@@ -22,6 +24,9 @@ export async function loadMarkdown(source: string): Promise<string | undefined> 
   const load = loaders[key]
   if (!loaded.has(key) && load) {
     try {
+      if (source.startsWith('resources/')) {
+        dates = (await import('virtual:docs-dates')).default
+      }
       loaded.set(key, await load() as string)
     } catch (error) {
       console.error(`Failed to load Markdown of ${source}`, error)
@@ -34,6 +39,11 @@ export async function loadMarkdown(source: string): Promise<string | undefined> 
 // Lets a page that was loaded before render without waiting, e.g. on a change of the hash only.
 export function getLoadedMarkdown(source: string): string | undefined {
   return loaded.get(toKey(source))
+}
+
+// ISO UTC date of the last Git commit of a resource, once its Markdown is loaded.
+export function getLastModified(source: string): string | undefined {
+  return dates[source]
 }
 
 // Loads the Markdown of the page of a route before it is rendered: for pre-rendering, and in the

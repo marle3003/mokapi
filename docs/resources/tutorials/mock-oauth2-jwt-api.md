@@ -1,6 +1,7 @@
 ---
 title:  Secure API Authentication with OAuth2 and JWT in OpenAPI 3.1
 description: Secure an API with OAuth2 and JWT in OpenAPI 3.1. Define security schemes, validate JWT tokens with Mokapi and generate tokens in Bash for your requests.
+date: 2025-03-30
 icon: bi-shield-lock
 tech: http
 ---

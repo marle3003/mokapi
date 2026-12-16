@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { removeSoftwareApplicationMeta, useMeta, useSoftwareApplicationMeta } from '@/composables/meta'
+import { removeStructuredData, useMeta, useStructuredData } from '@/composables/meta'
+import { graph, organizationNode, softwareApplicationNode, websiteNode } from '@/composables/structured-data'
 import Footer from '@/components/Footer.vue'
 import { ref, onMounted, onUnmounted } from 'vue'
 import ImageDialog from '@/components/ImageDialog.vue'
@@ -10,8 +11,9 @@ const title = 'Mokapi: Open-Source Mock API Tool & API Simulation'
 const description = `Simulate HTTP, Kafka, MQTT, WebSocket, LDAP and mail APIs locally. Open-source mock API tool driven by OpenAPI and AsyncAPI specs.`
 
 useMeta(title, description, 'https://mokapi.io')
+const homeGraph = (version: string) => graph(organizationNode(), websiteNode(), softwareApplicationNode(version))
 // the GitHub release below replaces the version once it is known, the static page has this one
-useSoftwareApplicationMeta(APP_VERSION)
+useStructuredData(homeGraph(APP_VERSION))
 
 const image = ref<HTMLImageElement | undefined>();
 const showImageDialog = ref<boolean>(false)
@@ -21,7 +23,7 @@ const github = ref<{ stars: string | null, release: string | null}>({stars: null
 let unmounted = false
 onUnmounted(() => {
   unmounted = true
-  removeSoftwareApplicationMeta()
+  removeStructuredData()
 })
 
 onMounted(async () => {
@@ -40,7 +42,7 @@ onMounted(async () => {
       github.value.stars = repo.stargazers_count
       github.value.release = release.tag_name
 
-      useSoftwareApplicationMeta(release.tag_name?.substring(1) ?? '0.44.0')
+      useStructuredData(homeGraph(release.tag_name?.substring(1) ?? '0.44.0'))
     } catch (e) {
       console.warn('GitHub API unavailable', e)
     }

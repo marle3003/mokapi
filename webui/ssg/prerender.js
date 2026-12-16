@@ -16,11 +16,13 @@
 //   - a generated page has no <h1> (the page not found view has none either),
 //   - there is no valid 404.html or .htaccess has no `ErrorDocument 404 /404.html`,
 //   - public/website/.htaccess still switches on HTTP_USER_AGENT (every visitor gets the same files),
+//   - the JSON-LD of a page doesn't parse, or `/` has no WebSite, a blog or tutorial no article node, a docs page no BreadcrumbList,
 //   - an image in the built site is larger than 300 KB (videos are not checked).
 // Internal links without a target are only printed.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { articleType } from '../src/composables/structured-data.ts'
 
 const webuiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const htaccessFile = path.join(webuiDir, 'public/website/.htaccess')
@@ -55,6 +57,50 @@ export function checkPageHasContent(distDir, paths) {
     }
     if (!/<h1[\s>]/.test(fs.readFileSync(file, 'utf8'))) {
       errors.push(`${p} has no <h1> (the page not found view has none either)`)
+    }
+  }
+  return errors
+}
+
+function structuredDataScriptsOf(html) {
+  return [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(([, json]) => json)
+}
+
+// The node type a page must have in its JSON-LD graph, see DocsView.vue and Home.vue
+function requiredNodeType(urlPath) {
+  if (urlPath === '/') {
+    return 'WebSite'
+  }
+  if (urlPath.startsWith('/docs/')) {
+    return 'BreadcrumbList'
+  }
+  return articleType(urlPath)
+}
+
+// Search engines read the JSON-LD of the pre-rendered HTML, so a page that lost its nodes (or has
+// a script that no longer parses) must fail the build instead of silently dropping out of rich results.
+export function checkStructuredData(distDir, paths) {
+  const errors = []
+  for (const p of paths) {
+    const file = generatedFileOf(distDir, p)
+    if (!fs.existsSync(file)) {
+      continue // reported by checkSitemapHasFiles
+    }
+    const scripts = structuredDataScriptsOf(fs.readFileSync(file, 'utf8'))
+    if (scripts.length > 1) {
+      errors.push(`${p} has ${scripts.length} JSON-LD scripts, expected at most one`)
+      continue
+    }
+    let types = []
+    try {
+      types = scripts.flatMap((json) => JSON.parse(json)['@graph'] ?? []).map((node) => node['@type'])
+    } catch {
+      errors.push(`${p} has JSON-LD that is not valid JSON`)
+      continue
+    }
+    const required = requiredNodeType(p)
+    if (required && !types.includes(required)) {
+      errors.push(`${p} has no ${required} in its JSON-LD`)
     }
   }
   return errors
@@ -294,6 +340,7 @@ export function runChecks(distDir, paths = ['/', ...sitemapPaths(distDir)]) {
   const errors = [
     ...checkSitemapHasFiles(distDir, sitemapPaths(distDir)),
     ...checkPageHasContent(distDir, paths),
+    ...checkStructuredData(distDir, paths),
     ...checkHtaccessIsNotUserAgentBased(),
     ...checkHtaccessHasErrorDocument(),
     ...checkNotFoundPage(distDir),

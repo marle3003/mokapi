@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref, inject, computed, watch, defineAsyncComponent } from 'vue';
+import { onMounted, onUnmounted, ref, inject, computed, watch, defineAsyncComponent } from 'vue';
 import { useRoute } from 'vue-router';
 import { useMarkdown } from '@/composables/markdown'
-import { getLoadedMarkdown, loadMarkdown } from '@/composables/docs-content'
-import { useMeta } from '@/composables/meta'
+import { getLastModified, getLoadedMarkdown, loadMarkdown } from '@/composables/docs-content'
+import { removeArticleMeta, removeStructuredData, useArticleMeta, useMeta, useStructuredData } from '@/composables/meta'
+import { articleNode, author, breadcrumbNode, graph, toDay } from '@/composables/structured-data'
 import PageNotFound from './PageNotFound.vue';
 import KofiLink from '@/components/KofiLink.vue'
 import type { Modal } from 'bootstrap'
@@ -99,9 +100,33 @@ watch([current, metadata], () => {
     }
     if (metadata.value) {
       useMeta(title, metadata.value.description, getCanonicalUrl(current.value), metadata.value.image)
+      useStructuredDataOf(current.value, metadata.value, breadcrumb.value)
     }
+  } else {
+    removeArticleMeta()
+    removeStructuredData()
   }
 }, { immediate: true })
+
+// The next page sets its own head tags, a landing page has no structured data.
+onUnmounted(() => {
+  removeArticleMeta()
+  removeStructuredData()
+})
+
+// Blogs and tutorials are articles, every page with a trail gets a breadcrumb.
+function useStructuredDataOf(entry: DocEntry, meta: DocMeta, trail: DocEntry[]) {
+  const modified = entry.source ? getLastModified(entry.source) : undefined
+  const article = modified && meta.date
+    ? articleNode({ path: entry.path ?? '', title: meta.title || entry.label, description: meta.description, published: meta.date, modified, image: meta.image })
+    : undefined
+  if (modified && meta.date && article) {
+    useArticleMeta({ published: toDay(meta.date), modified, author: author.name })
+  } else {
+    removeArticleMeta()
+  }
+  useStructuredData(graph(...(article ? [article] : []), breadcrumbNode(trail)))
+}
 
 function getCanonicalUrl(entry: DocEntry) {
   if (entry.canonical) {

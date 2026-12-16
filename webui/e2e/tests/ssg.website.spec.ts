@@ -63,6 +63,23 @@ function h1Of(html: string): string | undefined {
     return h1 === undefined ? undefined : decodeEntities(h1.replace(/<[^>]*>/g, '').trim())
 }
 
+const isoDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/
+
+function structuredDataOf(html: string) {
+    const scripts = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+    expect(scripts, 'exactly one JSON-LD script').toHaveLength(1)
+    return JSON.parse(scripts[0]![1]!)
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function graphNode(structuredData: any, type: string) {
+    return structuredData['@graph'].find((node: { '@type': string }) => node['@type'] === type)
+}
+
+function breadcrumbNames(structuredData: object): string[] {
+    return graphNode(structuredData, 'BreadcrumbList').itemListElement.map((item: { name: string }) => item.name)
+}
+
 test.describe('pre-rendered HTML', () => {
 
     for (const page of pages) {
@@ -97,12 +114,66 @@ test.describe('pre-rendered HTML', () => {
         })
     }
 
-    test('/home contains the structured data of the software', async ({ request }) => {
+    test('/home contains the graph of organization, website and software', async ({ request }) => {
         const html = await (await request.get('/home')).text()
 
-        const json = html.match(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)?.[1]
-        expect(json, 'JSON-LD script').toBeDefined()
-        expect(JSON.parse(json!)).toMatchObject({ '@type': 'SoftwareApplication', name: 'Mokapi', url: 'https://mokapi.io' })
+        const structuredData = structuredDataOf(html)
+        expect(structuredData['@context']).toBe('https://schema.org')
+        expect(structuredData['@graph'].map((node: { '@type': string }) => node['@type'])).toEqual(['Organization', 'WebSite', 'SoftwareApplication'])
+        expect(graphNode(structuredData, 'Organization')).toMatchObject({ '@id': 'https://mokapi.io/#organization', name: 'Mokapi', url: 'https://mokapi.io' })
+        expect(graphNode(structuredData, 'WebSite')).toMatchObject({ '@id': 'https://mokapi.io/#website', publisher: { '@id': 'https://mokapi.io/#organization' } })
+        expect(graphNode(structuredData, 'SoftwareApplication')).toMatchObject({ name: 'Mokapi', url: 'https://mokapi.io', publisher: { '@id': 'https://mokapi.io/#organization' } })
+    })
+
+    test('a blog post contains a BlogPosting, its dates and og:type article', async ({ request }) => {
+        const html = await (await request.get('/resources/blogs/acceptance-testing')).text()
+
+        const structuredData = structuredDataOf(html)
+        expect(graphNode(structuredData, 'Organization')).toBeDefined()
+        const article = graphNode(structuredData, 'BlogPosting')
+        expect(article).toMatchObject({
+            headline: 'Acceptance Testing with Mokapi: Focus on What Matters',
+            datePublished: '2025-06-25',
+            image: 'https://mokapi.io/acceptance-testing.png',
+            author: { '@type': 'Person', name: 'Marcel Lehmann', url: 'https://github.com/marle3003' },
+            publisher: { '@id': 'https://mokapi.io/#organization' },
+            mainEntityOfPage: 'https://mokapi.io/resources/blogs/acceptance-testing',
+        })
+        expect(article.dateModified).toMatch(isoDateTime)
+        expect(article.description).toBe(metaContent(html, 'name', 'description'))
+        expect(breadcrumbNames(structuredData)[0]).toBe('Resources')
+
+        expect(metaContent(html, 'property', 'og:type')).toBe('article')
+        expect(metaContent(html, 'property', 'article:published_time')).toBe('2025-06-25')
+        expect(metaContent(html, 'property', 'article:modified_time')).toBe(article.dateModified)
+        expect(metaContent(html, 'property', 'article:author')).toBe('Marcel Lehmann')
+    })
+
+    test('a tutorial contains a TechArticle with the image of the site as fallback', async ({ request }) => {
+        const html = await (await request.get('/resources/tutorials/get-started-with-rest-api')).text()
+
+        const article = graphNode(structuredDataOf(html), 'TechArticle')
+        expect(article).toMatchObject({
+            headline: 'Get started with REST API',
+            datePublished: '2023-03-01',
+            mainEntityOfPage: 'https://mokapi.io/resources/tutorials/get-started-with-rest-api',
+        })
+        expect(article.image).toMatch(/^https:\/\/mokapi\.io\/.+\.(png|jpg|jpeg|webp|svg)$/)
+        expect(metaContent(html, 'property', 'og:type')).toBe('article')
+    })
+
+    test('a docs page contains a breadcrumb without the groups that have no page', async ({ request }) => {
+        const html = await (await request.get('/docs/javascript-api/mokapi-http/get')).text()
+
+        const structuredData = structuredDataOf(html)
+        const breadcrumb = graphNode(structuredData, 'BreadcrumbList')
+        expect(breadcrumb.itemListElement.map((item: { position: number }) => item.position)).toEqual([1, 2, 3])
+        expect(breadcrumb.itemListElement[0]).toMatchObject({ name: 'Docs', item: 'https://mokapi.io/docs' })
+        expect(breadcrumbNames(structuredData)).toEqual(['Docs', 'JavaScript API', 'get'])
+        expect(breadcrumb.itemListElement[2].item).toBe('https://mokapi.io/docs/javascript-api/mokapi-http/get')
+        expect(structuredData['@graph'].some((node: { '@type': string }) => node['@type'] === 'BlogPosting' || node['@type'] === 'TechArticle')).toBe(false)
+        expect(metaContent(html, 'property', 'og:type')).toBe('website')
+        expect(metaContent(html, 'property', 'article:published_time')).toBeUndefined()
     })
 
     test('/http contains highlighted code in the landing page code block', async ({ request }) => {
@@ -263,7 +334,7 @@ test.describe('hydration', () => {
 
             await expectOneHead(page, home)
             await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1)
-            expect(JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!).softwareVersion).toBe('9.9.9')
+            expect(graphNode(JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!), 'SoftwareApplication').softwareVersion).toBe('9.9.9')
         })
     })
 
@@ -275,6 +346,28 @@ test.describe('hydration', () => {
         await page.getByRole('link', { name: 'HTTP', exact: true }).first().click()
         await expect(page.getByRole('heading', { name: pages[1]!.h1, level: 1 })).toBeVisible()
 
+        await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0)
+    })
+
+    test('client navigation from a blog to docs to a landing page leaves no structured data of the previous page', async ({ page }) => {
+        await page.goto('/resources/blogs/acceptance-testing')
+        await expectAppMounted(page)
+        await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1)
+        await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'article')
+        await expect(page.locator('meta[property="article:published_time"]')).toHaveAttribute('content', '2025-06-25')
+
+        await page.getByRole('link', { name: 'Docs', exact: true }).first().click()
+        await expect(page).toHaveURL(/\/docs\//)
+        await expect(page.locator('meta[property="og:type"]')).toHaveAttribute('content', 'website')
+        await expect(page.locator('meta[property="article:published_time"]')).toHaveCount(0)
+        await expect(page.locator('meta[property="article:modified_time"]')).toHaveCount(0)
+        await expect(page.locator('meta[property="article:author"]')).toHaveCount(0)
+        await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1)
+        const types = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!)['@graph'].map((node: { '@type': string }) => node['@type'])
+        expect(types).toEqual(['Organization', 'BreadcrumbList'])
+
+        await page.getByRole('link', { name: 'HTTP', exact: true }).first().click()
+        await expect(page.getByRole('heading', { name: pages[1]!.h1, level: 1 })).toBeVisible()
         await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(0)
     })
 

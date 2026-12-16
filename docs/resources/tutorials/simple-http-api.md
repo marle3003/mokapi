@@ -1,6 +1,7 @@
 ---
 title: Get started with REST API
 description: Learn how to mock a REST API using an OpenAPI specification with Mokapi. This tutorial covers basic setup, configuration, and Docker deployment.
+date: 2023-03-01
 subtitle: Learn how to mock a REST API using an OpenAPI specification with Mokapi. This tutorial covers basic setup, configuration, and Docker deployment.
 icon: bi-globe
 tech: http

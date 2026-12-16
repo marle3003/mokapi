@@ -1,6 +1,7 @@
 ---
 title: Get started with MQTT
 description: Learn how to mock an MQTT broker and verify that your publisher generates valid messages according to your AsyncAPI specification.
+date: 2026-06-21
 subtitle: Learn how to mock an MQTT broker using AsyncAPI specifications with Mokapi. Validate publisher messages and test subscribers without requiring real devices or a live broker.
 tags: [MQTT, AsyncAPI]
 icon: bi-broadcast
