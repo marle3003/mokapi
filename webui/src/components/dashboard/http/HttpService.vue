@@ -16,7 +16,7 @@ import { getRouteName } from '@/composables/dashboard';
 import { useRouter } from '@/router'
 import { useToolbarItem } from '@/composables/toolbar-items'
 import ExportOpenAPI from './export/OpenAPI.vue'
-import ExportBruno from './export/Bruno.vue'
+import ExportBruno from '../export/Bruno.vue'
 import Breadcrumb from '../Breadcrumb.vue'
 import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import { useService } from '@/composables/service.ts'
@@ -216,7 +216,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
         <message :message="endpointNotFoundMessage(endpoint?.error)"></message>
     </div>
     <ExportOpenAPI v-if="service" :service-name="service.name" v-model:visible="exportOpenAPIDialogVisible" />
-    <ExportBruno v-if="service" :service-name="service.name" v-model:visible="exportBrunoDialogVisible" />
+    <ExportBruno v-if="service" type="http" :service-name="service.name" v-model:visible="exportBrunoDialogVisible" />
 </template>
 
 <style scoped>

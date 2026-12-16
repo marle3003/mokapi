@@ -16,6 +16,7 @@ import { getRouteName } from '@/composables/dashboard';
 import { useRouter } from '@/router'
 import '@/assets/mqtt.css'
 import ExportAsyncApi from './export/AsyncAPI.vue'
+import ExportBruno from '../export/Bruno.vue'
 import { useToolbarItem } from '@/composables/toolbar-items.ts'
 import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import Breadcrumb from '../Breadcrumb.vue'
@@ -26,6 +27,7 @@ const route = useRoute();
 const router = useRouter();
 const { service } = useService<WebsocketService>('websocket')
 const exportAsyncAPIDialogVisible = ref(false)
+const exportBrunoDialogVisible = ref(false)
 const activeTab = ref('tab-channels');
 
 function setTab(tab: string) {
@@ -45,6 +47,13 @@ useToolbarItem(
         icon: 'bi-file-earmark-code',
         onClick: () => {
             exportAsyncAPIDialogVisible.value = true
+        }
+    },
+    {
+        label: 'Bruno collection',
+        icon: 'bi-collection',
+        onClick: () => {
+            exportBrunoDialogVisible.value = true
         }
     }
 )
@@ -138,6 +147,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
     </div>
     <message v-if="$route.name == getRouteName('websocketMessage').value"></message>
     <ExportAsyncApi v-if="service" :service-name="service.name" v-model:visible="exportAsyncAPIDialogVisible" />
+    <ExportBruno v-if="service" type="websocket" :service-name="service.name" v-model:visible="exportBrunoDialogVisible" />
 </template>
 
 <style scoped>

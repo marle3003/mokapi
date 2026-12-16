@@ -15,6 +15,7 @@ import (
 	"mokapi/runtime/events/eventstest"
 	"mokapi/runtime/monitor"
 	"mokapi/runtime/runtimetest"
+	"mokapi/schema/json/schema/schematest"
 	"mokapi/try"
 	"net/http"
 	"testing"
@@ -381,4 +382,112 @@ func TestHandler_Websocket_ExportAsyncApi(t *testing.T) {
 		try.Handler(t, http.MethodGet, "http://foo.api/api/services/websocket/unknown/asyncapi.yaml", nil, "", h,
 			try.HasStatusCode(http.StatusNotFound))
 	})
+}
+
+func TestHandler_Websocket_ExportBruno(t *testing.T) {
+	newApp := func() *runtime.App {
+		return runtimetest.NewApp(runtimetest.WithWebsocket(asyncapi3test.NewConfig(
+			asyncapi3test.WithTitle("Chat API"),
+			asyncapi3test.WithServer("local", "ws", "localhost:8000", asyncapi3test.WithServerDescription("Local")),
+			asyncapi3test.WithServer("default", "ws", ":80", asyncapi3test.WithServerDescription("Default")),
+			asyncapi3test.WithChannel("chat",
+				asyncapi3test.WithChannelAddress("/chat"),
+				asyncapi3test.WithMessage("hello",
+					asyncapi3test.WithPayload(schematest.New("string", schematest.WithEnum([]any{"hi"}))),
+				),
+			),
+		)))
+	}
+
+	const expectedChannel = `items:
+  - info:
+      name: chat
+      type: websocket
+      seq: 1
+    websocket:
+      url: '{{baseUrl}}/chat'
+      message:
+        - title: hello
+          selected: true
+          message:
+            type: json
+            data: '"hi"'
+request:
+  variables:
+    - name: baseUrl
+      value: ws://localhost:8000
+bundled: true
+`
+
+	testcases := []struct {
+		name        string
+		requestUrl  string
+		contentType string
+		body        string
+	}{
+		{
+			name:       "baseUrl parameter completes the server without hostname",
+			requestUrl: "http://foo.api/api/services/websocket/Chat%20API/bruno.yaml?baseUrl=foo.bar",
+			body: `opencollection: 1.0.0
+info:
+  name: Chat API
+  version: "1.0"
+config:
+  environments:
+    - name: local
+      description: Local
+      variables:
+        - name: baseUrl
+          value: ws://localhost:8000
+    - name: default
+      description: Default
+      variables:
+        - name: baseUrl
+          value: ws://foo.bar:80
+` + expectedChannel,
+		},
+		{
+			name:       "host of the request is used without baseUrl parameter",
+			requestUrl: "http://foo.api/api/services/websocket/Chat%20API/bruno.yaml",
+			body:       "value: ws://foo.api:80\n",
+		},
+		{
+			name:       "baseUrl parameter is unescaped",
+			requestUrl: "http://foo.api/api/services/websocket/Chat%20API/bruno.yaml?baseUrl=foo.bar%3A3000",
+			body:       "value: ws://foo.bar:80\n",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			try.Handler(t, http.MethodGet, tc.requestUrl, nil, "", api.New(newApp(), static.Api{}),
+				try.HasStatusCode(http.StatusOK),
+				try.HasHeader("Content-Type", "application/yaml"),
+				try.HasHeader("Content-Disposition", `attachment; filename="Chat API.yaml"`),
+				try.BodyContains(tc.body))
+		})
+	}
+}
+
+func TestHandler_Websocket_ExportBruno_NotFound(t *testing.T) {
+	t.Run("unknown service", func(t *testing.T) {
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/websocket/unknown/bruno.yaml", nil, "",
+			api.New(runtimetest.NewApp(), static.Api{}),
+			try.HasStatusCode(http.StatusNotFound))
+	})
+
+	t.Run("service without config", func(t *testing.T) {
+		app := runtimetest.NewApp()
+		app.Websocket.Set("foo", &runtime.WebsocketInfo{})
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/websocket/foo/bruno.yaml", nil, "",
+			api.New(app, static.Api{}),
+			try.HasStatusCode(http.StatusNotFound))
+	})
+}
+
+func TestHandler_Websocket_ExportBruno_InvalidBaseUrl(t *testing.T) {
+	app := runtimetest.NewApp(runtimetest.WithWebsocket(asyncapi3test.NewConfig(asyncapi3test.WithTitle("foo"))))
+	try.Handler(t, http.MethodGet, "http://foo.api/api/services/websocket/foo/bruno.yaml?baseUrl=%25zz", nil, "",
+		api.New(app, static.Api{}),
+		try.HasStatusCode(http.StatusBadRequest))
 }

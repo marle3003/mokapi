@@ -363,7 +363,7 @@ export function useDemoDashboard() {
             return '/demo/' + getFilenameFromUrl(config?.url)
         },
 
-        getBrunoCollectionUrl(serviceName: string) {
+        getBrunoCollectionUrl(type: 'http' | 'websocket', serviceName: string) {
             const url = ref<string | null>(null)
 
             watchEffect(() => {

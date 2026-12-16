@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, useTemplateRef, watch } from 'vue'
+import { ref, computed, onMounted, useTemplateRef, watch, type PropType } from 'vue'
 import { useRoute } from '@/router'
 import { Modal } from 'bootstrap'
 import { useDashboard } from '@/composables/dashboard'
 
 const props = defineProps({
     visible: { type: Boolean, default: false },
-    serviceName: { type: String, required: true }
+    serviceName: { type: String, required: true },
+    type: { type: String as PropType<'http' | 'websocket'>, required: true }
 })
 const emit = defineEmits(['update:visible'])
 const route = useRoute()
@@ -18,17 +19,17 @@ let modalInstance: Modal | null = null
 const { dashboard } = useDashboard()
 const downloadUrl = computed(() => {
     if (!isLiveMode.value) {
-        return '/demo/bruno.yaml'
+        return props.type === 'http' ? '/demo/bruno.yaml' : '/demo/bruno-websocket.yaml'
     }
     if (!dashboard.value) {
         return ''
     }
-    const params = new URLSearchParams({
-        host: baseUrl.value,
-        folderArrangement: folderArrangement.value,
-        itemName: itemName.value
-    })
-    const url = dashboard.value.getBrunoCollectionUrl(props.serviceName, params)
+    const params = new URLSearchParams({ baseUrl: baseUrl.value })
+    if (props.type === 'http') {
+        params.set('folderArrangement', folderArrangement.value)
+        params.set('itemName', itemName.value)
+    }
+    const url = dashboard.value.getBrunoCollectionUrl(props.type, props.serviceName, params)
     return url.value || ''
 })
 const copied = ref(false)
@@ -110,7 +111,7 @@ function copyToClipboard(event: MouseEvent) {
                             </div>
                         </div>
 
-                        <div class="row mb-3">
+                        <div v-if="type === 'http'" class="row mb-3">
                             <label for="bruno-folder-arrangment" class="col-3 col-form-label col-form-label-sm">
                                 Folder Arrangement
                                 <i
@@ -129,7 +130,7 @@ function copyToClipboard(event: MouseEvent) {
                             </div>
                         </div>
 
-                        <div class="row mb-3">
+                        <div v-if="type === 'http'" class="row mb-3">
                             <label for="bruno-item-name" class="col-3 col-form-label col-form-label-sm">
                                 Item Name
                                 <i

@@ -327,9 +327,9 @@ export const dashboard: Dashboard = {
         return `/api/configs/${id}/data`
     },
 
-    getBrunoCollectionUrl(serviceName: string, params?: URLSearchParams) {
+    getBrunoCollectionUrl(type: 'http' | 'websocket', serviceName: string, params?: URLSearchParams) {
         const url = ref<string | null>(null)
-        const base = `/api/services/http/${encodeURIComponent(serviceName)}`
+        const base = `/api/services/${type}/${encodeURIComponent(serviceName)}`
         let fullUrl = `${base}/bruno.yaml`
         if (params) {
             const query = params.toString()

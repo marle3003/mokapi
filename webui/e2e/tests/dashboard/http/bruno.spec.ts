@@ -19,14 +19,22 @@ test('verify bruno export dialog', async ({ dashboard, page, context, baseURL })
         
         const folder = dialog.getByRole('combobox', { name: 'Folder Arrangement' })
         await folder.selectOption({ label: 'Tags' })
-        let expectedUrl = `${baseURL}/api/services/http/Swagger%20Petstore/bruno.yaml?host=${encodeURIComponent(host)}&folderArrangement=tags&itemName=summary`
+        let expectedUrl = `${baseURL}/api/services/http/Swagger%20Petstore/bruno.yaml?baseUrl=${encodeURIComponent(host)}&folderArrangement=tags&itemName=summary`
         await expect(downloadUrl).toHaveValue(expectedUrl)
         await expect(downloadLink).toHaveAttribute('href', expectedUrl)
 
         await folder.selectOption({ label: 'Paths' })
-        expectedUrl = `${baseURL}/api/services/http/Swagger%20Petstore/bruno.yaml?host=${encodeURIComponent(host)}&folderArrangement=paths&itemName=summary`
+        expectedUrl = `${baseURL}/api/services/http/Swagger%20Petstore/bruno.yaml?baseUrl=${encodeURIComponent(host)}&folderArrangement=paths&itemName=summary`
         await expect(downloadUrl).toHaveValue(expectedUrl)
         await expect(downloadLink).toHaveAttribute('href', expectedUrl)
+
+        await test.step('changed base url is reflected in download URL', async() => {
+            await dialog.getByRole('textbox', { name: 'Base URL' }).fill('example.org:9000')
+            const changedUrl = `${baseURL}/api/services/http/Swagger%20Petstore/bruno.yaml?baseUrl=${encodeURIComponent('example.org:9000')}&folderArrangement=paths&itemName=summary`
+            await expect(downloadUrl).toHaveValue(changedUrl)
+            await expect(downloadLink).toHaveAttribute('href', changedUrl)
+            await dialog.getByRole('textbox', { name: 'Base URL' }).fill(host)
+        })
 
         await test.step('download URL can be copied to clipboard', async() => {
             await context.grantPermissions([ 'clipboard-read', 'clipboard-write' ]);

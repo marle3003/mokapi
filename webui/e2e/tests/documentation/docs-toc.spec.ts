@@ -260,6 +260,7 @@ test.describe('On this page', () => {
             { path: '/docs/configuration/dynamic/overview', id: 'several-files-for-one-api' },
             { path: '/docs/configuration/use-cases/sample-data', id: 'random-data' },
             { path: '/docs/http/export-bruno', id: 'environments' },
+            { path: '/docs/websocket/export-bruno', id: 'environments' },
             { path: cliFlags, id: 'log-level' },
             { path: '/docs/mail/client', id: '1-access-account-setup-in-your-email-client' },
         ]

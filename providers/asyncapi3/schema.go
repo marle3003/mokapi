@@ -157,6 +157,28 @@ func (r *SchemaRef) GetSchema() (Schema, error) {
 	}
 }
 
+// JsonSchema returns the schema as JSON schema, whatever format it is declared in.
+// A missing schema is an empty schema that accepts any value.
+func (r *SchemaRef) JsonSchema() (*jsonSchema.Schema, error) {
+	s, err := r.GetSchema()
+	if err != nil {
+		return nil, err
+	}
+
+	switch v := s.(type) {
+	case nil:
+		return &jsonSchema.Schema{}, nil
+	case *jsonSchema.Schema:
+		return v, nil
+	case *openapi.Schema:
+		return openapi.ConvertToJsonSchema(v), nil
+	case *avro.Schema:
+		return avro.ConvertToJsonSchema(v), nil
+	default:
+		return nil, fmt.Errorf("unsupported schema type: %T", v)
+	}
+}
+
 func (m *MultiSchemaFormat) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 	if m == nil {
 		return nil

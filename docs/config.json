@@ -139,6 +139,11 @@
                 "label": "Dashboard",
                 "source": "websocket/dashboard.md",
                 "path": "/docs/websocket/dashboard"
+              },
+              {
+                "label": "Export Bruno",
+                "source": "websocket/export-bruno.md",
+                "path": "/docs/websocket/export-bruno"
               }
             ]
           },

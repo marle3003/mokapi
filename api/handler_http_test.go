@@ -918,3 +918,19 @@ func TestHandler_Http_ConfigRemoved(t *testing.T) {
 		})
 	}
 }
+
+func TestHandler_Http_ExportBruno_Attachment(t *testing.T) {
+	app := runtimetest.NewHttpApp(openapitest.NewConfig("3.0.0", openapitest.WithInfo("foo", "", "")))
+
+	try.Handler(t, http.MethodGet, "http://foo.api/api/services/http/foo/bruno.yaml", nil, "", New(app, static.Api{}),
+		try.HasStatusCode(200),
+		try.HasHeader("Content-Type", "application/yaml"),
+		try.HasHeader("Content-Disposition", `attachment; filename="foo.yaml"`))
+}
+
+func TestHandler_Http_ExportBruno_InvalidBaseUrl(t *testing.T) {
+	app := runtimetest.NewHttpApp(openapitest.NewConfig("3.0.0", openapitest.WithInfo("foo", "", "")))
+
+	try.Handler(t, http.MethodGet, "http://foo.api/api/services/http/foo/bruno.yaml?baseUrl=%25zz", nil, "", New(app, static.Api{}),
+		try.HasStatusCode(400))
+}

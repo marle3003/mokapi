@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"mokapi/config/dynamic"
+	"mokapi/export/bruno"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/schema"
 	"mokapi/runtime"
@@ -566,22 +567,13 @@ func (h *handler) exportHttpBruno(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	opt := openapi.BrunoExportOptions{
-		BaseUrl: "localhost",
+	baseUrl, err := brunoBaseUrl(r)
+	if err != nil {
+		w.WriteHeader(400)
+		_, _ = w.Write([]byte(err.Error()))
+		return
 	}
-
-	qBaseUrl := r.URL.Query().Get("baseUrl")
-	if qBaseUrl != "" {
-		var err error
-		opt.BaseUrl, err = url.QueryUnescape(qBaseUrl)
-		if err != nil {
-			w.WriteHeader(400)
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-	} else if r.Host != "" {
-		opt.BaseUrl = r.Host
-	}
+	opt := openapi.BrunoExportOptions{BaseUrl: baseUrl}
 
 	qFolderArrangement := r.URL.Query().Get("folderArrangement")
 	if qFolderArrangement != "" {
@@ -609,18 +601,38 @@ func (h *handler) exportHttpBruno(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(err.Error()))
 		return
 	}
+	writeBruno(w, c, s.Info.Name)
+}
+
+// brunoBaseUrl returns the host that servers without hostname are completed with in a Bruno
+// collection: the query parameter baseUrl, otherwise the host of the request.
+func brunoBaseUrl(r *http.Request) (string, error) {
+	if q := r.URL.Query().Get("baseUrl"); q != "" {
+		return url.QueryUnescape(q)
+	}
+	if r.Host != "" {
+		return r.Host, nil
+	}
+	return "localhost", nil
+}
+
+func writeBruno(w http.ResponseWriter, c bruno.Collection, serviceName string) {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	err = enc.Encode(c)
-	if err != nil {
+	err := enc.Encode(c)
+	if err == nil {
 		err = enc.Close()
 	}
-	b := buf.Bytes()
+	if err != nil {
+		w.WriteHeader(500)
+		_, _ = w.Write([]byte(err.Error()))
+		return
+	}
 
 	w.Header().Set("Content-Type", "application/yaml")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.yaml\"", s.Info.Name))
-	_, _ = w.Write(b)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.yaml\"", serviceName))
+	_, _ = w.Write(buf.Bytes())
 }
 
 func toOpenApiSchema(s *schema.Schema) *openapiSchema {

@@ -151,3 +151,23 @@ test('Metric tiles of the websocket page', async ({ page, baseURL }) => {
     await expect(last.value).toHaveText(/ ago$/)
     await expect(last.additional).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
 })
+
+test('Bruno collection of the websocket service', async ({ page, baseURL }) => {
+    await page.goto(`${demoDashboardPath(baseURL)}/websocket/service/WebSocket%20Chat%20API`)
+
+    await page.getByTestId('service-info').getByRole('button', { name: 'Export', exact: true }).click()
+    await page.getByRole('button', { name: 'Bruno collection' }).click()
+
+    const dialog = page.getByRole('dialog', { name: 'Export Bruno Collection' })
+    await expect(dialog).toBeVisible()
+
+    // the live dashboard (baseURL :8080) generates the collection, only the demo downloads the recording
+    if (baseURL === 'http://localhost:8080') {
+        await expect(dialog.getByRole('textbox', { name: 'Base URL' })).toBeEnabled()
+        await expect(dialog.getByRole('link', { name: 'Download' })).toHaveAttribute('href', /\/api\/services\/websocket\/WebSocket%20Chat%20API\/bruno\.yaml\?baseUrl=/)
+    } else {
+        await expect(dialog.getByRole('textbox', { name: 'Base URL' })).toBeDisabled()
+        await expect(dialog.getByRole('textbox', { name: 'Download URL' })).toHaveValue('/demo/bruno-websocket.yaml')
+        await expect(dialog.getByRole('link', { name: 'Download' })).toHaveAttribute('href', '/demo/bruno-websocket.yaml')
+    }
+})
