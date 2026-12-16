@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import Footer from '@/components/Footer.vue'
 import { ref } from 'vue'
 import { isValidImage } from '@/composables/image-dialog'
 import ImageDialog from '@/components/ImageDialog.vue'
 
 const title = `Mock Kafka Topics from AsyncAPI | Mokapi`
-const description = `Mock Kafka topics from AsyncAPI specs. Test event-driven systems with realistic messages without waiting for real producers.`
+const { description } = landingPages.kafka
 useMeta(title, description, "https://mokapi.io/kafka")
 
 const image = ref<HTMLImageElement | undefined>();

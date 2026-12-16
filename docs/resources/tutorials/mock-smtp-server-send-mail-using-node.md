@@ -4,6 +4,9 @@ description: Learn how to mock an SMTP server using Mokapi and send emails with 
 date: 2025-03-16
 icon: bi-envelope-at-fill
 tech: mail
+related:
+  - /docs/mail/quick-start
+  - /docs/mail/rules
 ---
 
 # Mocking an SMTP Server with Mokapi and Sending Emails Using a Node.js Client

@@ -2,6 +2,7 @@
 import CodeBlock from '@/components/CodeBlock.vue'
 import { ref } from 'vue';
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import Footer from '@/components/Footer.vue'
 import { isValidImage } from '@/composables/image-dialog';
 import ImageDialog from '@/components/ImageDialog.vue';
@@ -48,7 +49,7 @@ const faq = [
 ]
 
 const title = 'Fake SMTP Server for Testing, with IMAP | Mokapi'
-const description = `Fake SMTP server for testing: capture the mails your app sends, read them over IMAP or in the dashboard, and reject mails with rules. Runs locally or in CI.`
+const { description } = landingPages.mail
 useMeta(title, description, "https://mokapi.io/mail")
 
 const image = ref<HTMLImageElement | undefined>();

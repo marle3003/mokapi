@@ -30,6 +30,7 @@ interface DocMeta {
   image?: { url: string, alt: string }
   subtitle?: string
   tags?: string[]
+  related?: string[]
 }
 
 interface Source {

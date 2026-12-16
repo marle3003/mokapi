@@ -17,3 +17,9 @@ declare module 'virtual:docs-dates' {
   const dates: { [source: string]: string }
   export default dates
 }
+
+declare module 'virtual:docs-related' {
+  // docs path to the data of its card; resources also have date (YYYY-MM-DD) and tech
+  const catalog: import('./src/composables/related-links').RelatedCatalog
+  export default catalog
+}

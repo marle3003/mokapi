@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref, inject, computed, watch, defineAsyncComponent } from 'vue';
 import { useRoute } from 'vue-router';
 import { useMarkdown } from '@/composables/markdown'
-import { getLastModified, getLoadedMarkdown, loadMarkdown } from '@/composables/docs-content'
+import { getLastModified, getLoadedMarkdown, getRelatedCatalog, loadMarkdown } from '@/composables/docs-content'
 import { removeArticleMeta, removeStructuredData, useArticleMeta, useMeta, useStructuredData } from '@/composables/meta'
 import { articleNode, author, breadcrumbNode, graph, toDay } from '@/composables/structured-data'
 import PageNotFound from './PageNotFound.vue';
@@ -12,6 +12,8 @@ import { loadModal } from '@/composables/bootstrap-modal'
 import { useFileResolver } from '@/composables/file-resolver';
 import DocNav from '@/components/docs/DocNav.vue';
 import DocToc from '@/components/docs/DocToc.vue';
+import RelatedLinks from '@/components/docs/RelatedLinks.vue'
+import { relatedCardsOf } from '@/composables/related-links'
 import { copyCode, selectCode } from '@/composables/code-block'
 
 // The footer (merch shop, landing pages) is not part of the dashboard build
@@ -75,6 +77,12 @@ const showNavigation = computed(() => {
   }
   return !current.value.index?.hideNavigation
 })
+
+// The block is part of the website, the dashboard build has neither the resources nor the catalog.
+const relatedCards = computed(() =>
+  import.meta.env.VITE_WEBSITE === 'true' && data.value?.content && current.value
+    ? relatedCardsOf(current.value, metadata.value, nav, getRelatedCatalog())
+    : [])
 
 // the column right of the content needs two entries to be an overview
 const showToc = computed(() => showNavigation.value && !component.value && headings.value.length >= 2)
@@ -177,6 +185,7 @@ function isLast(breadcrumb: DocEntry[], index: number) {
         <div v-if="data?.content" v-html="data.content" class="content" @click="onContentClick" @dblclick="selectCode"></div>
         <div v-else-if="component" class="content"><component :is="component" /></div>
         <page-not-found v-else-if="!loading" />
+        <RelatedLinks v-if="relatedCards.length" :cards="relatedCards" />
       </div>
     </div>
     <aside class="d-none d-xxl-block toc" v-if="showToc">

@@ -3,6 +3,10 @@ title: "Explore and Debug APIs with AI: Mokapi's MCP Server"
 description: Learn how Mokapi's MCP server lets your AI agent explore OpenAPI specs, debug failed requests, and generate valid test data — all in plain English.
 date: 2026-06-07
 subtitle: API specs are meant to be understood, not just parsed. Mokapi's MCP server connects your AI agent directly to your mock server so you can ask plain questions and get real answers — about endpoints, errors, and test data. This article shows three concrete scenarios using GitHub Copilot and a live Mokapi instance.
+tech: core
+related:
+  - /docs/configuration/use-cases/mcp-server
+  - /docs/get-started/dashboard
 ---
 
 # Your AI Agent Can Now Talk to Your API: Meet Mokapi's MCP Server

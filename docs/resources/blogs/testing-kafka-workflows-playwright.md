@@ -5,6 +5,10 @@ date: 2025-08-18
 subtitle: "Testing event-driven services is hard. You either spin up a real Kafka cluster and deal with the infrastructure overhead, or you stub out your Kafka client and end up testing nothing real. This guide shows a third way: mocking the broker with Mokapi so your actual service code runs against a lightweight, spec-validated fake. No Docker, no Zookeeper, and no changes to your application code."
 icon: bi-lightning
 tech: kafka
+related:
+  - /docs/kafka/scripting
+  - /docs/kafka/quick-start
+  - /docs/javascript-api/mokapi-kafka/produce
 ---
 
 # Testing Kafka Workflows Without Spinning Up a Real Cluster

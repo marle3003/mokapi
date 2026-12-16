@@ -19,6 +19,9 @@ links:
     - title: Get Started with Mokapi
       description: Up and running in seconds
       href: /docs/get-started/installation
+related:
+  - /docs/http/quick-start
+  - /docs/javascript-api/modules
 ---
 
 # Mokapi Meets MSW: Reuse Your Browser Mocks as a Contract-Checked Mock Server

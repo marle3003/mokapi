@@ -22,6 +22,10 @@ links:
     - title: Get Started with Mokapi
       description: Up and running in seconds
       href: /docs/get-started/installation
+related:
+  - /docs/integrations/storybook
+  - /docs/integrations/storybook/usage
+  - /docs/integrations/storybook/failing-stories
 ---
 
 # Storybook Stories That Check Your OpenAPI Contract with Mokapi

@@ -13,6 +13,9 @@ links:
       href: /resources/tutorials/running-mokapi-in-a-ci-cd-pipeline
     - title: Keep Your API Contracts in Check
       href: /resources/blogs/guard-your-api-contracts
+related:
+  - /docs/http/quick-start
+  - /docs/javascript-api/mokapi/on
 ---
 
 # Acceptance Testing with Mokapi: Focus on What Matters

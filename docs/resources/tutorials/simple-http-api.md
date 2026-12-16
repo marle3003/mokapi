@@ -17,6 +17,9 @@ cards:
     - title: CI/CD Integration
       href: /resources/blogs/end-to-end-testing-with-mocked-apis
       description: Run Mokapi in GitHub Actions for automated testing workflows
+related:
+  - /docs/http/quick-start
+  - /docs/http/scripting
 ---
 
 # Get started with REST API

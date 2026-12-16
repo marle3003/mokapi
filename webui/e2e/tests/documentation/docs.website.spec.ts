@@ -40,7 +40,7 @@ test.describe('docs on the website', () => {
 
     test('links to pages of the website stay internal', async ({ page }) => {
         await page.goto('/docs/ldap/overview')
-        await expect(page.getByRole('link', { name: /Mock LDAP Authentication in Node.js/ }))
+        await expect(page.locator('.content').getByRole('link', { name: /Mock LDAP Authentication in Node.js/ }))
             .toHaveAttribute('href', '/resources/tutorials/mock-ldap-authentication-in-node')
     })
 

@@ -6,6 +6,9 @@ subtitle: Learn how to mock an MQTT broker using AsyncAPI specifications with Mo
 tags: [MQTT, AsyncAPI]
 icon: bi-broadcast
 tech: mqtt
+related:
+  - /docs/mqtt/quick-start
+  - /docs/mqtt/scripting
 ---
 
 # Get started with MQTT

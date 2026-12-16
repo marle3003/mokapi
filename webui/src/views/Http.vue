@@ -4,6 +4,7 @@ import Footer from '@/components/Footer.vue'
 import ImageDialog from '@/components/ImageDialog.vue'
 import { isValidImage } from '@/composables/image-dialog'
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import dayjs from 'dayjs'
 import { ref } from 'vue'
 
@@ -40,7 +41,7 @@ INFO[${time(dayjs().second(2))}] Processing http request GET http://localhost/ap
 `
 
 const title = `OpenAPI Mock Server & HTTP REST API Mocking | Mokapi`
-const description = `Spin up an open-source HTTP mock server instantly from your OpenAPI specifications. Validate REST requests, simulate edge cases, and automate your testing.`
+const { description } = landingPages.http
 useMeta(title, description, "https://mokapi.io/http")
 
 const image = ref<HTMLImageElement | undefined>();

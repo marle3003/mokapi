@@ -5,6 +5,9 @@ date: 2025-07-27
 subtitle: "Email is at the heart of most user flows: signup, verification, password reset. These flows are easy to break and hard to test. This guide shows how to mock a full SMTP and IMAP server with Mokapi and drive it end-to-end with Playwright, so your email logic gets the same test coverage as everything else."
 icon: bi-envelope-paper
 tech: mail
+related:
+  - /docs/mail/scripting
+  - /docs/mail/quick-start
 ---
 
 # Playwright Email Testing: How to Test Workflows End-to-End Without a Real Mail Server

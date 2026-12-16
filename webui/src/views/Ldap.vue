@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CodeBlock from '@/components/CodeBlock.vue'
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import Footer from '@/components/Footer.vue'
 import { isValidImage } from '@/composables/image-dialog'
 import { ref } from 'vue'
@@ -40,7 +41,7 @@ const faq = [
 ]
 
 const title = `Mock LDAP Server for Testing | Mokapi`
-const description = `Spin up a lightweight LDAP mock server instantly. Test authentication flows, directory queries, and user roles locally or in CI without Active Directory.`
+const { description } = landingPages.ldap
 useMeta(title, description, "https://mokapi.io/ldap")
 
 const image = ref<HTMLImageElement | undefined>();

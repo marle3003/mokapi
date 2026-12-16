@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import Footer from '@/components/Footer.vue'
 import { ref } from 'vue'
 import { isValidImage } from '@/composables/image-dialog'
 import ImageDialog from '@/components/ImageDialog.vue'
 
 const title = `Mock MQTT Topics from AsyncAPI | IoT Simulation | Mokapi`
-const description = `Mock MQTT brokers and topics from AsyncAPI specs. Test IoT and pub/sub systems with realistic messages without running a real broker.`
+const { description } = landingPages.mqtt
 useMeta(title, description, "https://mokapi.io/mqtt")
 
 const image = ref<HTMLImageElement | undefined>();

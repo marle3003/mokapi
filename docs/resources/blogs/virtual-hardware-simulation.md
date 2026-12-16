@@ -4,6 +4,9 @@ description: Dynamic mocks simulate reality. Here's how to use Mokapi's JavaScri
 date: 2026-06-07
 subtitle: This article uses a parcel terminal as a case study to show what's actually possible when you combine Mokapi's spec validation with its JavaScript API. The terminal is just the example. The point is what you can build.
 tech: http
+related:
+  - /docs/http/scripting
+  - /docs/javascript-api/mokapi/shared/overview
 ---
 
 # Building a Virtual Hardware Simulation with Mokapi and JavaScript

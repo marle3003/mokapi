@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CodeBlock from '@/components/CodeBlock.vue'
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import Footer from '@/components/Footer.vue'
 import { ref } from 'vue'
 import { isValidImage } from '@/composables/image-dialog'
@@ -21,7 +22,7 @@ export default function() {
 }`
 
 const title = `Mock WebSocket Servers from AsyncAPI | Mokapi`
-const description = `Mock WebSocket servers from AsyncAPI specs. Test real-time apps with validated messages, rooms, and scripted replies, without a real backend.`
+const { description } = landingPages.websocket
 useMeta(title, description, "https://mokapi.io/websocket")
 
 const image = ref<HTMLImageElement | undefined>();

@@ -3,6 +3,8 @@ title: Mokapi behind Reverse Proxy
 description: Run Mokapi behind a reverse proxy and set CORS headers on every HTTP response with a Mokapi script, so browser apps can call your mocked API.
 icon: bi-diagram-3-fill
 tech: core
+related:
+  - /docs/configuration/use-cases/reverse-proxy
 ---
 
 # Mokapi behind Reverse Proxy

@@ -4,6 +4,9 @@ description: Secure an API with OAuth2 and JWT in OpenAPI 3.1. Define security s
 date: 2025-03-30
 icon: bi-shield-lock
 tech: http
+related:
+  - /docs/http/security
+  - /docs/http/scripting
 ---
 
 # OpenAPI 3.1 Authentication: OAuth2 and JWT

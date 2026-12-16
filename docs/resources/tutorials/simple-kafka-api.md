@@ -11,6 +11,9 @@ cards:
     - title: Testing Kafka Workflows with Playwright and Mokapi
       href: /resources/blogs/testing-kafka-workflows-playwright
       description: Simulating real message flows end-to-end with Node.js, Kafka topics, and browser-driven tests.
+related:
+  - /docs/kafka/quick-start
+  - /docs/kafka/config
 ---
 
 # Get started with Kafka

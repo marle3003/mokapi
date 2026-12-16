@@ -5,6 +5,9 @@ date: 2026-02-15
 subtitle: Stop depending on live backends for tests and demos. Capture real API traffic once with Mokapi and replay it whenever you need it.
 tech: http
 tags: ['HTTP']
+related:
+  - /docs/http/scripting
+  - /docs/javascript-api/mokapi-http/fetch
 ---
 
 # Record and Replay Real API Traffic for Testing and Offline Development

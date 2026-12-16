@@ -70,6 +70,13 @@ test.describe('docs in the dashboard', () => {
         })
     })
 
+    test('a docs page has no Related block', async ({ page }) => {
+        await page.goto('/docs/kafka/quick-start')
+
+        await expect(page.locator('.content h1')).toBeVisible()
+        await expect(page.locator('section.related')).toHaveCount(0)
+    })
+
     test('pages of the website are not part of the dashboard', async ({ page }) => {
         for (const path of ['/resources/blogs/mock-apis-with-mcp', '/http']) {
             await test.step(path, async () => {

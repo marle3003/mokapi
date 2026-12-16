@@ -248,6 +248,16 @@ test.describe('pre-rendered HTML', () => {
         expect(metaContent(html, 'property', 'article:published_time')).toBeUndefined()
     })
 
+    test('a Kafka blog contains its Related section and the links without running JavaScript', async ({ request }) => {
+        const html = await (await request.get('/resources/blogs/testing-kafka-workflows-playwright')).text()
+
+        expect(html).toMatch(/<section[^>]*class="related"/)
+        expect(html).toContain('id="related-heading"')
+        for (const link of ['/kafka', '/docs/kafka/overview', '/resources/tutorials/get-started-with-kafka']) {
+            expect(html, link).toContain(`href="${link}"`)
+        }
+    })
+
     test('/http contains highlighted code in the landing page code block', async ({ request }) => {
         const html = await (await request.get('/http')).text()
 

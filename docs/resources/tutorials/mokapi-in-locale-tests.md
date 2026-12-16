@@ -4,6 +4,9 @@ description: Learn to use Mokapi for local testing with Jest, manual testing, an
 date: 2025-04-16
 icon: bi-play-circle
 tech: core
+related:
+  - /docs/get-started/running
+  - /docs/get-started/installation
 ---
 
 # Using Mokapi in Local Tests
