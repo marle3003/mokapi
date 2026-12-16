@@ -1,0 +1,37 @@
+/* Shared by the comparison views: Compare.vue (/compare) and CompareTool.vue (/compare/<tool>) */
+
+.compare-page .hero-section h1 {
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+}
+
+/* Short answer */
+.compare-page .choose-box {
+  border-radius: 6px;
+  padding: 1rem 1.25rem;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.compare-page .choose-label {
+  display: block;
+  font-weight: 700;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.4rem;
+  opacity: 0.7;
+}
+
+.compare-page .choose-them {
+  background-color: var(--color-background-soft);
+}
+
+.compare-page .choose-mokapi {
+  background-color: var(--color-background-soft);
+  border-left: 3px solid var(--dashboard-nav-border-active);
+}
+
+/* Feature table */
+.compare-page .text-mokapi {
+  color: var(--link-color);
+}

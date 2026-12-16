@@ -5,6 +5,7 @@ import Footer from '@/components/Footer.vue'
 import { isValidImage } from '@/composables/image-dialog'
 import { ref } from 'vue'
 import ImageDialog from '@/components/ImageDialog.vue'
+import FaqSection from '@/components/FaqSection.vue'
 
 const ldap = `dn: dc=mokapi,dc=io
 
@@ -19,7 +20,26 @@ uid: bmiller
 userPassword: bar123
 `
 
-const title = `Local LDAP Mock Server for Authentication Testing | Mokapi`
+const faq = [
+  {
+    question: 'What is a mock LDAP server?',
+    answer: "A mock LDAP server answers bind, search and write requests from a directory that you define, so your application can run its login and user lookup code without Active Directory or OpenLDAP. Mokapi serves LDAP version 3. You describe the directory in a YAML file and in LDIF files, and your application connects to it like to any other LDAP server.",
+  },
+  {
+    question: 'How do I start a mock LDAP server with Mokapi?',
+    answer: "Create an ldap.yaml with a host such as :389 and a list of LDIF files, put your users and groups in an LDIF file, then run mokapi ldap.yaml. You can check it with ldapsearch, bind as one of the users, and watch every request in the dashboard. Mokapi watches the files and applies changes without a restart.",
+  },
+  {
+    question: 'Which LDAP operations does the mock support?',
+    answer: "Bind with simple authentication (anonymous bind works too), search with the scopes base, one level and subtree, compare, add, modify, delete and modifyDN. Search filters can combine and, or and not with equality, substring, presence and comparison matches, and the paged results control is supported. SASL is not supported. Changes that clients make are lost when you reload the configuration.",
+  },
+  {
+    question: 'Can I test failed logins or read-only directories?',
+    answer: "Yes. A JavaScript handler can reject a login although the password is correct, lock an account, change the entries of a search result, fail a request with a result code or refuse changes below a subtree. That lets you test how your application reacts to errors that a real directory rarely produces on demand.",
+  },
+]
+
+const title = `Mock LDAP Server for Testing | Mokapi`
 const description = `Spin up a lightweight LDAP mock server instantly. Test authentication flows, directory queries, and user roles locally or in CI without Active Directory.`
 useMeta(title, description, "https://mokapi.io/ldap")
 
@@ -42,7 +62,7 @@ function showImage(evt: MouseEvent) {
       <div class="container">
         <div class="row hero-title">
           <div class="col-12 col-lg-6">
-            <h1>Local LDAP Mock Server & Directory Simulation</h1>
+            <h1>Mock LDAP Server for Testing</h1>
             <div class="badge-list mb-3" role="navigation" aria-label="API type navigation">
               <a href="/http"><span class="badge bg-secondary" aria-label="Go to HTTP API page">HTTP</span></a>
               <a href="/kafka"><span class="badge bg-secondary" aria-label="Go to Kafka API page">Kafka</span></a>
@@ -302,6 +322,7 @@ function showImage(evt: MouseEvent) {
         </div>
     </section>
 
+    <FaqSection :items="faq" />
   </main>
   <Footer></Footer>
   <ImageDialog v-model:show="showImageDialog" v-model:image="image" />

@@ -73,6 +73,11 @@ import KofiLink from './KofiLink.vue'
                     UI Dashboard
                   </router-link>
                 </li>
+                <li>
+                  <router-link :to="{ path: '/compare' }">
+                    Compare
+                  </router-link>
+                </li>
               </ul>
             </div>
           </div>

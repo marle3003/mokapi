@@ -28,6 +28,55 @@ const pages = [
         description: 'Mock any HTTP API from an OpenAPI specification with Mokapi. Get realistic responses, request validation and scripting for your own logic in minutes.',
         canonical: 'https://mokapi.io/docs/http/overview',
     },
+    {
+        path: '/ldap',
+        h1: 'Mock LDAP Server for Testing',
+        title: 'Mock LDAP Server for Testing | Mokapi',
+        description: 'Spin up a lightweight LDAP mock server instantly. Test authentication flows, directory queries, and user roles locally or in CI without Active Directory.',
+        canonical: 'https://mokapi.io/ldap',
+    },
+    {
+        path: '/mail',
+        h1: 'Fake SMTP Server for Testing',
+        title: 'Fake SMTP Server for Testing, with IMAP | Mokapi',
+        description: 'Fake SMTP server for testing: capture the mails your app sends, read them over IMAP or in the dashboard, and reject mails with rules. Runs locally or in CI.',
+        canonical: 'https://mokapi.io/mail',
+    },
+    {
+        path: '/compare/wiremock',
+        h1: 'Mokapi vs WireMock',
+        title: 'WireMock Alternative: Mokapi vs WireMock | Mokapi',
+        description: 'Looking for a WireMock alternative? Compare Mokapi and WireMock on protocols, OpenAPI support, scripting and license, with a migrated mapping.',
+        canonical: 'https://mokapi.io/compare/wiremock',
+    },
+    {
+        path: '/compare/prism',
+        h1: 'Mokapi vs Prism',
+        title: 'Prism Alternative: Mokapi vs Prism | Mokapi',
+        description: 'Looking for a Prism alternative? Compare Mokapi and Stoplight Prism on AsyncAPI, protocols, scripting and license, with a migration example.',
+        canonical: 'https://mokapi.io/compare/prism',
+    },
+    {
+        path: '/compare/microcks',
+        h1: 'Mokapi vs Microcks',
+        title: 'Microcks Alternative: Mokapi vs Microcks | Mokapi',
+        description: 'Looking for a Microcks alternative? Compare Mokapi and Microcks on brokers, deployment, protocols, scripting and license, with a migration example.',
+        canonical: 'https://mokapi.io/compare/microcks',
+    },
+    {
+        path: '/compare/mockserver',
+        h1: 'Mokapi vs MockServer',
+        title: 'MockServer Alternative: Mokapi vs MockServer | Mokapi',
+        description: 'Looking for a MockServer alternative? Compare Mokapi and MockServer on protocols, OpenAPI support, scripting and license, with a migration example.',
+        canonical: 'https://mokapi.io/compare/mockserver',
+    },
+    {
+        path: '/compare/mockoon',
+        h1: 'Mokapi vs Mockoon',
+        title: 'Mockoon Alternative: Mokapi vs Mockoon | Mokapi',
+        description: 'Looking for a Mockoon alternative? Compare Mokapi and Mockoon on protocols, OpenAPI and AsyncAPI, scripting and license, with a migration example.',
+        canonical: 'https://mokapi.io/compare/mockoon',
+    },
 ]
 
 function decodeEntities(text: string): string {
@@ -97,6 +146,29 @@ test.describe('pre-rendered HTML', () => {
             expect(metaContent(html, 'property', 'og:url')).toBe(page.canonical)
             expect(metaContent(html, 'property', 'og:image')).toBe('https://mokapi.io/og-logo.png')
             expect(metaContent(html, 'property', 'og:type')).toBe('website')
+        })
+    }
+
+    for (const { path, questions, tutorial } of [
+        {
+            path: '/ldap',
+            questions: ['What is a mock LDAP server?', 'How do I start a mock LDAP server with Mokapi?', 'Which LDAP operations does the mock support?', 'Can I test failed logins or read-only directories?'],
+            tutorial: '/resources/tutorials/mock-ldap-authentication-in-node',
+        },
+        {
+            path: '/mail',
+            questions: ['What is a fake SMTP server for testing?', 'How do I set up a fake SMTP server with Mokapi?', 'How can my tests read the mails the app sent?', 'Can the fake server reject mails or use TLS?'],
+            tutorial: '/resources/tutorials/mock-smtp-server-send-mail-using-node',
+        },
+    ]) {
+        test(`${path} contains its FAQ and a link to its tutorial without running JavaScript`, async ({ request }) => {
+            const html = await (await request.get(path)).text()
+
+            expect(html).toContain('Frequently asked questions')
+            for (const question of questions) {
+                expect(html).toMatch(new RegExp(`<h3[^>]*>${question.replace('?', '\\?')}</h3>`))
+            }
+            expect(html).toContain(`href="${tutorial}"`)
         })
     }
 

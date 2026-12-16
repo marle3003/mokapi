@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import util from 'node:util';
 import { lastModified } from './sitemap-lastmod.js';
+import { comparePages } from './sitemap-compare.js';
 
 const pages = [
   {
@@ -81,7 +82,7 @@ try {
   let content = ''
 
   // write pages
-  for (let page of pages) {
+  for (let page of [...pages, ...comparePages()]) {
     content += util.format(urlTemplate, page.url, lastModified(page.file))
   }
 

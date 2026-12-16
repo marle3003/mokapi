@@ -2,11 +2,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { maxDescriptionLength as maxLength, minDescriptionLength as minLength } from './description-length'
 import { parseMetadata } from './markdown-text'
 
-// Search engines cut descriptions off at about 160 characters and ignore very short ones.
-const minLength = 70
-const maxLength = 160
 
 const docsDir = path.resolve(__dirname, '../../../docs')
 

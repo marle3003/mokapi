@@ -5,6 +5,7 @@ import { useMeta } from '@/composables/meta'
 import Footer from '@/components/Footer.vue'
 import { isValidImage } from '@/composables/image-dialog';
 import ImageDialog from '@/components/ImageDialog.vue';
+import FaqSection from '@/components/FaqSection.vue'
 
 
 const config = `smtp: '1.0'
@@ -27,8 +28,27 @@ export default function() {
     })
 }
 `
-const title = 'Mock SMTP & IMAP Servers | Mokapi'
-const description = `Mock SMTP and IMAP servers to safely test email workflows without real delivery. Prevent accidental emails in test environments.`
+const faq = [
+  {
+    question: 'What is a fake SMTP server for testing?',
+    answer: "A fake SMTP server accepts the mails your application sends but never delivers them. You can check afterward what was sent, to whom and with which content, without risking mails to real people. Mokapi also runs an IMAP server, so you can read the captured mails with a mail client such as Thunderbird.",
+  },
+  {
+    question: 'How do I set up a fake SMTP server with Mokapi?',
+    answer: "Create a configuration file with an SMTP server, for example host localhost:2525 and protocol smtp, and run mokapi smtp.yaml. Point your application's SMTP settings at that address. Mokapi doesn't send real mails. It stores them and shows them in the dashboard at http://localhost:8080. Use a port such as 2525 if port 25 needs elevated privileges on your system.",
+  },
+  {
+    question: 'How can my tests read the mails the app sent?',
+    answer: "Three ways: open the dashboard to read subject, sender, recipients, body and attachments, connect to the IMAP server with a mail client or an IMAP library, or call the REST API of the dashboard under /api/services/mail from your test code. The Playwright tutorial on this site uses the REST API to check a verification mail.",
+  },
+  {
+    question: 'Can the fake server reject mails or use TLS?',
+    answer: "Yes. Rules reject mails by sender, recipient, subject or body with a regular expression and can return a custom SMTP status code and message, which is useful to test bounce handling. Mailboxes can require a username and password, and Mokapi supports implicit TLS (smtps, imaps) and STARTTLS with a certificate that it generates and signs with its own root CA.",
+  },
+]
+
+const title = 'Fake SMTP Server for Testing, with IMAP | Mokapi'
+const description = `Fake SMTP server for testing: capture the mails your app sends, read them over IMAP or in the dashboard, and reject mails with rules. Runs locally or in CI.`
 useMeta(title, description, "https://mokapi.io/mail")
 
 const image = ref<HTMLImageElement | undefined>();
@@ -50,7 +70,7 @@ function showImage(evt: MouseEvent) {
       <div class="container">
         <div class="row hero-title">
           <div class="col-12 col-lg-6">
-            <h1>Mock SMTP & IMAP Servers Effortlessly</h1>
+            <h1>Fake SMTP Server for Testing</h1>
             <div class="badge-list mb-3" role="navigation" aria-label="API type navigation">
               <a href="/http"><span class="badge bg-secondary" aria-label="Go to HTTP API page">HTTP</span></a>
               <a href="/kafka"><span class="badge bg-secondary" aria-label="Go to Kafka API page">Kafka</span></a>
@@ -291,6 +311,8 @@ function showImage(evt: MouseEvent) {
         </div>
       </div>
     </section>
+
+    <FaqSection :items="faq" />
 
     <section class="py-5 text-center">
       <div class="container">
