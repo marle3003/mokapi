@@ -710,15 +710,19 @@ export default function() {
 				err = store.Clients()[0].Send(map[string]any{"text2": "hello"})
 
 				require.EqualError(t, err, "Validation error count 1:\n\t- #/required: required properties are missing: text")
+
+				// check events before the read below: its timeout closes the connection, which adds a close event
+				try.WaitFor(t, func() bool {
+					return len(app.Events.GetEvents(events.NewTraits().WithNamespace("websocket"))) == 2
+				})
+				evts := app.Events.GetEvents(events.NewTraits().WithNamespace("websocket"))
+				d := evts[0].Data.(*websocket.MessageLog)
+				require.Equal(t, map[string]string{"ChatMessage": "Validation error count 1:\n\t- #/required: required properties are missing: text"}, d.ValidationErrors)
+
 				readCtx, readCancel := context.WithTimeout(ctx, 300*time.Millisecond)
 				defer readCancel()
 				_, _, err = c.Read(readCtx)
 				require.ErrorIs(t, err, context.DeadlineExceeded, "invalid message must not reach the client")
-
-				evts := app.Events.GetEvents(events.NewTraits().WithNamespace("websocket"))
-				require.Len(t, evts, 2)
-				d := evts[0].Data.(*websocket.MessageLog)
-				require.Equal(t, map[string]string{"ChatMessage": "Validation error count 1:\n\t- #/required: required properties are missing: text"}, d.ValidationErrors)
 			},
 		},
 	}
