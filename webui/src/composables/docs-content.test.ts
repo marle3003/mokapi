@@ -9,8 +9,17 @@ async function loadModule(website: 'true' | 'false') {
   return await import('./docs-content')
 }
 
+// The real loaders read the copy in src/assets/docs, which doesn't exist in the CI unit test job.
+const markdown: { [key: string]: string } = {
+  '/src/assets/docs/kafka/overview.md': '# Kafka',
+  '/src/assets/docs/resources/blogs/mokapi-meets-msw.md': '# Mokapi meets msw',
+}
+
 beforeEach(() => {
   vi.resetModules()
+  vi.doMock('./docs-loaders', () => ({
+    loaders: Object.fromEntries(Object.entries(markdown).map(([key, content]) => [key, async () => content])),
+  }))
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
@@ -18,6 +27,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
   vi.doUnmock('virtual:docs-related')
   vi.doUnmock('virtual:docs-dates')
+  vi.doUnmock('./docs-loaders')
   vi.restoreAllMocks()
 })
 
