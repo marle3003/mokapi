@@ -7,6 +7,8 @@ export function MarkdownItCarousel(metadata: any): (md: MarkdownIt) => void {
             carousel = /{{\s*carousel\s.*}}/,
             kv = /([^\s=]+="[^"]*")/g
 
+        const escape = md.utils.escapeHtml
+
         function getCarousel(token: Token) {
             if (carousel.exec(token.content) === null) {
                 return null
@@ -47,10 +49,10 @@ export function MarkdownItCarousel(metadata: any): (md: MarkdownIt) => void {
             for (const [index, item] of items.entries()) {
                 indicators += `<button type="button" data-bs-target="#carousel-${carousel.key}" data-bs-slide-to="${index}" ${index === 0 ? 'class="active" aria-current="true"' : ''} aria-label="Slide ${index+1}"></button>`
                 images += `<div class="carousel-item ${index === 0 ? 'active' : ''}">
-                               <img src="${item.img}" class="d-block w-100" alt="${item.alt}">
+                               <img src="${escape(item.img)}" class="d-block w-100" alt="${escape(item.alt ?? item.title)}">
                                <div class="carousel-caption d-none d-md-block">
-                                   <h6>${item.title}</h6>
-                                   <p>${item.description}</p>
+                                   <h6>${escape(item.title)}</h6>
+                                   <p>${escape(item.description)}</p>
                                </div>
                            </div>`
             }
