@@ -1,6 +1,7 @@
 package websocket_test
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"mokapi/runtime/runtimetest"
 	"mokapi/schema/json/schema/schematest"
 	"mokapi/try"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -888,7 +890,7 @@ func TestStore_Update_ConcurrentWithConfigRead(t *testing.T) {
 	}
 
 	for i := 0; i < iterations; i++ {
-		s := websocket.New(newCfg(), nil, nil, nil)
+		s := websocket.New(newCfg(), nil, runtimetest.NewApp().Events, nil)
 		ch, ok := s.Channel("/chat")
 		require.True(t, ok)
 
@@ -1221,4 +1223,62 @@ export default function() {
 
 		require.Len(t, s.Channels(), 1)
 	})
+}
+
+// slowHijacker delays the server after the handshake response is sent, so the client's Dial
+// returns while ServeHTTP has not yet continued after Accept.
+type slowHijacker struct {
+	http.ResponseWriter
+	delay time.Duration
+}
+
+func (w slowHijacker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, brw, err := w.ResponseWriter.(http.Hijacker).Hijack()
+	time.Sleep(w.delay)
+	return conn, brw, err
+}
+
+func TestStore_ConnectLoggedBeforeMessageSentRightAfterHandshake(t *testing.T) {
+	log.SetOutput(io.Discard)
+	app := runtimetest.NewApp()
+	cfg := asyncapi3test.NewConfig(asyncapi3test.WithChannel("/chat"))
+	s := websocket.New(cfg, enginetest.NewEngine(), app.Events, app.Monitor.Websocket)
+	serv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.ServeHTTP(slowHijacker{ResponseWriter: w, delay: 200 * time.Millisecond}, r)
+	}))
+	defer serv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, _, err := ws.Dial(ctx, serv.URL+"/chat", nil)
+	require.NoError(t, err)
+	defer func() { _ = c.CloseNow() }()
+
+	require.NoError(t, s.Clients()[0].Send("hello"))
+
+	try.WaitFor(t, func() bool {
+		return len(app.Events.GetEvents(events.NewTraits().WithNamespace("websocket"))) == 2
+	})
+	evts := app.Events.GetEvents(events.NewTraits().WithNamespace("websocket"))
+	require.IsType(t, &websocket.ConnectLog{}, evts[1].Data, "connect event must come before the message")
+	require.IsType(t, &websocket.MessageLog{}, evts[0].Data)
+}
+
+func TestStore_FailedHandshakeLogsConnectAndClose(t *testing.T) {
+	log.SetOutput(io.Discard)
+	app := runtimetest.NewApp()
+	cfg := asyncapi3test.NewConfig(asyncapi3test.WithChannel("/chat"))
+	s := websocket.New(cfg, enginetest.NewEngine(), app.Events, app.Monitor.Websocket)
+
+	rr := httptest.NewRecorder()
+	s.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/chat", nil))
+
+	require.Equal(t, http.StatusUpgradeRequired, rr.Code)
+	require.Empty(t, s.Clients())
+	evts := app.Events.GetEvents(events.NewTraits().WithNamespace("websocket"))
+	require.Len(t, evts, 2)
+	require.IsType(t, &websocket.ConnectLog{}, evts[1].Data)
+	cl := evts[0].Data.(*websocket.CloseLog)
+	require.Equal(t, "server", cl.ClosedBy)
+	require.Contains(t, cl.Reason, "WebSocket protocol violation")
 }
