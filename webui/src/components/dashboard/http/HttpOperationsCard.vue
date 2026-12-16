@@ -8,7 +8,7 @@ const props = defineProps({
     path: { type: Object as PropType<HttpPath>, required: true }
 })
 
-const { format, formatShort } = usePrettyDates()
+const { formatLast, formatLastTitle } = usePrettyDates()
 
 const operations = computed(() => {
     if (!props.path.operations) {
@@ -49,18 +49,6 @@ function showWarningColumn(){
     }
     return false
 }
-function lastRequest(op: HttpOperationInfo){
-    const n = op.metrics.request_timestamp
-    if (n == 0){
-        return '-'
-    }
-    return formatShort(n)
-}
-function lastRequestTitle(op: HttpOperationInfo): string | undefined {
-    const n = op.metrics.request_timestamp
-    return n == 0 ? undefined : format(n)
-}
-
 function requests(op: HttpOperationInfo){
     return op.metrics.requests_total
 }
@@ -93,7 +81,7 @@ function errorMessages(operation: HttpOperationInfo): string {
                             <th scope="col" class="text-left col-1">Method</th>
                             <th scope="col" class="text-left col-2">Operation ID</th>
                             <th scope="col" class="text-left col">Summary</th>
-                            <th scope="col" class="text-center col-2">Last Request</th>
+                            <th scope="col" class="text-center col-2" title="Time of the last request">Last</th>
                             <th scope="col" class="text-center col-1" title="Total requests / error responses">Req / Err</th>
                             <th scope="col" class="text-left col-1" v-if="showWarningColumn()">Warning</th>
                         </tr>
@@ -110,7 +98,7 @@ function errorMessages(operation: HttpOperationInfo): string {
                             </td>
                             <td>{{ operation.operationId }}</td>
                             <td>{{ operation.summary }}</td>
-                            <td class="text-center text-nowrap" :title="lastRequestTitle(operation)">{{ lastRequest(operation) }}</td>
+                            <td class="text-center text-nowrap" :title="formatLastTitle(operation.metrics.request_timestamp)">{{ formatLast(operation.metrics.request_timestamp) }}</td>
                             <td class="text-center">
                                 <span>{{ requests(operation) }}</span>
                                 <span> / </span>

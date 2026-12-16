@@ -28,6 +28,10 @@ AsyncAPI specification (JSON or YAML) or as a [Bruno collection](/docs/websocket
 Click the **WebSocket** heading in the sidebar to open the WebSocket page. It shows the
 [metrics](#metrics), the list of all WebSocket services and the log of all their messages.
 
+In the service list, the **Last** column shows only the time for a message from today, month, day and
+time for an earlier day this year, and only the date for an earlier year. Hover over the value to
+see the full timestamp.
+
 ## Metrics
 
 In the new layout, the WebSocket page starts with three tiles: **Messages**, **Errors** and

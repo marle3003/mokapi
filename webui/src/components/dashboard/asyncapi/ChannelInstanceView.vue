@@ -15,7 +15,7 @@ const props = defineProps<{
     channelRoute: string
 }>()
 
-const { format } = usePrettyDates()
+const { formatLast, formatLastTitle } = usePrettyDates()
 
 const paging = reactive({
     current: 1,
@@ -49,12 +49,6 @@ function goToChannel(instance: string, openInNewTab = false) {
     }
 }
 
-function lastMessage(channel: ChannelInstance) {
-    if (!channel.metrics.message_timestamp) {
-        return '-'
-    }
-    return format(channel.metrics.message_timestamp)
-}
 </script>
 
 <template>
@@ -67,7 +61,7 @@ function lastMessage(channel: ChannelInstance) {
                     <thead>
                         <tr>
                             <th scope="col" class="text-left col-3">{{ instanceLabel }}</th>
-                            <th scope="col" class="text-center col-2">Last Message</th>
+                            <th scope="col" class="text-center col-2" title="Time of the last message">Last</th>
                             <th scope="col" class="text-center col-1">Messages</th>
 
                         </tr>
@@ -81,7 +75,7 @@ function lastMessage(channel: ChannelInstance) {
                                     {{ instance.name }}
                                 </router-link>
                             </td>
-                            <td class="text-center">{{ lastMessage(instance) }}</td>
+                            <td class="text-center text-nowrap" :title="formatLastTitle(instance.metrics.message_timestamp)">{{ formatLast(instance.metrics.message_timestamp) }}</td>
                             <td class="text-center">{{ instance.metrics?.messages_total ?? 0 }}</td>
                         </tr>
                     </tbody>

@@ -14,7 +14,7 @@ const props = defineProps<{
     service: KafkaService,
 }>()
 
-const { format } = usePrettyDates()
+const { formatLast, formatLastTitle } = usePrettyDates()
 const router = useRouter()
 const tags = useLocalStorage<string[]>(`kafka-${props.service.name}-tags`, ['__all'])
 const grouping = useLocalStorage<TagGrouping>(`kafka-${props.service.name}-group`, 'az')
@@ -62,12 +62,6 @@ const groups = computed(() => groupRows(filteredTopics.value, grouping.value, {
     onlyTags: selectedTags(tags.value),
 }))
 
-function lastMessage(topic: KafkaTopicInfo) {
-    if (!topic.metrics.message_timestamp || topic.metrics.message_timestamp == 0) {
-        return '-'
-    }
-    return format(topic.metrics.message_timestamp)
-}
 function goToTopic(topic: KafkaTopicInfo, openInNewTab = false) {
     if (getSelection()?.toString()) {
         return
@@ -106,7 +100,7 @@ function instanceLabel(channel: KafkaTopicInfo) {
                         <tr>
                             <th scope="col" class="text-left col-4">Name</th>
                             <th scope="col" class="text-left col-4">Summary</th>
-                            <th scope="col" class="text-center col-2">Last Message</th>
+                            <th scope="col" class="text-center col-2" title="Time of the last message">Last</th>
                             <th scope="col" class="text-center col-1">Messages</th>
                         </tr>
                     </thead>
@@ -138,7 +132,7 @@ function instanceLabel(channel: KafkaTopicInfo) {
                             <td>
                                 <div class="table-markdown">{{ topic.summary }}</div>
                             </td>
-                            <td class="text-center">{{ lastMessage(topic) }}</td>
+                            <td class="text-center text-nowrap" :title="formatLastTitle(topic.metrics.message_timestamp)">{{ formatLast(topic.metrics.message_timestamp) }}</td>
                             <td class="text-center">{{ topic.metrics.messages_total }}</td>
                         </tr>
                     </tbody>

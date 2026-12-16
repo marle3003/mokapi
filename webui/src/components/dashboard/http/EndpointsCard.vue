@@ -10,7 +10,7 @@ import TagGroupHeading from '@/components/dashboard/TagGroupHeading.vue'
 
 const route = useRoute()
 const router = useRouter()
-const { format, formatShort } = usePrettyDates()
+const { formatLast, formatLastTitle } = usePrettyDates()
 
 const props = defineProps({
     service: { type: Object as PropType<HttpService>, required: true },
@@ -92,14 +92,6 @@ function lastRequestTimestamp(path: HttpPath): number {
         }
     }
     return lastRequest
-}
-function lastRequest(path: HttpPath): string {
-    const timestamp = lastRequestTimestamp(path)
-    return timestamp == 0 ? '-' : formatShort(timestamp)
-}
-function lastRequestTitle(path: HttpPath): string | undefined {
-    const timestamp = lastRequestTimestamp(path)
-    return timestamp == 0 ? undefined : format(timestamp)
 }
 
 function requests(path: HttpPath){
@@ -194,7 +186,7 @@ function operationCssClass(operation: HttpOperationInfo): string {
                             <th scope="col" class="text-left col-2">Operations</th>
                             <th scope="col" class="text-left">Path</th>
                             <th scope="col" class="text-left col-3">Summary</th>
-                            <th scope="col" class="text-center col-1">Last Request</th>
+                            <th scope="col" class="text-center col-1" title="Time of the last request">Last</th>
                             <th scope="col" class="text-center col-1" title="Total requests / error responses">Req / Err</th>
                         </tr>
                     </thead>
@@ -220,7 +212,7 @@ function operationCssClass(operation: HttpOperationInfo): string {
                                 <span v-if="path.summary">{{ path.summary }}</span>
                                 <span v-else-if="path.operations && path.operations.length === 1">{{ path.operations[0]?.summary }}</span>
                             </td>
-                            <td class="text-center text-nowrap" :title="lastRequestTitle(path)">{{ lastRequest(path) }}</td>
+                            <td class="text-center text-nowrap" :title="formatLastTitle(lastRequestTimestamp(path))">{{ formatLast(lastRequestTimestamp(path)) }}</td>
                             <td class="text-center">
                                 <span>{{ requests(path) }}</span>
                                 <span> / </span>

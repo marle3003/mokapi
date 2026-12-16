@@ -1,4 +1,4 @@
-import { formatTimestamp } from '../../helpers/format'
+import { formatDate, formatTimestamp } from '../../helpers/format'
 
 export const cluster = {
     name: 'Kafka World',
@@ -7,7 +7,8 @@ export const cluster = {
         name: 'mokapi',
     },
     description: 'To ours significant why upon tomorrow her faithful many motionless.',
-    lastMessage: formatTimestamp(1676278165),
+    lastMessage: formatDate(1676278165),
+    lastMessageTitle: formatTimestamp(1676278165),
     messages: '12',
     brokers: [{
         name: 'Broker',
@@ -20,7 +21,8 @@ export const cluster = {
             title: '',
             summary: 'Though literature second anywhere fortnightly am this either so me.',
             description: '',
-            lastMessage: formatTimestamp(1652135690),
+            lastMessage: formatDate(1652135690),
+            lastMessageTitle: formatTimestamp(1652135690),
             messages: '10',
             partitions: [
                 {

@@ -30,6 +30,10 @@ tabs:
 Click the **Kafka** heading in the sidebar to open the Kafka page. It shows the
 [metrics](#metrics), the list of all clusters and the log of all their messages.
 
+In the cluster list, the **Last** column shows only the time for a message from today, month, day and
+time for an earlier day this year, and only the date for an earlier year. Hover over the value to
+see the full timestamp.
+
 ## Metrics
 
 In the new layout, the Kafka page starts with three tiles: **Messages**, **Consumer Lag** and

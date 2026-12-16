@@ -46,7 +46,7 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
 
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('Template sensors/{sensorId}/data, 1 topic');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last Message', rows.nth(0))).not.toBeEmpty();
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toBeEmpty();
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('1');
 
         await test.step('Visit sensors/{sensorId}/data', async () => {
@@ -60,7 +60,7 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
             let rows = topics.locator('tbody tr');
             await expect(rows).toHaveCount(1);
             await expect(await getCellByColumnName(topics, 'Topic', rows.nth(0))).toHaveText('sensors/12345/data');
-            await expect(await getCellByColumnName(topics, 'Last Message', rows.nth(0))).not.toBeEmpty();
+            await expect(await getCellByColumnName(topics, 'Last', rows.nth(0))).not.toBeEmpty();
             await expect(await getCellByColumnName(topics, 'Messages', rows.nth(0))).toHaveText('1')
 
             const messages = page.getByRole('table', { name: 'Messages' });

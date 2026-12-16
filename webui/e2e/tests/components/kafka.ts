@@ -5,18 +5,29 @@ export interface Topic {
     name: string
     summary: string
     lastMessage: string
+    // full timestamp shown as cell tooltip, undefined when the topic has no message yet
+    lastMessageTitle?: string
     messages: string
 }
 
 export function useKafkaTopics(table: Locator) {
-    const topics = useTable(table, ['Name', 'Summary', 'Last Message', 'Messages'])
+    const topics = useTable(table, ['Name', 'Summary', 'Last', 'Messages'])
     return {
+        async testLastHeader() {
+            await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message')
+        },
         async testTopic(row: number, topic: Topic) {
             await test.step(`Check Kafka topic in row ${row}`, async () => {
                 const t = topics.getRow(row + 1)
                 await expect(t.getCellByName('Name')).toHaveText(topic.name)
                 await expect(t.getCellByName('Summary')).toHaveText(topic.summary)
-                await expect(t.getCellByName('Last Message')).toHaveText(topic.lastMessage)
+                const last = t.getCellByName('Last')
+                await expect(last).toHaveText(topic.lastMessage)
+                if (topic.lastMessageTitle) {
+                    await expect(last).toHaveAttribute('title', topic.lastMessageTitle)
+                } else {
+                    await expect(last).not.toHaveAttribute('title', /.+/)
+                }
                 await expect(t.getCellByName('Messages')).toHaveText(topic.messages)
             })
         }

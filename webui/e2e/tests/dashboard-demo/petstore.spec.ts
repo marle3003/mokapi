@@ -59,7 +59,7 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await expect(await getCellByColumnName(table, 'Operations', row)).toHaveText('POST PUT');
         await expect(await getCellByColumnName(table, 'Req / Err', row)).toHaveText('1 / 0');
         // the recording is made today, so a request shows the time only; the full timestamp is the tooltip
-        const lastRequest = await getCellByColumnName(table, 'Last Request', row);
+        const lastRequest = await getCellByColumnName(table, 'Last', row);
         await expect(lastRequest).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
         await expect(lastRequest).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
 
@@ -155,13 +155,13 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await expect(await getCellByColumnName(table, 'Method', rows.nth(0))).toHaveText('DELETE');
         await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(0))).toHaveText('deletePet');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Deletes a pet');
-        await expect(await getCellByColumnName(table, 'Last Request', rows.nth(0))).toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).toHaveText('-');
         await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(0))).toHaveText('0 / 0');
 
         await expect(await getCellByColumnName(table, 'Method', rows.nth(1))).toHaveText('GET');
         await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(1))).toHaveText('getPetById');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('Find pet by ID');
-        const lastRequest = await getCellByColumnName(table, 'Last Request', rows.nth(1));
+        const lastRequest = await getCellByColumnName(table, 'Last', rows.nth(1));
         await expect(lastRequest).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
         await expect(lastRequest).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
         await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(1))).toHaveText('1 / 0');
@@ -169,7 +169,7 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await expect(await getCellByColumnName(table, 'Method', rows.nth(2))).toHaveText('POST');
         await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(2))).toHaveText('updatePetWithForm');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(2))).toHaveText('Updates a pet in the store with form data');
-        await expect(await getCellByColumnName(table, 'Last Request', rows.nth(2))).toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(2))).toHaveText('-');
         await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(2))).toHaveText('0 / 0');
 
         const requests = page.getByRole('table', { name: 'Recent Requests' });

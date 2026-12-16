@@ -14,7 +14,7 @@ const props = defineProps<{
     service: WebsocketService,
 }>()
 
-const { format } = usePrettyDates()
+const { formatLast, formatLastTitle } = usePrettyDates()
 const router = useRouter()
 const tags = useLocalStorage<string[]>(`websocket-${props.service.name}-tags`, ['__all'])
 const grouping = useLocalStorage<TagGrouping>(`websocket-${props.service.name}-group`, 'az')
@@ -62,13 +62,6 @@ const groups = computed(() => groupRows(filteredChannels.value, grouping.value, 
     onlyTags: selectedTags(tags.value),
 }))
 
-function lastMessage(channel: WebsocketChannel) {
-    if (!channel.metrics.message_timestamp || channel.metrics.message_timestamp == 0) {
-        return '-'
-    }
-    return format(channel.metrics.message_timestamp)
-}
-
 function goToChannel(channel: WebsocketChannel, openInNewTab = false) {
     if (getSelection()?.toString()) {
         return
@@ -107,7 +100,7 @@ function instanceLabel(channel: WebsocketChannel) {
                         <tr>
                             <th scope="col" class="text-left col-4">Path</th>
                             <th scope="col" class="text-left col-4">Summary</th>
-                            <th scope="col" class="text-center col-2">Last Message</th>
+                            <th scope="col" class="text-center col-2" title="Time of the last message">Last</th>
                             <th scope="col" class="text-center col-1">Messages</th>
                         </tr>
                     </thead>
@@ -139,7 +132,7 @@ function instanceLabel(channel: WebsocketChannel) {
                             <td>
                                 <div>{{ channel.summary }}</div>
                             </td>
-                            <td class="text-center">{{ lastMessage(channel) }}</td>
+                            <td class="text-center text-nowrap" :title="formatLastTitle(channel.metrics.message_timestamp)">{{ formatLast(channel.metrics.message_timestamp) }}</td>
                             <td class="text-center">{{ channel.metrics.messages_total }}</td>
                         </tr>
                     </tbody>

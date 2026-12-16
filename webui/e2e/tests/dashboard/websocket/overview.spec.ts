@@ -1,6 +1,12 @@
+import dayjs from 'dayjs'
 import { test, expect } from '../../models/fixture-dashboard'
 import { getCellByColumnName, getCellByName } from '../../helpers/table'
 import { useWebsocketMessages } from '../../components/websocket'
+import { formatTimestamp } from '../../helpers/format'
+
+// Mock timestamps (e2e/mocks/metrics.ts), all from February 2026
+const lastChatMessage = 1770972720
+const lastChatTemplateMessage = 1770972730
 
 test('Visit Websocket overview', async ({ page }) => {
     const { openFullView } = useWebsocketMessages(page)
@@ -17,6 +23,8 @@ test('Visit Websocket overview', async ({ page }) => {
         const rows = table.locator('tbody tr');
         await expect(rows).toHaveCount(1);
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('WebSocket Chat API');
+        await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
 
         await dashboard.getByRole('link', { name: 'Websocket', exact: true }).click()
         await expect(page.getByRole('table', { name: 'Recent Messages' })).toBeVisible()
@@ -36,12 +44,13 @@ test('Visit Websocket overview', async ({ page }) => {
         await expect(rows).toHaveCount(2);
         await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('/chat');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Single WS endpoint carrying all chat messages');
-        await expect(await getCellByColumnName(table, 'Last Message', rows.nth(0))).not.toBeEmpty();
+        await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('5');
 
         await expect(await getCellByColumnName(table, 'Path', rows.nth(1))).toHaveText('Template /chats/{chatId}, 2 paths');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last Message', rows.nth(1))).not.toBeEmpty();
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('-');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('7');
 
         await test.step('Visit /chat', async () => {
@@ -120,7 +129,8 @@ test('Visit Websocket overview', async ({ page }) => {
             const instances = page.getByRole('table', { name: 'Paths' })
             const instance = instances.locator('tbody tr').nth(0);
             await expect(await getCellByColumnName(instances, 'Path', instance)).toContainText('/chats/1234')
-            await expect(await getCellByColumnName(instances, 'Last Message', instance)).not.toHaveText('-')
+            await expect(instances.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message')
+            await expect(await getCellByColumnName(instances, 'Last', instance)).not.toHaveText('-')
             await expect(await getCellByColumnName(instances, 'Messages', instance)).toContainText('4')
 
             const messages = page.getByRole('table', { name: 'Messages' });
@@ -249,4 +259,44 @@ test('Visit Websocket overview', async ({ page }) => {
 
     })
     
+})
+
+test.describe('Websocket Last column', () => {
+    // the short format depends on today's date, the mock messages are from February 2026
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(new Date(2026, 5, 1, 12, 0, 0))
+    })
+
+    test('shows the short format and the full timestamp as tooltip in the services table', async ({ page }) => {
+        await page.goto('/dashboard/websocket')
+
+        const table = page.getByRole('table', { name: 'Websocket Services' })
+        const cell = await getCellByColumnName(table, 'Last', table.locator('tbody tr').nth(0))
+        await expect(cell).toHaveText(dayjs.unix(lastChatTemplateMessage).format('MM-DD HH:mm'))
+        await expect(cell).toHaveAttribute('title', formatTimestamp(lastChatTemplateMessage))
+    })
+
+    test('shows the short format and the full timestamp as tooltip in the paths table', async ({ page }) => {
+        await page.goto('/dashboard/websocket')
+        await page.getByText('WebSocket Chat API').click()
+
+        const table = page.getByRole('table', { name: 'Paths' })
+        const rows = table.locator('tbody tr')
+        const chat = await getCellByColumnName(table, 'Last', rows.nth(0))
+        await expect(chat).toHaveText(dayjs.unix(lastChatMessage).format('MM-DD HH:mm'))
+        await expect(chat).toHaveAttribute('title', formatTimestamp(lastChatMessage))
+        const template = await getCellByColumnName(table, 'Last', rows.nth(1))
+        await expect(template).toHaveText(dayjs.unix(lastChatTemplateMessage).format('MM-DD HH:mm'))
+        await expect(template).toHaveAttribute('title', formatTimestamp(lastChatTemplateMessage))
+
+        await test.step('instances of a path template', async () => {
+            await table.getByText('/chats/{chatId}').click()
+            await expect(page.getByLabel('Path Template', { exact: true })).toHaveText('/chats/{chatId}')
+
+            const instances = page.getByRole('table', { name: 'Paths' })
+            const instance = await getCellByColumnName(instances, 'Last', instances.locator('tbody tr').nth(0))
+            await expect(instance).toHaveText(dayjs.unix(lastChatTemplateMessage).format('MM-DD HH:mm'))
+            await expect(instance).toHaveAttribute('title', formatTimestamp(lastChatTemplateMessage))
+        })
+    })
 })

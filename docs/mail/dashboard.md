@@ -26,8 +26,12 @@ these sub tabs:
 | Configs   | The files Mokapi loaded for this service                                             |
 
 Click the **Mail** heading in the sidebar to open the Mail page. It shows the [metrics](#metrics),
-the list of all mail services (name, description, last mail and number of messages) and the log of
+the list of all mail services (name, description, time of the last mail and number of messages) and the log of
 all their mails.
+
+In the service list, the **Last** column shows only the time for a mail from today, month, day and
+time for an earlier day this year, and only the date for an earlier year. Hover over the value to
+see the full timestamp.
 
 ## Metrics
 

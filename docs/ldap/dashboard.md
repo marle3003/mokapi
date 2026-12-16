@@ -24,6 +24,10 @@ Click the **LDAP** heading in the sidebar to open the LDAP page. It shows the [m
 the list of all LDAP services with the time of their last request and their number of requests,
 and the log of all their requests.
 
+In the service list, the **Last** column shows only the time for a request from today, month, day
+and time for an earlier day this year, and only the date for an earlier year. Hover over the value
+to see the full timestamp.
+
 ## Metrics
 
 In the new layout, the LDAP page starts with three tiles: **Requests**, **Search Errors** and

@@ -8,7 +8,7 @@ import { HttpRequestLogModel } from '../../models/http'
 
 // Mock timestamp of the only Petstore request, POST /pet (e2e/mocks/metrics.ts)
 const lastPetRequest = 1652235690
-const paths = ['Operations', 'Path', 'Summary', 'Last Request', 'Req / Err']
+const paths = ['Operations', 'Path', 'Summary', 'Last', 'Req / Err']
 
 test.describe('Visit Swagger Petstore', () => {
     test.use({ colorScheme: 'dark' })
@@ -83,7 +83,13 @@ test.describe('Visit Swagger Petstore', () => {
         })
     })
 
-    test.describe('Last Request', () => {
+    test.describe('Last', () => {
+        test('explains the header with a tooltip', async ({ page }) => {
+            const table = await openPaths(page, new Date(2022, 5, 1, 12, 0, 0))
+
+            await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request')
+        })
+
         async function openPaths(page: Page, now: Date) {
             await page.clock.setFixedTime(now)
             await page.goto('/dashboard/http/services/Swagger%20Petstore')
@@ -94,17 +100,17 @@ test.describe('Visit Swagger Petstore', () => {
         test('shows only the time for a request today, the full timestamp as tooltip', async ({ page }) => {
             const table = await openPaths(page, dayjs.unix(lastPetRequest).endOf('day').toDate())
 
-            const cell = table.getRow(1).getCellByName('Last Request')
+            const cell = table.getRow(1).getCellByName('Last')
             await expect(cell).toHaveText(dayjs.unix(lastPetRequest).format('HH:mm:ss'))
             await expect(cell).toHaveAttribute('title', formatTimestamp(lastPetRequest))
-            await expect(table.getRow(2).getCellByName('Last Request')).toHaveText('-')
-            await expect(table.getRow(2).getCellByName('Last Request')).not.toHaveAttribute('title', /.+/)
+            await expect(table.getRow(2).getCellByName('Last')).toHaveText('-')
+            await expect(table.getRow(2).getCellByName('Last')).not.toHaveAttribute('title', /.+/)
         })
 
         test('shows month, day and time without seconds for an earlier day of this year', async ({ page }) => {
             const table = await openPaths(page, new Date(2022, 5, 1, 12, 0, 0))
 
-            const cell = table.getRow(1).getCellByName('Last Request')
+            const cell = table.getRow(1).getCellByName('Last')
             await expect(cell).toHaveText(dayjs.unix(lastPetRequest).format('MM-DD HH:mm'))
             await expect(cell).toHaveAttribute('title', formatTimestamp(lastPetRequest))
         })
@@ -112,7 +118,7 @@ test.describe('Visit Swagger Petstore', () => {
         test('shows only the date for an earlier year', async ({ page }) => {
             const table = await openPaths(page, new Date(2023, 5, 1, 12, 0, 0))
 
-            await expect(table.getRow(1).getCellByName('Last Request')).toHaveText(dayjs.unix(lastPetRequest).format('YYYY-MM-DD'))
+            await expect(table.getRow(1).getCellByName('Last')).toHaveText(dayjs.unix(lastPetRequest).format('YYYY-MM-DD'))
         })
 
         test('does not wrap at a narrow viewport', async ({ page }) => {
@@ -120,15 +126,16 @@ test.describe('Visit Swagger Petstore', () => {
             const table = await openPaths(page, new Date(2022, 5, 1, 12, 0, 0))
 
             const row = table.getRow(1)
-            expect(await isSingleLine(row.getCellByName('Last Request'), row.getCellByName('Req / Err'))).toBe(true)
+            expect(await isSingleLine(row.getCellByName('Last'), row.getCellByName('Req / Err'))).toBe(true)
         })
 
         test('the Methods table shows the short format as well', async ({ page }) => {
             await page.clock.setFixedTime(dayjs.unix(lastPetRequest).endOf('day').toDate())
             await page.goto('/dashboard/http/services/Swagger%20Petstore/pet')
 
-            const methods = useTable(page.getByRole('table', { name: 'Methods' }), ['Method', 'Operation ID', 'Summary', 'Last Request'])
-            const cell = methods.getRow(1).getCellByName('Last Request')
+            const methods = useTable(page.getByRole('table', { name: 'Methods' }), ['Method', 'Operation ID', 'Summary', 'Last'])
+            await expect(methods.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request')
+            const cell = methods.getRow(1).getCellByName('Last')
             await expect(cell).toHaveText(dayjs.unix(lastPetRequest).format('HH:mm:ss'))
             await expect(cell).toHaveAttribute('title', formatTimestamp(lastPetRequest))
         })

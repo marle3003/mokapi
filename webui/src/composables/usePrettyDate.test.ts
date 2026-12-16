@@ -40,3 +40,44 @@ describe('formatShort', () => {
         expect(formatShort(unix(2026, 12, 31, 23, 59, 59))).toBe('2026-12-31')
     })
 })
+
+describe('formatLast', () => {
+    const { formatLast, formatLastTitle } = usePrettyDates()
+
+    beforeEach(() => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date(2026, 11, 15, 14, 30, 0))
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    const unix = (year: number, month: number, day: number, h: number, m: number, s: number) =>
+        dayjs(new Date(year, month - 1, day, h, m, s)).unix()
+
+    it('shows a dash when there was no activity yet', () => {
+        expect(formatLast(undefined)).toBe('-')
+        expect(formatLast(0)).toBe('-')
+    })
+
+    it('shows only the time for activity today', () => {
+        expect(formatLast(unix(2026, 12, 15, 9, 5, 7))).toBe('09:05:07')
+    })
+
+    it('shows month, day and time for activity earlier this year', () => {
+        expect(formatLast(unix(2026, 11, 30, 22, 7, 6))).toBe('11-30 22:07')
+    })
+
+    it('shows only the date for activity in an earlier year', () => {
+        expect(formatLast(unix(2025, 11, 30, 22, 7, 6))).toBe('2025-11-30')
+    })
+
+    it('uses the full timestamp as title', () => {
+        expect(formatLastTitle(unix(2025, 11, 30, 22, 7, 6))).toBe('2025-11-30 22:07:06')
+    })
+
+    it('has no title when there was no activity yet', () => {
+        expect(formatLastTitle(undefined)).toBeUndefined()
+        expect(formatLastTitle(0)).toBeUndefined()
+    })
+})

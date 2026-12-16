@@ -6,18 +6,10 @@ import { getRouteName, useDashboard } from '@/composables/dashboard';
 import Loading from '@/components/Loading.vue'
 import { useMarkdown } from '@/composables/markdown'
 
-const { format } = usePrettyDates()
+const { formatLast, formatLastTitle } = usePrettyDates()
 const router = useRouter()
 const { dashboard } = useDashboard();
 const { services, isLoading, close } = dashboard.value.getServices('mqtt');
-
-function lastMessage(service: Service){
-    const n = service.metrics.message_timestamp
-    if (n == 0){
-        return '-'
-    }
-    return format(n)
-}
 
 function goToService(service: Service, openInNewTab = false){
     if (getSelection()?.toString()) {
@@ -50,7 +42,7 @@ onUnmounted(() => {
                     <tr>
                         <th scope="col" class="text-left w-25">Name</th>
                         <th scope="col" class="text-left w-50">Description</th>
-                        <th scope="col" class="text-center" style="width: 15%">Last Message</th>
+                        <th scope="col" class="text-center" style="width: 15%" title="Time of the last message">Last</th>
                         <th scope="col" class="text-center">Messages</th>
                     </tr>
                 </thead>
@@ -62,7 +54,7 @@ onUnmounted(() => {
                             </router-link>
                         </td>
                         <td><div v-html="useMarkdown(service.description).content" class="table-markdown"></div></td>
-                        <td class="text-center">{{ lastMessage(service) }}</td>
+                        <td class="text-center text-nowrap" :title="formatLastTitle(service.metrics.message_timestamp)">{{ formatLast(service.metrics.message_timestamp) }}</td>
                         <td class="text-center">{{ service.metrics.messages_total }}</td>
                     </tr>
                 </tbody>

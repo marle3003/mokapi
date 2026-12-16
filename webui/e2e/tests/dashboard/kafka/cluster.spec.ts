@@ -43,6 +43,7 @@ test('Visit Kafka cluster "Kafka World"', async ({ page }) => {
         const table = page.getByRole('table', { name: 'Topics' })
         await expect(table).toBeVisible()
         const topics = useKafkaTopics(table)
+        await topics.testLastHeader()
         await topics.testTopic(1, cluster.topics[0])
         await topics.testTopic(2, cluster.topics[1])
     })

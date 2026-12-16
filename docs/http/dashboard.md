@@ -32,9 +32,9 @@ operations, followed by the path and its pin star. A deprecated operation gets a
 its badge, an invalid one a red cross. The last columns show the time of the last request and the
 number of requests and errors.
 
-**Last Request** shows only the time for a request made today, month, day and time for an earlier
+**Last** shows only the time for a request made today, month, day and time for an earlier
 day this year, and only the date for an earlier year. Hover over the value to see the full
-timestamp.
+timestamp, and over the column header to see what it means.
 
 If all operations of a path are deprecated, the path is shown muted and struck through, with the
 tooltip `deprecated`. Each deprecated method badge still has its warning triangle.

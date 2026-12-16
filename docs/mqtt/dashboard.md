@@ -27,6 +27,10 @@ Below, the view has five sub tabs:
 Click the **MQTT** heading in the sidebar to open the MQTT page. It shows the [metrics](#metrics),
 the list of all MQTT clusters and the message log of all of them.
 
+In the cluster list, the **Last** column shows only the time for a message from today, month, day and
+time for an earlier day this year, and only the date for an earlier year. Hover over the value to
+see the full timestamp.
+
 ## Metrics
 
 In the new layout, the MQTT page starts with three tiles: **Messages**, **Topics** and

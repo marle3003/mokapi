@@ -33,6 +33,7 @@ test.describe('Dashboard', () => {
         })
 
         await test.step("service table HTTP",async () => {
+            await expect(dashboard.http.serviceList.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request')
             const rows = dashboard.http.serviceList.locator('tbody tr')
             let httpCells = rows.nth(0).getByRole('cell')
             await expect(httpCells.nth(0)).toHaveText('Books API')
@@ -56,10 +57,12 @@ test.describe('Dashboard', () => {
         })
 
         await test.step("service table Kafka",async () => {
+            await expect(dashboard.kafka.serviceList.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message')
             const kafkaCells = dashboard.kafka.serviceList.getByRole('cell')
             await expect(kafkaCells.nth(0)).toHaveText('Kafka World')
             await expect(kafkaCells.nth(1)).not.toHaveText('')
-            await expect(kafkaCells.nth(2)).toHaveText(formatTimestamp(1676278165))
+            await expect(kafkaCells.nth(2)).toHaveText(formatDate(1676278165))
+            await expect(kafkaCells.nth(2)).toHaveAttribute('title', formatTimestamp(1676278165))
             await expect(kafkaCells.nth(3)).toHaveText('12')
         })
 
@@ -72,12 +75,14 @@ test.describe('Dashboard', () => {
 
         await test.step("service table SMTP",async () => {
             // sorted by name: the second service comes first
+            await expect(dashboard.mail.serviceList.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last mail')
             const smtpCells = dashboard.mail.serviceList.getByRole('cell')
             await expect(smtpCells.nth(0)).toHaveText('Mail Second Server')
             await expect(smtpCells.nth(3)).toHaveText('4')
             await expect(smtpCells.nth(4)).toHaveText('Mail Testserver')
             await expect(smtpCells.nth(5)).toHaveText('This is a sample smtp server')
-            await expect(smtpCells.nth(6)).toHaveText(formatTimestamp(1652635690))
+            await expect(smtpCells.nth(6)).toHaveText(formatDate(1652635690))
+            await expect(smtpCells.nth(6)).toHaveAttribute('title', formatTimestamp(1652635690))
             await expect(smtpCells.nth(7)).toHaveText('8')
         })
 
@@ -88,10 +93,12 @@ test.describe('Dashboard', () => {
 })
 
 test.describe('LDAP server list', () => {
-    test('shows the Last Request short, the full timestamp as tooltip', async ({ page }) => {
+    test('shows the Last column short, the full timestamp as tooltip', async ({ page }) => {
         await page.goto('/dashboard/ldap')
 
-        const lastRequest = page.getByRole('table', { name: 'LDAP Servers' }).getByRole('cell').nth(2)
+        const table = page.getByRole('table', { name: 'LDAP Servers' })
+        await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request')
+        const lastRequest = table.getByRole('cell').nth(2)
         await expect(lastRequest).toHaveText(formatDate(1652635690))
         await expect(lastRequest).toHaveAttribute('title', formatTimestamp(1652635690))
     })
