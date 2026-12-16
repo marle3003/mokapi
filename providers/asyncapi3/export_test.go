@@ -170,6 +170,29 @@ func TestExport(t *testing.T) {
 			},
 		},
 		{
+			name: "channel with message ref and payload",
+			cfg: asyncapi3test.NewConfig(
+				asyncapi3test.UseChannel("foo", &asyncapi3.ChannelRef{
+					Value: &asyncapi3.Channel{
+						Messages: map[string]*asyncapi3.MessageRef{
+							"msg": {
+								Reference: dynamic.Reference[*asyncapi3.MessageRef]{
+									Ref: "#/components/messages/bar",
+								},
+								Value: asyncapi3test.NewMessage(
+									asyncapi3test.UsePayload(&asyncapi3.SchemaRef{Value: schematest.New("string")}),
+								),
+							},
+						},
+					},
+				}),
+			),
+			test: func(t *testing.T, jsonString, yamlString string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `{"asyncapi":"3.0.0","info":{"title":"test","version":"1.0"},"defaultContentType":"application/json","channels":{"foo":{"messages":{"msg":{"$ref":"#/components/messages/bar"}}}},"components":{"messages":{"bar":{"payload":{"type":"string"}}}}}`, jsonString)
+			},
+		},
+		{
 			name: "channel with global correlationId",
 			cfg: asyncapi3test.NewConfig(
 				asyncapi3test.UseChannel("foo", &asyncapi3.ChannelRef{

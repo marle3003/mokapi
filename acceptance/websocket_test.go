@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mokapi/api"
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,6 +41,26 @@ func (suite *WebsocketSuite) TestConnect() {
 
 	err = c.Close(websocket.StatusNormalClosure, "")
 	require.NoError(suite.T(), err)
+}
+
+// TestExportAsyncApi verifies that the dashboard exports the AsyncAPI specification of a websocket
+// service as YAML and JSON.
+func (suite *WebsocketSuite) TestExportAsyncApi() {
+	time.Sleep(2 * time.Second)
+	t := suite.T()
+
+	for _, ext := range []string{"yaml", "json"} {
+		res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/services/websocket/%s/asyncapi.%s",
+			suite.cfg.Api.Port, url.PathEscape("Chat API"), ext))
+		require.NoError(t, err)
+		body, err := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		require.NoError(t, err)
+
+		require.Equal(t, http.StatusOK, res.StatusCode, ext)
+		require.Contains(t, string(body), "Chat API", ext)
+		require.Contains(t, string(body), "ws", ext)
+	}
 }
 
 // TestEcho verifies that the sender receives back a message sent to a chat room.

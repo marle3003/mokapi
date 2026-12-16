@@ -337,3 +337,48 @@ func TestHandler_Websocket_InfoWithoutConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestHandler_Websocket_ExportAsyncApi(t *testing.T) {
+	newHandler := func(opts ...runtimetest.Options) http.Handler {
+		return api.New(runtimetest.NewApp(opts...), static.Api{})
+	}
+	websocketSpec := func() *asyncapi3.Config {
+		return asyncapi3test.NewConfig(asyncapi3test.WithInfo("foo", "websocket service", "1.0"))
+	}
+	kafkaSpec := func() *asyncapi3.Config {
+		return asyncapi3test.NewConfig(asyncapi3test.WithInfo("foo", "kafka service", "1.0"))
+	}
+
+	t.Run("export as yaml returns the websocket spec", func(t *testing.T) {
+		h := newHandler(runtimetest.WithWebsocket(websocketSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/websocket/foo/asyncapi.yaml", nil, "", h,
+			try.HasStatusCode(http.StatusOK),
+			try.BodyContains("description: websocket service"))
+	})
+
+	t.Run("export as json returns the websocket spec", func(t *testing.T) {
+		h := newHandler(runtimetest.WithWebsocket(websocketSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/websocket/foo/asyncapi.json", nil, "", h,
+			try.HasStatusCode(http.StatusOK),
+			try.BodyContains("\"description\":\"websocket service\""))
+	})
+
+	t.Run("kafka service with the same name does not shadow the websocket service", func(t *testing.T) {
+		h := newHandler(runtimetest.WithKafka(kafkaSpec()), runtimetest.WithWebsocket(websocketSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/websocket/foo/asyncapi.yaml", nil, "", h,
+			try.HasStatusCode(http.StatusOK),
+			try.BodyContains("description: websocket service"))
+	})
+
+	t.Run("kafka service is not exported as websocket service", func(t *testing.T) {
+		h := newHandler(runtimetest.WithKafka(kafkaSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/websocket/foo/asyncapi.yaml", nil, "", h,
+			try.HasStatusCode(http.StatusNotFound))
+	})
+
+	t.Run("unknown service is not found", func(t *testing.T) {
+		h := newHandler(runtimetest.WithWebsocket(websocketSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/websocket/unknown/asyncapi.yaml", nil, "", h,
+			try.HasStatusCode(http.StatusNotFound))
+	})
+}

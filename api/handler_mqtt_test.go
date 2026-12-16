@@ -358,3 +358,48 @@ func TestHandler_Mqtt_ConfigRemovedWhileRequestIsRunning(t *testing.T) {
 			try.HasStatusCode(404))
 	})
 }
+
+func TestHandler_Mqtt_ExportAsyncApi(t *testing.T) {
+	newHandler := func(opts ...runtimetest.Options) http.Handler {
+		return api.New(runtimetest.NewApp(opts...), static.Api{})
+	}
+	mqttSpec := func() *asyncapi3.Config {
+		return asyncapi3test.NewConfig(asyncapi3test.WithInfo("foo", "mqtt service", "1.0"))
+	}
+	kafkaSpec := func() *asyncapi3.Config {
+		return asyncapi3test.NewConfig(asyncapi3test.WithInfo("foo", "kafka service", "1.0"))
+	}
+
+	t.Run("export as yaml returns the mqtt spec", func(t *testing.T) {
+		h := newHandler(runtimetest.WithMqtt(mqttSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/mqtt/foo/asyncapi.yaml", nil, "", h,
+			try.HasStatusCode(http.StatusOK),
+			try.BodyContains("description: mqtt service"))
+	})
+
+	t.Run("export as json returns the mqtt spec", func(t *testing.T) {
+		h := newHandler(runtimetest.WithMqtt(mqttSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/mqtt/foo/asyncapi.json", nil, "", h,
+			try.HasStatusCode(http.StatusOK),
+			try.BodyContains("\"description\":\"mqtt service\""))
+	})
+
+	t.Run("kafka service with the same name does not shadow the mqtt service", func(t *testing.T) {
+		h := newHandler(runtimetest.WithKafka(kafkaSpec()), runtimetest.WithMqtt(mqttSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/mqtt/foo/asyncapi.yaml", nil, "", h,
+			try.HasStatusCode(http.StatusOK),
+			try.BodyContains("description: mqtt service"))
+	})
+
+	t.Run("kafka service is not exported as mqtt service", func(t *testing.T) {
+		h := newHandler(runtimetest.WithKafka(kafkaSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/mqtt/foo/asyncapi.yaml", nil, "", h,
+			try.HasStatusCode(http.StatusNotFound))
+	})
+
+	t.Run("unknown service is not found", func(t *testing.T) {
+		h := newHandler(runtimetest.WithMqtt(mqttSpec()))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/mqtt/unknown/asyncapi.yaml", nil, "", h,
+			try.HasStatusCode(http.StatusNotFound))
+	})
+}

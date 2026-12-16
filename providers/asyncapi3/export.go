@@ -310,7 +310,7 @@ func (e *export) buildMessage(origin *MessageRef) *MessageRef {
 	}
 
 	if origin.Value.Payload != nil {
-		result.Value.Payload = e.buildSchema(origin.Value.Payload)
+		value.Payload = e.buildSchema(origin.Value.Payload)
 	}
 
 	return result

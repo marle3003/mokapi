@@ -99,12 +99,23 @@ func getWebsocketServices(store *runtime.WebsocketStore, m *monitor.Monitor) []s
 	return result
 }
 
+func (h *handler) exportWebsocketAsyncApi(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+
+	info := h.app.Websocket.Get(vars["cluster"])
+	if info == nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	exportAsyncApi(w, vars["ext"], info.Config())
+}
+
 func (h *handler) setupWebsocket() {
 	r := h.router.PathPrefix("/api/services/websocket").Subrouter()
 
 	r.HandleFunc("", h.getWebsocketServices).Methods(http.MethodGet)
 	r.HandleFunc("/{service}", h.getWebsocketInfo).Methods(http.MethodGet)
-	r.HandleFunc("/{cluster}/asyncapi.{ext}", h.exportAsyncApi).Methods(http.MethodGet)
+	r.HandleFunc("/{cluster}/asyncapi.{ext}", h.exportWebsocketAsyncApi).Methods(http.MethodGet)
 	r.HandleFunc("/{service}/channels", h.getWebsocketChannels).Methods(http.MethodGet)
 }
 

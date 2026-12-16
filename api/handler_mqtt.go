@@ -102,12 +102,23 @@ func getMqttServices(store *runtime.MqttStore, m *monitor.Monitor) []service {
 	return result
 }
 
+func (h *handler) exportMqttAsyncApi(w http.ResponseWriter, r *http.Request) {
+	vars := mux.Vars(r)
+
+	info := h.app.Mqtt.Get(vars["cluster"])
+	if info == nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	exportAsyncApi(w, vars["ext"], info.Config())
+}
+
 func (h *handler) setupMqtt() {
 	r := h.router.PathPrefix("/api/services/mqtt").Subrouter()
 
 	r.HandleFunc("", h.getMqttClusters).Methods(http.MethodGet)
 	r.HandleFunc("/{cluster}", h.getMqttInfo).Methods(http.MethodGet)
-	r.HandleFunc("/{cluster}/asyncapi.{ext}", h.exportAsyncApi).Methods(http.MethodGet)
+	r.HandleFunc("/{cluster}/asyncapi.{ext}", h.exportMqttAsyncApi).Methods(http.MethodGet)
 	r.HandleFunc("/{cluster}/topics", h.getMqttTopics).Methods(http.MethodGet)
 }
 

@@ -3,11 +3,13 @@ package acceptance
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"mokapi/config/static"
 	"mokapi/mqtt"
 	"mokapi/mqtt/mqtttest"
 	"mokapi/try"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -28,6 +30,26 @@ func (suite *MqttSuite) SetupSuite() {
 	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./mqtt"}}
 	cfg.Api.Search.Enabled = true
 	suite.initCmd(cfg)
+}
+
+// TestExportAsyncApi verifies that the dashboard exports the AsyncAPI specification of a mqtt
+// service as YAML and JSON.
+func (suite *MqttSuite) TestExportAsyncApi() {
+	time.Sleep(2 * time.Second)
+	t := suite.T()
+
+	for _, ext := range []string{"yaml", "json"} {
+		res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/services/mqtt/%s/asyncapi.%s",
+			suite.cfg.Api.Port, url.PathEscape("Sensor Service"), ext))
+		require.NoError(t, err)
+		body, err := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		require.NoError(t, err)
+
+		require.Equal(t, http.StatusOK, res.StatusCode, ext)
+		require.Contains(t, string(body), "Sensor Service", ext)
+		require.Contains(t, string(body), "mqtt", ext)
+	}
 }
 
 func (suite *MqttSuite) TestScriptPublish() {
