@@ -24,14 +24,15 @@ test.describe('Dashboard sidebar filter: matching', () => {
 
         await input.fill('pet')
 
-        // the service itself (its name contains "pet") and the four operations with "pet" in the path
-        await expect(count).toHaveText('5 matches in 1 service')
+        // the service itself (its name contains "pet") and the five operations with "pet" in the path
+        await expect(count).toHaveText('6 matches in 1 service')
         const petstore = group('Swagger Petstore')
         await expect(petstore.getByRole('link', { name: 'Swagger Petstore', exact: true })).toBeVisible()
         await expect(petstore.getByRole('link', { name: /^POST \/pet$/ })).toBeVisible()
         await expect(petstore.getByRole('link', { name: /^GET \/pet\/findByStatus$/ })).toBeVisible()
         await expect(petstore.getByRole('link', { name: /^GET \/pet\/\{petId\}$/ })).toBeVisible()
         await expect(petstore.getByRole('link', { name: /^POST \/pet\/\{petId\}$/ })).toBeVisible()
+        await expect(petstore.getByRole('link', { name: /^DELETE \/pet\/\{petId\}$/ })).toBeVisible()
         await expect(sidebar.getByRole('group', { name: 'Books API' })).toHaveCount(0)
     })
 
@@ -137,10 +138,10 @@ test.describe('Dashboard sidebar filter: at most 6 items per service', () => {
 
         await input.fill('pet')
 
-        // the service, 4 + 4 operations
-        await expect(count).toHaveText('9 matches in 1 service')
+        // the service, 5 + 4 operations
+        await expect(count).toHaveText('10 matches in 1 service')
         await expect(group('Swagger Petstore').getByRole('link')).toHaveCount(1 + 6 + 1)
-        await expect(group('Swagger Petstore').getByRole('link', { name: '2 more in Swagger Petstore' })).toBeVisible()
+        await expect(group('Swagger Petstore').getByRole('link', { name: '3 more in Swagger Petstore' })).toBeVisible()
     })
 
     test('the link with the rest opens the service', async ({ page }) => {
@@ -148,7 +149,7 @@ test.describe('Dashboard sidebar filter: at most 6 items per service', () => {
         await page.goto('/dashboard')
         await input.fill('pet')
 
-        await group('Swagger Petstore').getByRole('link', { name: '2 more in Swagger Petstore' }).click()
+        await group('Swagger Petstore').getByRole('link', { name: '3 more in Swagger Petstore' }).click()
 
         await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore$/)
         await expect(tabs).toHaveCount(1)

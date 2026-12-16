@@ -89,7 +89,8 @@ test.describe('Dashboard pinned: star in a list row', () => {
     test('HTTP endpoint', async ({ page }) => {
         const { entries } = usePinned(page)
         await page.goto('/dashboard/http/services/Swagger%20Petstore')
-        const row = page.getByTestId('endpoints').getByRole('row').filter({ has: page.getByRole('link', { name: '/pet', exact: true }) })
+        // /pet is fully deprecated: its link name ends with the visually hidden word
+        const row = page.getByTestId('endpoints').getByRole('row').filter({ has: page.getByRole('link', { name: '/pet deprecated', exact: true }) })
 
         const star = row.getByRole('button', { name: 'Pin /pet' })
         await star.click()

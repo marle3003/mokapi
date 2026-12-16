@@ -8,7 +8,7 @@ const props = defineProps({
     path: { type: Object as PropType<HttpPath>, required: true }
 })
 
-const { format } = usePrettyDates()
+const { format, formatShort } = usePrettyDates()
 
 const operations = computed(() => {
     if (!props.path.operations) {
@@ -54,7 +54,11 @@ function lastRequest(op: HttpOperationInfo){
     if (n == 0){
         return '-'
     }
-    return format(n)
+    return formatShort(n)
+}
+function lastRequestTitle(op: HttpOperationInfo): string | undefined {
+    const n = op.metrics.request_timestamp
+    return n == 0 ? undefined : format(n)
 }
 
 function requests(op: HttpOperationInfo){
@@ -106,7 +110,7 @@ function errorMessages(operation: HttpOperationInfo): string {
                             </td>
                             <td>{{ operation.operationId }}</td>
                             <td>{{ operation.summary }}</td>
-                            <td class="text-center">{{ lastRequest(operation) }}</td>
+                            <td class="text-center text-nowrap" :title="lastRequestTitle(operation)">{{ lastRequest(operation) }}</td>
                             <td class="text-center">
                                 <span>{{ requests(operation) }}</span>
                                 <span> / </span>

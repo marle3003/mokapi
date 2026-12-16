@@ -2,7 +2,7 @@ import { test, expect } from '../models/fixture-website'
 import { DashboardModel } from '../models/dashboard'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { HttpRequestLogModel } from '../models/http'
-import { getCellByColumnName } from '../helpers/table'
+import { badgeLineCount, getCellByColumnName } from '../helpers/table'
 
 test.use({ colorScheme: 'light' })
 // reset storage state
@@ -58,6 +58,18 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await expect(await getCellByColumnName(table, 'Path', row)).toHaveText('/pet');
         await expect(await getCellByColumnName(table, 'Operations', row)).toHaveText('POST PUT');
         await expect(await getCellByColumnName(table, 'Req / Err', row)).toHaveText('1 / 0');
+        // the recording is made today, so a request shows the time only; the full timestamp is the tooltip
+        const lastRequest = await getCellByColumnName(table, 'Last Request', row);
+        await expect(lastRequest).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+        await expect(lastRequest).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+
+        await test.step('Verify three methods of /pet/{petId} are on one line', async () => {
+            await page.setViewportSize({ width: 1600, height: 900 });
+            const petId = table.locator('tbody tr').filter({ has: page.getByRole('link', { name: '/pet/{petId}', exact: true }) });
+            const operations = await getCellByColumnName(table, 'Operations', petId);
+            await expect(operations).toHaveText('GET POST DELETE');
+            expect(await badgeLineCount(operations)).toBe(1);
+        });
 
         await region.getByRole('checkbox', { name: 'store' }).click();
         await region.getByRole('checkbox', { name: 'user' }).click();
@@ -69,7 +81,9 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await expect(table.locator('tbody tr')).toHaveCount(5);
 
         const deprecatedRow = table.locator('tbody tr').nth(4);
-        await expect(await getCellByColumnName(table, 'Warning', deprecatedRow)).toHaveText('deprecated')
+        const deprecated = deprecatedRow.getByRole('link', { name: '/pet/findByTags deprecated', exact: true });
+        await expect(deprecated).toHaveCSS('text-decoration-line', 'line-through');
+        await expect(deprecated).toHaveAttribute('title', 'deprecated');
     });
 
     await test.step('Verify Configs', async () => {
@@ -147,7 +161,9 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await expect(await getCellByColumnName(table, 'Method', rows.nth(1))).toHaveText('GET');
         await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(1))).toHaveText('getPetById');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('Find pet by ID');
-        await expect(await getCellByColumnName(table, 'Last Request', rows.nth(1))).not.toHaveText('-');
+        const lastRequest = await getCellByColumnName(table, 'Last Request', rows.nth(1));
+        await expect(lastRequest).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+        await expect(lastRequest).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
         await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(1))).toHaveText('1 / 0');
 
         await expect(await getCellByColumnName(table, 'Method', rows.nth(2))).toHaveText('POST');

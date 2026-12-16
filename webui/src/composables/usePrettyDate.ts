@@ -15,6 +15,18 @@ export function usePrettyDates() {
         }
         return dayjs.unix(value).format('YYYY-MM-DD HH:mm:ss')
     }
+    // Compact form for table cells: the closer the request, the less date is needed.
+    function formatShort(value: number): string {
+        const date = dayjs.unix(value)
+        const now = dayjs()
+        if (date.isSame(now, 'day')) {
+            return date.format('HH:mm:ss')
+        }
+        if (date.isSame(now, 'year')) {
+            return date.format('MM-DD HH:mm')
+        }
+        return date.format('YYYY-MM-DD')
+    }
     function duration(value: number): string{
         const d = dayjs.duration(value)
         if (d.seconds() < 1){
@@ -25,5 +37,5 @@ export function usePrettyDates() {
         return d.minutes() + ' [min]'
     }
 
-    return {fromNow, format, duration}
+    return {fromNow, format, formatShort, duration}
 }

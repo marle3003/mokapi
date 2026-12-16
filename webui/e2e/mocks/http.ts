@@ -561,6 +561,33 @@ export const apps = [
                                 ]
                             }
                         ]
+                    },
+                    {
+                        method: "delete",
+                        summary: "Deletes a pet",
+                        tags: ["pet"],
+                        status: 'valid',
+                        parameters: [
+                            {
+                                name: "petId",
+                                type: "path",
+                                description: "Pet id to delete",
+                                schema: {
+                                    type: "integer",
+                                    format: "int64"
+                                },
+                                required: false,
+                                deprecated: false,
+                                explode: false,
+                                allowReserved: false
+                            }
+                        ],
+                        responses: [
+                            {
+                                statusCode: 400,
+                                description: "Invalid pet value"
+                            }
+                        ]
                     }
                 ]
             },

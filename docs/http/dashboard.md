@@ -32,8 +32,12 @@ operations, followed by the path and its pin star. A deprecated operation gets a
 its badge, an invalid one a red cross. The last columns show the time of the last request and the
 number of requests and errors.
 
-If all operations of a path are deprecated, the row shows a yellow triangle and `deprecated` in the
-**Warning** column. This column only appears when the API has such a path.
+**Last Request** shows only the time for a request made today, month, day and time for an earlier
+day this year, and only the date for an earlier year. Hover over the value to see the full
+timestamp.
+
+If all operations of a path are deprecated, the path is shown muted and struck through, with the
+tooltip `deprecated`. Each deprecated method badge still has its warning triangle.
 
 <img src="/docs/http/dashboard-mock-rest-api.png" width="700" alt="The Paths tab of the Petstore API with the operations, the last request and the number of requests and errors of each path" />
 

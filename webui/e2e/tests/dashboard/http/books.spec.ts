@@ -1,4 +1,4 @@
-import { getCellByColumnName } from '../../helpers/table'
+import { badgeLineCount, getCellByColumnName } from '../../helpers/table'
 import { test, expect } from '../../models/fixture-dashboard'
 
 test.describe('Visit Books API', () => {
@@ -77,6 +77,18 @@ test.describe('Visit Books API', () => {
             await expect(operations.getByTitle('An example error message for this operation')).toHaveCSS('border-color', 'rgb(220, 53, 69)');
             await expect(await getCellByColumnName(table, 'Last Request', rows.nth(2))).toHaveText('-');
             await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(2))).toHaveText('0 / 0');
+
+            await test.step('Verify the Operations column is col-2', async () => {
+                await expect(table.getByRole('columnheader', { name: 'Operations', exact: true })).toHaveClass(/\bcol-2\b/);
+            });
+
+            await test.step('Verify badges stay compact', async () => {
+                expect(await badgeLineCount(await getCellByColumnName(table, 'Operations', rows.nth(0)))).toBe(1);
+
+                await page.setViewportSize({ width: 1600, height: 900 });
+                const sixMethods = await getCellByColumnName(table, 'Operations', rows.nth(1));
+                expect(await badgeLineCount(sixMethods)).toBeLessThanOrEqual(2);
+            });
 
             await test.step('Verify all paths start at the same position', async () => {
                 const pathLinks = table.locator('tbody tr').getByRole('link', { name: /^\// })

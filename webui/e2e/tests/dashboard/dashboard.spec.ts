@@ -1,5 +1,5 @@
 import { test, expect } from '../models/fixture-dashboard'
-import { formatTimestamp } from '../helpers/format'
+import { formatDate, formatTimestamp } from '../helpers/format'
 
 
 test.describe('Dashboard', () => {
@@ -41,7 +41,9 @@ test.describe('Dashboard', () => {
             await expect(httpCells.nth(0)).toHaveText('Swagger Petstore')
             await expect(httpCells.nth(1)).toHaveText('This is a sample server Petstore server. You can find out more about at http://swagger.io')
             await expect(httpCells.nth(1).locator('a')).toHaveAttribute('href', 'http://swagger.io')
-            await expect(httpCells.nth(2)).toHaveText(formatTimestamp(1652237690))
+            // the mock request is from an earlier year: date only, the full timestamp as tooltip
+            await expect(httpCells.nth(2)).toHaveText(formatDate(1652237690))
+            await expect(httpCells.nth(2)).toHaveAttribute('title', formatTimestamp(1652237690))
             await expect(httpCells.nth(3)).toHaveText('4 / 1')
             await expect(httpCells.nth(3).locator('.text-danger')).toBeVisible()
         })
@@ -82,5 +84,15 @@ test.describe('Dashboard', () => {
         await test.step('correct header nav is active', async () => {
             await expect(dashboard.header.getActiveNavLink()).toHaveText('Dashboard')    
         })
+    })
+})
+
+test.describe('LDAP server list', () => {
+    test('shows the Last Request short, the full timestamp as tooltip', async ({ page }) => {
+        await page.goto('/dashboard/ldap')
+
+        const lastRequest = page.getByRole('table', { name: 'LDAP Servers' }).getByRole('cell').nth(2)
+        await expect(lastRequest).toHaveText(formatDate(1652635690))
+        await expect(lastRequest).toHaveAttribute('title', formatTimestamp(1652635690))
     })
 })

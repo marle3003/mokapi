@@ -61,6 +61,19 @@ table.dataTable .row-link {
     height: 100%;
 }
 
+/* badges of an operation sit side by side and wrap, instead of one block per badge */
+table.dataTable .row-link.operation-link {
+    display: inline-block;
+    width: auto;
+    height: auto;
+}
+
+/* a fully deprecated path; the word is also in the link title and in visually hidden text */
+table.dataTable .row-link.deprecated {
+    text-decoration: line-through;
+    color: var(--layout-text-muted);
+}
+
 table.dataTable button.row-link {
     border-color: transparent;
     background-color: transparent;

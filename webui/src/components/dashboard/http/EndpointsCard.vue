@@ -10,7 +10,7 @@ import TagGroupHeading from '@/components/dashboard/TagGroupHeading.vue'
 
 const route = useRoute()
 const router = useRouter()
-const { format } = usePrettyDates()
+const { format, formatShort } = usePrettyDates()
 
 const props = defineProps({
     service: { type: Object as PropType<HttpService>, required: true },
@@ -84,18 +84,22 @@ function goToPath(path: HttpPath, openInNewTab = false){
         router.push(to)
     }
 }
-function lastRequest(path: HttpPath){
+function lastRequestTimestamp(path: HttpPath): number {
     let lastRequest = 0
     for (const op of path.operations) {
         if (op.metrics.request_timestamp > lastRequest) {
             lastRequest = op.metrics.request_timestamp
         }
     }
-
-    if (lastRequest == 0){
-        return '-'
-    }
-    return format(lastRequest)
+    return lastRequest
+}
+function lastRequest(path: HttpPath): string {
+    const timestamp = lastRequestTimestamp(path)
+    return timestamp == 0 ? '-' : formatShort(timestamp)
+}
+function lastRequestTitle(path: HttpPath): string | undefined {
+    const timestamp = lastRequestTimestamp(path)
+    return timestamp == 0 ? undefined : format(timestamp)
 }
 
 function requests(path: HttpPath){
@@ -159,14 +163,6 @@ function operationOrderValue(operation: HttpOperationInfo): number {
         default: return 20
     }
 }
-const hasDeprecated = computed(() => {
-    for (const p of filteredPaths.value) {
-        if (allOperationsDeprecated(p)) {
-            return true;
-        }
-    }
-    return false;
-})
 function operationTitle(operation: HttpOperationInfo): string {
     if (operation.errors && operation.errors.length > 0) {
         return `${operation.errors.map(x => x.message).join(' ')}`
@@ -195,19 +191,18 @@ function operationCssClass(operation: HttpOperationInfo): string {
                 <table class="table dataTable selectable" data-testid="endpoints"  aria-labelledby="paths">
                     <thead>
                         <tr>
-                            <th scope="col" class="text-left col-1">Operations</th>
+                            <th scope="col" class="text-left col-2">Operations</th>
                             <th scope="col" class="text-left">Path</th>
                             <th scope="col" class="text-left col-3">Summary</th>
-                            <th scope="col" class="text-center col-2">Last Request</th>
+                            <th scope="col" class="text-center col-1">Last Request</th>
                             <th scope="col" class="text-center col-1" title="Total requests / error responses">Req / Err</th>
-                            <th v-if="hasDeprecated" scope="col" class="text-left col-1">Warning</th>
                         </tr>
                     </thead>
                     <tbody v-for="group in groups" :key="group.heading ?? ''">
-                        <tag-group-heading v-if="group.heading" :heading="group.heading" :description="group.description" :columns="hasDeprecated ? 6 : 5" />
+                        <tag-group-heading v-if="group.heading" :heading="group.heading" :description="group.description" :columns="5" />
                         <tr v-for="path in group.rows" :key="path.path" @mouseup.left="goToPath(path)" @mousedown.middle="goToPath(path, true)">
                             <td>
-                                <router-link v-for="operation in operations(path)" :key="operation.method" @click.stop class="row-link" :to="route.httpOperation(props.service, path, operation)">
+                                <router-link v-for="operation in operations(path)" :key="operation.method" @click.stop class="row-link operation-link" :to="route.httpOperation(props.service, path, operation)">
                                     <span :title="operationTitle(operation)" class="badge operation me-1" :class="operationCssClass(operation)">
                                         {{ operation.method.toUpperCase() }} 
                                         <span class="bi bi-exclamation-triangle-fill yellow" style="vertical-align: middle;" v-if="operation.deprecated"></span>
@@ -217,22 +212,19 @@ function operationCssClass(operation: HttpOperationInfo): string {
                             </td>
                             <td>
                                 <pin-button class="float-end" :to="route.httpPath(props.service, path)" :label="path.path" />
-                                <router-link @click.stop class="row-link" data-row-target :to="route.httpPath(props.service, path)">
-                                    {{ path.path }}
+                                <router-link @click.stop class="row-link" :class="{ deprecated: allOperationsDeprecated(path) }" :title="allOperationsDeprecated(path) ? 'deprecated' : undefined" data-row-target :to="route.httpPath(props.service, path)">
+                                    {{ path.path }}<span v-if="allOperationsDeprecated(path)" class="visually-hidden"> deprecated</span>
                                 </router-link>
                             </td>
                             <td>
                                 <span v-if="path.summary">{{ path.summary }}</span>
                                 <span v-else-if="path.operations && path.operations.length === 1">{{ path.operations[0]?.summary }}</span>
                             </td>
-                            <td class="text-center">{{ lastRequest(path) }}</td>
+                            <td class="text-center text-nowrap" :title="lastRequestTitle(path)">{{ lastRequest(path) }}</td>
                             <td class="text-center">
                                 <span>{{ requests(path) }}</span>
                                 <span> / </span>
                                 <span v-bind:class="{'text-danger': errors(path) > 0}">{{ errors(path) }}</span>
-                            </td>
-                            <td v-if="hasDeprecated">
-                                <span v-if="allOperationsDeprecated(path)"><span class="bi bi-exclamation-triangle-fill yellow"></span> deprecated</span>
                             </td>
                         </tr>
                     </tbody>

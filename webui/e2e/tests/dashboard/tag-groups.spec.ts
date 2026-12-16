@@ -154,16 +154,16 @@ test.describe('Dashboard A-Z / By tag: HTTP', () => {
         // the first column holds the operation badges, which are links too: pick the links that start with a slash
         const rows = (i: number) => table.locator('tbody').nth(i).locator('a.row-link', { hasText: /^\s*\// })
         await expect(rows(0)).toHaveText(['/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'])
-        await expect(rows(1)).toHaveText(['/pet', '/pet/{petId}', '/pet/findByStatus'])
-        await expect(rows(2)).toHaveText(['/pet', '/pet/{petId}', '/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'])
+        await expect(rows(1)).toHaveText(['/pet deprecated', '/pet/{petId}', '/pet/findByStatus'])
+        await expect(rows(2)).toHaveText(['/pet deprecated', '/pet/{petId}', '/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'])
     })
 })
 
 test.describe('Dashboard A-Z / By tag: HTTP group heading width', () => {
-    // the Warning column is only there when a path is fully deprecated; the heading spans every column
+    // a fully deprecated path (Petstore) doesn't add a column: the heading always spans the 5 columns
     const services = [
-        { name: 'Books API (no Warning column)', path: '/dashboard/http/services/Books%20API', colspan: '5' },
-        { name: 'Swagger Petstore (with Warning column)', path: '/dashboard/http/services/Swagger%20Petstore', colspan: '6' },
+        { name: 'Books API', path: '/dashboard/http/services/Books%20API', colspan: '5' },
+        { name: 'Swagger Petstore (with a deprecated path)', path: '/dashboard/http/services/Swagger%20Petstore', colspan: '5' },
     ]
     for (const { name, path, colspan } of services) {
         test(`${name}: the group heading spans ${colspan} columns`, async ({ page }) => {
