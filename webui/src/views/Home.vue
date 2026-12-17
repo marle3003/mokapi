@@ -65,24 +65,24 @@ function showImage(evt: MouseEvent) {
           <div class="col-12 col-lg-6 px-0">
             
             <h1>The Open-Source Mock API Tool Across Protocols</h1>
-            <div class="badge-list mb-3" role="list" aria-label="Supported protocols">
+            <div class="badge-list mb-3" role="navigation" aria-label="Supported protocols">
               <router-link :to="{ path: '/http' }">
-                <span class="badge" aria-label="HTTP API Support">HTTP</span>
+                <span class="badge">HTTP</span>
               </router-link>
               <router-link :to="{ path: '/kafka' }">
-                <span class="badge" aria-label="Kafka Support">Kafka</span>
+                <span class="badge">Kafka</span>
               </router-link>
               <router-link :to="{ path: '/mqtt' }">
-                <span class="badge" aria-label="MQTT Support">MQTT</span>
+                <span class="badge">MQTT</span>
               </router-link>
               <router-link :to="{ path: '/websocket' }">
-                <span class="badge" aria-label="WebSocket Support">WebSocket</span>
+                <span class="badge">WebSocket</span>
               </router-link>
               <router-link :to="{ path: '/ldap' }">
-                <span class="badge" aria-label="LDAP Support">LDAP</span>
+                <span class="badge">LDAP</span>
               </router-link>
               <router-link :to="{ path: '/mail' }">
-                <span class="badge" aria-label="Email Support">SMTP / IMAP</span>
+                <span class="badge">SMTP / IMAP</span>
               </router-link>
             </div>            
             <p class="lead description">

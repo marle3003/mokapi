@@ -213,14 +213,16 @@ function isLast(breadcrumb: DocEntry[], index: number) {
 <style>
 main.has-sidebar {
   display: grid;
-  grid-template-columns: 290px auto;
+  grid-template-columns: 290px minmax(0, 1fr);
   grid-template-areas: "sd doc";
 }
 main.resources {
+  width: 100%;
   margin-inline: auto;
   max-width: 1200px;
 }
 main.resource-article {
+  width: 100%;
   margin-inline: auto;
   max-width: 750px;
 }
@@ -236,7 +238,9 @@ main.resource-article {
 }
 .doc-main {
   grid-area: doc;
+  width: auto;
   margin-left: 1rem;
+  margin-right: 0;
   padding-top: calc(1.5rem + var(--promo-height));
   padding-bottom: 3rem;
 }
@@ -400,7 +404,7 @@ pre {
 @media only screen and (max-width: 767.98px)  {
   main.has-sidebar {
     display: grid;
-    grid-template-columns: auto;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "doc";
   }
 
