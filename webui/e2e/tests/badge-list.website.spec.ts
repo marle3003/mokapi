@@ -99,3 +99,33 @@ for (const { path } of apiTypes) {
         })
     }
 }
+
+const protocolLinks = [
+    { href: '/http', label: 'HTTP' },
+    { href: '/kafka', label: 'Kafka' },
+    { href: '/mqtt', label: 'MQTT' },
+    { href: '/websocket', label: 'WebSocket' },
+    { href: '/ldap', label: 'LDAP' },
+    { href: '/mail', label: 'SMTP / IMAP' },
+]
+
+test('supported protocol links on /home are named by their visible text', async ({ page }) => {
+    await page.goto('/home')
+
+    const nav = page.getByRole('navigation', { name: 'Supported protocols', exact: true })
+    for (const { href, label } of protocolLinks) {
+        const link = nav.getByRole('link', { name: label, exact: true })
+        await expect(link).toBeVisible()
+        await expect(link).toHaveAttribute('href', href)
+    }
+    await expect(nav.locator('.badge[aria-label]')).toHaveCount(0)
+})
+
+test('supported protocols on /home are a named navigation landmark', async ({ page }) => {
+    await page.goto('/home')
+
+    const nav = page.getByRole('navigation', { name: 'Supported protocols', exact: true })
+    await expect(nav).toBeVisible()
+    await expect(nav.getByRole('link')).toHaveCount(protocolLinks.length)
+    await expect(page.locator('.hero-title [role="list"]')).toHaveCount(0)
+})
