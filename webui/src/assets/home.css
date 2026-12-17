@@ -20,9 +20,17 @@
 .home .hero-title {
   margin-top: 5rem;
 }
+@media only screen and (max-width: 991.98px)  {
+  .home section:has(> .container > .hero-title) {
+    padding-top: 2rem !important;
+  }
+  .home .hero-title, .home .hero-title h1 {
+    margin-top: 0;
+  }
+}
 @media only screen and (max-width: 600px)  {
-    .home  .hero-title {
-    margin-top: 1rem;
+  .home .hero-title h1 {
+    font-size: 1.9rem;
   }
 }
 .home .hero-title p {
