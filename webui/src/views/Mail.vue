@@ -73,12 +73,12 @@ function showImage(evt: MouseEvent) {
           <div class="col-12 col-lg-6">
             <h1>Fake SMTP Server for Testing</h1>
             <div class="badge-list mb-3" role="navigation" aria-label="API type navigation">
-              <a href="/http"><span class="badge bg-secondary" aria-label="Go to HTTP API page">HTTP</span></a>
-              <a href="/kafka"><span class="badge bg-secondary" aria-label="Go to Kafka API page">Kafka</span></a>
-              <a href="/mqtt"><span class="badge bg-secondary" aria-label="Go to MQTT API page">MQTT</span></a>
-              <a href="/websocket"><span class="badge bg-secondary" aria-label="Go to WebSocket API page">WebSocket</span></a>
-              <a href="/ldap"><span class="badge bg-secondary" aria-label="Go to LDAP API page">LDAP</span></a>
-              <span class="badge bg-primary" aria-current="page" aria-label="You are currently on the Email API page">Email</span>
+              <a href="/http"><span class="badge bg-secondary">HTTP</span></a>
+              <a href="/kafka"><span class="badge bg-secondary">Kafka</span></a>
+              <a href="/mqtt"><span class="badge bg-secondary">MQTT</span></a>
+              <a href="/websocket"><span class="badge bg-secondary">WebSocket</span></a>
+              <a href="/ldap"><span class="badge bg-secondary">LDAP</span></a>
+              <a href="/mail" aria-current="page"><span class="badge bg-primary">Email</span></a>
             </div>
             <p class="lead description">
               Test real-world email workflows safely and anywhere.

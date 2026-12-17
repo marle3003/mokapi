@@ -31,12 +31,12 @@ function showImage(evt: MouseEvent) {
           <div class="col-12 col-lg-6 px-0">
             <h1>Mock MQTT Topics with AsyncAPI</h1>
             <div class="badge-list mb-3" role="navigation" aria-label="API type navigation">
-              <a href="/http"><span class="badge bg-secondary" aria-label="Go to HTTP API page">HTTP</span></a>
-              <a href="/kafka"><span class="badge bg-secondary" aria-label="Go to Kafka API page">Kafka</span></a>
-              <span class="badge bg-primary" aria-current="page" aria-label="You are currently on the MQTT API page">MQTT</span>
-              <a href="/websocket"><span class="badge bg-secondary" aria-label="Go to WebSocket API page">WebSocket</span></a>
-              <a href="/ldap"><span class="badge bg-secondary" aria-label="Go to LDAP API page">LDAP</span></a>
-              <a href="/mail"><span class="badge bg-secondary" aria-label="Go to Email API page">Email</span></a>
+              <a href="/http"><span class="badge bg-secondary">HTTP</span></a>
+              <a href="/kafka"><span class="badge bg-secondary">Kafka</span></a>
+              <a href="/mqtt" aria-current="page"><span class="badge bg-primary">MQTT</span></a>
+              <a href="/websocket"><span class="badge bg-secondary">WebSocket</span></a>
+              <a href="/ldap"><span class="badge bg-secondary">LDAP</span></a>
+              <a href="/mail"><span class="badge bg-secondary">Email</span></a>
             </div>
             <p class="lead description">
               Simulate MQTT brokers, topics, and messages without running real devices or infrastructure.

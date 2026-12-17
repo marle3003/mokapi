@@ -37,3 +37,65 @@ test('protocol badges stay on one row, aligned with the heading, on desktop', as
     expect(new Set(badges.map((b) => b.top)).size).toBe(1)
     expect(badges[0].left).toBeCloseTo(await h1ContentLeft(page), 0)
 })
+
+async function apiTypeBadges(page: Page) {
+    return page.locator('[aria-label="API type navigation"] .badge').evaluateAll((badges) =>
+        badges.map((b) => {
+            const box = b.getBoundingClientRect()
+            const range = document.createRange()
+            range.selectNodeContents(b)
+            const text = range.getBoundingClientRect()
+            return {
+                label: b.textContent?.trim() ?? '',
+                selected: b.closest('a')?.getAttribute('aria-current') === 'page',
+                height: box.height,
+                textOffset: text.top - box.top,
+            }
+        })
+    )
+}
+
+const apiTypes = [
+    { path: '/http', label: 'HTTP' },
+    { path: '/kafka', label: 'Kafka' },
+    { path: '/mqtt', label: 'MQTT' },
+    { path: '/websocket', label: 'WebSocket' },
+    { path: '/ldap', label: 'LDAP' },
+    { path: '/mail', label: 'Email' },
+]
+
+for (const { path, label } of apiTypes) {
+    test(`API type links are named by their visible text and the current one is marked on ${path}`, async ({ page }) => {
+        await page.goto(path)
+
+        const nav = page.getByRole('navigation', { name: 'API type navigation' })
+        for (const type of apiTypes) {
+            const link = nav.getByRole('link', { name: type.label, exact: true })
+            await expect(link).toBeVisible()
+            await expect(link).toHaveAttribute('href', type.path)
+            if (type.label === label) {
+                await expect(link).toHaveAttribute('aria-current', 'page')
+            } else {
+                await expect(link).not.toHaveAttribute('aria-current', 'page')
+            }
+        }
+    })
+}
+
+for (const { path } of apiTypes) {
+    for (const width of [1280, 375]) {
+        test(`selected API type badge has the size and text alignment of the others on ${path} at ${width}px`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 })
+            await page.goto(path)
+
+            const badges = await apiTypeBadges(page)
+            const selected = badges.find((b) => b.selected)!
+            expect(selected, 'one badge is marked aria-current').toBeDefined()
+
+            for (const other of badges.filter((b) => !b.selected)) {
+                expect(selected.height, `height of ${selected.label} vs ${other.label}`).toBeCloseTo(other.height, 0)
+                expect(selected.textOffset, `text offset of ${selected.label} vs ${other.label}`).toBeCloseTo(other.textOffset, 0)
+            }
+        })
+    }
+}
