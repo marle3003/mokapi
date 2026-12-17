@@ -17,14 +17,24 @@
   background-color: var(--color-background);
 }
 
-header .navbar-collapse:not(.show) .nav-item .nav-link {
-  padding-top: 7px;
-  padding-bottom: 0px;
-}
-
-header .navbar-collapse.show .nav-item .nav-link {
+header .navbar-collapse .nav-item .nav-link {
   padding-top: 7px;
   padding-bottom: 7px;
+}
+
+/* the desktop navbar has no panel: the active underline sits at the bottom of the header */
+@media (min-width: 992px) {
+  header .navbar-collapse .nav-item .nav-link {
+    padding-bottom: 0;
+  }
+}
+
+/* the page behind the full-screen mobile menu must not scroll */
+@media (max-width: 991.98px) {
+  body:has(#navbar.show),
+  body:has(#navbar.collapsing) {
+    overflow: hidden;
+  }
 }
 
 header .navbar-collapse ul.dropdown-menu {

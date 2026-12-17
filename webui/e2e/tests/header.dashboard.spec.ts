@@ -1,4 +1,5 @@
 import { test, expect } from './models/fixture-dashboard'
+import type { Page } from '@playwright/test'
 
 test('header in dashboard', async ({ dashboard }) => {
     await dashboard.open()
@@ -18,4 +19,209 @@ test('header in dashboard', async ({ dashboard }) => {
     await test.step('version number', async() => {
         await expect(dashboard.header.version).toHaveText('v0.11.0')
     })
+})
+
+test.describe('mobile menu', () => {
+    test.use({ viewport: { width: 390, height: 844 } })
+
+    // Samples the first nav link on every animation frame, so the test sees the states Bootstrap
+    // passes through while the menu is opening or closing.
+    type NavLinkState = { collapsing: boolean, show: boolean, paddingBottom: string, height: number }
+    type NavLinkWindow = { navLinkStates: NavLinkState[], navLinkSampler: number }
+
+    async function recordNavLinkStates(page: Page) {
+        await page.locator('#navbar .nav-link').first().waitFor({ state: 'attached' })
+        await page.evaluate(() => {
+            const w = window as unknown as NavLinkWindow
+            w.navLinkStates = []
+            const link = document.querySelector('#navbar .nav-link')!
+            const sample = () => {
+                const navbar = document.getElementById('navbar')!
+                const style = getComputedStyle(link)
+                w.navLinkStates.push({
+                    collapsing: navbar.classList.contains('collapsing'),
+                    show: navbar.classList.contains('show'),
+                    paddingBottom: style.paddingBottom,
+                    height: link.getBoundingClientRect().height,
+                })
+                w.navLinkSampler = requestAnimationFrame(sample)
+            }
+            sample()
+        })
+    }
+
+    async function navLinkStates(page: Page) {
+        return page.evaluate(() => {
+            const w = window as unknown as NavLinkWindow
+            cancelAnimationFrame(w.navLinkSampler)
+            return w.navLinkStates
+        })
+    }
+
+    test('nav links keep their spacing while the menu opens', async ({ dashboard, page }) => {
+        await dashboard.open()
+        await recordNavLinkStates(page)
+
+        await page.locator('#navbar-toggler').click()
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+        await expect(page.locator('#navbar')).not.toHaveClass(/collapsing/)
+        const states = await navLinkStates(page)
+
+        const opening = states.filter(s => s.collapsing)
+        expect(opening.length, 'frames sampled while collapsing').toBeGreaterThan(0)
+        const open = states[states.length - 1]
+        for (const state of opening) {
+            expect(state.paddingBottom).toBe(open.paddingBottom)
+            expect(state.height).toBe(open.height)
+        }
+    })
+
+    test('nav links keep their spacing while the menu closes', async ({ dashboard, page }) => {
+        await dashboard.open()
+        await page.locator('#navbar-toggler').click()
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+        await expect(page.locator('#navbar')).not.toHaveClass(/collapsing/)
+        await recordNavLinkStates(page)
+
+        await page.locator('#navbar .nav-link', { hasText: 'Docs' }).click()
+        await expect(page.locator('#navbar')).not.toHaveClass(/show|collapsing/)
+        const states = await navLinkStates(page)
+
+        const open = states[0]
+        expect(open.paddingBottom).not.toBe('0px')
+        const closing = states.filter(s => s.collapsing || !s.show)
+        expect(closing.length, 'frames sampled while closing').toBeGreaterThan(0)
+        for (const state of closing) {
+            expect(state.paddingBottom).toBe(open.paddingBottom)
+        }
+    })
+
+    test('clicking the link of the current page closes the menu', async ({ page }) => {
+        // same route and query as the Dashboard link, so vue-router treats the click as no navigation
+        await page.goto('/dashboard?refresh=20')
+        await expect(page.locator('#navbar-toggler')).toBeVisible()
+        await page.locator('#navbar-toggler').click()
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+
+        await page.locator('#navbar .nav-link', { hasText: 'Dashboard' }).first().click()
+
+        await expect(page.locator('#navbar')).not.toHaveClass(/show/)
+        await expect(page.locator('#navbar-toggler')).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    test('navigating without a menu link closes the menu', async ({ dashboard, page }) => {
+        await dashboard.open()
+        await page.locator('#navbar-toggler').click()
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+
+        // keyboard shortcut "g h" opens the HTTP dashboard
+        await page.keyboard.press('g')
+        await page.keyboard.press('h')
+
+        await expect(page).toHaveURL(/\/dashboard\/http/)
+        await expect(page.locator('#navbar')).not.toHaveClass(/show|collapsing/)
+    })
+
+    test('a double click on the toggler does not break closing the menu with a link', async ({ dashboard, page }) => {
+        await dashboard.open()
+        // Bootstrap ignores the second click while the menu animates
+        await page.locator('#navbar-toggler').dblclick()
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+        await expect(page.locator('#navbar')).not.toHaveClass(/collapsing/)
+
+        await page.locator('#navbar .nav-link', { hasText: 'Docs' }).click()
+
+        await expect(page.locator('#navbar')).not.toHaveClass(/show|collapsing/)
+    })
+
+    test('menu toggler shows a focus ring when focused with the keyboard', async ({ dashboard, page }) => {
+        await dashboard.open()
+        const toggler = page.locator('#navbar-toggler')
+        for (let i = 0; i < 10 && !(await toggler.evaluate(el => el === document.activeElement)); i++) {
+            await page.keyboard.press('Tab')
+        }
+        await expect(toggler).toBeFocused()
+
+        await expect(toggler).not.toHaveCSS('box-shadow', 'none')
+    })
+
+    test('Escape closes the menu and returns focus to the toggler', async ({ dashboard, page }) => {
+        await dashboard.open()
+        await page.locator('#navbar-toggler').click()
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+        await page.locator('#navbar .nav-link').first().focus()
+
+        await page.keyboard.press('Escape')
+
+        await expect(page.locator('#navbar')).not.toHaveClass(/show|collapsing/)
+        await expect(page.locator('#navbar-toggler')).toBeFocused()
+    })
+
+    test('page behind the menu does not scroll while the menu is open', async ({ dashboard, page }) => {
+        await dashboard.open()
+        const overflow = () => page.evaluate(() => getComputedStyle(document.body).overflow)
+        expect(await overflow()).not.toBe('hidden')
+
+        await page.locator('#navbar-toggler').click()
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+        expect(await overflow()).toBe('hidden')
+
+        await page.locator('#navbar-toggler').click()
+        await expect(page.locator('#navbar')).not.toHaveClass(/show|collapsing/)
+        expect(await overflow()).not.toBe('hidden')
+    })
+
+    test('chapter chevron buttons have a name and reflect their state', async ({ dashboard, page }) => {
+        await dashboard.open()
+        await page.locator('#navbar-toggler').click()
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+
+        // top level chapters only, the nested ones are hidden until their chapter is open
+        const chevrons = page.locator('#navbar .navbar-nav > li > .chapter > div > button')
+        expect(await chevrons.count()).toBeGreaterThan(0)
+        for (const chevron of await chevrons.all()) {
+            await expect(chevron).toHaveAccessibleName(/^Toggle .+/)
+            const target = await chevron.getAttribute('aria-controls')
+            const isShown = await page.locator(`#${target}`).evaluate(el => el.classList.contains('show'))
+            await expect(chevron).toHaveAttribute('aria-expanded', String(isShown))
+        }
+        await expect(page.locator('#navbar [aria-labelledby^="btn"]')).toHaveCount(0)
+    })
+
+    test('clicking a chapter chevron keeps the menu open', async ({ dashboard, page }) => {
+        await dashboard.open()
+        await page.locator('#navbar-toggler').click()
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+
+        await page.locator('#navbar .chapter > div > button').first().click()
+
+        await expect(page.locator('#navbar')).toHaveClass(/show/)
+    })
+})
+
+test('theme button has an accessible name', async ({ dashboard, page }) => {
+    await dashboard.open()
+
+    await expect(page.getByRole('banner').getByRole('button', { name: /theme|light mode|dark mode/i })).toBeVisible()
+})
+
+test('theme button can be operated with the keyboard', async ({ dashboard, page }) => {
+    await dashboard.open()
+    const html = page.locator('html')
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+
+    const button = page.locator('#navbar .tools button.btn.icon').last()
+    await button.focus()
+    await expect(button).toBeFocused()
+    await page.keyboard.press('Enter')
+
+    await expect(html).toHaveAttribute('data-theme', 'light')
+})
+
+test('navbar is expanded without mobile panel styles at the lg breakpoint (992px)', async ({ dashboard, page }) => {
+    await page.setViewportSize({ width: 992, height: 800 })
+    await dashboard.open()
+
+    await expect(page.locator('#navbar-toggler')).toBeHidden()
+    await expect(page.locator('#navbar')).toHaveCSS('position', 'static')
 })

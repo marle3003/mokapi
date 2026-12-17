@@ -458,10 +458,10 @@ test.describe('hydration', () => {
         await expectAppMounted(page)
         await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
-        await visibleThemeIcon(page, 'Switch to light mode').click()
+        await visibleThemeIcon(page, 'dark').click()
 
         await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-        await expect(visibleThemeIcon(page, 'Switch to dark mode')).toBeVisible()
+        await expect(visibleThemeIcon(page, 'light')).toBeVisible()
     })
 
     // The project stores the dark theme in localStorage. The page is pre-rendered once for all
@@ -471,15 +471,15 @@ test.describe('hydration', () => {
 
         try {
             await page.goto('/docs/http/overview', { waitUntil: 'commit' })
-            await expect(visibleThemeIcon(page, 'Switch to light mode')).toBeVisible()
-            await expect(visibleThemeIcon(page, 'Switch to dark mode')).toHaveCount(0)
+            await expect(visibleThemeIcon(page, 'dark')).toBeVisible()
+            await expect(visibleThemeIcon(page, 'light')).toHaveCount(0)
             expect(await isAppMounted(page)).toBe(false)
 
             releaseScripts()
             await expectAppMounted(page)
 
-            await expect(visibleThemeIcon(page, 'Switch to light mode')).toBeVisible()
-            await expect(visibleThemeIcon(page, 'Switch to dark mode')).toHaveCount(0)
+            await expect(visibleThemeIcon(page, 'dark')).toBeVisible()
+            await expect(visibleThemeIcon(page, 'light')).toHaveCount(0)
         } finally {
             releaseScripts()
         }
@@ -572,9 +572,10 @@ async function holdScripts(page: Page): Promise<() => void> {
     return release
 }
 
-// The header has the tools twice (desktop and collapsed navbar), only one is visible
-function visibleThemeIcon(page: Page, title: 'Switch to light mode' | 'Switch to dark mode') {
-    return page.locator(`header span[title="${title}"]:visible`)
+// The header has the tools twice (desktop and collapsed navbar), only one is visible. The icon is
+// found by the theme it is shown in; the pre-rendered button has no tooltip for the theme yet.
+function visibleThemeIcon(page: Page, theme: 'light' | 'dark') {
+    return page.locator(`header .icon-in-${theme}-theme:visible`)
 }
 
 test('the demo dashboard still renders in the browser', async ({ page }) => {
