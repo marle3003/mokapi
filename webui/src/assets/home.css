@@ -36,11 +36,11 @@
 .home .hero-title img {
   max-width: 70%;
 }
-.home .hero-title .badge-list >:first-child {
-  margin-left: 1.5rem;
-}
-.home .hero-title .badge-list > a, .home .hero-title .badge-list > span{
-  margin-left: 0.5rem;
+.home .hero-title .badge-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0 1.5rem;
 }
 .home .hero-title .badge {
   background-color: rgb(8, 109, 215);
