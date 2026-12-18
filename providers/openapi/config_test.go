@@ -65,6 +65,28 @@ info:
 			},
 		},
 		{
+			name: "supported patch version 3.1.2",
+			data: `
+openapi: 3.1.2
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "supported patch version 3.2.1",
+			data: `
+openapi: 3.2.1
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
 			name: "simple valid config 2",
 			data: `
 openapi: 2
