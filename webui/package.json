@@ -67,7 +67,7 @@
     "eslint-plugin-vue": "10.12.1",
     "jsdom": "31.0.1",
     "npm-run-all2": "9.1.0",
-    "prettier": "3.10.1",
+    "prettier": "3.10.3",
     "sharp": "0.35.6",
     "svgo": "4.1.0",
     "typescript": "6.0.3",
