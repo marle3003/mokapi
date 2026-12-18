@@ -31,6 +31,11 @@ func ictNodes() []*Node {
 			Fake:       fakeWebsite,
 		},
 		{
+			Name:       "domain",
+			Attributes: []string{"domain", "domainName"},
+			Fake:       fakeDomain,
+		},
+		{
 			Name:       "role",
 			Attributes: []string{"role"},
 			Fake:       fakeRole,

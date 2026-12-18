@@ -35,6 +35,7 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(RequestUrlSuite))
 	suite.Run(t, new(EmailAddressSuite))
 	suite.Run(t, new(FakerLocationSuite))
+	suite.Run(t, new(FakerPersonSuite))
 	suite.Run(t, new(FakerContextSuite))
 	suite.Run(t, new(HttpValidateSuite))
 	suite.Run(t, new(HttpPatchSuite))

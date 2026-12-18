@@ -87,3 +87,60 @@ func TestEmailAddressProperty(t *testing.T) {
 		}
 	})
 }
+
+func TestFakeEmailDomain(t *testing.T) {
+	email := func(values map[string]any) string {
+		Seed(1234567)
+		r := &Request{Path: []string{"email"}, Schema: schematest.New("string"), Context: &Context{Values: values}}
+		v, err := New(r)
+		require.NoError(t, err)
+		return v.(string)
+	}
+	domainOfEmail := func(s string) string { return s[strings.LastIndex(s, "@")+1:] }
+
+	testcases := []struct {
+		name   string
+		values map[string]any
+		domain string
+	}{
+		{"company", map[string]any{"company": "Golden Helix"}, "goldenhelix.com"},
+		{"domain", map[string]any{"domain": "Example.org"}, "example.org"},
+		{"website", map[string]any{"website": "www.golden-helix.com"}, "golden-helix.com"},
+		{"website as url", map[string]any{"website": "https://www.golden-helix.com/x"}, "golden-helix.com"},
+		{"website wins over domain and company", map[string]any{"website": "a.com", "domain": "b.com", "company": "C"}, "a.com"},
+		{"domain wins over company", map[string]any{"domain": "b.com", "company": "C"}, "b.com"},
+		{"company without usable letters is ignored", map[string]any{"company": "&&"}, ""},
+		{"website without host is ignored", map[string]any{"website": "", "company": "Golden Helix"}, "goldenhelix.com"},
+		{"company of another type is ignored", map[string]any{"company": 12}, ""},
+	}
+	for _, tc := range testcases {
+		t.Run("without names, "+tc.name, func(t *testing.T) {
+			got := email(tc.values)
+			_, err := mail.ParseAddress(got)
+			require.NoError(t, err)
+			if tc.domain == "" {
+				require.Equal(t, "annalise.hermann@elliott.org", got, "unchanged")
+			} else {
+				require.Equal(t, tc.domain, domainOfEmail(got))
+			}
+		})
+
+		t.Run("with names, "+tc.name, func(t *testing.T) {
+			values := map[string]any{"firstname": "Laura", "lastname": "Keller"}
+			for k, v := range tc.values {
+				values[k] = v
+			}
+			got := email(values)
+			require.True(t, strings.HasPrefix(got, "laura.keller@"), got)
+			if tc.domain != "" {
+				require.Equal(t, tc.domain, domainOfEmail(got))
+			}
+		})
+	}
+
+	t.Run("without any source the person email is unchanged", func(t *testing.T) {
+		Seed(1234567)
+		withDomain := email(map[string]any{"firstname": "Laura", "lastname": "Keller"})
+		require.Equal(t, "laura.keller@central24-7.biz", withDomain)
+	})
+}

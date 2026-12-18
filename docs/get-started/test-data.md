@@ -160,6 +160,76 @@ Constraints in your schema win. Values from `enum` and `const` are used as they 
 generated value that doesn't fit `pattern`, `minLength` or `maxLength` is replaced as
 before. An `enum` on `country` doesn't change the country of the other properties.
 
+### Consistent People
+
+An email address, a company and a person's age belong together. Mokapi builds the email domain
+from the company or website of the same object and derives the birth date from the age, so an
+employee of "Golden Helix" doesn't get an address at a random domain, and a person who is
+34 years old doesn't have a birth date in 1962:
+
+```yaml
+schema:
+  type: object
+  properties:
+    firstName: { type: string }
+    lastName: { type: string }
+    company: { type: string }
+    email: { type: string }
+    birthDate: { type: string, format: date }
+    age: { type: integer, minimum: 18, maximum: 65 }
+    contact:
+      type: object
+      properties:
+        email: { type: string }
+```
+
+```json
+{
+  "firstName": "Anna",
+  "lastName": "Keller",
+  "company": "Golden Helix",
+  "email": "anna.keller@goldenhelix.com",
+  "birthDate": "1991-03-14",
+  "age": 35,
+  "contact": {
+    "email": "anna.keller@goldenhelix.com"
+  }
+}
+```
+
+The domain of an `email` comes from the first of these properties of the same object:
+
+| Property                                                       | Domain of the email                                       |
+|----------------------------------------------------------------|-----------------------------------------------------------|
+| `website`                                                      | The host of the website, `golden-helix.com`               |
+| `domain`, `domainName`                                         | The domain as it is                                       |
+| `company`, `organization`, `companyName`, `organizationName`   | The company name as a domain, `goldenhelix.com`           |
+
+For a company name, Mokapi removes diacritics, punctuation, spaces and a legal suffix such as
+`Inc`, `LLC`, `GmbH`, `AG`, `Ltd`, `Corp`, `Co`, `SA` or `BV`, and always adds `.com`. "Müller & Söhne GmbH"
+becomes `mullersohne.com`. A name with nothing usable left, such as "Inc", gives no domain, and the email
+keeps its random domain.
+
+If the object has a `firstName` and a `lastName`, the email is `firstname.lastname@domain`. Without
+them, the local part is random and only the domain follows the object. Only these names count,
+`url` and `dob` don't. A `url` can point anywhere, so it isn't used for the email.
+
+A nested object such as `contact` uses the company, website and domain of its parent, like it
+does for first and last names.
+
+If an object has both an age and a birth date, they always fit each other, whatever order the
+properties have. Mokapi generates the age first, so `minimum` and `maximum` of the age always
+hold, and picks a birth date that matches it. The birth date can be `birthDate`, `birthday`,
+`birth` or `dateOfBirth`, with `format: date` or `date-time` (without a format the date is
+used). Age and birth date are per object: the age of a parent doesn't change the birth date of
+a nested object, such as a `child`.
+
+Constraints in your schema win. Values from `enum` and `const` are used as they are. An `enum` on
+`website`, `domain` or `company` still sets the email domain, but a `const` doesn't, and a
+`const` or `enum` on `birthDate` doesn't change the age. A generated value that doesn't fit
+`pattern`, `minLength` or `maxLength` is replaced as before, and the email or birth date may
+then follow the discarded value.
+
 ## Declarative Formats in Schema
 
 Use standard OpenAPI formats to generate specific data types automatically. 
@@ -233,6 +303,11 @@ Placeholders such as `{city}`, `{zip}`, `{country}` and `{phone}` are generated 
 each other. They are not tied to the country of the object, so `{zip} {city}` can combine a
 zip code and a city from different countries. Use properties named `city`, `zipCode` and so on
 if the values must fit together (see [Consistent Locations](#consistent-locations)).
+
+The placeholders `{email}` and `{company}` are generated independently as well. They are not
+tied to the other values of the object, so `{email}` doesn't use the company or the name of the
+same object. Use properties named `email`, `company`, `firstName` and so on if the values must
+fit together (see [Consistent People](#consistent-people)).
 
 These placeholders are commonly used:
 

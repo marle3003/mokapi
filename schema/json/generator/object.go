@@ -73,6 +73,7 @@ func (r *resolver) resolveObject(req *Request) (*faker, error) {
 			if !inheritsLocation {
 				delete(req.Context.Values, locationKey)
 			}
+			delete(req.Context.Values, birthKey)
 			if hasLocationConsumer(fakes) {
 				locationOf(req)
 			}

@@ -89,6 +89,12 @@ is discarded with the object, so `billingAddress` and `shippingAddress` can diff
 node can read `r.context.values['$location']` to stay in the same country, and it is `undefined`
 as long as no node has picked a country.
 
+The built-in nodes `website`, `domain` and `company` (also used by `organization` and the
+`name` child of both) store their value in `context.values` under `website`, `domain` and
+`company`. The built-in `email` node reads them, in this order, to choose the domain of the
+address. A custom node can read the same keys, for example `r.context.values.company`. A nested
+object inherits these values from its parent.
+
 Values that a node stores under its own key, such as the `city` of an address, are
 inherited by nested objects as well. "One address per context" in the
 [example](#generate-addresses-for-your-own-country) below therefore means one address per

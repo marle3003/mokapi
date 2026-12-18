@@ -5,6 +5,7 @@ import (
 	"mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
 	"mokapi/sortedmap"
+	"net/mail"
 	"regexp"
 	"strings"
 	"testing"
@@ -1233,5 +1234,110 @@ func TestObject_Location(t *testing.T) {
 			_, err := New(req)
 			require.Error(t, err, "seed %v", seed)
 		}
+	})
+}
+
+func TestObject_EmailDomain(t *testing.T) {
+	str := func() *schema.Schema { return schematest.New("string") }
+	build := func(names ...string) *schema.Schema {
+		s := schematest.New("object", schematest.WithRequired(names...))
+		for _, name := range names {
+			schematest.WithProperty(name, str())(s)
+		}
+		return s
+	}
+	domainOfEmail := func(s string) string { return s[strings.LastIndex(s, "@")+1:] }
+
+	t.Run("website wins over domain and company in every order", func(t *testing.T) {
+		orders := [][]string{
+			{"email", "website", "domain", "company"},
+			{"website", "email", "domain", "company"},
+			{"company", "domain", "website", "email"},
+			{"company", "email", "domain", "website"},
+		}
+		for _, order := range orders {
+			t.Run(strings.Join(order, ","), func(t *testing.T) {
+				for seed := int64(1); seed <= 10; seed++ {
+					Seed(seed)
+					v, err := New(NewRequest(nil, build(order...), nil))
+					require.NoError(t, err)
+					obj := v.(map[string]any)
+					require.Equal(t, obj["website"], domainOfEmail(obj["email"].(string)), "%v", obj)
+				}
+			})
+		}
+	})
+
+	t.Run("domain wins over company", func(t *testing.T) {
+		for _, order := range [][]string{{"email", "company", "domain"}, {"domain", "company", "email"}} {
+			Seed(1)
+			v, err := New(NewRequest(nil, build(order...), nil))
+			require.NoError(t, err)
+			obj := v.(map[string]any)
+			require.Equal(t, obj["domain"], domainOfEmail(obj["email"].(string)), "%v", obj)
+		}
+	})
+
+	t.Run("company gives the domain, email listed first", func(t *testing.T) {
+		for seed := int64(1); seed <= 10; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, build("email", "company"), nil))
+			require.NoError(t, err)
+			obj := v.(map[string]any)
+			domain := domainFromCompany(obj["company"].(string))
+			require.Equal(t, domain, domainOfEmail(obj["email"].(string)), "%v", obj)
+		}
+	})
+
+	t.Run("organization and the name of a company give the domain", func(t *testing.T) {
+		for _, name := range []string{"organization", "companyName", "organizationName"} {
+			Seed(1)
+			v, err := New(NewRequest(nil, build("email", name), nil))
+			require.NoError(t, err)
+			obj := v.(map[string]any)
+			require.Equal(t, domainFromCompany(obj[name].(string)), domainOfEmail(obj["email"].(string)), "%v", obj)
+		}
+	})
+
+	t.Run("name, email and company sort without a circular dependency", func(t *testing.T) {
+		Seed(1)
+		v, err := New(NewRequest(nil, build("name", "email", "company"), nil))
+		require.NoError(t, err)
+		obj := v.(map[string]any)
+		require.Equal(t, domainFromCompany(obj["company"].(string)), domainOfEmail(obj["email"].(string)), "%v", obj)
+	})
+
+	t.Run("email with names and a company", func(t *testing.T) {
+		Seed(1)
+		v, err := New(NewRequest(nil, build("email", "firstName", "lastName", "company"), nil))
+		require.NoError(t, err)
+		obj := v.(map[string]any)
+		require.Equal(t,
+			strings.ToLower(obj["firstName"].(string))+"."+strings.ToLower(obj["lastName"].(string))+"@"+domainFromCompany(obj["company"].(string)),
+			obj["email"])
+	})
+
+	t.Run("nested email uses the company of the parent", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("company", str()),
+			schematest.WithProperty("contact", build("email")),
+			schematest.WithRequired("company", "contact"),
+		)
+		for seed := int64(1); seed <= 10; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			obj := v.(map[string]any)
+			email := obj["contact"].(map[string]any)["email"].(string)
+			require.Equal(t, domainFromCompany(obj["company"].(string)), domainOfEmail(email), "%v", obj)
+		}
+	})
+
+	t.Run("email without a source is a valid address", func(t *testing.T) {
+		Seed(1)
+		v, err := New(NewRequest(nil, build("email"), nil))
+		require.NoError(t, err)
+		_, err = mail.ParseAddress(v.(map[string]any)["email"].(string))
+		require.NoError(t, err)
 	})
 }
