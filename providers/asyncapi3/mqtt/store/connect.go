@@ -53,6 +53,11 @@ func (s *Store) connect(rw mqtt.MessageWriter, connect *mqtt.ConnectRequest, ctx
 		s.logRequest(reqLog, ConnectResponse{
 			ReasonCode: mqtt.ErrIdentifierRejected,
 		}, ctx)
+		// the server must close the connection after a CONNACK with a non-zero return code
+		// (MQTT 3.1.1 [MQTT-3.2.2-5]). ctx.ClientId is already empty, so no session is affected.
+		if ctx != nil {
+			ctx.Close()
+		}
 		return
 	}
 

@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"io"
 	"mokapi/engine/enginetest"
 	"mokapi/mqtt"
 	"mokapi/mqtt/mqtttest"
@@ -10,6 +11,7 @@ import (
 	"mokapi/runtime/monitor"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -45,6 +47,26 @@ func TestConnect(t *testing.T) {
 				})
 				res := rr.Message.Payload.(*mqtt.ConnectResponse)
 				require.Equal(t, mqtt.ErrIdentifierRejected, res.ReasonCode)
+			},
+		},
+		{
+			name: "MQTT 3.1.1 rejected clientId closes the connection",
+			test: func(t *testing.T, s *store.Store) {
+				rr := mqtttest.NewRecorder()
+				ctx, conn := mqtttest.NewTestClientContext()
+				defer conn.Close()
+
+				s.ServeMessage(rr, &mqtt.Message{
+					Payload: &mqtt.ConnectRequest{Version: 4},
+					Context: ctx,
+				})
+
+				require.Equal(t, mqtt.ErrIdentifierRejected, rr.Message.Payload.(*mqtt.ConnectResponse).ReasonCode)
+				// conn is the peer of the client connection: it reads EOF once the store closed it
+				// SetReadDeadline fails on a closed pipe, so its error is ignored. Read reports the state.
+				_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+				_, err := conn.Read(make([]byte, 1))
+				require.ErrorIs(t, err, io.EOF, "connection is still open after CONNACK with an error code")
 			},
 		},
 		{

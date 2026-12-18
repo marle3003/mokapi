@@ -327,6 +327,19 @@ func (suite *MqttSuite) TestConnectWithEmptyClientIdAndCleanSession() {
 	require.Equal(t, mqtt.SUBACK, res.Header.Type)
 }
 
+// TestConnectWithEmptyClientIdWithoutCleanSessionIsRejected verifies that an MQTT 3.1.1 client with a
+// zero-length client id and CleanSession=0 gets CONNACK 0x02 (identifier rejected) and that the
+// server closes the connection afterwards (MQTT 3.1.1 [MQTT-3.2.2-5]).
+func (suite *MqttSuite) TestConnectWithEmptyClientIdWithoutCleanSessionIsRejected() {
+	time.Sleep(2 * time.Second)
+
+	wire, ack := connectMqtt(suite.T(), 8883, 4, "", false, nil)
+
+	require.False(suite.T(), ack.Closed, "expected a CONNACK")
+	require.Equal(suite.T(), byte(0x02), ack.ReasonCode)
+	wire.requireClosed()
+}
+
 // TestConnectV5WithEmptyClientIdReturnsAssignedClientIdentifier verifies that an MQTT 5 client
 // with a zero-length client id learns the id chosen by the broker from the CONNACK (3.2.2.3.7).
 func (suite *MqttSuite) TestConnectV5WithEmptyClientIdReturnsAssignedClientIdentifier() {
