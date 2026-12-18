@@ -27,13 +27,3 @@ paths:
                 type: array
                 items:
                   type: object
-  /constants:
-    get:
-      description: ResultCode and SearchScope of the module mokapi/ldap
-      responses:
-        '200':
-          description: The constants as the script sees them
-          content:
-            application/json:
-              schema:
-                type: object

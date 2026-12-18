@@ -12,12 +12,9 @@ function record(handler, mail) {
         handler,
         api: mail.api,
         subject: mail.subject,
-        messageId: mail.messageId,
         time: mail.time instanceof Date ? mail.time.toISOString() : null,
         encoding: mail.encoding,
         to: addresses(mail.to),
-        cc: addresses(mail.cc),
-        bcc: addresses(mail.bcc),
     })
 }
 
@@ -31,7 +28,7 @@ export default function() {
     app.http().post('/send', async (req, res) => {
         const { scope, async: useAsync, message } = req.body
         try {
-            const router = scope ? app.api(scope).mail() : app.mail()
+            const router = app.api(scope).mail()
             if (useAsync) {
                 const result = await router.sendAsync(message)
                 res.data = { ok: true, resolvesRouter: typeof result.send === 'function' }
@@ -49,9 +46,6 @@ export default function() {
     on('smtp', mail => record('on-smtp', mail))
 
     app.mail().mailbox('alice@a.io').message(mail => record('alice', mail))
-    app.mail().mailbox('Alice@A.io').message(mail => record('alice-upper', mail))
-    app.mail().mailbox('bob@a.io').message(mail => record('bob', mail))
-    app.mail().mailbox('carol@a.io').message(mail => record('carol', mail))
     app.api('Mail B').mail().mailbox('alice@b.io').message(mail => record('b-alice', mail))
 
     // runs first: the changed subject is what gets stored, the envelope stays

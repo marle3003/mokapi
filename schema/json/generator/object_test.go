@@ -802,6 +802,7 @@ func TestObject_NestedObjectsAndContext(t *testing.T) {
 		v, err := New(&Request{Schema: schematest.New("object",
 			schematest.WithProperty("firstName", str()),
 			schematest.WithProperty("lastName", str()),
+			schematest.WithProperty("email", str()),
 			schematest.WithProperty("friends", schematest.New("array",
 				schematest.WithItems("object",
 					schematest.WithProperty("firstName", str()),
@@ -809,11 +810,12 @@ func TestObject_NestedObjectsAndContext(t *testing.T) {
 					schematest.WithProperty("email", str()),
 					schematest.WithRequired("firstName", "lastName", "email")),
 				schematest.WithMinItems(3), schematest.WithMaxItems(3))),
-			schematest.WithRequired("firstName", "lastName", "friends"),
+			schematest.WithRequired("firstName", "lastName", "email", "friends"),
 		)})
 
 		require.NoError(t, err)
 		obj := v.(map[string]any)
+		emailMatchesName(t, obj)
 		names := map[string]bool{obj["firstName"].(string) + " " + obj["lastName"].(string): true}
 		for _, f := range obj["friends"].([]any) {
 			friend := f.(map[string]any)

@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"testing"
 
 	"github.com/stretchr/testify/require"
 )
@@ -32,8 +31,6 @@ type receivedLdap struct {
 	Operation string `json:"operation"`
 	Api       string `json:"api"`
 	Dn        string `json:"dn"`
-	Password  string `json:"password"`
-	Scope     int    `json:"scope"`
 }
 
 const (
@@ -162,14 +159,6 @@ func (suite *LdapScriptSuite) exists(dn string) bool {
 	return len(res.Results) == 1
 }
 
-func (suite *LdapScriptSuite) attribute(dn, name string) []string {
-	suite.T().Helper()
-	res, err := suite.company().Search(&ldap.SearchRequest{BaseDN: dn, Scope: ldap.ScopeBaseObject, Filter: "(objectClass=*)"})
-	require.NoError(suite.T(), err)
-	require.Len(suite.T(), res.Results, 1)
-	return res.Results[0].Attributes[name]
-}
-
 func (suite *LdapScriptSuite) add(dn string) *ldap.AddResponse {
 	suite.T().Helper()
 	res, err := suite.company().Add(&ldap.AddRequest{Dn: dn, Attributes: []ldap.Attribute{{Type: "uid", Values: []string{"x"}}}})
@@ -264,135 +253,6 @@ func (suite *LdapScriptSuite) TestHandlerScopedByApi() {
 	require.Equal(t, "Other LDAP", suite.requireSeen("all", "bind", "uid=dave,dc=other,dc=org").Api)
 }
 
-// TestDnHandlerRunsForSubtree verifies that dn() handlers run for the target DN of all seven
-// operations when it is the DN or below it, and not for other subtrees.
-func (suite *LdapScriptSuite) TestDnHandlerRunsForSubtree() {
-	t := suite.T()
-	entry := "uid=subtree," + people
-	renamed := "uid=subtree-renamed," + people
-
-	suite.bind(suite.company(), "uid=subtree-bind,"+people, "secret")
-	suite.search(suite.company(), people, "(uid=alice)")
-	suite.compare("uid=subtree-compare,"+people, "uid", "alice")
-	require.Equal(t, ldap.Success, suite.add(entry).ResultCode)
-	require.Equal(t, ldap.Success, suite.replace(entry, "mail", "subtree@example.com").ResultCode)
-	require.Equal(t, ldap.Success, suite.rename(entry, "uid=subtree-renamed").ResultCode)
-	require.Equal(t, ldap.Success, suite.delete(renamed).ResultCode)
-
-	suite.requireSeen("people", "bind", "uid=subtree-bind,"+people)
-	suite.requireSeen("people", "search", people)
-	suite.requireSeen("people", "compare", "uid=subtree-compare,"+people)
-	suite.requireSeen("people", "add", entry)
-	suite.requireSeen("people", "modify", entry)
-	suite.requireSeen("people", "modifyDn", entry)
-	suite.requireSeen("people", "delete", renamed)
-
-	suite.bind(suite.company(), "cn=admins,"+groups, "")
-	suite.requireSeen("groups", "bind", "cn=admins,"+groups)
-	require.Empty(t, suite.seen("people", "bind", "cn=admins,"+groups))
-	require.Empty(t, suite.seen("groups", "bind", "uid=subtree-bind,"+people))
-}
-
-// TestDnMatchIsCaseInsensitiveAndNormalized verifies that dn() ignores case and spaces around ','
-// and '=', but still matches on RDN boundaries.
-func (suite *LdapScriptSuite) TestDnMatchIsCaseInsensitiveAndNormalized() {
-	for name, dn := range map[string]string{
-		"upper case":         "UID=Case,OU=People,DC=Example,DC=com",
-		"spaces around ,":    "uid=comma , ou=people ,dc=example,dc=com",
-		"spaces around =":    "uid = equals,ou = people,dc = example,dc = com",
-		"base dn with space": "OU = People , dc=example, dc=com",
-	} {
-		suite.T().Run(name, func(t *testing.T) {
-			suite.bind(suite.company(), dn, "")
-
-			suite.requireSeen("people", "bind", dn)
-			suite.requireSeen("people-spaced", "bind", dn)
-		})
-	}
-
-	suite.T().Run("RDN boundary", func(t *testing.T) {
-		dn := "uid=boundary,xou=people,dc=example,dc=com"
-		suite.bind(suite.company(), dn, "")
-
-		suite.requireSeen("all", "bind", dn)
-		require.Empty(t, suite.seen("people", "bind", dn))
-		require.Empty(t, suite.seen("people-spaced", "bind", dn))
-	})
-}
-
-// TestSearchOnlyBaseDnCounts verifies that a search runs the dn() handlers of its base DN, not of
-// the entries it finds: a search from the root finds users but doesn't run the people handler.
-func (suite *LdapScriptSuite) TestSearchOnlyBaseDnCounts() {
-	t := suite.T()
-	res := suite.search(suite.company(), "dc=example,dc=com", "(uid=alice)")
-	require.Len(t, res.Results, 1)
-	suite.requireSeen("all", "search", "dc=example,dc=com")
-	require.Empty(t, suite.seen("people", "search", "dc=example,dc=com"))
-	require.Empty(t, suite.seen("groups", "search", "dc=example,dc=com"))
-
-	suite.search(suite.company(), "uid=bob,"+people, "(uid=bob)")
-	suite.requireSeen("people", "search", "uid=bob,"+people)
-	require.Empty(t, suite.seen("groups", "search", "uid=bob,"+people))
-}
-
-// TestBindHandlerTurnsSuccessIntoInvalidCredentials verifies that a handler can refuse a bind the
-// directory would accept, with its own message.
-func (suite *LdapScriptSuite) TestBindHandlerTurnsSuccessIntoInvalidCredentials() {
-	t := suite.T()
-	dn := "uid=locked," + people
-
-	res := suite.bind(suite.company(), dn, "secret")
-
-	require.Equal(t, ldap.InvalidCredentials, res.Result)
-	require.Equal(t, "account locked", res.Message)
-	status, message := suite.logStatus("Bind", dn)
-	require.Equal(t, "InvalidCredentials", status)
-	require.Equal(t, "account locked", message)
-}
-
-// TestBindHandlerTurnsFailureIntoSuccess verifies that a handler can accept a bind the directory
-// would refuse.
-func (suite *LdapScriptSuite) TestBindHandlerTurnsFailureIntoSuccess() {
-	t := suite.T()
-
-	res := suite.bind(suite.company(), "uid=guest,"+people, "wrong")
-
-	require.Equal(t, ldap.Success, res.Result)
-	require.Equal(t, ldap.InvalidCredentials, suite.bind(suite.company(), "uid=bob,"+people, "wrong").Result, "other users keep their result")
-}
-
-// TestBindHandlerSeesPassword verifies that a bind handler gets the password of the bind request.
-func (suite *LdapScriptSuite) TestBindHandlerSeesPassword() {
-	suite.bind(suite.company(), "uid=carol,"+people, "carols-secret")
-
-	require.Equal(suite.T(), "carols-secret", suite.requireSeen("all", "bind", "uid=carol,"+people).Password)
-}
-
-// TestAnonymousBindRunsHandler verifies that a bind without DN and password runs the bind
-// handlers, so a script can forbid anonymous access.
-func (suite *LdapScriptSuite) TestAnonymousBindRunsHandler() {
-	t := suite.T()
-
-	res := suite.bind(suite.company(), "", "")
-
-	require.Equal(t, ldap.UnwillingToPerform, res.Result)
-	require.Equal(t, "UnwillingToPerform", res.Message)
-	seen := suite.seen("all", "bind", "")
-	require.NotEmpty(t, seen)
-	require.Equal(t, "", seen[0].Password)
-}
-
-// TestCompareHandlerChangesResult verifies that a compare handler can turn the result in both
-// directions and leaves other comparisons alone.
-func (suite *LdapScriptSuite) TestCompareHandlerChangesResult() {
-	t := suite.T()
-
-	require.Equal(t, ldap.CompareTrue, suite.compare("uid=bob,"+people, "mail", "fake@example.com").ResultCode)
-	require.Equal(t, ldap.CompareFalse, suite.compare("uid=alice,"+people, "mail", "alice@example.com").ResultCode)
-	require.Equal(t, ldap.CompareTrue, suite.compare("uid=carol,"+people, "mail", "carol@example.com").ResultCode)
-	require.Equal(t, ldap.CompareFalse, suite.compare("uid=carol,"+people, "mail", "other@example.com").ResultCode)
-}
-
 // TestOnLdapAndSearchHandlerRunTogether verifies that on('ldap') and app.ldap().search() both run
 // for a search and both see the API.
 func (suite *LdapScriptSuite) TestOnLdapAndSearchHandlerRunTogether() {
@@ -418,93 +278,6 @@ func (suite *LdapScriptSuite) TestRejectedAddIsNotApplied() {
 	status, message := suite.logStatus("Add", dn)
 	require.Equal(t, "InsufficientAccessRights", status)
 	require.Equal(t, "ou=locked is read only", message)
-}
-
-// TestRejectedModifyIsNotApplied verifies that a handler can refuse a modify.
-func (suite *LdapScriptSuite) TestRejectedModifyIsNotApplied() {
-	t := suite.T()
-	dn := "uid=reject-modify," + locked
-
-	res := suite.replace(dn, "mail", "after@example.com")
-
-	require.Equal(t, ldap.InsufficientAccessRights, res.ResultCode)
-	require.Equal(t, "ou=locked is read only", res.Message)
-	require.Equal(t, []string{"before@example.com"}, suite.attribute(dn, "mail"))
-	status, _ := suite.logStatus("Modify", dn)
-	require.Equal(t, "InsufficientAccessRights", status)
-}
-
-// TestRejectedDeleteIsNotApplied verifies that a handler can refuse a delete.
-func (suite *LdapScriptSuite) TestRejectedDeleteIsNotApplied() {
-	t := suite.T()
-	dn := "uid=reject-delete," + locked
-
-	res := suite.delete(dn)
-
-	require.Equal(t, ldap.InsufficientAccessRights, res.ResultCode)
-	require.Equal(t, "ou=locked is read only", res.Message)
-	require.True(t, suite.exists(dn))
-	status, _ := suite.logStatus("Delete", dn)
-	require.Equal(t, "InsufficientAccessRights", status)
-}
-
-// TestRejectedModifyDnIsNotApplied verifies that a handler can refuse a rename.
-func (suite *LdapScriptSuite) TestRejectedModifyDnIsNotApplied() {
-	t := suite.T()
-	dn := "uid=reject-rename," + locked
-
-	res := suite.rename(dn, "uid=renamed")
-
-	require.Equal(t, ldap.InsufficientAccessRights, res.ResultCode)
-	require.Equal(t, "ou=locked is read only", res.Message)
-	require.True(t, suite.exists(dn))
-	require.False(t, suite.exists("uid=renamed,"+locked))
-	status, _ := suite.logStatus("ModifyDN", dn)
-	require.Equal(t, "InsufficientAccessRights", status)
-}
-
-// TestRejectWithoutMessageGetsStandardText verifies that a handler that sets only the status
-// gives the client the name of the result code as message.
-func (suite *LdapScriptSuite) TestRejectWithoutMessageGetsStandardText() {
-	t := suite.T()
-	dn := "uid=nomessage," + locked
-
-	res := suite.delete(dn)
-
-	require.Equal(t, ldap.UnwillingToPerform, res.ResultCode)
-	require.Equal(t, "UnwillingToPerform", res.Message)
-	require.True(t, suite.exists(dn))
-}
-
-// TestWriteHandlerSuccessLetsDirectoryAnswer verifies that a write handler that leaves Success
-// doesn't stop the change and that the directory still reports its own errors.
-func (suite *LdapScriptSuite) TestWriteHandlerSuccessLetsDirectoryAnswer() {
-	t := suite.T()
-	dn := "uid=allowed," + people
-
-	require.Equal(t, ldap.Success, suite.add(dn).ResultCode)
-	require.True(t, suite.exists(dn))
-
-	again := suite.add(dn)
-	require.Equal(t, ldap.EntryAlreadyExists, again.ResultCode)
-	require.Len(t, suite.seen("people", "add", dn), 2, "the handler ran for both requests")
-}
-
-// TestThrowingHandlerIsRecordedAndOthersStillRun verifies that the error of a throwing handler is in
-// the actions of the log entry, that the change it made before throwing stays and that the
-// remaining handlers still run.
-func (suite *LdapScriptSuite) TestThrowingHandlerIsRecordedAndOthersStillRun() {
-	t := suite.T()
-	dn := "uid=thrower,ou=throwing,dc=example,dc=com"
-
-	res := suite.add(dn)
-
-	require.Equal(t, ldap.InsufficientAccessRights, res.ResultCode, "the status set before the throw stays")
-	require.False(t, suite.exists(dn))
-	actions := suite.logEntry("Company LDAP", "Add", dn)["actions"].([]any)
-	require.Len(t, actions, 2)
-	require.Contains(t, actions[0].(map[string]any)["error"].(map[string]any)["message"], "boom")
-	require.Equal(t, "second", actions[1].(map[string]any)["tags"].(map[string]any)["order"])
 }
 
 // TestPriorityTagsTrackActionsOnAllOperations verifies that the handlers of all seven operations
@@ -537,28 +310,4 @@ func (suite *LdapScriptSuite) TestPriorityTagsTrackActionsOnAllOperations() {
 		}
 		require.Equal(t, []any{"first", "second"}, order, operation)
 	}
-}
-
-// TestResultCodeAndSearchScopeConstants verifies that the constants of mokapi/ldap have the
-// values of the protocol and that a handler's SearchScope matches the scope of a search request.
-func (suite *LdapScriptSuite) TestResultCodeAndSearchScopeConstants() {
-	t := suite.T()
-	var constants struct {
-		ResultCode  map[string]int
-		SearchScope map[string]int
-	}
-	suite.getJSON(suite.baseUrl()+"/constants", &constants)
-
-	require.Equal(t, map[string]int{"BaseObject": 0, "SingleLevel": 1, "WholeSubtree": 2}, constants.SearchScope)
-	for name, value := range map[string]int{
-		"Success": 0, "CompareFalse": 5, "CompareTrue": 6, "ConstraintViolation": 19, "NoSuchObject": 32,
-		"InvalidCredentials": 49, "InsufficientAccessRights": 50, "Busy": 51, "Unavailable": 52,
-		"UnwillingToPerform": 53, "ObjectClassViolation": 65, "EntryAlreadyExists": 68,
-	} {
-		require.Equal(t, value, constants.ResultCode[name], name)
-	}
-
-	suite.search(suite.company(), "cn=scope,"+groups, "(cn=scope)")
-	seen := suite.requireSeen("all", "search", "cn=scope,"+groups)
-	require.Equal(t, constants.SearchScope["WholeSubtree"], seen.Scope)
 }

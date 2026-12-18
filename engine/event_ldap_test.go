@@ -146,3 +146,26 @@ func TestLdapEventDispatcher_HandlerGetsRequestAndResponse(t *testing.T) {
 	require.Len(t, actions, 1)
 	require.Equal(t, int64(ldap.InvalidCredentials), event.Response.(*common.LdapResponse).Status)
 }
+
+func TestLdapEventDispatcher_FailingHandlerIsRecordedAndOthersRun(t *testing.T) {
+	d := &engine.LdapEventDispatcher{}
+	d.Register("failing", &engine.LdapEventHandler{
+		Filter: common.LdapFilter{Operation: common.LdapBind},
+		Args:   common.EventArgs{Priority: 10},
+		Execute: func(*common.EventContext) (bool, error) {
+			return false, fmt.Errorf("boom")
+		},
+	})
+	d.Register("next", &engine.LdapEventHandler{
+		Filter:  common.LdapFilter{Operation: common.LdapBind},
+		Args:    common.EventArgs{Tags: map[string]string{"name": "next"}},
+		Execute: func(*common.EventContext) (bool, error) { return true, nil },
+	})
+
+	actions := d.EmitLdap(ldapEvent("", common.LdapBind, "cn=bob"))
+
+	require.Len(t, actions, 2)
+	require.Contains(t, actions[0].Error.Message, "boom")
+	require.Nil(t, actions[1].Error)
+	require.Equal(t, map[string]string{"name": "next"}, actions[1].Tags)
+}

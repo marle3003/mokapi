@@ -129,6 +129,8 @@ func TestMailClient_Send(t *testing.T) {
 			args: &common.MailSendArgs{Message: newMessage("bob@example.com", "carol@example.com")},
 			test: func(t *testing.T, app *runtime.App, err error) {
 				require.EqualError(t, err, "ambiguous mail API: recipients have mailboxes in 'A', 'B'. Use app.api('...').mail() to choose the mail API")
+				require.Equal(t, 0, inboxSize(t, app, "A", "bob@example.com"), "nothing is delivered")
+				require.Equal(t, 0, inboxSize(t, app, "B", "carol@example.com"), "nothing is delivered")
 			},
 		},
 		{
@@ -252,12 +254,13 @@ func TestMailClient_Send_EmitsEventWithApiAndEnvelope(t *testing.T) {
 	})
 
 	msg := newMessage("bob@example.com")
+	msg.Cc = []smtp.Address{{Address: "dave@example.com"}}
 	msg.Bcc = []smtp.Address{{Address: "carol@example.com"}}
 	err := engine.NewMailClient(app, emitter).Send(&common.MailSendArgs{Message: msg})
 
 	require.NoError(t, err)
 	require.Equal(t, "A", got.Api)
-	require.Equal(t, []string{"bob@example.com", "carol@example.com"}, got.Recipients)
+	require.Equal(t, []string{"bob@example.com", "dave@example.com", "carol@example.com"}, got.Recipients)
 }
 
 func TestMailClient_Send_ConfigRemovedWhileScriptIsRunning(t *testing.T) {
