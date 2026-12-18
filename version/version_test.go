@@ -88,7 +88,31 @@ func TestVersion(t *testing.T) {
 			s:    "1.1.0",
 			test: func(t *testing.T, v Version) {
 				require.True(t, v.IsSupported(New("1.1.0")))
-				require.False(t, v.IsSupported(New("1.1.1")))
+				require.True(t, v.IsSupported(New("1.1.1")))
+				require.False(t, v.IsSupported(New("1.2.0")))
+				require.False(t, v.IsSupported(New("2.1.0")))
+				require.False(t, v.IsSupported())
+			},
+		},
+		{
+			name: "IsSupported patch version of a minor version entry",
+			s:    "1.1.9",
+			test: func(t *testing.T, v Version) {
+				require.True(t, v.IsSupported(New("1.0"), New("1.1")))
+			},
+		},
+		{
+			name: "short form",
+			s:    "3.1",
+			test: func(t *testing.T, v Version) {
+				require.Equal(t, "3.1.0", v.String())
+			},
+		},
+		{
+			name: "pre-release suffix",
+			s:    "3.1.0-rc0",
+			test: func(t *testing.T, v Version) {
+				require.Equal(t, "3.1.0", v.String())
 			},
 		},
 	}

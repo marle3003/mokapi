@@ -27,6 +27,7 @@ func (suite *OpenApiPatchVersionsSuite) TestOpenApiPatchVersionsAreMocked() {
 	}{
 		{version: "3.1.2", url: "http://localhost:18120/hello"},
 		{version: "3.2.1", url: "http://localhost:18121/hello"},
+		{version: "3.2.7", url: "http://localhost:18122/hello"},
 	}
 
 	for _, tc := range testdata {
@@ -38,4 +39,13 @@ func (suite *OpenApiPatchVersionsSuite) TestOpenApiPatchVersionsAreMocked() {
 				}))
 		})
 	}
+}
+
+// TestOpenApiUnknownMinorVersionIsNotMocked verifies that a document with a minor version
+// Mokapi doesn't support is rejected, while a document with an unknown patch version is served.
+func (suite *OpenApiPatchVersionsSuite) TestOpenApiUnknownMinorVersionIsNotMocked() {
+	try.GetRequest(suite.T(), "http://localhost:18122/hello", nil, try.HasStatusCode(http.StatusOK))
+
+	_, err := http.Get("http://localhost:18123/hello")
+	assert.Error(suite.T(), err, "openapi 3.3.0 must not be mocked")
 }

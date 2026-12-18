@@ -56,7 +56,7 @@ specifically for local development and CI/CD pipelines.
 
 Mokapi integrates with the existing MQTT ecosystem and supports modern industry standards:
 
-**AsyncAPI specifications**: Full support for both version 2.x and version 3.0.
+**AsyncAPI specifications**: AsyncAPI 2.0 to 2.6 and 3.0 to 3.1, any patch version. Other versions are rejected with `not supported version`.
 
 **Schema formats**: Built-in validation for JSON Schema.
 

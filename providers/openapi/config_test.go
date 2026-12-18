@@ -87,6 +87,61 @@ info:
 			},
 		},
 		{
+			name: "unknown patch version 3.2.7",
+			data: `
+openapi: 3.2.7
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "unknown patch version 3.0.9",
+			data: `
+openapi: 3.0.9
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "unknown patch version 3.1.0-rc0",
+			data: `
+openapi: 3.1.0-rc0
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "unknown minor or major version 3.3.0",
+			data: `
+openapi: 3.3.0
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.EqualError(t, err, "not supported version: 3.3.0")
+			},
+		},
+		{
+			name: "unknown minor or major version 4.0.0",
+			data: `
+openapi: 4.0.0
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.EqualError(t, err, "not supported version: 4.0.0")
+			},
+		},
+		{
 			name: "simple valid config 2",
 			data: `
 openapi: 2

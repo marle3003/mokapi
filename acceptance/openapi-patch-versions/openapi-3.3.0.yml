@@ -1,0 +1,18 @@
+openapi: 3.3.0
+info:
+  title: OpenAPI 3.3.0
+  version: 1.0.0
+servers:
+  - url: http://localhost:18123
+paths:
+  /hello:
+    get:
+      responses:
+        '200':
+          description: Greeting
+          content:
+            application/json:
+              schema:
+                type: object
+              example:
+                message: hello

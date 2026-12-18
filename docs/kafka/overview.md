@@ -67,7 +67,7 @@ lightweight, stable broker designed specifically for local development and CI/CD
 Mokapi integrates seamlessly into the existing ecosystem, supporting modern industry standards:
 
 - **AsyncAPI Specifications**:  
-  Full support for both Version 2.x and Version 3.x.
+  AsyncAPI 2.0 to 2.6 and 3.0 to 3.1, any patch version. Other versions are rejected with `not supported version`.
 - **Schema Formats**:  
   Built-in validation for JSON Schema and Avro.
 - **Kafka Protocol**:  

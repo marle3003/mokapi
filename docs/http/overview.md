@@ -35,7 +35,7 @@ That's it! Mokapi automatically generates realistic data based on your OpenAPI s
 By the end of this guide, you'll know how to:
 - Launch a mock HTTP API using an OpenAPI specification
 - Customize responses with Mokapi Scripts
-- Work with both OpenAPI 3.0 and Swagger 2.0 specifications
+- Work with OpenAPI 3.0, 3.1 and 3.2 (any patch version) and Swagger 2.0 specifications
 - Simulate different API scenarios for testing
 
 ## Prerequisites
@@ -43,7 +43,7 @@ By the end of this guide, you'll know how to:
 Before you start, make sure you have:
 
 - Mokapi installed on your system ([installation guide](/docs/get-started/installation.md))
-- An OpenAPI 3.0 or Swagger 2.0 specification file (or URL)
+- An OpenAPI (3.0, 3.1 or 3.2) or Swagger 2.0 specification file (or URL)
 - For custom scripts, basic TypeScript or JavaScript knowledge
 
 ## Basic Usage

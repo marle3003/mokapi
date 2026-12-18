@@ -17,16 +17,9 @@ import (
 
 var (
 	supportedVersions = []version.Version{
-		version.New("3.0.0"),
-		version.New("3.0.1"),
-		version.New("3.0.2"),
-		version.New("3.0.3"),
-		version.New("3.0.4"),
-		version.New("3.1.0"),
-		version.New("3.1.1"),
-		version.New("3.1.2"),
-		version.New("3.2.0"),
-		version.New("3.2.1"),
+		version.New("3.0"),
+		version.New("3.1"),
+		version.New("3.2"),
 	}
 
 	//go:embed schema.yaml

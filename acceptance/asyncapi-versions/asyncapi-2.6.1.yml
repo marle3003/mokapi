@@ -1,0 +1,14 @@
+asyncapi: 2.6.1
+info:
+  title: AsyncAPI 2.6.1
+  version: 1.0.0
+servers:
+  mokapi:
+    url: localhost:0
+    protocol: mqtt
+channels:
+  sensors/temperature:
+    publish:
+      message:
+        payload:
+          type: string

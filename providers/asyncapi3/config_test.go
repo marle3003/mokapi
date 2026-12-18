@@ -930,3 +930,29 @@ components:
 	require.Empty(t, c.Operations)
 	require.Empty(t, c.Parameters)
 }
+
+func TestConfig_Validate(t *testing.T) {
+	testcases := []struct {
+		version string
+		err     string
+	}{
+		{version: "3.0.0"},
+		{version: "3.0"},
+		{version: "3.1.4"},
+		{version: "3.1.0-rc0"},
+		{version: "3.2.0", err: "not supported version: 3.2.0"},
+		{version: "2.6.0", err: "not supported version: 2.6.0"},
+		{version: "", err: "no version defined"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.version, func(t *testing.T) {
+			err := (&asyncapi3.Config{Version: tc.version}).Validate()
+			if tc.err == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.err)
+			}
+		})
+	}
+}
