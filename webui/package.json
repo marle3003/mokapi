@@ -65,7 +65,7 @@
     "@vue/tsconfig": "0.9.1",
     "eslint": "10.17.0",
     "eslint-plugin-vue": "10.13.0",
-    "jsdom": "31.0.1",
+    "jsdom": "31.3.0",
     "npm-run-all2": "9.1.0",
     "prettier": "3.10.3",
     "sharp": "0.35.6",
