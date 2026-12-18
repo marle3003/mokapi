@@ -277,3 +277,40 @@ func TestPublish_RejectedAndAcceptedMessagesConcurrently(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestStore_ConcurrentQos2PublishesAndAcknowledgements(t *testing.T) {
+	s := newStoreWithEmitter(&handlerEmitter{onMqtt: func(*common.MqttMessageEvent) {}}, "foo")
+	defer s.Close()
+
+	subscriber := newClient("subscriber", s)
+	defer subscriber.close()
+	go func() { _, _ = io.Copy(io.Discard, subscriber.conn) }()
+	subscriber.connect()
+	subscriber.subscribe("foo", 2)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+
+			publisher := newClient("publisher-"+strconv.Itoa(i), s)
+			defer publisher.close()
+			go func() { _, _ = io.Copy(io.Discard, publisher.conn) }()
+			publisher.connect()
+			for j := 1; j <= 20; j++ {
+				id := uint16(j)
+				publisher.publishAt("foo", 2, id, false)
+				publisher.publishAt("foo", 2, id, true)
+				publisher.acknowledge(mqtt.PUBREL, id)
+				// the subscriber of these deliveries answers with the packet ids it got
+				subscriber.acknowledge(mqtt.PUBREC, id)
+				subscriber.acknowledge(mqtt.PUBCOMP, id)
+				for _, c := range s.Clients() {
+					c.ResendInflight(0)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}

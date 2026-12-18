@@ -331,6 +331,7 @@ func TestPublish_RejectedByBindingRunsNoHandler(t *testing.T) {
 		Context: publisher.ctx,
 	})
 
+	require.Equal(t, mqtt.PUBREC, rr.Message.Header.Type, "QoS 2 is answered with PUBREC")
 	res := rr.Message.Payload.(*mqtt.PublishResponse)
 	require.Equal(t, mqtt.ImplementationSpecificError, res.ReasonCode)
 	require.Equal(t, "qos 2 exceeds binding qos 1 of operation publishFoo", res.Properties.ReasonString())

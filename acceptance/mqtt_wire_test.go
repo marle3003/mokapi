@@ -54,6 +54,7 @@ type wirePublish struct {
 type wirePublishOptions struct {
 	QoS        byte
 	Retain     bool
+	Dup        bool
 	Properties mqttProperties
 }
 
@@ -212,32 +213,39 @@ func (w *mqttWire) subscribe(topic string, qos byte) {
 	w.readUntil(packetSUBACK)
 }
 
-// publish returns the reason code of the PUBACK, 0 for QoS 0 and for MQTT 3.1.1.
+// publish returns the reason code of the PUBACK (PUBREC for QoS 2), 0 for QoS 0 and for MQTT 3.1.1.
+// A QoS 2 message that is accepted is completed: the PUBREL is sent and the PUBCOMP read.
 func (w *mqttWire) publish(topic, payload string, opts wirePublishOptions) byte {
 	w.t.Helper()
-	w.writePublish(topic, payload, opts)
 	if opts.QoS == 0 {
+		w.writePublish(topic, payload, opts)
 		return 0
 	}
-	ack := w.readUntil(packetPUBACK)
-	if w.version == 5 && len(ack) > 2 {
-		return ack[2]
+	ack := w.publishForAck(topic, payload, opts)
+	if opts.QoS == 2 && ack.ReasonCode < 0x80 {
+		w.writeHandshakePacket(firstBytePUBREL, ack.PacketId)
+		w.requireHandshakePacket(packetPUBCOMP, 0x00, ack.PacketId)
 	}
-	return 0
+	return ack.ReasonCode
 }
 
-// publishForAck publishes with QoS 1 or 2 and returns the PUBACK of the broker with its reason
-// code and reason string. It fails the test if the PUBACK is not for this packet.
+// publishForAck publishes with QoS 1 or 2 and returns the PUBACK (PUBREC for QoS 2) of the broker
+// with its reason code and reason string. It fails the test if the acknowledgement is not for this
+// packet. A QoS 2 handshake is not completed.
 func (w *mqttWire) publishForAck(topic, payload string, opts wirePublishOptions) wireAck {
 	w.t.Helper()
-	require.NotZero(w.t, opts.QoS, "QoS 0 has no PUBACK")
+	require.NotZero(w.t, opts.QoS, "QoS 0 has no acknowledgement")
 	id := w.writePublish(topic, payload, opts)
-	ack := w.parseAck(w.readUntil(packetPUBACK))
+	typ := byte(packetPUBACK)
+	if opts.QoS == 2 {
+		typ = packetPUBREC
+	}
+	ack := w.parseAck(w.readUntil(typ))
 	require.Equal(w.t, id, ack.PacketId)
 	return ack
 }
 
-// publishWithoutAck publishes and fails the test if a PUBACK arrives within a short time. The
+// publishWithoutAck publishes and fails the test if a PUBACK or PUBREC arrives within a short time. The
 // connection must still be open afterwards, so a test publishes a message that is accepted next.
 func (w *mqttWire) publishWithoutAck(topic, payload string, opts wirePublishOptions) {
 	w.t.Helper()
@@ -248,7 +256,7 @@ func (w *mqttWire) publishWithoutAck(topic, payload string, opts wirePublishOpti
 			require.True(w.t, isTimeout(err), "connection lost: %v", err)
 			return
 		}
-		require.NotEqual(w.t, byte(packetPUBACK), typ, "unexpected PUBACK %v", body)
+		require.NotContains(w.t, []byte{packetPUBACK, packetPUBREC}, typ, "unexpected acknowledgement %v", body)
 		if typ == packetPUBLISH {
 			w.pending = append(w.pending, w.parsePublish(flags, body))
 		}
@@ -261,6 +269,9 @@ func (w *mqttWire) writePublish(topic, payload string, opts wirePublishOptions) 
 	first := byte(0x30) | opts.QoS<<1
 	if opts.Retain {
 		first |= 0x01
+	}
+	if opts.Dup {
+		first |= 0x08
 	}
 
 	var id uint16

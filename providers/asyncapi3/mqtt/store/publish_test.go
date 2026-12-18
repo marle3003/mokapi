@@ -457,12 +457,11 @@ func TestPublish(t *testing.T) {
 						Type: mqtt.PUBACK,
 					},
 					Payload: &mqtt.PublishResponse{MessageId: pub.MessageId},
+					Context: consumer.ctx,
 				})
 
 				// no further message should be received
-				consumer.conn.SetReadDeadline(time.Now().Add(1 * time.Second))
-				res = &mqtt.Message{}
-				err = res.Read(consumer.conn, consumer.clientCtx)
+				consumer.requireNothingReceivedFor(t, 1*time.Second)
 			},
 		},
 		{

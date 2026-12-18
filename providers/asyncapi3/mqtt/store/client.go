@@ -1,7 +1,9 @@
 package store
 
 import (
+	"math"
 	"mokapi/mqtt"
+	"slices"
 	"sync"
 	"time"
 
@@ -30,6 +32,10 @@ type Client struct {
 	ctx          *mqtt.ClientContext
 	messageId    uint16
 	inflight     []*InflightMessage
+	// receivedQoS2 holds the packet identifiers of QoS 2 messages the client sent that are
+	// handled and wait for the PUBREL. Part of the session, separate from the identifiers of
+	// the deliveries to the client.
+	receivedQoS2 map[uint16]struct{}
 	now          func() time.Time
 }
 
@@ -39,10 +45,23 @@ type Subscription struct {
 	QoS  byte
 }
 
+// inflightState tells which acknowledgement a delivery waits for (MQTT 3.1.1 4.3).
+type inflightState uint8
+
+const (
+	// awaitingAck: the PUBLISH is sent, PUBACK (QoS 1) or PUBREC (QoS 2) is missing
+	awaitingAck inflightState = iota
+	// awaitingComplete: the PUBREL is sent, PUBCOMP is missing
+	awaitingComplete
+)
+
+// InflightMessage is a delivery that the subscriber has not acknowledged completely. QoS is the
+// QoS of the PUBLISH as it was sent, which is the lower one of message and subscription.
 type InflightMessage struct {
 	MessageId uint16
 	Message   *Message
 	QoS       byte
+	State     inflightState
 	Retries   int
 	SendAt    time.Time
 }
@@ -71,11 +90,15 @@ func (c *Client) deliver(msg *Message, props mqtt.PublishProperties) {
 
 			id := uint16(0)
 			if effectiveQoS > 0 {
-				id = c.nextMessageId()
-				c.appendInflight(id, msg)
+				var ok bool
+				id, ok = c.addInflight(msg, effectiveQoS)
+				if !ok {
+					log.Errorf("mqtt: all packet identifiers of client '%s' are in use, message for topic %s dropped", c.Id, msg.Topic)
+					continue
+				}
 			}
 
-			err := ctx.Send(newPublishPacket(msg, id, effectiveQoS, false, props))
+			err := ctx.Send(newPublishPacket(msg, id, effectiveQoS, false, false, props))
 			if err != nil {
 				log.Errorf("mqtt: failed to publish msg %d: %v", id, err)
 			}
@@ -85,11 +108,12 @@ func (c *Client) deliver(msg *Message, props mqtt.PublishProperties) {
 
 // newPublishPacket builds the PUBLISH sent to a subscriber. props are the properties
 // to deliver, see Message.propertiesAt.
-func newPublishPacket(msg *Message, id uint16, qos byte, retain bool, props mqtt.PublishProperties) *mqtt.Message {
+func newPublishPacket(msg *Message, id uint16, qos byte, dup, retain bool, props mqtt.PublishProperties) *mqtt.Message {
 	return &mqtt.Message{
 		Header: &mqtt.Header{
 			Type:   mqtt.PUBLISH,
 			QoS:    qos,
+			Dup:    dup,
 			Retain: retain,
 		},
 		Payload: &mqtt.PublishRequest{
@@ -177,47 +201,83 @@ func (c *Client) context() *mqtt.ClientContext {
 	return c.ctx
 }
 
+// ResendInflight sends the deliveries again that are not acknowledged: the PUBLISH with the DUP
+// flag, or the PUBREL if the subscriber answered with PUBREC (MQTT 3.1.1 4.4). With a duration it
+// is the retry timer, which only MQTT 3.1.1 clients get: an MQTT 5 client gets a resend only when it
+// resumes its session, duration 0 (MQTT 5 4.4). Messages that expired are dropped for both.
 func (c *Client) ResendInflight(duration time.Duration) {
 	c.m.Lock()
-	defer c.m.Unlock()
-
+	ctx := c.ctx
 	now := c.now()
+	retryTimer := duration > 0
+	skipResend := retryTimer && ctx.ProtocolVersion >= 5
 	pending := c.inflight[:0]
+	var packets []*mqtt.Message
 	for _, inflight := range c.inflight {
 		props, ok := inflight.Message.propertiesAt(now)
-		if !ok {
+		// the PUBREL is sent whatever happens to the message, the subscriber has it
+		if !ok && inflight.State == awaitingAck {
 			continue
 		}
 		pending = append(pending, inflight)
 
-		t := inflight.SendAt.Add(duration)
-		if duration > 0 && t.After(now) {
+		if skipResend || (retryTimer && inflight.SendAt.Add(duration).After(now)) {
 			continue
 		}
 
-		c.ctx.Send(newPublishPacket(inflight.Message, inflight.MessageId, inflight.QoS, inflight.Message.Retain, props))
+		if inflight.State == awaitingComplete {
+			packets = append(packets, acknowledgement(mqtt.PUBREL, inflight.MessageId, mqtt.PublishSuccess, nil))
+		} else {
+			packets = append(packets, newPublishPacket(inflight.Message, inflight.MessageId, inflight.QoS, true, false, props))
+		}
 	}
 	c.inflight = pending
+	c.m.Unlock()
+
+	// a blocked connection must not block the next acknowledgement of the client
+	for _, p := range packets {
+		_ = ctx.Send(p)
+	}
 }
 
-func (c *Client) appendInflight(id uint16, msg *Message) {
+// addInflight registers a delivery with a packet identifier that no delivery of the client uses
+// (MQTT 3.1.1 2.3.1), 0 is not valid. It reports false if all identifiers are in use.
+func (c *Client) addInflight(msg *Message, qos byte) (uint16, bool) {
 	c.m.Lock()
 	defer c.m.Unlock()
 
-	c.inflight = append(c.inflight, &InflightMessage{
-		QoS:       msg.QoS,
-		MessageId: id,
-		Message:   msg,
-		SendAt:    c.now(),
-	})
+	// every in-flight delivery has its own identifier, so there is none left
+	if len(c.inflight) == math.MaxUint16 {
+		return 0, false
+	}
+	for {
+		c.messageId++
+		if c.messageId == 0 || c.inflightEntry(c.messageId) != nil {
+			continue
+		}
+		c.inflight = append(c.inflight, &InflightMessage{
+			MessageId: c.messageId,
+			Message:   msg,
+			QoS:       qos,
+			SendAt:    c.now(),
+		})
+		return c.messageId, true
+	}
 }
 
-func (c *Client) nextMessageId() uint16 {
-	c.m.Lock()
-	defer c.m.Unlock()
+// inflightEntry returns the delivery with the packet identifier. The caller must hold c.m.
+func (c *Client) inflightEntry(id uint16) *InflightMessage {
+	for _, m := range c.inflight {
+		if m.MessageId == id {
+			return m
+		}
+	}
+	return nil
+}
 
-	c.messageId++
-	return c.messageId
+// removeInflight drops the delivery with the packet identifier. The caller must hold c.m.
+func (c *Client) removeInflight(id uint16) {
+	c.inflight = slices.DeleteFunc(c.inflight, func(m *InflightMessage) bool { return m.MessageId == id })
 }
 
 func (c *Client) Addr() string {

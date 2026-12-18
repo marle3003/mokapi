@@ -143,21 +143,25 @@ func (s *Store) publish(rw mqtt.MessageWriter, publish *mqtt.PublishRequest, qos
 		ClientId: ctx.ClientId,
 	}
 
-	reason, err := s.publishChecked(publish, args)
-	// MQTT 3.1.1 has no way to tell the client that a message is rejected, it gets no PUBACK
-	accepted := reason == mqtt.PublishSuccess
-	if qos != 0 && (accepted || ctx.ProtocolVersion >= 5) {
-		res := &mqtt.PublishResponse{
-			MessageId:  publish.MessageId,
-			ReasonCode: reason,
-		}
-		if err != nil {
-			res.Properties = map[byte]any{
-				mqtt.ReasonString: singleLine(err),
-			}
-		}
+	// MQTT 3.1.1 4.3.3: a QoS 2 PUBLISH that is repeated before the PUBREL is acknowledged, but
+	// not handled again. The first one was handled right away, see receivedQoS2.
+	if qos == 2 && client.hasReceived(publish.MessageId) {
+		_ = rw.Write(acknowledgement(mqtt.PUBREC, publish.MessageId, mqtt.PublishSuccess, nil))
+		return
+	}
 
-		_ = puback(rw, res)
+	reason, err := s.publishChecked(publish, args)
+	// MQTT 3.1.1 has no way to tell the client that a message is rejected, it gets no acknowledgement
+	accepted := reason == mqtt.PublishSuccess
+	if qos == 2 && accepted {
+		client.markReceived(publish.MessageId)
+	}
+	if qos != 0 && (accepted || ctx.ProtocolVersion >= 5) {
+		typ := mqtt.PUBACK
+		if qos == 2 {
+			typ = mqtt.PUBREC
+		}
+		_ = rw.Write(acknowledgement(typ, publish.MessageId, reason, err))
 	}
 }
 
@@ -175,15 +179,6 @@ func (s *Store) publishChecked(publish *mqtt.PublishRequest, args PublishArgs) (
 		}
 	}
 	return s.Publish(publish, args)
-}
-
-func puback(rw mqtt.MessageWriter, payload *mqtt.PublishResponse) error {
-	return rw.Write(&mqtt.Message{
-		Header: &mqtt.Header{
-			Type: mqtt.PUBACK,
-		},
-		Payload: payload,
-	})
 }
 
 func (s *Store) Topic(name string) (*Topic, bool) {

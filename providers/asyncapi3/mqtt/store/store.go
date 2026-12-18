@@ -130,6 +130,9 @@ func (s *Store) ServeMessage(rw mqtt.MessageWriter, req *mqtt.Message) {
 	case *mqtt.DisconnectRequest:
 		s.disconnect(msg, ctx)
 		return
+	case *mqtt.PublishResponse:
+		s.acknowledge(rw, req.Header.Type, msg, ctx)
+		return
 	}
 
 	s.m.Lock()

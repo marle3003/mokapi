@@ -270,8 +270,8 @@ sensors/pressure {"sensorId":"p1","value":1013.3,"unit":"hPa"}
 ```
 
 Mokapi validates the message again after the handler ran. If the handler changes the value so that it no
-longer matches the schema, the publisher with QoS 1 gets the reason code `153` (Payload format invalid) in the
-PUBACK, as in [Publish invalid messages](#publish-invalid-messages).
+longer matches the schema, the publisher with QoS 1 or 2 gets the reason code `153` (Payload format invalid) in the
+PUBACK (QoS 1) or PUBREC (QoS 2), as in [Publish invalid messages](#publish-invalid-messages).
 
 ## React on another topic
 
@@ -440,14 +440,14 @@ A client that publishes the same payload doesn't get this far. Mokapi rejects it
 mosquitto_pub -h localhost -p 1883 -V mqttv5 -q 1 -t sensors/battery -m '{"sensorId": "b1", "level": "low"}'
 ```
 
-The PUBACK carries the reason code 153 (Payload format invalid) and a reason string:
+The PUBACK (QoS 1) or PUBREC (QoS 2) carries the reason code 153 (Payload format invalid) and a reason string:
 
 ```
 Warning: Publish 1 failed: Payload format invalid.
 Validation error count 1: #/level/type: invalid type, expected integer but got string
 ```
 
-A client sees a rejection only with QoS 1 or 2 and MQTT 5. With QoS 0 there is no PUBACK, and MQTT 3.1.1 has no
+A client sees a rejection only with QoS 1 or 2 and MQTT 5. With QoS 0 there is no acknowledgement, and MQTT 3.1.1 has no
 reason codes. The message log lists the rejected message with the error, see
 [Rejected messages](/docs/mqtt/dashboard.md#rejected-messages). Mokapi also rejects messages that break
 the bindings, see [Checks on client messages](/docs/mqtt/bindings.md#checks-on-client-messages).

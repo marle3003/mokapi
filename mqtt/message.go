@@ -91,7 +91,7 @@ func (m *Message) Read(reader io.Reader, ctx *ClientContext) error {
 		m.Payload = &ConnectResponse{}
 	case PUBLISH:
 		m.Payload = &PublishRequest{}
-	case PUBACK:
+	case PUBACK, PUBREC, PUBREL, PUBCOMP:
 		m.Payload = &PublishResponse{}
 	case SUBSCRIBE:
 		m.Payload = &SubscribeRequest{}

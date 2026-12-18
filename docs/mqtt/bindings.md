@@ -165,6 +165,21 @@ When Mokapi delivers the message, it sends the remaining interval, which is the 
 seconds the message was held. A retained message with an interval of 60 that a client subscribes to after 20
 seconds arrives with an interval of 40.
 
+## Delivery to subscribers
+
+Mokapi completes the QoS handshake in both directions. A client that publishes with QoS 2 gets a PUBREC and,
+after its PUBREL, a PUBCOMP. Mokapi handles the message when the first PUBLISH arrives, so a PUBLISH that the
+client repeats with the same packet identifier before the PUBREL doesn't deliver the message a second time.
+A subscriber with QoS 2 answers the PUBLISH of Mokapi with a PUBREC, and Mokapi sends the PUBREL and waits
+for the PUBCOMP.
+
+Mokapi sends a delivery with QoS 1 or 2 again with the DUP flag as long as the subscriber hasn't acknowledged
+it. A QoS 1 delivery ends with the PUBACK, a QoS 2 delivery with the PUBCOMP. For an MQTT 3.1.1 subscriber,
+Mokapi resends every 10 seconds, and the interval isn't configurable. For an MQTT 5 subscriber, Mokapi
+resends only when the session resumes after a reconnect with a persistent session, because MQTT 5 doesn't
+allow a resend on an open connection. Messages with an expired `messageExpiryInterval` are dropped instead of
+resent.
+
 ## MQTT 3.1.1 and MQTT 5
 
 Properties exist only in MQTT 5. Mokapi stores them with the message and sends them to MQTT 5
@@ -193,7 +208,7 @@ With `qos: 1`, a client can publish with QoS 0 and 1 but not with QoS 2. `retain
 flag but doesn't require it. The client property `payloadFormatIndicator` counts as well, so a client
 that announces UTF-8 text must send it.
 
-An MQTT 5 client with QoS 1 or 2 gets the reason code in the PUBACK with a reason string:
+An MQTT 5 client gets the reason code with a reason string in the PUBACK (QoS 1) or in the PUBREC (QoS 2):
 
 ```
 qos 2 exceeds binding qos 1 of operation publishReading
@@ -244,12 +259,13 @@ know the limit yet.
 
 ### MQTT 5 and MQTT 3.1.1
 
-An MQTT 5 client learns the reason from the PUBACK or CONNACK reason code and its reason string.
+An MQTT 5 client learns the reason from the PUBACK, PUBREC or CONNACK reason code and its reason string.
 MQTT 3.1.1 has no reason codes for these cases, so the behavior differs:
 
 - A rejected PUBLISH with QoS 0 gets no answer in either version.
-- A rejected PUBLISH with QoS 1 or 2 gets no PUBACK in MQTT 3.1.1. The 3.1.1 PUBACK has no reason byte,
-  so Mokapi can't tell the client. Accepted messages are still acknowledged.
+- A rejected PUBLISH with QoS 1 gets no PUBACK in MQTT 3.1.1, and a rejected PUBLISH with QoS 2 gets no
+  PUBREC. The 3.1.1 acknowledgements have no reason byte, so Mokapi can't tell the client. Accepted
+  messages are still acknowledged.
 - A rejected CONNECT of an MQTT 3.1.1 client is closed without a CONNACK. The request log still shows
   the reason code that an MQTT 5 client would have got, and the error.
 
