@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"fmt"
 	"mokapi/schema/json/schema/schematest"
 	"strings"
 	"testing"
@@ -127,15 +128,15 @@ func TestPerson(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, map[string]any{
 					"contact": map[string]any{
-						"email": "riley.jones@vicee-markets.com",
-						"phone": "+15144065319"},
-					"email":     "riley.jones@groupschemas.com",
-					"firstname": "Riley",
+						"email": "luna.jackson@customerportals.io",
+						"phone": "+19115440653"},
+					"email":     "luna.jackson@internationalnext-generation.name",
+					"firstname": "Luna",
 					"gender":    "female",
-					"lastname":  "Jones",
-					"phone":     "+20524193600225",
+					"lastname":  "Jackson",
+					"phone":     "+18241936002",
 					"sex":       "female",
-					"username":  "rjones",
+					"username":  "ljackson",
 				}, v)
 			},
 		},
@@ -187,7 +188,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, map[string]any{"email": "kbryant57@berge.biz", "phone": "+992824193"}, v)
+				require.Equal(t, map[string]any{"email": "allison-gleason@graham.name", "phone": "+13282419360"}, v)
 			},
 		},
 		{
@@ -197,7 +198,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, "+992824193", v)
+				require.Equal(t, "+13282419360", v)
 			},
 		},
 		{
@@ -208,7 +209,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, "+992824193", v)
+				require.Equal(t, "+13282419360", v)
 			},
 		},
 		{
@@ -219,7 +220,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, "+992824193", v)
+				require.Equal(t, "+13282419360", v)
 			},
 		},
 		{
@@ -230,7 +231,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, true, v)
+				require.Equal(t, false, v)
 			},
 		},
 		{
@@ -536,4 +537,71 @@ func TestPersonNameAttributesDoNotCaptureOtherNames(t *testing.T) {
 			require.Equal(t, node, result.Matches[0].Node, "tokens %v", result.Matches[0].Tokens)
 		})
 	}
+}
+
+func TestPhone_Location(t *testing.T) {
+	t.Run("phone has the calling code and length of the country", func(t *testing.T) {
+		for _, c := range countries {
+			for _, name := range []string{"phone", "phoneNumber", "fax"} {
+				v, err := New(requestIn(c.code, name, nil))
+				require.NoError(t, err)
+				require.Regexp(t, fmt.Sprintf(`^\+%s\d{%d}$`, c.callingCode, c.nationalPhoneLength), v, c.code)
+			}
+		}
+	})
+
+	t.Run("lone phone picks a country", func(t *testing.T) {
+		r := NewRequest([]string{"phone"}, nil, nil)
+		v, err := New(r)
+		require.NoError(t, err)
+
+		c := existingLocation(r)
+		require.NotNil(t, c)
+		require.Regexp(t, fmt.Sprintf(`^\+%s\d{%d}$`, c.callingCode, c.nationalPhoneLength), v)
+	})
+
+	t.Run("phone in the parent of an address fits the country of the address", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("phone", nil),
+			schematest.WithProperty("address", schematest.New("object",
+				schematest.WithProperty("country", nil),
+				schematest.WithRequired("country"),
+			)),
+			schematest.WithRequired("phone", "address"),
+		)
+		for seed := int64(1); seed <= 30; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			m := v.(map[string]any)
+			c := countryByName(t, m["address"].(map[string]any)["country"].(string))
+			require.True(t, strings.HasPrefix(m["phone"].(string), "+"+c.callingCode), "%v", m)
+		}
+	})
+
+	t.Run("contact phone has the calling code of the country", func(t *testing.T) {
+		r := requestIn("CH", "contact", nil)
+		v, err := New(r)
+		require.NoError(t, err)
+		require.Regexp(t, `^\+41\d{9}$`, v.(map[string]any)["phone"])
+	})
+
+	t.Run("maxLength shortens the national number", func(t *testing.T) {
+		v, err := New(requestIn("CH", "phone", schematest.New("string", schematest.WithMaxLength(8))))
+		require.NoError(t, err)
+		require.Regexp(t, `^\+41\d{5}$`, v)
+	})
+
+	t.Run("minLength lengthens the national number", func(t *testing.T) {
+		v, err := New(requestIn("CH", "phone", schematest.New("string", schematest.WithMinLength(15))))
+		require.NoError(t, err)
+		require.Regexp(t, `^\+41\d{12,}$`, v)
+		require.GreaterOrEqual(t, len(v.(string)), 15)
+	})
+
+	t.Run("maxLength too short for the calling code falls back", func(t *testing.T) {
+		v, err := New(requestIn("CH", "phone", schematest.New("string", schematest.WithMaxLength(3))))
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(v.(string)), 3)
+	})
 }

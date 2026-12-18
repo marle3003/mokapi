@@ -87,7 +87,7 @@ func TestHandler_Faker(t *testing.T) {
 			}(),
 			test: []try.ResponseCondition{
 				try.HasStatusCode(http.StatusOK),
-				try.HasBody(`8703`),
+				try.HasBody(`9465`),
 			},
 		},
 		{

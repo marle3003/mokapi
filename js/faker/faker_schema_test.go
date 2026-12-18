@@ -507,7 +507,7 @@ func TestFaker_Schema(t *testing.T) {
 			test: func(t *testing.T, v goja.Value, err error) {
 				r.NoError(t, err)
 				r.Equal(t, map[string]any{
-					"billing_address": "PbG", "credit_card": "2252759890799934473", "name": "GroveGuard",
+					"billing_address": "5ydf yByPS<q", "credit_card": "252759890799934", "name": "ZephyrZone",
 				}, v.Export())
 			},
 		},
@@ -569,7 +569,7 @@ func TestFaker_Schema(t *testing.T) {
 			test: func(t *testing.T, v goja.Value, err error) {
 				r.NoError(t, err)
 				r.Equal(t, map[string]any{
-					"billing_address": "PbG", "credit_card": "2252759890799934473", "name": "GroveGuard",
+					"billing_address": "df yByPS<qbftyw", "credit_card": "2252759890799934473", "name": "GroveGuard",
 				}, v.Export())
 			},
 		},

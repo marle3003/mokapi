@@ -2,6 +2,7 @@ package generator
 
 import (
 	"mokapi/schema/json/parser"
+	"mokapi/schema/json/schema"
 	"strings"
 
 	"github.com/brianvoe/gofakeit/v7"
@@ -12,7 +13,14 @@ func locations() []*Node {
 		{
 			Name:       "country",
 			Attributes: []string{"country", "countryName"},
+			DependsOn:  []string{locationKey},
 			Fake:       fakeCountry,
+		},
+		{
+			Name:       "countryCode",
+			Attributes: []string{"countryCode", "countryIso", "countryIsoCode"},
+			DependsOn:  []string{locationKey},
+			Fake:       fakeCountryCode,
 		},
 		{
 			Name:       "longitude",
@@ -28,40 +36,47 @@ func locations() []*Node {
 }
 
 func fakeCountry(r *Request) (any, error) {
-	s := r.Schema
-	var v string
-
-	if s != nil {
-		max := -1
-		if s.MaxLength != nil {
-			max = *s.MaxLength
-		}
-
-		if max == 2 {
-			country := gofakeit.CountryAbr()
-			v = country
-		} else if s.Pattern != "" {
-			country := gofakeit.CountryAbr()
-			p := parser.Parser{Schema: s}
-			_, err := p.Parse(country)
-			if err == nil {
-				v = country
-			} else {
-				// try lower case
-				country = strings.ToLower(country)
-				_, err = p.Parse(country)
-				if err == nil {
-					v = country
-				}
-			}
-		}
-	}
-	if v == "" {
-		v = gofakeit.Country()
+	c := locationOf(r)
+	v, ok := nameOrCode(r.Schema, c.name, c.code)
+	if !ok {
+		return nil, NotSupported
 	}
 
 	r.Context.Values["country"] = v
 	return v, nil
+}
+
+func fakeCountryCode(r *Request) (any, error) {
+	c := locationOf(r)
+	v, ok := firstFitting(r.Schema, c.code, strings.ToLower(c.code))
+	if !ok {
+		return nil, NotSupported
+	}
+	return v, nil
+}
+
+// nameOrCode returns the name, the code or the lower case code, whichever is valid for the
+// schema first. A pattern is usually meant for a code, a name would match an unanchored pattern
+// by accident, so the code comes first then.
+func nameOrCode(s *schema.Schema, name, code string) (string, bool) {
+	if s != nil && s.Pattern != "" {
+		return firstFitting(s, code, strings.ToLower(code), name)
+	}
+	return firstFitting(s, name, code, strings.ToLower(code))
+}
+
+// firstFitting returns the first candidate that is valid for the schema.
+func firstFitting(s *schema.Schema, candidates ...string) (string, bool) {
+	p := parser.Parser{Schema: s}
+	for _, candidate := range candidates {
+		if s == nil {
+			return candidate, true
+		}
+		if _, err := p.Parse(candidate); err == nil {
+			return candidate, true
+		}
+	}
+	return "", false
 }
 
 func fakeLongitude(r *Request) (any, error) {

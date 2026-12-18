@@ -14,6 +14,7 @@ func addresses() []*Node {
 		{
 			Name:       "address",
 			Attributes: []string{"address"},
+			DependsOn:  []string{locationKey},
 			Fake:       fakeAddress,
 			Children: append([]*Node{
 				{
@@ -29,14 +30,14 @@ func addresses() []*Node {
 				{
 					Name:       "line2",
 					Attributes: []string{"line2"},
+					DependsOn:  []string{locationKey},
 					Fake:       fakeStreet,
 				},
 				{
 					Name:       "line3",
 					Attributes: []string{"line3"},
-					Fake: func(r *Request) (any, error) {
-						return fmt.Sprintf("%v %v %v", gofakeit.City(), gofakeit.StateAbr(), gofakeit.Zip()), nil
-					},
+					DependsOn:  []string{locationKey},
+					Fake:       fakeAddressLine3,
 				},
 				{
 					Name:       "floor",
@@ -67,16 +68,25 @@ func addresses() []*Node {
 		{
 			Name:       "street",
 			Attributes: []string{"street"},
+			DependsOn:  []string{locationKey},
 			Fake:       fakeStreet,
 		},
 		{
 			Name:       "city",
 			Attributes: []string{"city", "locality"},
+			DependsOn:  []string{locationKey},
 			Fake:       fakeCity,
+		},
+		{
+			Name:       "state",
+			Attributes: []string{"state", "region", "province"},
+			DependsOn:  []string{"city"},
+			Fake:       fakeState,
 		},
 		{
 			Name:       "zip",
 			Attributes: []string{"zip", "zipCode", "postcode", "postal", "postalCode"},
+			DependsOn:  []string{locationKey, "city"},
 			Fake:       fakePostcode,
 		},
 		{
@@ -88,9 +98,27 @@ func addresses() []*Node {
 }
 
 func fakeStreet(r *Request) (any, error) {
-	v := gofakeit.Street()
+	v, ok := randomStreet(locationOf(r), r.Schema)
+	if !ok {
+		return nil, NotSupported
+	}
 	r.Context.Values["street"] = v
 	return v, nil
+}
+
+// randomStreet returns a street with a house number of the country that fits the schema.
+func randomStreet(c *country, s *schema.Schema) (string, bool) {
+	number := gofakeit.Number(1, 200)
+	streets := fitting(c.streets, s, func(name string) string { return c.street(name, number) })
+	if len(streets) == 0 {
+		return "", false
+	}
+	return c.street(pick(streets), number), true
+}
+
+// cityLine is the last line of an address: city, state code and zip.
+func cityLine(ct city) string {
+	return fmt.Sprintf("%v %v %v", ct.name, ct.state.code, ct.zip)
 }
 
 func fakeCity(r *Request) (any, error) {
@@ -98,7 +126,12 @@ func fakeCity(r *Request) (any, error) {
 	var err error
 	s := r.Schema
 	if s.IsAny() || s.IsString() {
-		v = gofakeit.City()
+		c := locationOf(r)
+		cities := fitting(c.cities, s, func(ct city) string { return ct.name })
+		if len(cities) == 0 {
+			return nil, NotSupported
+		}
+		v = pick(cities).name
 	} else if s.IsInteger() {
 		v, err = newPostCode(s)
 	} else {
@@ -111,8 +144,74 @@ func fakeCity(r *Request) (any, error) {
 	return v, nil
 }
 
+// fakeState follows the country of the record, it never chooses one: a state is also the
+// status of an order or a workflow. It uses the state of the city already generated for the
+// record, or the state of a random city of the country.
+func fakeState(r *Request) (any, error) {
+	c := existingLocation(r)
+	if c == nil {
+		return nil, NotSupported
+	}
+	var st state
+	if ct := c.cityNamed(r.Context.Values["city"]); ct != nil {
+		st = ct.state
+	} else {
+		st = pick(c.cities).state
+	}
+	v, ok := nameOrCode(r.Schema, st.name, st.code)
+	if !ok {
+		return nil, NotSupported
+	}
+	return v, nil
+}
+
+// fakePostcode uses the zip of the city already generated for the record. If there is none, or
+// the city is not part of the country, it generates a zip in the format of the country. A zip
+// that does not fit the length or range of the schema is replaced by a random one.
 func fakePostcode(r *Request) (any, error) {
-	return newPostCode(r.Schema)
+	s := r.Schema
+	if s != nil && s.Pattern != "" {
+		return nil, NotSupported
+	}
+	c := locationOf(r)
+	var zip string
+	if ct := c.cityNamed(r.Context.Values["city"]); ct != nil {
+		zip = ct.zip
+	} else {
+		zip = generateZip(c.zipFormat)
+	}
+
+	var v any = zip
+	if s.IsInteger() || s.IsNumber() {
+		n, err := strconv.Atoi(zip)
+		if err != nil {
+			return newPostCode(s)
+		}
+		v = n
+		if s.IsNumber() {
+			v = float64(n)
+		}
+	}
+	if _, err := validate(v, r); err != nil {
+		return newPostCode(s)
+	}
+	return v, nil
+}
+
+// generateZip replaces # with a digit and ? with an upper case letter.
+func generateZip(format string) string {
+	var sb strings.Builder
+	for _, ch := range format {
+		switch ch {
+		case '#':
+			sb.WriteRune('0' + rune(gofakeit.Number(0, 9)))
+		case '?':
+			sb.WriteRune('A' + rune(gofakeit.Number(0, 25)))
+		default:
+			sb.WriteRune(ch)
+		}
+	}
+	return sb.String()
 }
 
 func newPostCode(s *schema.Schema) (any, error) {
@@ -158,18 +257,25 @@ func newPostCode(s *schema.Schema) (any, error) {
 	return code, nil
 }
 
-func fakeAddress(_ *Request) (any, error) {
-	addr := gofakeit.Address()
+func fakeAddress(r *Request) (any, error) {
+	c := locationOf(r)
+	ct := pick(c.cities)
+	street, _ := randomStreet(c, nil)
 	return map[string]any{
-		"address":   addr.Address,
-		"street":    addr.Street,
-		"city":      addr.City,
-		"state":     addr.State,
-		"zip":       addr.Zip,
-		"country":   addr.Country,
-		"latitude":  addr.Latitude,
-		"longitude": addr.Longitude,
+		"address":   fmt.Sprintf("%v, %v", street, cityLine(ct)),
+		"street":    street,
+		"city":      ct.name,
+		"state":     ct.state.name,
+		"zip":       ct.zip,
+		"country":   c.name,
+		"latitude":  gofakeit.Latitude(),
+		"longitude": gofakeit.Longitude(),
 	}, nil
+}
+
+func fakeAddressLine3(r *Request) (any, error) {
+	c := locationOf(r)
+	return cityLine(pick(c.cities)), nil
 }
 
 func fakeHouseNumber(r *Request) (any, error) {

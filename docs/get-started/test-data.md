@@ -93,6 +93,73 @@ object level where such a property exists. For `GET /users/123` with a schema
 randomly. Query filters in a root array or in a wrapper such as `{ items: [...] }` still
 apply to every item, because the items are the shallowest level that has the property.
 
+### Consistent Locations
+
+Properties that describe a place belong to one country. Mokapi picks a country for the object and
+generates all location properties from it, so a customer doesn't live in Zürich with a Brazilian
+zip code and a Japanese phone number:
+
+```yaml
+schema:
+  type: object
+  properties:
+    firstName: { type: string }
+    phone: { type: string }
+    currency: { type: string }
+    address:
+      type: object
+      properties:
+        street: { type: string }
+        city: { type: string }
+        zipCode: { type: string }
+        state: { type: string }
+        country: { type: string }
+        countryCode: { type: string }
+```
+
+```json
+{
+  "firstName": "Anna",
+  "phone": "+41448203917",
+  "currency": "CHF",
+  "address": {
+    "street": "Bahnhofstrasse 12",
+    "city": "Zürich",
+    "zipCode": "8001",
+    "state": "Zürich",
+    "country": "Switzerland",
+    "countryCode": "CH"
+  }
+}
+```
+
+Mokapi has data for 15 countries: US, CA, MX, BR, GB, DE, FR, CH, IT, ES, NL, SE, IN, JP and
+AU. The country is picked randomly, and a fixed `Seed` gives the same country every time.
+
+These properties follow the country:
+
+| Property                                  | Value                                                                  |
+|-------------------------------------------|------------------------------------------------------------------------|
+| `city`                                    | A city of the country                                                  |
+| `zip`, `zipCode`, `postalCode`            | The zip code of the city, or the zip format of the country             |
+| `street`                                  | A street name with a house number in the order of the country          |
+| `country`, `countryCode`                  | The English name and the ISO 3166-1 alpha-2 code                       |
+| `phone`, `fax`                            | Compact E.164 number with the calling code of the country, `+41448203917` |
+| `address` (as a string)                   | `Bahnhofstrasse 12, Zürich ZH 8001`                                    |
+
+`currency` and `state` (also `region` and `province`) only follow a country that another property
+has already chosen. A `currency` or `state` without any other location property is generated as
+before, so order states such as `pending` are not affected. If the object has a `city`, the
+`state` is the state of that city.
+
+A nested object uses the country of its parent. If the parent has no country yet, each nested
+object picks its own. A `billingAddress` and a `shippingAddress` are therefore each consistent,
+but they may be in different countries.
+
+Constraints in your schema win. Values from `enum` and `const` are used as they are, and a
+generated value that doesn't fit `pattern`, `minLength` or `maxLength` is replaced as
+before. An `enum` on `country` doesn't change the country of the other properties.
+
 ## Declarative Formats in Schema
 
 Use standard OpenAPI formats to generate specific data types automatically. 
@@ -161,6 +228,11 @@ Some placeholders take parameters after a colon, separated by commas, such as `{
 or `{price:5,50}`. If a placeholder is unknown, Mokapi keeps it unchanged in the output.
 A `format` is ignored if the schema also sets `pattern`, `minLength` or `maxLength`. In the
 last two cases Mokapi generates a random string of the requested length instead.
+
+Placeholders such as `{city}`, `{zip}`, `{country}` and `{phone}` are generated independently of
+each other. They are not tied to the country of the object, so `{zip} {city}` can combine a
+zip code and a city from different countries. Use properties named `city`, `zipCode` and so on
+if the values must fit together (see [Consistent Locations](#consistent-locations)).
 
 These placeholders are commonly used:
 

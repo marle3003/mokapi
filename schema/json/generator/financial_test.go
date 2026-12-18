@@ -153,3 +153,60 @@ func TestCurrency(t *testing.T) {
 		})
 	}
 }
+
+func TestCurrency_Location(t *testing.T) {
+	t.Run("currency of the country", func(t *testing.T) {
+		for _, c := range countries {
+			v, err := New(requestIn(c.code, "currency", schematest.New("string")))
+			require.NoError(t, err)
+			require.Equal(t, c.currency, v)
+		}
+	})
+
+	t.Run("currency object of the country", func(t *testing.T) {
+		for _, c := range countries {
+			v, err := New(requestIn(c.code, "currency", schematest.New("object")))
+			require.NoError(t, err)
+			m := v.(map[string]any)
+			require.Equal(t, c.currency, m["code"])
+			require.NotEmpty(t, m["name"], c.currency)
+		}
+	})
+
+	t.Run("currency name follows the currency of the country", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("currency", nil),
+			schematest.WithProperty("currencyName", nil),
+			schematest.WithRequired("currency", "currencyName"),
+		)
+		r := NewRequest(nil, s, nil)
+		r.Context.Values[locationKey] = "CH"
+
+		v, err := New(r)
+		require.NoError(t, err)
+		require.Equal(t, "CHF", v.(map[string]any)["currency"])
+	})
+
+	t.Run("currency does not choose a country", func(t *testing.T) {
+		r := NewRequest([]string{"currency"}, schematest.New("string"), nil)
+
+		_, err := New(r)
+		require.NoError(t, err)
+		require.Nil(t, existingLocation(r))
+	})
+
+	t.Run("currency follows the country of the address in an object", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("country", nil),
+			schematest.WithProperty("currency", nil),
+			schematest.WithRequired("country", "currency"),
+		)
+		for seed := int64(1); seed <= 30; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			m := v.(map[string]any)
+			require.Equal(t, countryByName(t, m["country"].(string)).currency, m["currency"], "%v", m)
+		}
+	})
+}

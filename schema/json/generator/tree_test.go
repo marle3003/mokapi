@@ -28,7 +28,7 @@ func TestFindByName(t *testing.T) {
 				require.Equal(t, "street", n.Name)
 				v, err := n.Fake(generator.NewRequest(nil, nil, nil))
 				require.NoError(t, err)
-				require.Equal(t, "295 Estatestown", v)
+				require.Equal(t, "139 Queen Street", v)
 			},
 		},
 		{
@@ -39,7 +39,7 @@ func TestFindByName(t *testing.T) {
 				require.Equal(t, "street", n.Name)
 				v, err := n.Fake(generator.NewRequest(nil, nil, nil))
 				require.NoError(t, err)
-				require.Equal(t, "295 Estatestown", v)
+				require.Equal(t, "139 Queen Street", v)
 			},
 		},
 		{
@@ -68,7 +68,7 @@ func TestFindByName(t *testing.T) {
 				require.Equal(t, "phone", n.Name)
 				v, err := n.Fake(generator.NewRequest(nil, nil, nil))
 				require.NoError(t, err)
-				require.Equal(t, "+1062951049628", v)
+				require.Equal(t, "+16295104962", v)
 			},
 		},
 	}

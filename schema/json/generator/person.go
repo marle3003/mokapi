@@ -87,17 +87,19 @@ var personal = []*Node{
 	{
 		Name:       "phone",
 		Attributes: []string{"phone", "phoneNumber"},
+		DependsOn:  []string{locationKey},
 		Fake:       fakePhone,
 	},
 	{
 		Name:       "fax",
 		Attributes: []string{"fax", "faxNumber"},
+		DependsOn:  []string{locationKey},
 		Fake:       fakePhone,
 	},
 	{
 		Name:       "contact",
 		Attributes: []string{"contact"},
-		DependsOn:  []string{"firstname", "lastname"},
+		DependsOn:  []string{"firstname", "lastname", locationKey},
 		Children: []*Node{
 			{
 				Name:       "phone",
@@ -244,21 +246,28 @@ func fakePerson(r *Request) (any, error) {
 	}, nil
 }
 
+// minNationalPhoneLength is the shortest national number a phone gets when a maxLength cuts it.
+const minNationalPhoneLength = 4
+
+// fakePhone returns a compact E.164 number with the calling code of the record's country.
+// The national number has the length of the country, minLength and maxLength of the schema
+// shorten or lengthen it.
 func fakePhone(r *Request) (any, error) {
 	s := r.Schema
+	c := locationOf(r)
 
-	countryCode := gofakeit.IntRange(1, 999)
-	countryCodeLen := len(fmt.Sprintf("%v", countryCode))
-	maxValue := 15 - countryCodeLen
-	minValue := 4
+	prefixLen := 1 + len(c.callingCode)
+	nationalLen := c.nationalPhoneLength
 	if s != nil && s.MinLength != nil {
-		minValue = *s.MinLength - countryCodeLen - 1
+		nationalLen = max(nationalLen, *s.MinLength-prefixLen)
 	}
 	if s != nil && s.MaxLength != nil {
-		maxValue = *s.MaxLength - countryCodeLen - 1
+		nationalLen = min(nationalLen, *s.MaxLength-prefixLen)
 	}
-	nationalCodeLen := gofakeit.IntRange(minValue, maxValue)
-	return fmt.Sprintf("+%v%v", countryCode, gofakeit.Numerify(strings.Repeat("#", nationalCodeLen))), nil
+	if nationalLen < minNationalPhoneLength {
+		return nil, NotSupported
+	}
+	return "+" + c.callingCode + gofakeit.Numerify(strings.Repeat("#", nationalLen)), nil
 }
 
 func fakeContact(r *Request) (any, error) {

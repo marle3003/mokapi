@@ -56,6 +56,8 @@ func (r *resolver) resolveObject(req *Request) (*faker, error) {
 				req.Context.forgetNode(it.Value().node)
 			}
 		}
+		// a country chosen by this object is drawn again on a retry, an inherited one is kept
+		inheritsLocation := existingLocation(req) != nil
 
 		var propNames []string
 		props := map[string]any{}
@@ -68,6 +70,12 @@ func (r *resolver) resolveObject(req *Request) (*faker, error) {
 		var result map[string]any
 		p := parser.Parser{Schema: s, ValidateAdditionalProperties: true}
 		err = fakeWithRetries(10, func() error {
+			if !inheritsLocation {
+				delete(req.Context.Values, locationKey)
+			}
+			if hasLocationConsumer(fakes) {
+				locationOf(req)
+			}
 			for _, key := range sorted {
 				f := fakes.Lookup(key)
 				props[key], err = f.fake()

@@ -630,7 +630,7 @@ func TestGeneratorObject(t *testing.T) {
 		},
 		{
 			name: "with property address as any",
-			exp:  map[string]any{"address": map[string]any{"address": "125 East Routemouth, North Las Vegas, South Dakota 17999", "city": "North Las Vegas", "country": "Isle of Man", "latitude": -79.948308, "longitude": -60.019628, "state": "South Dakota", "street": "125 East Routemouth", "zip": "17999"}},
+			exp:  map[string]any{"address": map[string]any{"address": "Ginza Street 40, Yokohama 14 220-0011", "city": "Yokohama", "country": "Japan", "latitude": -34.048003, "longitude": 147.297668, "state": "Kanagawa", "street": "Ginza Street 40", "zip": "220-0011"}},
 			schema: schematest.New("object",
 				schematest.WithProperty("address", schematest.New("")),
 				schematest.WithRequired("address"),

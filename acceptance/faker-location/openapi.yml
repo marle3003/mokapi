@@ -1,0 +1,107 @@
+openapi: 3.0.0
+info:
+  title: Faker location
+  version: 1.0.0
+servers:
+  - url: http://localhost:18112
+paths:
+  /customer:
+    get:
+      responses:
+        '200':
+          description: A customer whose address, phone and currency fit one country
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [firstName, lastName, phone, currency, address]
+                properties:
+                  firstName:
+                    type: string
+                  lastName:
+                    type: string
+                  phone:
+                    type: string
+                  currency:
+                    type: string
+                  address:
+                    type: object
+                    required: [street, city, zipCode, state, country, countryCode]
+                    properties:
+                      street:
+                        type: string
+                      city:
+                        type: string
+                      zipCode:
+                        type: string
+                      state:
+                        type: string
+                      country:
+                        type: string
+                      countryCode:
+                        type: string
+  /order:
+    get:
+      responses:
+        '200':
+          description: An order whose billing and shipping address may be in different countries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, billingAddress, shippingAddress]
+                properties:
+                  orderId:
+                    type: integer
+                  billingAddress:
+                    $ref: '#/components/schemas/Address'
+                  shippingAddress:
+                    $ref: '#/components/schemas/Address'
+  /constrained:
+    get:
+      responses:
+        '200':
+          description: Schema constraints win over the generated country
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [country, zipCode, city, countryCode]
+                properties:
+                  country:
+                    type: string
+                    enum: [Atlantis, Narnia]
+                  zipCode:
+                    type: string
+                    pattern: '^[0-9]{4}$'
+                  city:
+                    type: string
+                    maxLength: 3
+                  countryCode:
+                    type: string
+                    pattern: '^[A-Z]{2}$'
+  /country-code:
+    get:
+      responses:
+        '200':
+          description: A lone country code
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [countryCode]
+                properties:
+                  countryCode:
+                    type: string
+components:
+  schemas:
+    Address:
+      type: object
+      required: [city, country, countryCode]
+      properties:
+        city:
+          type: string
+        country:
+          type: string
+        countryCode:
+          type: string

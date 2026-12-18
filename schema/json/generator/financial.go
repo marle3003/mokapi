@@ -62,8 +62,15 @@ func fakeCurrency(r *Request) (any, error) {
 	return fakeCurrencyCode(r)
 }
 
+// fakeCurrencyCode follows the country of the record but never chooses one, a currency is also
+// used for prices and accounts that have nothing to do with a location.
 func fakeCurrencyCode(r *Request) (any, error) {
-	v := gofakeit.CurrencyShort()
+	var v string
+	if c := existingLocation(r); c != nil {
+		v = c.currency
+	} else {
+		v = gofakeit.CurrencyShort()
+	}
 	r.Context.Values["currency"] = v
 	return v, nil
 }
