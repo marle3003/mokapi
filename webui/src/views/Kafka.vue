@@ -216,7 +216,7 @@ function showImage(evt: MouseEvent) {
 
         <img
           src="/kafka-dashboard.png"
-          alt="Mokapi dashboard showing Kafka topics, messages, and consumer groups"
+          alt="Mokapi dashboard showing the Kafka message log with the details of an opened message"
           class="img-fluid shadow rounded"
         />
       </div>

@@ -214,11 +214,11 @@ function showImage(evt: MouseEvent) {
           Visualize topics, messages, and client activity using Mokapi’s dashboard.
         </p>
 
-        <!-- <img
+        <img
           src="/mqtt-dashboard.png"
-          alt="Mokapi dashboard showing MQTT topics, messages, and connected clients"
+          alt="Mokapi dashboard showing the MQTT message log with the details of an opened message"
           class="img-fluid shadow rounded"
-        /> -->
+        />
       </div>
     </section>
     

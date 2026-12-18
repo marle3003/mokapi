@@ -238,11 +238,11 @@ function showImage(evt: MouseEvent) {
           Follow every connection and message, including direction and payload, in Mokapi’s dashboard.
         </p>
 
-        <!-- <img
+        <img
           src="/websocket-dashboard.png"
-          alt="Mokapi dashboard showing WebSocket connections and messages"
+          alt="Mokapi dashboard showing the WebSocket message log with the details of an opened message"
           class="img-fluid shadow rounded"
-        /> -->
+        />
       </div>
     </section>
     

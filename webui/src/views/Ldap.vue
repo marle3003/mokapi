@@ -290,7 +290,7 @@ function showImage(evt: MouseEvent) {
             <p class="lead mb-4 text">
               Understand exactly how clients interact with your LDAP mock.
             </p>
-            <img src="/dashboard-ldap-mock.png" class="img-fluid rounded shadow" alt="LDAP requests and responses in the Mokapi dashboard" />
+            <img src="/dashboard-ldap-mock.png" class="img-fluid rounded shadow" alt="Mokapi dashboard showing the LDAP request log with the details of an opened search request" />
           </div>
         </div>
       </div>

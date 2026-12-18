@@ -307,7 +307,7 @@ function showImage(evt: MouseEvent) {
             <p class="lead mb-5 text-center text">
               View captured messages, headers, and attachments directly in Mokapi’s dashboard for fast debugging.
             </p>
-            <img src="/dashboard-smtp.png" alt="Mokapi dashboard displaying received emails via the built-in SMTP server." class="img-fluid rounded shadow" />
+            <img src="/dashboard-smtp.png" alt="Mokapi dashboard showing the mail log of the mock SMTP server with an opened mail" class="img-fluid rounded shadow" />
           </div>
         </div>
       </div>

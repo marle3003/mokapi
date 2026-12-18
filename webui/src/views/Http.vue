@@ -224,7 +224,7 @@ function getConsoleContent() {
 
         <div class="row pb-4 pb-lg-5 mb-lg-5">
           <div class="col-12 col-lg-6 ps-lg-5 pe-lg-3 d-flex align-items-center">
-            <img src="/http.png" alt="Mokapi's dashboard with an overview of all mocked APIs including metrics and logs." style="width:100%" />
+            <img src="/http.png" alt="Mokapi dashboard showing the request log of the Swagger Petstore API with the details of an opened request." style="width:100%" />
           </div>
           <div class="col-12 col-lg-6 ps-lg-3 pe-lg-5 d-flex align-items-center">
             <div class="text-lg-start text-center">
