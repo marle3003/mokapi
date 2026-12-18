@@ -1,0 +1,186 @@
+openapi: 3.0.0
+info:
+  title: Faker common fields
+  version: 1.0.0
+servers:
+  - url: http://localhost:18114
+paths:
+  /user:
+    get:
+      responses:
+        '200':
+          description: A user with a general status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, status]
+                properties:
+                  id:
+                    type: integer
+                  name:
+                    type: string
+                  status:
+                    type: string
+  /order:
+    get:
+      responses:
+        '200':
+          description: An order with order states and prices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orderId, items, total, status]
+                properties:
+                  orderId:
+                    type: string
+                  items:
+                    type: array
+                    minItems: 1
+                    items:
+                      type: object
+                      required: [name, price, quantity]
+                      properties:
+                        name:
+                          type: string
+                        price:
+                          type: number
+                        quantity:
+                          type: integer
+                  total:
+                    type: number
+                  status:
+                    type: string
+  /orders:
+    get:
+      responses:
+        '200':
+          description: The path marks the status as an order state
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, status]
+                  properties:
+                    id:
+                      type: integer
+                    status:
+                      type: string
+  /status-enum:
+    get:
+      responses:
+        '200':
+          description: An enum wins
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [open, closed]
+  /status-code:
+    get:
+      responses:
+        '200':
+          description: An integer status is not a state word
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: integer
+  /account:
+    get:
+      responses:
+        '200':
+          description: Timezone and locale follow the country of the address
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [timezone, locale, address]
+                properties:
+                  timezone:
+                    type: string
+                  locale:
+                    type: string
+                  address:
+                    type: object
+                    required: [city, countryCode]
+                    properties:
+                      city:
+                        type: string
+                      countryCode:
+                        type: string
+  /settings:
+    get:
+      responses:
+        '200':
+          description: Timezone and locale without an address
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [timezone, locale]
+                properties:
+                  timezone:
+                    type: string
+                  locale:
+                    type: string
+  /money:
+    get:
+      responses:
+        '200':
+          description: Constraints of the schema win over the default range
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [price, amount, total]
+                properties:
+                  price:
+                    type: number
+                    minimum: 5000
+                    maximum: 6000
+                  amount:
+                    type: number
+                    multipleOf: 5
+                  total:
+                    type: integer
+                    minimum: 0
+  /money-string:
+    get:
+      responses:
+        '200':
+          description: A price as string has two decimals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [price]
+                properties:
+                  price:
+                    type: string
+                    pattern: '^\d+\.\d{2}$'
+  /money-exclusive:
+    get:
+      responses:
+        '200':
+          description: An exclusive minimum is never reached
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total]
+                properties:
+                  total:
+                    type: number
+                    exclusiveMinimum: 0
+                    maximum: 1

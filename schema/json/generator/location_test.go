@@ -2,6 +2,7 @@ package generator
 
 import (
 	"mokapi/schema/json/schema/schematest"
+	"slices"
 	"testing"
 
 	"github.com/brianvoe/gofakeit/v7"
@@ -225,4 +226,112 @@ func TestLocation_ConstWins(t *testing.T) {
 			require.Equal(t, "Narnia", v.(map[string]any)["country"])
 		}
 	})
+}
+
+func TestLocation_Timezone(t *testing.T) {
+	t.Run("zone of the record's country", func(t *testing.T) {
+		ch, _ := countryByCode("CH")
+		for _, name := range []string{"timezone", "tz", "time_zone"} {
+			v, err := New(requestIn("CH", name, schematest.New("string")))
+			require.NoError(t, err, name)
+			require.Equal(t, ch.timezones[0], v, name)
+		}
+	})
+
+	t.Run("all zones of a country are picked", func(t *testing.T) {
+		Seed(5)
+		us, _ := countryByCode("US")
+		seen := map[any]struct{}{}
+		for i := 0; i < 200; i++ {
+			v, err := New(requestIn("US", "timezone", nil))
+			require.NoError(t, err)
+			seen[v] = struct{}{}
+		}
+		require.Len(t, seen, len(us.timezones))
+	})
+
+	t.Run("standalone timezone belongs to a country of the dataset", func(t *testing.T) {
+		for i := 0; i < 50; i++ {
+			v, err := New(NewRequest([]string{"timezone"}, schematest.New("string"), nil))
+			require.NoError(t, err)
+			require.True(t, isTimezoneOfAnyCountry(v.(string)), v)
+		}
+	})
+
+	t.Run("enum wins", func(t *testing.T) {
+		s := schematest.New("string", schematest.WithEnum([]any{"UTC"}))
+		v, err := New(requestIn("CH", "timezone", s))
+		require.NoError(t, err)
+		require.Equal(t, "UTC", v)
+	})
+
+	t.Run("a too short maxLength falls back to a random string", func(t *testing.T) {
+		v, err := New(requestIn("CH", "timezone", schematest.New("string", schematest.WithMaxLength(3))))
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(v.(string)), 3)
+	})
+
+	t.Run("a pattern that no zone matches falls back to the pattern", func(t *testing.T) {
+		v, err := New(requestIn("CH", "timezone", schematest.New("string", schematest.WithPattern("^[0-9]{3}$"))))
+		require.NoError(t, err)
+		require.Regexp(t, `^[0-9]{3}$`, v)
+	})
+
+	t.Run("timezone and city of one record fit in both orders", func(t *testing.T) {
+		for _, names := range [][]string{{"timezone", "city"}, {"city", "timezone"}} {
+			s := schematest.New("object",
+				schematest.WithProperty(names[0], nil),
+				schematest.WithProperty(names[1], nil),
+				schematest.WithRequired(names...),
+			)
+			for i := 0; i < 30; i++ {
+				v, err := New(NewRequest(nil, s, nil))
+				require.NoError(t, err)
+				m := v.(map[string]any)
+				c := countryOfCity(t, m["city"].(string))
+				require.Contains(t, c.timezones, m["timezone"])
+			}
+		}
+	})
+
+	t.Run("nested address and parent share the country", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("timezone", nil),
+			schematest.WithProperty("address", schematest.New("object",
+				schematest.WithProperty("countryCode", nil),
+				schematest.WithRequired("countryCode"),
+			)),
+			schematest.WithRequired("timezone", "address"),
+		)
+		for i := 0; i < 30; i++ {
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			m := v.(map[string]any)
+			c, ok := countryByCode(m["address"].(map[string]any)["countryCode"].(string))
+			require.True(t, ok)
+			require.Contains(t, c.timezones, m["timezone"])
+		}
+	})
+}
+
+func isTimezoneOfAnyCountry(zone string) bool {
+	for _, c := range countries {
+		if slices.Contains(c.timezones, zone) {
+			return true
+		}
+	}
+	return false
+}
+
+// countryOfCity returns the country that has a city with the given name, cities are unique
+// across the dataset.
+func countryOfCity(t *testing.T, name string) *country {
+	t.Helper()
+	for _, c := range countries {
+		if c.hasCity(name) {
+			return c
+		}
+	}
+	require.FailNow(t, "unknown city", name)
+	return nil
 }

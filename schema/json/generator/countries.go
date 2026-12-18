@@ -20,6 +20,10 @@ type country struct {
 	numberFirst bool
 	streets     []string
 	cities      []city
+	// timezones are IANA zone names, e.g. Europe/Zurich
+	timezones []string
+	// locales are BCP 47 tags with the country as region, e.g. de-CH
+	locales []string
 }
 
 type city struct {
@@ -68,6 +72,8 @@ func cityIn(name, zip, stateName, stateCode string) city {
 var countries = []*country{
 	{
 		code: "US", name: "United States", callingCode: "1", currency: "USD", nationalPhoneLength: 10,
+		timezones: []string{"America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Phoenix"},
+		locales:   []string{"en-US", "es-US"},
 		zipFormat: "#####", numberFirst: true,
 		streets: []string{"Main Street", "Oak Avenue", "Maple Street", "Washington Boulevard", "Park Avenue", "Elm Street", "Lake Drive", "Cedar Lane", "Sunset Boulevard"},
 		cities: []city{
@@ -83,6 +89,8 @@ var countries = []*country{
 	},
 	{
 		code: "CA", name: "Canada", callingCode: "1", currency: "CAD", nationalPhoneLength: 10,
+		timezones: []string{"America/Toronto", "America/Vancouver", "America/Edmonton", "America/Winnipeg", "America/Halifax"},
+		locales:   []string{"en-CA", "fr-CA"},
 		zipFormat: "?#? #?#", numberFirst: true,
 		streets: []string{"Maple Avenue", "King Street", "Queen Street", "Yonge Street", "Bloor Street", "Main Street", "Elm Street", "Lakeshore Road", "Granville Street"},
 		cities: []city{
@@ -98,6 +106,8 @@ var countries = []*country{
 	},
 	{
 		code: "MX", name: "Mexico", callingCode: "52", currency: "MXN", nationalPhoneLength: 10,
+		timezones: []string{"America/Mexico_City", "America/Cancun", "America/Tijuana"},
+		locales:   []string{"es-MX"},
 		zipFormat: "#####",
 		streets:   []string{"Avenida Reforma", "Calle Juárez", "Avenida Insurgentes", "Calle Hidalgo", "Avenida Revolución", "Calle Morelos", "Calle Madero", "Avenida Universidad"},
 		cities: []city{
@@ -113,6 +123,8 @@ var countries = []*country{
 	},
 	{
 		code: "BR", name: "Brazil", callingCode: "55", currency: "BRL", nationalPhoneLength: 11,
+		timezones: []string{"America/Sao_Paulo", "America/Manaus", "America/Fortaleza"},
+		locales:   []string{"pt-BR"},
 		zipFormat: "#####-###",
 		streets:   []string{"Rua das Flores", "Avenida Paulista", "Rua XV de Novembro", "Avenida Brasil", "Rua São José", "Rua da Praia", "Avenida Atlântica", "Rua Augusta"},
 		cities: []city{
@@ -128,6 +140,8 @@ var countries = []*country{
 	},
 	{
 		code: "GB", name: "United Kingdom", callingCode: "44", currency: "GBP", nationalPhoneLength: 10,
+		timezones: []string{"Europe/London"},
+		locales:   []string{"en-GB"},
 		zipFormat: "?# #??", numberFirst: true,
 		streets: []string{"High Street", "Station Road", "Church Lane", "Victoria Road", "Green Lane", "Park Road", "Mill Lane", "Kings Road", "Queen Street"},
 		cities: []city{
@@ -141,6 +155,8 @@ var countries = []*country{
 	},
 	{
 		code: "DE", name: "Germany", callingCode: "49", currency: "EUR", nationalPhoneLength: 10,
+		timezones: []string{"Europe/Berlin"},
+		locales:   []string{"de-DE"},
 		zipFormat: "#####",
 		streets:   []string{"Hauptstraße", "Bahnhofstraße", "Schulstraße", "Gartenstraße", "Dorfstraße", "Bergstraße", "Kirchstraße", "Waldstraße", "Lindenstraße"},
 		cities: []city{
@@ -156,6 +172,8 @@ var countries = []*country{
 	},
 	{
 		code: "FR", name: "France", callingCode: "33", currency: "EUR", nationalPhoneLength: 9,
+		timezones: []string{"Europe/Paris"},
+		locales:   []string{"fr-FR"},
 		zipFormat: "#####", numberFirst: true,
 		streets: []string{"Rue de la Paix", "Rue Victor Hugo", "Avenue des Champs-Élysées", "Rue du Commerce", "Boulevard Saint-Germain", "Rue de la République", "Rue Pasteur", "Avenue de la Gare"},
 		cities: []city{
@@ -171,6 +189,8 @@ var countries = []*country{
 	},
 	{
 		code: "CH", name: "Switzerland", callingCode: "41", currency: "CHF", nationalPhoneLength: 9,
+		timezones: []string{"Europe/Zurich"},
+		locales:   []string{"de-CH", "fr-CH", "it-CH"},
 		zipFormat: "####",
 		streets:   []string{"Bahnhofstrasse", "Hauptstrasse", "Dorfstrasse", "Seestrasse", "Kirchgasse", "Rue du Rhône", "Schulstrasse", "Birkenweg"},
 		cities: []city{
@@ -186,6 +206,8 @@ var countries = []*country{
 	},
 	{
 		code: "IT", name: "Italy", callingCode: "39", currency: "EUR", nationalPhoneLength: 10,
+		timezones: []string{"Europe/Rome"},
+		locales:   []string{"it-IT"},
 		zipFormat: "#####",
 		streets:   []string{"Via Roma", "Via Garibaldi", "Via Dante", "Corso Italia", "Via Mazzini", "Via Verdi", "Via Marconi", "Via Cavour"},
 		cities: []city{
@@ -201,6 +223,8 @@ var countries = []*country{
 	},
 	{
 		code: "ES", name: "Spain", callingCode: "34", currency: "EUR", nationalPhoneLength: 9,
+		timezones: []string{"Europe/Madrid", "Atlantic/Canary"},
+		locales:   []string{"es-ES", "ca-ES"},
 		zipFormat: "#####",
 		streets:   []string{"Calle Mayor", "Calle Real", "Avenida de la Constitución", "Calle del Sol", "Gran Vía", "Calle Alcalá", "Paseo de la Castellana", "Calle Cervantes"},
 		cities: []city{
@@ -216,6 +240,8 @@ var countries = []*country{
 	},
 	{
 		code: "NL", name: "Netherlands", callingCode: "31", currency: "EUR", nationalPhoneLength: 9,
+		timezones: []string{"Europe/Amsterdam"},
+		locales:   []string{"nl-NL"},
 		zipFormat: "#### ??",
 		streets:   []string{"Kerkstraat", "Dorpsstraat", "Hoofdstraat", "Stationsweg", "Molenweg", "Julianastraat", "Schoolstraat", "Wilhelminastraat"},
 		cities: []city{
@@ -231,6 +257,8 @@ var countries = []*country{
 	},
 	{
 		code: "SE", name: "Sweden", callingCode: "46", currency: "SEK", nationalPhoneLength: 9,
+		timezones: []string{"Europe/Stockholm"},
+		locales:   []string{"sv-SE"},
 		zipFormat: "### ##",
 		streets:   []string{"Drottninggatan", "Storgatan", "Kungsgatan", "Vasagatan", "Kyrkogatan", "Skolgatan", "Hamngatan", "Södra Vägen"},
 		cities: []city{
@@ -246,6 +274,8 @@ var countries = []*country{
 	},
 	{
 		code: "IN", name: "India", callingCode: "91", currency: "INR", nationalPhoneLength: 10,
+		timezones: []string{"Asia/Kolkata"},
+		locales:   []string{"en-IN", "hi-IN"},
 		zipFormat: "######", numberFirst: true,
 		streets: []string{"MG Road", "Gandhi Road", "Nehru Street", "Station Road", "Park Street", "Residency Road", "Church Road", "Temple Road"},
 		cities: []city{
@@ -261,6 +291,8 @@ var countries = []*country{
 	},
 	{
 		code: "JP", name: "Japan", callingCode: "81", currency: "JPY", nationalPhoneLength: 10,
+		timezones: []string{"Asia/Tokyo"},
+		locales:   []string{"ja-JP"},
 		zipFormat: "###-####",
 		streets:   []string{"Chuo Street", "Sakura Street", "Aoyama Street", "Ginza Street", "Showa Street", "Meiji Street", "Station Street", "Higashi Street"},
 		cities: []city{
@@ -276,6 +308,8 @@ var countries = []*country{
 	},
 	{
 		code: "AU", name: "Australia", callingCode: "61", currency: "AUD", nationalPhoneLength: 9,
+		timezones: []string{"Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Australia/Perth", "Australia/Adelaide"},
+		locales:   []string{"en-AU"},
 		zipFormat: "####", numberFirst: true,
 		streets: []string{"George Street", "Collins Street", "Queen Street", "King Street", "Elizabeth Street", "Pitt Street", "Flinders Street", "Victoria Road"},
 		cities: []city{

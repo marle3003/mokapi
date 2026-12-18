@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"mokapi/schema/json/parser"
 	"mokapi/schema/json/schema"
 	"mokapi/sortedmap"
 	"slices"
@@ -67,4 +68,29 @@ func fitting[T any](items []T, s *schema.Schema, text func(T) string) []T {
 		}
 	}
 	return result
+}
+
+// randomFitting returns a random candidate that is valid for the schema. Unlike firstFitting it
+// does not prefer any candidate, so all fitting ones are equally likely.
+func randomFitting(s *schema.Schema, candidates []string) (string, bool) {
+	valid := validCandidates(s, candidates)
+	if len(valid) == 0 {
+		return "", false
+	}
+	return pick(valid), true
+}
+
+// validCandidates returns the candidates the schema accepts, in their original order.
+func validCandidates(s *schema.Schema, candidates []string) []string {
+	if s == nil {
+		return candidates
+	}
+	p := parser.Parser{Schema: s}
+	var valid []string
+	for _, candidate := range candidates {
+		if _, err := p.Parse(candidate); err == nil {
+			valid = append(valid, candidate)
+		}
+	}
+	return valid
 }

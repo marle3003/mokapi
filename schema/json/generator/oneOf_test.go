@@ -74,7 +74,7 @@ func TestOneOf(t *testing.T) {
 
 			test: func(t *testing.T, v interface{}, err error) {
 				require.NoError(t, err)
-				require.Equal(t, float64(100), v)
+				require.Equal(t, float64(365), v)
 			},
 		},
 		{

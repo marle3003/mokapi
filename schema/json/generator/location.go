@@ -1,7 +1,6 @@
 package generator
 
 import (
-	"mokapi/schema/json/parser"
 	"mokapi/schema/json/schema"
 	"strings"
 
@@ -21,6 +20,12 @@ func locations() []*Node {
 			Attributes: []string{"countryCode", "countryIso", "countryIsoCode"},
 			DependsOn:  []string{locationKey},
 			Fake:       fakeCountryCode,
+		},
+		{
+			Name:       "timezone",
+			Attributes: []string{"timezone", "tz"},
+			DependsOn:  []string{locationKey},
+			Fake:       fakeTimezone,
 		},
 		{
 			Name:       "longitude",
@@ -55,6 +60,20 @@ func fakeCountryCode(r *Request) (any, error) {
 	return v, nil
 }
 
+func fakeTimezone(r *Request) (any, error) {
+	return fakeOneOfCountry(r, func(c *country) []string { return c.timezones })
+}
+
+// fakeOneOfCountry picks a value of the country of the record, e.g. one of its timezones, that
+// is valid for the schema.
+func fakeOneOfCountry(r *Request, valuesOf func(c *country) []string) (any, error) {
+	v, ok := randomFitting(r.Schema, valuesOf(locationOf(r)))
+	if !ok {
+		return nil, NotSupported
+	}
+	return v, nil
+}
+
 // nameOrCode returns the name, the code or the lower case code, whichever is valid for the
 // schema first. A pattern is usually meant for a code, a name would match an unanchored pattern
 // by accident, so the code comes first then.
@@ -67,16 +86,11 @@ func nameOrCode(s *schema.Schema, name, code string) (string, bool) {
 
 // firstFitting returns the first candidate that is valid for the schema.
 func firstFitting(s *schema.Schema, candidates ...string) (string, bool) {
-	p := parser.Parser{Schema: s}
-	for _, candidate := range candidates {
-		if s == nil {
-			return candidate, true
-		}
-		if _, err := p.Parse(candidate); err == nil {
-			return candidate, true
-		}
+	valid := validCandidates(s, candidates)
+	if len(valid) == 0 {
+		return "", false
 	}
-	return "", false
+	return valid[0], true
 }
 
 func fakeLongitude(r *Request) (any, error) {

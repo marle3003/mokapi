@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+	_ "time/tzdata"
 
 	"github.com/stretchr/testify/require"
 )
@@ -64,6 +66,27 @@ func TestCountries(t *testing.T) {
 			for _, city := range c.cities {
 				require.NotEmpty(t, city.state.name, "%v %v", c.code, city.name)
 				require.NotEmpty(t, city.state.code, "%v %v", c.code, city.name)
+			}
+		}
+	})
+
+	t.Run("every country has timezones that exist", func(t *testing.T) {
+		for _, c := range countries {
+			require.NotEmpty(t, c.timezones, c.code)
+			for _, tz := range c.timezones {
+				_, err := time.LoadLocation(tz)
+				require.NoError(t, err, "%v %v", c.code, tz)
+			}
+		}
+	})
+
+	t.Run("every country has locales with its own region", func(t *testing.T) {
+		re := regexp.MustCompile(`^[a-z]{2,3}-[A-Z]{2}$`)
+		for _, c := range countries {
+			require.NotEmpty(t, c.locales, c.code)
+			for _, l := range c.locales {
+				require.Regexp(t, re, l, c.code)
+				require.True(t, strings.HasSuffix(l, "-"+c.code), "%v %v", c.code, l)
 			}
 		}
 	})

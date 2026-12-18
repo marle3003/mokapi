@@ -230,6 +230,69 @@ Constraints in your schema win. Values from `enum` and `const` are used as they 
 `pattern`, `minLength` or `maxLength` is replaced as before, and the email or birth date may
 then follow the discarded value.
 
+### Common Fields and Money
+
+Some everyday properties get values that fit their meaning. This order has a plausible status, a
+price and a time zone and locale that match the country of its address:
+
+```yaml
+schema:
+  type: object
+  properties:
+    orderId: { type: string }
+    status: { type: string }
+    total: { type: number }
+    timezone: { type: string }
+    locale: { type: string }
+    address:
+      type: object
+      properties:
+        city: { type: string }
+        countryCode: { type: string }
+```
+
+```json
+{
+  "orderId": "b7c2e1a0-5d4f-4c0e-9d1a-6f3e2a8b9c10",
+  "status": "shipped",
+  "total": 49.9,
+  "timezone": "Europe/Zurich",
+  "locale": "de-CH",
+  "address": {
+    "city": "Zürich",
+    "countryCode": "CH"
+  }
+}
+```
+
+A `status` without `enum` is `active`, `inactive` or `pending`. If the object looks like an
+order, the status is `pending`, `paid`, `shipped`, `delivered` or `cancelled`. Mokapi detects an
+order by properties such as `orderId`, `items` and `total`, by a URL path such as `/orders`, or
+by the property name `orderStatus`. A `status` of another type, such as an integer HTTP status
+code, is not affected.
+
+`timezone` (also `tz`) is an IANA time zone such as `Europe/Zurich`, and `locale` is a BCP 47
+language tag such as `de-CH`. Both follow the country of the object, like the properties in
+[Consistent Locations](#consistent-locations). Without any location property, Mokapi picks a
+country for them. A `language` is not tied to `locale`.
+
+`price`, `amount` and `total` are numbers from 1 to 1000 with two decimals:
+
+| Schema                                  | Value                                          |
+|-----------------------------------------|------------------------------------------------|
+| `type: number`                          | `49.9`                                         |
+| `type: integer`                         | A whole number from 1 to 1000                  |
+| `type: string`                          | `"49.90"`, always with two decimals            |
+| `minimum: 5000`                         | A price from 5000 to 6000                      |
+| `maximum: 0.5`                          | A price from 0 to 0.5                          |
+| `minimum: 10`, `maximum: 20`            | A price from 10 to 20                          |
+| `multipleOf: 5`                         | A multiple of 5, such as `35`                  |
+
+`minimum`, `maximum`, their exclusive variants and `multipleOf` always win. If you set only a
+minimum above 1000, the range moves up and keeps its width. If you set only a positive maximum
+below 1, the range starts at 0. Values from `enum` and `const` are used as they are, and a
+generated value that doesn't fit `pattern`, `minLength` or `maxLength` is replaced as before.
+
 ## Declarative Formats in Schema
 
 Use standard OpenAPI formats to generate specific data types automatically. 
@@ -308,6 +371,11 @@ The placeholders `{email}` and `{company}` are generated independently as well. 
 tied to the other values of the object, so `{email}` doesn't use the company or the name of the
 same object. Use properties named `email`, `company`, `firstName` and so on if the values must
 fit together (see [Consistent People](#consistent-people)).
+
+`{timezone}` and `{price}` work the same way. `{timezone}` returns a Windows-style name such as
+"Kaliningrad Standard Time", not an IANA zone, and doesn't follow the country of the object.
+`{price}` ignores the bounds of the schema. Use properties named `timezone` and `price` for
+values that fit (see [Common Fields and Money](#common-fields-and-money)).
 
 These placeholders are commonly used:
 

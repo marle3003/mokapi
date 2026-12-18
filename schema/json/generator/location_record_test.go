@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"mokapi/schema/json/schema/schematest"
 	"mokapi/sortedmap"
 	"testing"
 
@@ -101,4 +102,63 @@ func TestHasLocationConsumer(t *testing.T) {
 	require.True(t, hasLocationConsumer(fakesOf(&Node{Name: "x"}, &Node{Name: "city", DependsOn: []string{locationKey}})))
 	require.False(t, hasLocationConsumer(fakesOf(&Node{Name: "x"}, nil, &Node{Name: "y", DependsOn: []string{"firstname"}})))
 	require.False(t, hasLocationConsumer(fakesOf()))
+}
+
+func TestRandomFitting(t *testing.T) {
+	candidates := []string{"Europe/Zurich", "Europe/Berlin", "Asia/Tokyo"}
+
+	t.Run("no candidate fits", func(t *testing.T) {
+		s := schematest.New("string", schematest.WithMaxLength(3))
+
+		v, ok := randomFitting(s, candidates)
+
+		require.False(t, ok)
+		require.Empty(t, v)
+	})
+
+	t.Run("no candidates", func(t *testing.T) {
+		_, ok := randomFitting(nil, nil)
+		require.False(t, ok)
+	})
+
+	t.Run("without schema every candidate is possible", func(t *testing.T) {
+		Seed(3)
+		seen := map[string]struct{}{}
+		for i := 0; i < 100; i++ {
+			v, ok := randomFitting(nil, candidates)
+			require.True(t, ok)
+			seen[v] = struct{}{}
+		}
+		require.Len(t, seen, len(candidates))
+	})
+
+	t.Run("pattern filters candidates", func(t *testing.T) {
+		Seed(3)
+		s := schematest.New("string", schematest.WithPattern("^Europe/"))
+		seen := map[string]struct{}{}
+		for i := 0; i < 100; i++ {
+			v, ok := randomFitting(s, candidates)
+			require.True(t, ok)
+			seen[v] = struct{}{}
+		}
+		require.Len(t, seen, 2)
+		require.NotContains(t, seen, "Asia/Tokyo")
+	})
+
+	t.Run("maxLength filters candidates", func(t *testing.T) {
+		s := schematest.New("string", schematest.WithMaxLength(10))
+		for i := 0; i < 20; i++ {
+			v, ok := randomFitting(s, candidates)
+			require.True(t, ok)
+			require.Equal(t, "Asia/Tokyo", v)
+		}
+	})
+
+	t.Run("same seed gives the same pick", func(t *testing.T) {
+		Seed(11)
+		a, _ := randomFitting(nil, candidates)
+		Seed(11)
+		b, _ := randomFitting(nil, candidates)
+		require.Equal(t, a, b)
+	})
 }
