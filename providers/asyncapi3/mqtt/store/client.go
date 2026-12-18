@@ -185,6 +185,16 @@ func (c *Client) attach(ctx *mqtt.ClientContext, keepAlive int16) {
 	c.lastSeen = time.Now()
 }
 
+// endsWithConnection reports whether the session ends with the network connection: with
+// CleanSession=1 for MQTT 3.1.1 (3.1.2.4), with a Session Expiry Interval of 0 for MQTT 5
+// (3.1.2.11.2). Clean Start of MQTT 5 only discards an old session at CONNECT.
+func (c *Client) endsWithConnection() bool {
+	if c.ProtocolVersion() >= 5 {
+		return c.SessionExpiryInterval == 0
+	}
+	return c.Clean
+}
+
 func (c *Client) checkSession(now time.Time) {
 	c.m.Lock()
 	defer c.m.Unlock()
