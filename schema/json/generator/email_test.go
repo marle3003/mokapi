@@ -68,6 +68,20 @@ func TestEmailAddressProperty(t *testing.T) {
 		require.True(t, strings.HasPrefix(obj["emailAddress"].(string), first+"."+last+"@"), "%v", obj)
 	})
 
+	t.Run("compound and spelled variants are emails", func(t *testing.T) {
+		for _, name := range []string{"customerEmailAddress", "emailAddress", "email_address"} {
+			t.Run(name, func(t *testing.T) {
+				Seed(1234567)
+
+				v, err := New(&Request{Path: []string{name}, Schema: schematest.New("string")})
+
+				require.NoError(t, err)
+				_, err = mail.ParseAddress(v.(string))
+				require.NoError(t, err, "%v", v)
+			})
+		}
+	})
+
 	t.Run("array items are emails", func(t *testing.T) {
 		v, err := New(&Request{
 			Path: []string{"emailAddresses"},

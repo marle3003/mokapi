@@ -44,6 +44,18 @@ func TestHandler_Http(t *testing.T) {
 			responseBody: `[{"name":"foo","description":"bar","version":"1.0","type":"http","status":"valid","metrics":{"requests_total":0,"requests_errors_total":0,"request_timestamp":0}}]`,
 		},
 		{
+			name: "get http services sorted by name",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(
+					openapitest.NewConfig("3.0.0", openapitest.WithInfo("charlie", "1.0", "")),
+					openapitest.NewConfig("3.0.0", openapitest.WithInfo("alpha", "1.0", "")),
+					openapitest.NewConfig("3.0.0", openapitest.WithInfo("bravo", "1.0", "")),
+				)
+			},
+			requestUrl:   "http://foo.api/api/services",
+			responseBody: `[{"name":"alpha","version":"1.0","type":"http","status":"valid","metrics":{"requests_total":0,"requests_errors_total":0,"request_timestamp":0}},{"name":"bravo","version":"1.0","type":"http","status":"valid","metrics":{"requests_total":0,"requests_errors_total":0,"request_timestamp":0}},{"name":"charlie","version":"1.0","type":"http","status":"valid","metrics":{"requests_total":0,"requests_errors_total":0,"request_timestamp":0}}]`,
+		},
+		{
 			name: "summary takes precedence over description",
 			app: func() *runtime.App {
 				return runtimetest.NewHttpApp(

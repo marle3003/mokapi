@@ -592,6 +592,14 @@ func TestOperationMatch_ValidateResponse(t *testing.T) {
 			},
 		},
 		{
+			name:   "empty body with Content-Type, no content defined",
+			config: getUser("get", openapitest.WithResponse(503)),
+			status: 503, headers: jsonHeaders,
+			test: func(t *testing.T, errs []openapi.ValidationError) {
+				require.Empty(t, errs)
+			},
+		},
+		{
 			name:   "range response without defined content ignores body",
 			config: getUser("get", withRangeResponse("5XX")),
 			status: 503, headers: jsonHeaders, body: `{"error":"down"}`,
