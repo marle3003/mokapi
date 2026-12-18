@@ -69,6 +69,8 @@ var (
 	Success                       = Code{Code: 0x00, Reason: "Success"}
 	ErrUnsupportedProtocolVersion = Code{Code: 0x01, Reason: "unacceptable protocol version"}
 	ErrIdentifierRejected         = Code{Code: 0x02, Reason: "identifier rejected"}
+	ErrImplementationSpecific     = Code{Code: byte(ImplementationSpecificError), Reason: "implementation specific error"}
+	ErrPayloadFormatInvalid       = Code{Code: byte(PayloadFormatInvalid), Reason: "payload format invalid"}
 	ErrUnspecifiedError           = Code{Code: 0x80, Reason: "unspecified error"}
 	ErrTopicNameInvalid           = Code{Code: byte(TopicNameInvalid), Reason: "topic name invalid"}
 )

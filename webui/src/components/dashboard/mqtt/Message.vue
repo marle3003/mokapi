@@ -6,6 +6,7 @@ import Message from '@/components/Message.vue'
 import Actions from '../Actions.vue'
 import MessageSummary from './message/MessageSummary.vue'
 import MessageDetails from './message/MessageDetails.vue'
+import MessageError from './message/MessageError.vue'
 import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
@@ -23,6 +24,10 @@ useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, ro
           <message-details :event="event" :data="data" :content-type="message?.contentTypeTitle" />
         </div>
       </section>
+    </div>
+
+    <div class="card-group" v-if="data.error">
+      <message-error :error="data.error" />
     </div>
 
     <div class="card-group" v-if="hasActions">

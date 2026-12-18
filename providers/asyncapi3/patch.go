@@ -166,7 +166,14 @@ func (c *Channel) patch(patch *Channel, cp copies) {
 		c.Description = patch.Description
 	}
 
+	existing := maps.Clone(c.Messages)
+	after := c.lastMessageOrder() + 1
 	c.Messages = patchMap(c.Messages, patch.Messages, cp, (*MessageRef).clone, (*MessageRef).patch)
+	for id, ref := range c.Messages {
+		if _, ok := existing[id]; !ok && ref != nil {
+			ref.order += after
+		}
+	}
 
 	if c.Bindings != nil {
 		c.Bindings.patch(patch.Bindings)

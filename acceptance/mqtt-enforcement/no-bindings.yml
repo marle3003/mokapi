@@ -1,0 +1,23 @@
+asyncapi: 3.0.0
+info:
+  title: Plain Home
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__MQTT_PLAIN__
+    protocol: mqtt
+defaultContentType: text/plain
+channels:
+  events:
+    address: home/{room}/events
+    parameters:
+      room:
+        description: Room of the event, every test uses its own
+    messages:
+      event:
+        payload: { type: string }
+operations:
+  publishEvent:
+    action: send
+    channel:
+      $ref: '#/channels/events'

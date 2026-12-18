@@ -3,10 +3,27 @@ package mqtt
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mokapi/buffer"
 )
+
+var ErrPacketTooLarge = errors.New("mqtt: packet too large")
+
+// PacketTooLargeError reports a packet that exceeds the limit of ClientContext.MaxPacketSize.
+// Size is the whole packet: fixed header and remaining length included.
+type PacketTooLargeError struct {
+	Size            int
+	Limit           int
+	RemainingLength int
+}
+
+func (e *PacketTooLargeError) Error() string {
+	return fmt.Sprintf("%v: packet size %d exceeds limit %d", ErrPacketTooLarge, e.Size, e.Limit)
+}
+
+func (e *PacketTooLargeError) Unwrap() error { return ErrPacketTooLarge }
 
 type Message struct {
 	Header  *Header
@@ -57,6 +74,13 @@ func (m *Message) Read(reader io.Reader, ctx *ClientContext) error {
 	m.Header = readHeader(d)
 	if d.err != nil {
 		return d.err
+	}
+	if limit := ctx.MaxPacketSize; limit > 0 {
+		// the limit is checked before the body is read so that a client can't make us allocate it
+		size := 1 + remainingLengthBytes(m.Header.Size) + m.Header.Size
+		if size > limit {
+			return &PacketTooLargeError{Size: size, Limit: limit, RemainingLength: m.Header.Size}
+		}
 	}
 	d.leftSize = m.Header.Size
 

@@ -15,4 +15,10 @@ const { formatDisconnectReason } = useMqtt()
       <p aria-labelledby="reason">{{ formatDisconnectReason(request.reason) }}</p>
     </div>
   </div>
+  <div v-if="request.error" class="row mb-2">
+    <div class="col">
+      <p id="error" class="label">Error</p>
+      <p aria-labelledby="error">{{ request.error }}</p>
+    </div>
+  </div>
 </template>

@@ -108,6 +108,15 @@ func encodeBool(b bool) byte {
 	return 0
 }
 
+// remainingLengthBytes returns how many bytes the encoded remaining length occupies.
+func remainingLengthBytes(length int) int {
+	n := 1
+	for ; length >= 128; length /= 128 {
+		n++
+	}
+	return n
+}
+
 func writeRemainingLength(w io.Writer, length int) error {
 	if length < 0 || length > 268435455 {
 		return fmt.Errorf("remaining length out of range: %d", length)

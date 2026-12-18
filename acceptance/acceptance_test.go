@@ -45,6 +45,7 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(MqttScriptingSuite))
 	suite.Run(t, new(MqttBindingsScriptingSuite))
 	suite.Run(t, new(MqttBindingsSuite))
+	suite.Run(t, new(MqttEnforcementSuite))
 	suite.Run(t, new(MailScriptingSuite))
 	suite.Run(t, new(WebsocketScriptingSuite))
 	suite.Run(t, new(LdapScriptingSuite))

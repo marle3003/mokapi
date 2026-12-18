@@ -57,6 +57,7 @@ func TestPublish(t *testing.T) {
 			name: "publish QoS=1 topic not specified",
 			test: func(t *testing.T, s *store.Store, eh events.Handler, m *monitor.Mqtt) {
 				publisher := newClient("publisher", s)
+				publisher.clientCtx.ProtocolVersion = 5
 				defer publisher.close()
 
 				publisher.connect()
@@ -160,6 +161,7 @@ func TestPublish(t *testing.T) {
 				))
 
 				publisher := newClient("publisher", s)
+				publisher.clientCtx.ProtocolVersion = 5
 				defer publisher.close()
 
 				publisher.connect()
@@ -561,6 +563,7 @@ func TestPublish_QoS1ReasonString(t *testing.T) {
 		defer s.Close()
 
 		publisher := newClient("publisher", s)
+		publisher.clientCtx.ProtocolVersion = 5
 		defer publisher.close()
 		publisher.connect()
 
@@ -583,7 +586,7 @@ func TestPublish_QoS1ReasonString(t *testing.T) {
 		res := publishQoS1(t, enginetest.NewEngine(), schematest.New("integer"), `"hello world"`)
 
 		require.Equal(t,
-			"mqtt: topic validation error '/foo/bar': Validation error count 1: #/type: invalid type, expected integer but got string",
+			"Validation error count 1: #/type: invalid type, expected integer but got string",
 			res.Properties.ReasonString())
 	})
 
@@ -605,7 +608,7 @@ func TestPublish_QoS1ReasonString(t *testing.T) {
 		res := publishQoS1(t, changeValue(`"hello world"`), schematest.New("integer"), `1`)
 
 		require.Equal(t,
-			"mqtt: topic validation error '/foo/bar': Validation error count 1: #/type: invalid type, expected integer but got string",
+			"Validation error count 1: #/type: invalid type, expected integer but got string",
 			res.Properties.ReasonString())
 	})
 }

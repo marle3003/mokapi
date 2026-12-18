@@ -3,9 +3,10 @@ package mqtt
 type PublishReason byte
 
 const (
-	PublishSuccess       PublishReason = 0
-	TopicNameInvalid     PublishReason = 144
-	PayloadFormatInvalid PublishReason = 153
+	PublishSuccess              PublishReason = 0
+	ImplementationSpecificError PublishReason = 131
+	TopicNameInvalid            PublishReason = 144
+	PayloadFormatInvalid        PublishReason = 153
 )
 
 type PublishRequest struct {
@@ -51,9 +52,10 @@ type PublishResponse struct {
 
 func (r *PublishResponse) Read(d *Decoder, h *Header) {
 	r.MessageId = d.ReadUInt16()
-	r.ReasonCode = PublishReason(d.ReadUInt8())
 
+	// MQTT 3.1.1 has no reason code and no properties in PUBACK
 	if d.IsV5() {
+		r.ReasonCode = PublishReason(d.ReadUInt8())
 		r.Properties = Properties{}
 		r.Properties.Read(d)
 	}
@@ -61,8 +63,8 @@ func (r *PublishResponse) Read(d *Decoder, h *Header) {
 
 func (r *PublishResponse) Write(e *Encoder, _ *Header) {
 	e.writeUInt16(r.MessageId)
-	e.writeByte(byte(r.ReasonCode))
 	if e.IsV5() {
+		e.writeByte(byte(r.ReasonCode))
 		r.Properties.Write(e)
 	}
 }

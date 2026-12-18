@@ -50,6 +50,22 @@ test.describe('MQTT request view', () => {
         await expect(view.response).toHaveCount(0)
     })
 
+    test('a refused Connect shows the error of the response', async ({ page }) => {
+        const view = useRequestView(page)
+        await page.goto(requestPath('5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b11'))
+
+        await expect(view.field(view.response, 'Reason Code')).toHaveText('144')
+        await expect(view.field(view.response, 'Error')).toHaveText("will topic 'home/other' does not match lastWill topic 'sensors/status' of server Broker")
+    })
+
+    test('a Disconnect of the server shows the error', async ({ page }) => {
+        const view = useRequestView(page)
+        await page.goto(requestPath('5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b12'))
+
+        await expect(view.field(view.request, 'Reason')).toHaveText('149 (Packet too large)')
+        await expect(view.field(view.request, 'Error')).toHaveText('packet size 2048 exceeds maximumPacketSize 1200 of server Broker')
+    })
+
     test('an unknown request shows a message', async ({ page }) => {
         await page.goto(requestPath('unknown'))
 

@@ -494,3 +494,226 @@ channels:
 	require.Same(t, base.Operations["cancel-only"].Value, ch.OperationFor(ch.Messages["cancelled"].Value))
 	require.Nil(t, ch.OperationFor(ch.Messages["created"].Value))
 }
+
+// loadAsYamlAndJson parses the document as YAML and as JSON (with the key order of the YAML).
+func loadAsYamlAndJson(t *testing.T, doc string) map[string]*asyncapi3.Config {
+	t.Helper()
+	var n yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(doc), &n))
+	return map[string]*asyncapi3.Config{
+		"yaml": parseOperationsConfig(t, doc, func(b []byte, v any) error { return yaml.Unmarshal(b, v) }),
+		"json": parseOperationsConfig(t, nodeToJson(t, &n), func(b []byte, v any) error { return json.Unmarshal(b, v) }),
+	}
+}
+
+// Names are in reverse alphabetical order, so the document order is the only thing that
+// can explain the result.
+func TestChannel_GetMessageByPayload_DocumentOrder(t *testing.T) {
+	const header = `
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      zeta:
+        payload: {type: string}
+      alpha:
+        payload: {type: string}
+`
+
+	testcases := []struct {
+		name       string
+		doc        string
+		expectedId string
+	}{
+		{
+			name:       "no operations: message order",
+			doc:        header,
+			expectedId: "zeta",
+		},
+		{
+			name: "operation without messages: message order of the channel",
+			doc: header + `
+operations:
+  receive-all:
+    action: receive
+    channel: {$ref: '#/channels/orders'}
+`,
+			expectedId: "zeta",
+		},
+		{
+			name: "send before receive",
+			doc: header + `
+operations:
+  receive-zeta:
+    action: receive
+    channel: {$ref: '#/channels/orders'}
+    messages: [{$ref: '#/channels/orders/messages/zeta'}]
+  send-alpha:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: [{$ref: '#/channels/orders/messages/alpha'}]
+`,
+			expectedId: "alpha",
+		},
+		{
+			name: "operation order before message order",
+			doc: header + `
+operations:
+  second-in-alphabet:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: [{$ref: '#/channels/orders/messages/alpha'}]
+  first-in-alphabet:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: [{$ref: '#/channels/orders/messages/zeta'}]
+`,
+			expectedId: "alpha",
+		},
+		{
+			name: "messages of the operation in listed order",
+			doc: header + `
+operations:
+  send:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages:
+      - $ref: '#/channels/orders/messages/alpha'
+      - $ref: '#/channels/orders/messages/zeta'
+`,
+			expectedId: "alpha",
+		},
+		{
+			name: "order of components.messages does not count",
+			doc: `
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      zeta: {$ref: '#/components/messages/zeta'}
+      alpha: {$ref: '#/components/messages/alpha'}
+components:
+  messages:
+    alpha:
+      payload: {type: string}
+    zeta:
+      payload: {type: string}
+`,
+			expectedId: "zeta",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			for format, cfg := range loadAsYamlAndJson(t, tc.doc) {
+				t.Run(format, func(t *testing.T) {
+					ch := cfg.Channels["orders"].Value
+					// repeated, because map iteration is random
+					for i := 0; i < 50; i++ {
+						msg, err := ch.GetMessageByPayload("foo")
+						require.NoError(t, err)
+						require.Equal(t, tc.expectedId, ch.MessageId(msg))
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestChannel_GetMessageByPayload_SkipsMessagesThatDontMatch(t *testing.T) {
+	doc := `
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      number:
+        payload: {type: integer}
+      text:
+        payload: {type: string}
+`
+	for format, cfg := range loadAsYamlAndJson(t, doc) {
+		t.Run(format, func(t *testing.T) {
+			ch := cfg.Channels["orders"].Value
+			msg, err := ch.GetMessageByPayload("foo")
+			require.NoError(t, err)
+			require.Equal(t, "text", ch.MessageId(msg))
+
+			_, err = ch.GetMessageByPayload(true)
+			require.ErrorContains(t, err, "message validation failed")
+		})
+	}
+}
+
+func TestChannel_GetMessageByPayload_RawBytes(t *testing.T) {
+	doc := `
+asyncapi: "3.0.0"
+channels:
+  readings:
+    messages:
+      reading:
+        contentType: application/json
+        payload:
+          type: object
+          required: [value]
+          properties:
+            value: {type: integer}
+  note:
+    messages:
+      note:
+        contentType: text/plain
+        payload: {type: string}
+`
+	cfg := loadAsYamlAndJson(t, doc)["yaml"]
+
+	t.Run("json", func(t *testing.T) {
+		ch := cfg.Channels["readings"].Value
+		msg, err := ch.GetMessageByPayload([]byte(`{"value": 12}`))
+		require.NoError(t, err)
+		require.Equal(t, "reading", ch.MessageId(msg))
+
+		_, err = ch.GetMessageByPayload([]byte(`{"value": "x"}`))
+		require.Error(t, err)
+		_, err = ch.GetMessageByPayload([]byte(`not json`))
+		require.ErrorContains(t, err, "invalid json format")
+	})
+
+	t.Run("text", func(t *testing.T) {
+		ch := cfg.Channels["note"].Value
+		msg, err := ch.GetMessageByPayload([]byte("hello"))
+		require.NoError(t, err)
+		require.Equal(t, "note", ch.MessageId(msg))
+	})
+}
+
+func TestChannel_GetMessageByPayload_WithoutPayloadSchema(t *testing.T) {
+	cfg := loadAsYamlAndJson(t, `
+asyncapi: "3.0.0"
+channels:
+  empty: {}
+  schemaless:
+    messages:
+      any: {}
+`)["yaml"]
+
+	t.Run("channel without messages", func(t *testing.T) {
+		msg, err := cfg.Channels["empty"].Value.GetMessageByPayload("foo")
+		require.NoError(t, err)
+		require.Nil(t, msg)
+	})
+
+	t.Run("message without payload accepts everything", func(t *testing.T) {
+		ch := cfg.Channels["schemaless"].Value
+		msg, err := ch.GetMessageByPayload([]byte("anything"))
+		require.NoError(t, err)
+		require.Equal(t, "any", ch.MessageId(msg))
+	})
+}
+
+func TestChannel_MessageId(t *testing.T) {
+	cfg := loadAsYamlAndJson(t, operationsYaml)["yaml"]
+	ch := cfg.Channels["orders"].Value
+
+	require.Equal(t, "created", ch.MessageId(ch.Messages["created"].Value))
+	require.Equal(t, "", ch.MessageId(&asyncapi3.Message{}))
+	require.Equal(t, "", ch.MessageId(nil))
+}

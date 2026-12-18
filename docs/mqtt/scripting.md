@@ -444,11 +444,13 @@ The PUBACK carries the reason code 153 (Payload format invalid) and a reason str
 
 ```
 Warning: Publish 1 failed: Payload format invalid.
-mqtt: topic validation error 'sensors/battery': Validation error count 1: #/level/type: invalid type, expected integer but got string
+Validation error count 1: #/level/type: invalid type, expected integer but got string
 ```
 
-A client sees a rejection only with QoS 1 and MQTT 5. With QoS 0 there is no PUBACK, and MQTT 3.1.1 has no
-reason codes.
+A client sees a rejection only with QoS 1 or 2 and MQTT 5. With QoS 0 there is no PUBACK, and MQTT 3.1.1 has no
+reason codes. The message log lists the rejected message with the error, see
+[Rejected messages](/docs/mqtt/dashboard.md#rejected-messages). Mokapi also rejects messages that break
+the bindings, see [Checks on client messages](/docs/mqtt/bindings.md#checks-on-client-messages).
 
 ## See it in the dashboard
 

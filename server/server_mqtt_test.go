@@ -104,7 +104,7 @@ func TestMqttServer(t *testing.T) {
 				defer client.Close()
 				msg, err := client.Send(&mqtt.Message{
 					Header:  &mqtt.Header{Type: mqtt.CONNECT},
-					Payload: &mqtt.ConnectRequest{ClientId: "client"},
+					Payload: &mqtt.ConnectRequest{Protocol: "MQTT", Version: 5, ClientId: "client"},
 				})
 				require.NoError(t, err)
 				require.IsType(t, &mqtt.ConnectResponse{}, msg.Payload)
@@ -117,6 +117,43 @@ func TestMqttServer(t *testing.T) {
 				require.NoError(t, err)
 				require.IsType(t, &mqtt.PublishResponse{}, msg.Payload)
 				require.Equal(t, mqtt.TopicNameInvalid, msg.Payload.(*mqtt.PublishResponse).ReasonCode)
+			},
+		},
+		{
+			name: "server binding is enforced: CONNACK announces the limit and a large packet ends the connection",
+			test: func(t *testing.T, m *server.MqttManager) {
+				port := try.GetFreePort()
+				addr := fmt.Sprintf("127.0.0.1:%v", port)
+				limit := 100
+				cfg := asyncapi3test.NewConfig(
+					asyncapi3test.WithTitle("foo"),
+					asyncapi3test.WithServer("broker", "mqtt", addr, asyncapi3test.WithMqttServerBinding(
+						asyncapi3.MqttServerBindings{MaximumPacketSize: &limit},
+					)),
+					asyncapi3test.WithChannel("foo"),
+				)
+				c := dynamictest.NewConfig(cfg, dynamictest.WithInfo(dynamic.ConfigInfo{Url: try.MustUrl("foo.yml")}))
+				require.NoError(t, cfg.Parse(c, &dynamictest.Reader{}))
+				m.UpdateConfig(dynamic.ConfigEvent{Config: c})
+				time.Sleep(500 * time.Millisecond)
+
+				client := mqtttest.NewClient(addr)
+				defer client.Close()
+				msg, err := client.Send(&mqtt.Message{
+					Header:  &mqtt.Header{Type: mqtt.CONNECT},
+					Payload: &mqtt.ConnectRequest{Protocol: "MQTT", Version: 5, ClientId: "client"},
+				})
+				require.NoError(t, err)
+				connack := msg.Payload.(*mqtt.ConnectResponse)
+				require.Equal(t, mqtt.Success.Code, connack.ReasonCode.Code)
+				require.Equal(t, int32(limit), connack.Properties[mqtt.MaximumPacketSize])
+
+				msg, err = client.Send(&mqtt.Message{
+					Header:  &mqtt.Header{Type: mqtt.PUBLISH},
+					Payload: &mqtt.PublishRequest{Topic: "foo", Data: make([]byte, 2*limit)},
+				})
+				require.NoError(t, err)
+				require.Equal(t, mqtt.DisconnectPacketTooLarge, msg.Payload.(*mqtt.DisconnectRequest).Reason)
 			},
 		},
 	}

@@ -1,0 +1,105 @@
+asyncapi: 3.0.0
+info:
+  title: Smart Home Enforcement
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__MQTT__
+    protocol: mqtt
+    bindings:
+      mqtt:
+        maximumPacketSize: 1200
+        lastWill:
+          topic: home/status
+          qos: 1
+          retain: false
+  # without bindings, for the clients that are not about the server bindings
+  open:
+    host: localhost:__MQTT_OPEN__
+    protocol: mqtt
+defaultContentType: text/plain
+channels:
+  temperature:
+    address: home/{room}/temperature
+    parameters:
+      room:
+        description: Room of the sensor, every test uses its own
+    messages:
+      reading:
+        contentType: application/json
+        payload:
+          type: object
+          properties:
+            celsius: { type: number }
+        bindings:
+          mqtt:
+            payloadFormatIndicator: 1
+  notes:
+    address: home/{room}/notes
+    parameters:
+      room:
+        description: Room of the note, every test uses its own
+    messages:
+      note:
+        payload: { type: string }
+        bindings:
+          mqtt:
+            payloadFormatIndicator: 1
+  lights:
+    address: home/{room}/lights
+    parameters:
+      room:
+        description: Room of the light, every test uses its own
+    messages:
+      state:
+        payload: { type: string }
+  # no binding at all, neither on the message nor on the operation
+  events:
+    address: home/{room}/events
+    parameters:
+      room:
+        description: Room of the event, every test uses its own
+    messages:
+      event:
+        payload: { type: string }
+  # both messages accept any string, the order of the document decides which one is selected
+  scenes:
+    address: home/scenes
+    messages:
+      sunrise:
+        payload: { type: string }
+      sunset:
+        payload: { type: string }
+  status:
+    address: home/status
+    messages:
+      status:
+        payload: { type: string, enum: [online, offline] }
+operations:
+  publishReading:
+    action: send
+    channel:
+      $ref: '#/channels/temperature'
+    bindings:
+      mqtt:
+        qos: 1
+        retain: false
+  publishNote:
+    action: send
+    channel:
+      $ref: '#/channels/notes'
+  publishLights:
+    action: send
+    channel:
+      $ref: '#/channels/lights'
+    bindings:
+      mqtt:
+        retain: true
+  publishEvent:
+    action: send
+    channel:
+      $ref: '#/channels/events'
+  sendScenes:
+    action: send
+    channel:
+      $ref: '#/channels/scenes'

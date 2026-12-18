@@ -14,6 +14,7 @@ const (
 	SessionExpiryInterval    byte = 0x11
 	AssignedClientIdentifier byte = 0x12
 	ReasonString             byte = 0x1F
+	MaximumPacketSize        byte = 0x27
 	UserProperty             byte = 0x26
 )
 
@@ -29,7 +30,7 @@ func (p Properties) Read(d *Decoder) {
 	for d.leftSize > stopAt && d.leftSize > 0 && d.err == nil {
 		propID := d.ReadUInt8()
 		switch propID {
-		case SessionExpiryInterval:
+		case SessionExpiryInterval, MaximumPacketSize:
 			p[propID] = d.ReadInt32()
 		case ReasonString, ContentType, AssignedClientIdentifier:
 			p[propID] = d.ReadString()

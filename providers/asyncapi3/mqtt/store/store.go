@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"maps"
 	engine "mokapi/engine/common"
 	"mokapi/mqtt"
@@ -8,6 +9,7 @@ import (
 	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
 	"mokapi/version"
+	"net"
 	"slices"
 	"sync"
 	"time"
@@ -143,6 +145,72 @@ func (s *Store) ServeMessage(rw mqtt.MessageWriter, req *mqtt.Message) {
 	case *mqtt.PingRequest:
 		s.ping(rw, msg, ctx)
 	}
+}
+
+// MaxPacketSize implements mqtt.PacketSizeLimiter: it is the maximumPacketSize of the server
+// binding the client connected to, 0 means unlimited. It runs before every read of a connection.
+func (s *Store) MaxPacketSize(ctx *mqtt.ClientContext) int {
+	s.m.RLock()
+	defer s.m.RUnlock()
+
+	if _, server := s.serverOf(ctx); server != nil && server.Bindings != nil {
+		if size := server.Bindings.Mqtt.MaximumPacketSize; size != nil {
+			return *size
+		}
+	}
+	return 0
+}
+
+// PacketTooLarge implements mqtt.PacketSizeLimiter: the server ends the connection, the request
+// log shows why.
+func (s *Store) PacketTooLarge(ctx *mqtt.ClientContext, size, limit int) {
+	s.m.RLock()
+	name, _ := s.serverOf(ctx)
+	s.m.RUnlock()
+
+	err := fmt.Errorf("packet size %d exceeds maximumPacketSize %d of server %s", size, limit, name)
+	s.logRequest(&DisconnectRequest{Reason: mqtt.DisconnectPacketTooLarge, Error: err.Error()}, nil, ctx)
+}
+
+// serverOf returns the MQTT server (name and definition) the client connected to, or nil if
+// there is no way to tell. The server is found by the port the client connected to. A container
+// port mapping changes that port, so with exactly one MQTT server this one applies. The caller
+// must hold s.m.
+func (s *Store) serverOf(ctx *mqtt.ClientContext) (string, *asyncapi3.Server) {
+	if s.cfg == nil || s.cfg.Servers == nil {
+		return "", nil
+	}
+
+	var port string
+	if ctx != nil {
+		_, port, _ = net.SplitHostPort(ctx.ServerAddress)
+	}
+	var onlyName string
+	var only *asyncapi3.Server
+	count := 0
+	for it := s.cfg.Servers.Iter(); it.Next(); {
+		server := it.Value()
+		if server == nil || server.Value == nil || server.Value.Protocol != "mqtt" {
+			continue
+		}
+		if serverPort(server.Value.Host) == port {
+			return it.Key(), server.Value
+		}
+		onlyName, only = it.Key(), server.Value
+		count++
+	}
+	if count == 1 {
+		return onlyName, only
+	}
+	return "", nil
+}
+
+// serverPort returns the port of a server host, 1883 if it has none.
+func serverPort(host string) string {
+	if _, port, err := net.SplitHostPort(host); err == nil {
+		return port
+	}
+	return "1883"
 }
 
 func (s *Store) Close() {

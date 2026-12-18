@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 	"time"
 
@@ -55,41 +57,138 @@ type wirePublishOptions struct {
 	Properties mqttProperties
 }
 
+// wireWill is the last will of a CONNECT.
+type wireWill struct {
+	Topic   string
+	Payload string
+	QoS     byte
+	Retain  bool
+}
+
+// wireConnack is what the broker answers to a CONNECT. Closed is true if it closed the connection
+// without a CONNACK, which is how an MQTT 3.1.1 client learns that its CONNECT was rejected.
+type wireConnack struct {
+	Closed            bool
+	ReasonCode        byte
+	ReasonString      string
+	MaximumPacketSize *uint32
+}
+
+// wireAck is a PUBACK. ReasonCode is 0 and ReasonString empty for MQTT 3.1.1.
+type wireAck struct {
+	PacketId     uint16
+	ReasonCode   byte
+	ReasonString string
+}
+
 const (
-	packetCONNACK = 2
-	packetPUBLISH = 3
-	packetPUBACK  = 4
-	packetSUBACK  = 9
+	packetCONNACK    = 2
+	packetPUBLISH    = 3
+	packetPUBACK     = 4
+	packetSUBACK     = 9
+	packetDISCONNECT = 14
 )
 
-// dialMqtt connects with the given protocol version (4 is MQTT 3.1.1, 5 is MQTT 5). The
-// connection is closed when the test ends.
+// dialMqtt connects with the given protocol version (4 is MQTT 3.1.1, 5 is MQTT 5) and fails the
+// test if the broker refuses the connection. The connection is closed when the test ends.
 func dialMqtt(t *testing.T, port int, version byte, clientId string, cleanSession bool) *mqttWire {
+	t.Helper()
+	return dialMqttWithWill(t, port, version, clientId, cleanSession, nil)
+}
+
+// dialMqttWithWill is dialMqtt for a client that sends a last will.
+func dialMqttWithWill(t *testing.T, port int, version byte, clientId string, cleanSession bool, will *wireWill) *mqttWire {
+	t.Helper()
+	w, ack := connectMqtt(t, port, version, clientId, cleanSession, will)
+	require.False(t, ack.Closed, "connection closed without CONNACK")
+	require.Equal(t, byte(0), ack.ReasonCode, "connection refused: %s", ack.ReasonString)
+	return w
+}
+
+// connectMqtt sends a CONNECT and returns the answer of the broker, whatever it is.
+func connectMqtt(t *testing.T, port int, version byte, clientId string, cleanSession bool, will *wireWill) (*mqttWire, wireConnack) {
 	t.Helper()
 	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 5*time.Second)
 	require.NoError(t, err)
 	w := &mqttWire{t: t, conn: conn, reader: bufio.NewReader(conn), version: version}
 	t.Cleanup(w.close)
 
+	var flags byte
+	if cleanSession {
+		flags |= 0x02
+	}
+	if will != nil {
+		flags |= 0x04 | will.QoS<<3
+		if will.Retain {
+			flags |= 0x20
+		}
+	}
+
 	var body bytes.Buffer
 	writeWireString(&body, "MQTT")
 	body.WriteByte(version)
-	if cleanSession {
-		body.WriteByte(0x02)
-	} else {
-		body.WriteByte(0x00)
-	}
+	body.WriteByte(flags)
 	_ = binary.Write(&body, binary.BigEndian, uint16(60))
 	if version == 5 {
 		body.WriteByte(0) // no properties
 	}
 	writeWireString(&body, clientId)
+	if will != nil {
+		if version == 5 {
+			body.WriteByte(0) // no will properties
+		}
+		writeWireString(&body, will.Topic)
+		writeWireString(&body, will.Payload)
+	}
 	w.send(0x10, body.Bytes())
 
-	typ, _, ack := w.readPacket(5 * time.Second)
+	typ, _, ack, err := w.tryReadPacket(5 * time.Second)
+	if err != nil {
+		require.False(t, isTimeout(err), "neither CONNACK nor closed connection")
+		return w, wireConnack{Closed: true}
+	}
 	require.Equal(t, byte(packetCONNACK), typ)
-	require.Equal(t, byte(0), ack[1], "connection refused")
-	return w
+	return w, w.parseConnack(ack)
+}
+
+func (w *mqttWire) parseConnack(body []byte) wireConnack {
+	w.t.Helper()
+	c := wireConnack{ReasonCode: body[1]}
+	if w.version != 5 {
+		return c
+	}
+	b := body[2:]
+	r := bytes.NewReader(b)
+	size, err := readWireVariableInt(r)
+	require.NoError(w.t, err)
+	b = b[len(b)-r.Len():][:size]
+	for len(b) > 0 {
+		id := b[0]
+		b = b[1:]
+		switch id {
+		case propSessionExpiryInterval:
+			b = b[4:]
+		case propAssignedClientIdentifier:
+			n := int(binary.BigEndian.Uint16(b))
+			b = b[2+n:]
+		case propReasonString:
+			n := int(binary.BigEndian.Uint16(b))
+			c.ReasonString = string(b[2 : 2+n])
+			b = b[2+n:]
+		case propMaximumPacketSize:
+			v := binary.BigEndian.Uint32(b)
+			c.MaximumPacketSize = &v
+			b = b[4:]
+		default:
+			w.t.Fatalf("unexpected property 0x%02x in CONNACK", id)
+		}
+	}
+	return c
+}
+
+func isTimeout(err error) bool {
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 // close ends the connection without a DISCONNECT packet, as a client does that loses its network.
@@ -116,24 +215,7 @@ func (w *mqttWire) subscribe(topic string, qos byte) {
 // publish returns the reason code of the PUBACK, 0 for QoS 0 and for MQTT 3.1.1.
 func (w *mqttWire) publish(topic, payload string, opts wirePublishOptions) byte {
 	w.t.Helper()
-	first := byte(0x30) | opts.QoS<<1
-	if opts.Retain {
-		first |= 0x01
-	}
-
-	var body bytes.Buffer
-	writeWireString(&body, topic)
-	if opts.QoS > 0 {
-		_ = binary.Write(&body, binary.BigEndian, w.nextPacketId())
-	}
-	if w.version == 5 {
-		props := encodeWireProperties(opts.Properties)
-		writeWireVariableInt(&body, len(props))
-		body.Write(props)
-	}
-	body.WriteString(payload)
-	w.send(first, body.Bytes())
-
+	w.writePublish(topic, payload, opts)
 	if opts.QoS == 0 {
 		return 0
 	}
@@ -142,6 +224,115 @@ func (w *mqttWire) publish(topic, payload string, opts wirePublishOptions) byte 
 		return ack[2]
 	}
 	return 0
+}
+
+// publishForAck publishes with QoS 1 or 2 and returns the PUBACK of the broker with its reason
+// code and reason string. It fails the test if the PUBACK is not for this packet.
+func (w *mqttWire) publishForAck(topic, payload string, opts wirePublishOptions) wireAck {
+	w.t.Helper()
+	require.NotZero(w.t, opts.QoS, "QoS 0 has no PUBACK")
+	id := w.writePublish(topic, payload, opts)
+	ack := w.parseAck(w.readUntil(packetPUBACK))
+	require.Equal(w.t, id, ack.PacketId)
+	return ack
+}
+
+// publishWithoutAck publishes and fails the test if a PUBACK arrives within a short time. The
+// connection must still be open afterwards, so a test publishes a message that is accepted next.
+func (w *mqttWire) publishWithoutAck(topic, payload string, opts wirePublishOptions) {
+	w.t.Helper()
+	w.writePublish(topic, payload, opts)
+	for {
+		typ, flags, body, err := w.tryReadPacket(500 * time.Millisecond)
+		if err != nil {
+			require.True(w.t, isTimeout(err), "connection lost: %v", err)
+			return
+		}
+		require.NotEqual(w.t, byte(packetPUBACK), typ, "unexpected PUBACK %v", body)
+		if typ == packetPUBLISH {
+			w.pending = append(w.pending, w.parsePublish(flags, body))
+		}
+	}
+}
+
+// writePublish sends a PUBLISH and returns its packet identifier, 0 for QoS 0.
+func (w *mqttWire) writePublish(topic, payload string, opts wirePublishOptions) uint16 {
+	w.t.Helper()
+	first := byte(0x30) | opts.QoS<<1
+	if opts.Retain {
+		first |= 0x01
+	}
+
+	var id uint16
+	var body bytes.Buffer
+	writeWireString(&body, topic)
+	if opts.QoS > 0 {
+		id = w.nextPacketId()
+		_ = binary.Write(&body, binary.BigEndian, id)
+	}
+	if w.version == 5 {
+		props := encodeWireProperties(opts.Properties)
+		writeWireVariableInt(&body, len(props))
+		body.Write(props)
+	}
+	body.WriteString(payload)
+	w.send(first, body.Bytes())
+	return id
+}
+
+func (w *mqttWire) parseAck(body []byte) wireAck {
+	w.t.Helper()
+	ack := wireAck{PacketId: binary.BigEndian.Uint16(body)}
+	if w.version != 5 {
+		require.Len(w.t, body, 2, "a PUBACK of MQTT 3.1.1 has no reason code")
+		return ack
+	}
+	if len(body) < 3 {
+		return ack
+	}
+	ack.ReasonCode = body[2]
+	if len(body) < 4 {
+		return ack
+	}
+	r := bytes.NewReader(body[3:])
+	size, err := readWireVariableInt(r)
+	require.NoError(w.t, err)
+	props := body[len(body)-r.Len():][:size]
+	for len(props) > 0 {
+		id := props[0]
+		if id != propReasonString {
+			w.t.Fatalf("unexpected property 0x%02x in PUBACK", id)
+		}
+		n := int(binary.BigEndian.Uint16(props[1:]))
+		ack.ReasonString = string(props[3 : 3+n])
+		props = props[3+n:]
+	}
+	return ack
+}
+
+// readDisconnect returns the reason code of the DISCONNECT the broker sends before it ends the
+// connection (MQTT 5 only).
+func (w *mqttWire) readDisconnect() byte {
+	w.t.Helper()
+	body := w.readUntil(packetDISCONNECT)
+	if len(body) == 0 {
+		return 0
+	}
+	return body[0]
+}
+
+// requireClosed fails the test if the broker does not close the connection. Packets that arrive
+// before are skipped.
+func (w *mqttWire) requireClosed() {
+	w.t.Helper()
+	for {
+		_, _, _, err := w.tryReadPacket(5 * time.Second)
+		if err == nil {
+			continue
+		}
+		require.False(w.t, isTimeout(err), "connection is still open")
+		return
+	}
 }
 
 // next returns the next PUBLISH the broker sends, or an error if none arrives within timeout.
@@ -173,6 +364,18 @@ func (w *mqttWire) mustReceive() *wirePublish {
 	p, err := w.next(5 * time.Second)
 	require.NoError(w.t, err)
 	return p
+}
+
+// mustReceivePayloads returns the payloads of the next n messages in alphabetical order, because
+// the broker delivers the messages of different PUBLISH packets in no fixed order.
+func (w *mqttWire) mustReceivePayloads(n int) []string {
+	w.t.Helper()
+	var payloads []string
+	for i := 0; i < n; i++ {
+		payloads = append(payloads, w.mustReceive().Payload)
+	}
+	sort.Strings(payloads)
+	return payloads
 }
 
 // mustReceiveNothing waits and fails the test if a PUBLISH arrives.
@@ -259,11 +462,15 @@ func (w *mqttWire) parsePublish(flags byte, body []byte) *wirePublish {
 
 // MQTT 5 property identifiers (3.3.2.3)
 const (
-	propPayloadFormatIndicator = 0x01
-	propMessageExpiryInterval  = 0x02
-	propContentType            = 0x03
-	propResponseTopic          = 0x08
-	propCorrelationData        = 0x09
+	propPayloadFormatIndicator   = 0x01
+	propMessageExpiryInterval    = 0x02
+	propContentType              = 0x03
+	propResponseTopic            = 0x08
+	propCorrelationData          = 0x09
+	propSessionExpiryInterval    = 0x11
+	propAssignedClientIdentifier = 0x12
+	propReasonString             = 0x1f
+	propMaximumPacketSize        = 0x27
 )
 
 func encodeWireProperties(p mqttProperties) []byte {
@@ -428,4 +635,40 @@ func logMessageOf(t *testing.T, apiPort int, api, topic string) map[string]any {
 	}
 	t.Fatalf("no log entry for topic %q of %q", topic, api)
 	return nil
+}
+
+// logMessagesOf returns the message log entries of the topic.
+func logMessagesOf(t *testing.T, apiPort int, api, topic string) []map[string]any {
+	t.Helper()
+	var entries []map[string]any
+	for _, m := range mqttLogMessages(t, apiPort, api) {
+		if m["topic"] == topic {
+			entries = append(entries, m)
+		}
+	}
+	return entries
+}
+
+// mqttRequestLog returns the data of the request log entries (CONNECT, SUBSCRIBE, DISCONNECT) of a
+// client of an MQTT API, as the dashboard REST API delivers them.
+func mqttRequestLog(t *testing.T, apiPort int, api, clientId string) []map[string]any {
+	t.Helper()
+	res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/events?traits[namespace]=mqtt&traits[name]=%s&traits[type]=request&traits[clientId]=%s&size=1000",
+		apiPort, url.QueryEscape(api), url.QueryEscape(clientId)))
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+
+	var page struct {
+		Items []struct {
+			Data map[string]any `json:"data"`
+		} `json:"items"`
+	}
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&page))
+
+	var data []map[string]any
+	for _, e := range page.Items {
+		data = append(data, e.Data)
+	}
+	return data
 }

@@ -141,6 +141,18 @@ describe('useMqttMessageEvent', () => {
         expect(result.message.value).toBeUndefined()
     })
 
+    it('shows the value of a rejected message that matched no message configuration as plain text', async () => {
+        const { result } = mountUseMqttMessageEvent(ref('e1'))
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+        event.value = recorded({ messageId: '', error: 'qos 2 exceeds binding qos 1', message: { value: 'not json' } })
+        service.value = { topics: [sensors] }
+        await nextTick()
+
+        expect(result.message.value?.source.preview?.content).toBe('not json')
+        expect(result.message.value?.contentType).toBe('text/plain')
+        expect(error).not.toHaveBeenCalled()
+    })
+
     it('tells whether event handlers ran', async () => {
         const { result } = mountUseMqttMessageEvent(ref('e1'))
         expect(result.hasActions.value).toBe(false)

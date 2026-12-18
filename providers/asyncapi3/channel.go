@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"mokapi/config/dynamic"
 	"regexp"
+	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -199,76 +200,169 @@ func (c *Channel) GetMessage(id string) (*Message, error) {
 	return nil, fmt.Errorf("message '%v' not found in channel '%v'", id, c.GetName())
 }
 
+// MessageId returns the key of the message in channels.<channel>.messages, empty if the
+// channel doesn't have the message.
+func (c *Channel) MessageId(msg *Message) string {
+	if msg == nil {
+		return ""
+	}
+	for _, id := range c.messageIds() {
+		if ref := c.Messages[id]; ref != nil && ref.Value == msg {
+			return id
+		}
+	}
+	return ""
+}
+
+// GetMessageByPayload returns the first message the value is valid for. Messages are tried
+// in this order: operations with action send before receive, then the order of the
+// operations in the document, then the order of their messages. A channel without
+// operations tries its own messages in document order. A message without payload schema
+// accepts every value.
 func (c *Channel) GetMessageByPayload(value any) (*Message, error) {
-	// first try to get send operation
-	msg, noOperationDefined, validationErr := c.getMessageByPayload(value, "send")
-	if !noOperationDefined && validationErr == nil {
-		return msg, nil
-	}
-	// second, try to get receive operation
-	msg, noOperationDefined, validationErr = c.getMessageByPayload(value, "receive")
-	if !noOperationDefined && validationErr == nil {
-		return msg, nil
-	}
-
-	if noOperationDefined {
-		for _, m := range c.Messages {
-			if m.Value == nil {
-				continue
-			}
-			if validationErr = m.Value.ValidatePayload(value); validationErr == nil {
-				return m.Value, nil
-			}
+	var validationErr error
+	for _, msg := range c.candidateMessages() {
+		if validationErr = msg.ValidatePayload(value); validationErr == nil {
+			return msg, nil
 		}
 	}
 
+	if validationErr != nil {
+		return nil, fmt.Errorf("message validation failed:\n\n%w", validationErr)
+	}
 	if value != nil {
-		switch value.(type) {
-		case string, []byte:
-			break
-		default:
-			b, err := json.Marshal(value)
-			if err == nil {
-				value = string(b)
-			}
-		}
-		if validationErr != nil {
-			return nil, fmt.Errorf("message validation failed:\n\n%w", validationErr)
-		}
 		return nil, nil
 	}
 	return nil, fmt.Errorf("channel defines no message schema; define a message payload in the channel or provide an explicit message")
 }
 
-func (c *Channel) getMessageByPayload(value any, action string) (*Message, bool, error) {
-	cfg := c.Config
-	noOperationDefined := true
-	var validationErr error
-
-	for _, op := range cfg.Operations {
-		if op.Value == nil || op.Value.Channel == nil || op.Value.Channel.Value == nil {
+func (c *Channel) candidateMessages() []*Message {
+	var result []*Message
+	for _, op := range c.sortedOperations() {
+		if len(op.Messages) == 0 {
+			result = append(result, c.orderedMessages()...)
 			continue
 		}
-		if op.Value.Channel.Value == c && op.Value.Action == action {
-			noOperationDefined = false
-			if len(op.Value.Messages) == 0 {
-				for _, msg := range op.Value.Channel.Value.Messages {
-					if msg.Value != nil {
-						if validationErr = msg.Value.ValidatePayload(value); validationErr == nil {
-							return msg.Value, false, nil
-						}
-					}
-				}
-			} else {
-				for _, msg := range op.Value.Messages {
-					if msg.Value != nil {
-						if validationErr = msg.Value.ValidatePayload(value); validationErr == nil {
-							return msg.Value, false, nil
-						}
-					}
-				}
+		for _, ref := range op.Messages {
+			if ref != nil && ref.Value != nil {
+				result = append(result, ref.Value)
 			}
 		}
 	}
-	return nil, noOperationDefined, validationErr
+	if len(result) == 0 {
+		return c.orderedMessages()
+	}
+	return result
+}
+
+// sortedOperations returns the send and receive operations of the channel, send first,
+// then in document order. Operations created without a document have no order, the name
+// decides then so the result never depends on map iteration.
+func (c *Channel) sortedOperations() []*Operation {
+	if c.Config == nil {
+		return nil
+	}
+
+	names := make([]string, 0, len(c.Config.Operations))
+	for name, ref := range c.Config.Operations {
+		if ref != nil && ref.Value != nil && ref.Value.refersTo(c) &&
+			(ref.Value.Action == "send" || ref.Value.Action == "receive") {
+			names = append(names, name)
+		}
+	}
+	ops := c.Config.Operations
+	sort.Slice(names, func(i, j int) bool {
+		a, b := ops[names[i]], ops[names[j]]
+		switch {
+		case a.precedes(b):
+			return true
+		case b.precedes(a):
+			return false
+		}
+		return names[i] < names[j]
+	})
+
+	result := make([]*Operation, len(names))
+	for i, name := range names {
+		result[i] = ops[name].Value
+	}
+	return result
+}
+
+func (c *Channel) orderedMessages() []*Message {
+	var result []*Message
+	for _, id := range c.messageIds() {
+		if ref := c.Messages[id]; ref != nil && ref.Value != nil {
+			result = append(result, ref.Value)
+		}
+	}
+	return result
+}
+
+// messageIds returns the keys of the messages in document order, the key decides if
+// messages have no order.
+func (c *Channel) messageIds() []string {
+	ids := make([]string, 0, len(c.Messages))
+	for id := range c.Messages {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		a, b := c.Messages[ids[i]], c.Messages[ids[j]]
+		if a != nil && b != nil && a.order != b.order {
+			return a.order < b.order
+		}
+		return ids[i] < ids[j]
+	})
+	return ids
+}
+
+// setMessageOrder numbers the messages in the order of their keys.
+func (c *Channel) setMessageOrder(keys []string) {
+	for i, key := range keys {
+		if ref := c.Messages[key]; ref != nil {
+			ref.order = i
+		}
+	}
+}
+
+func (c *Channel) lastMessageOrder() int {
+	last := -1
+	for _, ref := range c.Messages {
+		if ref != nil && ref.order > last {
+			last = ref.order
+		}
+	}
+	return last
+}
+
+func (c *Channel) UnmarshalYAML(node *yaml.Node) error {
+	type alias Channel
+	a := alias(*c)
+	if err := node.Decode(&a); err != nil {
+		return err
+	}
+	*c = Channel(a)
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == "messages" {
+			c.setMessageOrder(yamlKeys(node.Content[i+1]))
+		}
+	}
+	return nil
+}
+
+func (c *Channel) UnmarshalJSON(b []byte) error {
+	type alias Channel
+	a := alias(*c)
+	if err := dynamic.UnmarshalJSON(b, &a); err != nil {
+		return err
+	}
+	*c = Channel(a)
+
+	var doc struct {
+		Messages json.RawMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(b, &doc); err == nil {
+		c.setMessageOrder(jsonKeys(doc.Messages))
+	}
+	return nil
 }

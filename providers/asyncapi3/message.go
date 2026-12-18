@@ -3,6 +3,8 @@ package asyncapi3
 import (
 	"encoding/json"
 	"mokapi/config/dynamic"
+	"mokapi/media"
+	"mokapi/schema/encoding"
 
 	log "github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v3"
@@ -11,6 +13,10 @@ import (
 type MessageRef struct {
 	dynamic.Reference[*MessageRef]
 	Value *Message
+
+	// position of the message in the messages of its channel (merged configs: after the
+	// messages of the files before); maps lose the order, but messages are chosen by it
+	order int
 }
 
 type Message struct {
@@ -259,6 +265,12 @@ func (m *Message) ValidatePayload(value any) error {
 
 	p, err := m.Payload.GetParser(m.ContentType)
 	if err != nil {
+		return err
+	}
+
+	if raw, ok := value.([]byte); ok && m.ContentType != "" {
+		// raw bytes are decoded as a client sends them
+		_, err = encoding.Decode(raw, encoding.WithContentType(media.ParseContentType(m.ContentType)), encoding.WithParser(p))
 		return err
 	}
 

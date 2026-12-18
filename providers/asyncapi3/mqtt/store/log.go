@@ -19,6 +19,7 @@ type LogMessage struct {
 	ClientId   string           `json:"clientId"`
 	ScriptFile string           `json:"script"`
 	Actions    []*common.Action `json:"actions"`
+	Error      string           `json:"error,omitempty"`
 }
 
 // LogProperties are the MQTT 5 properties of a message. CorrelationData is
@@ -105,6 +106,7 @@ type PublishMessage struct {
 type ConnectResponse struct {
 	SessionPresent bool      `json:"sessionPresent"`
 	ReasonCode     mqtt.Code `json:"reasonCode"`
+	Error          string    `json:"error,omitempty"`
 }
 
 type SubscribeRequest struct {
@@ -127,6 +129,8 @@ type SubscribeResponse struct {
 
 type DisconnectRequest struct {
 	Reason mqtt.DisconnectReason `json:"reason"`
+	// Error is set if the server ended the connection, the client did not ask for it.
+	Error string `json:"error,omitempty"`
 }
 
 func (r *DisconnectRequest) Title() string {

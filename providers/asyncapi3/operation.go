@@ -194,44 +194,56 @@ func (c *Config) setOperationOrder(names []string) {
 }
 
 func yamlOperationNames(node *yaml.Node) []string {
-	var names []string
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		if node.Content[i].Value != "operations" {
-			continue
-		}
-		ops := node.Content[i+1]
-		for j := 0; j < len(ops.Content); j += 2 {
-			names = append(names, ops.Content[j].Value)
+		if node.Content[i].Value == "operations" {
+			return yamlKeys(node.Content[i+1])
 		}
 	}
-	return names
+	return nil
 }
 
 func jsonOperationNames(b []byte) []string {
 	var doc struct {
 		Operations json.RawMessage `json:"operations"`
 	}
-	if err := json.Unmarshal(b, &doc); err != nil || len(doc.Operations) == 0 {
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return nil
+	}
+	return jsonKeys(doc.Operations)
+}
+
+// yamlKeys returns the keys of a mapping in document order.
+func yamlKeys(node *yaml.Node) []string {
+	var keys []string
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		keys = append(keys, node.Content[i].Value)
+	}
+	return keys
+}
+
+// jsonKeys returns the keys of an object in document order.
+func jsonKeys(raw json.RawMessage) []string {
+	if len(raw) == 0 {
 		return nil
 	}
 
-	d := json.NewDecoder(bytes.NewReader(doc.Operations))
+	d := json.NewDecoder(bytes.NewReader(raw))
 	if t, err := d.Token(); err != nil || t != json.Delim('{') {
 		return nil
 	}
-	var names []string
+	var keys []string
 	for d.More() {
 		key, err := d.Token()
 		if err != nil {
 			break
 		}
-		names = append(names, key.(string))
+		keys = append(keys, key.(string))
 		var skip json.RawMessage
 		if err = d.Decode(&skip); err != nil {
 			break
 		}
 	}
-	return names
+	return keys
 }
 
 func (c *Config) lastOperationOrder() int {

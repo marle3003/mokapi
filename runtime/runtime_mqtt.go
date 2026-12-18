@@ -33,6 +33,8 @@ type MqttInfo struct {
 	updateEventAndMetrics func(k *MqttInfo)
 }
 
+var _ mqtt.PacketSizeLimiter = (*MqttHandler)(nil)
+
 type MqttHandler struct {
 	Mqtt *monitor.Mqtt
 	next mqtt.Handler
@@ -185,6 +187,20 @@ func (h *MqttHandler) ServeMessage(rw mqtt.MessageWriter, req *mqtt.Message) {
 
 	req.WithContext(ctx)
 	h.next.ServeMessage(rw, req)
+}
+
+// MaxPacketSize forwards the limit of the store, otherwise the server doesn't see it.
+func (h *MqttHandler) MaxPacketSize(ctx *mqtt.ClientContext) int {
+	if l, ok := h.next.(mqtt.PacketSizeLimiter); ok {
+		return l.MaxPacketSize(ctx)
+	}
+	return 0
+}
+
+func (h *MqttHandler) PacketTooLarge(ctx *mqtt.ClientContext, size, limit int) {
+	if l, ok := h.next.(mqtt.PacketSizeLimiter); ok {
+		l.PacketTooLarge(ctx, size, limit)
+	}
 }
 
 func getMqttConfig(c *dynamic.Config) (*asyncapi3.Config, error) {

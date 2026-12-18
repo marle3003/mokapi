@@ -2,10 +2,8 @@ package store
 
 import (
 	"fmt"
-	"mokapi/media"
 	"mokapi/mqtt"
 	"mokapi/providers/asyncapi3"
-	"mokapi/schema/encoding"
 	"time"
 )
 
@@ -52,33 +50,17 @@ func (t *Topic) Config() *asyncapi3.Channel {
 	return t.cfg
 }
 
-func (t *Topic) validate(value []byte) (messageId string, err error) {
+// matchMessage returns the id of the message the value is valid for, empty if the topic
+// has no message or no message matches.
+func (t *Topic) matchMessage(value []byte) (messageId string, err error) {
 	if t.cfg == nil {
-		return
+		return "", nil
 	}
-
-	for id, msg := range t.cfg.Messages {
-		if msg.Value == nil {
-			continue
-		}
-		messageId = id
-		payload := msg.Value.Payload
-		if payload == nil || payload.Value == nil {
-			continue
-		}
-
-		var p encoding.Parser
-		p, err = payload.GetParser(msg.Value.ContentType)
-		if err != nil {
-			return
-		}
-
-		_, err = encoding.Decode(value, encoding.WithContentType(media.ParseContentType(msg.Value.ContentType)), encoding.WithParser(p))
-		if err == nil {
-			return
-		}
+	msg, err := t.cfg.GetMessageByPayload(value)
+	if err != nil {
+		return "", err
 	}
-	return
+	return t.cfg.MessageId(msg), nil
 }
 
 func (s *Store) addSysTopic(name string, val string) {

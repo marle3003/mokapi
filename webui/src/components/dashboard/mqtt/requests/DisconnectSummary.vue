@@ -9,4 +9,5 @@ const { formatDisconnectReason } = useMqtt()
 
 <template>
   <span>{{ formatDisconnectReason(request.reason) }}</span>
+  <span v-if="request.error"> {{ request.error }}</span>
 </template>

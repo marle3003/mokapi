@@ -5,6 +5,7 @@ import SourceView from '../../SourceView.vue'
 import Actions from '../../Actions.vue'
 import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
+import MessageError from '../message/MessageError.vue'
 import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
@@ -29,6 +30,8 @@ const activeTab = ref<typeof tabs[number]>('Value')
                     <message-summary :event="event" :data="data" in-panel />
                 </div>
             </div>
+
+            <message-error v-if="data.error" :error="data.error" />
 
             <div class="nav card-tabs" role="tablist">
                 <button v-for="tab in tabs" :key="tab" type="button" role="tab" :class="{ active: activeTab === tab }"

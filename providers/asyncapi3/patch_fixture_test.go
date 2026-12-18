@@ -48,7 +48,7 @@ func maximalConfig(key string) *Config {
 			Tags:            map[string]*TagRef{key: {Value: fullTag(key)}},
 			Channels:        map[string]*ChannelRef{key: {Value: fullChannel(key, server)}},
 			Schemas:         map[string]*SchemaRef{key: {Reference: reference[*SchemaRef](), Value: schematest.New("string")}},
-			Messages:        map[string]*MessageRef{key: {Value: message}},
+			Messages:        map[string]*MessageRef{key: {order: 1, Value: message}},
 			Operations:      map[string]*OperationRef{key: {order: 1, Value: fullOperation(key, "receive", channel, message)}},
 			Parameters:      map[string]*ParameterRef{key: {Value: fullParameter()}},
 			CorrelationIds:  map[string]*CorrelationIdRef{key: {Value: &CorrelationId{Description: key, Location: "$message.header#/id"}}},
@@ -116,7 +116,7 @@ func fullChannel(key string, server *Server) *Channel {
 		Summary:     key + " summary",
 		Description: key + " description",
 		Servers:     []*ServerRef{{Reference: reference[*ServerRef](), Value: server}},
-		Messages:    map[string]*MessageRef{key: {Reference: reference[*MessageRef](), Value: fullMessage(key)}},
+		Messages:    map[string]*MessageRef{key: {order: 1, Reference: reference[*MessageRef](), Value: fullMessage(key)}},
 		Parameters:  map[string]*ParameterRef{"id": {Value: fullParameter()}},
 		Bindings: &ChannelBindings{
 			Kafka: TopicBindings{
@@ -197,7 +197,7 @@ func fullOperation(key, action string, channel *Channel, message *Message) *Oper
 		Description:  key + " description",
 		Bindings:     fullOperationBindings(),
 		Traits:       []*OperationTraitRef{{Value: fullOperationTrait(key, channel)}},
-		Messages:     []*MessageRef{{Value: message}},
+		Messages:     []*MessageRef{{order: 1, Value: message}},
 		ExternalDocs: []*ExternalDocRef{{Value: fullExternalDoc(key)}},
 	}
 }

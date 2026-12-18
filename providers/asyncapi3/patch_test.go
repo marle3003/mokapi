@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestConfig_Patch_Info(t *testing.T) {
@@ -1367,4 +1368,47 @@ operations:
 	// the result does not share values with the patch
 	*base.Operations["op"].Value.Bindings.Mqtt.Qos = 2
 	require.Equal(t, 0, *patch.Operations["op"].Value.Bindings.Mqtt.Qos)
+}
+
+// Messages of the first config come before the messages of the patch, whatever their names are.
+func TestConfig_Patch_MessageOrder(t *testing.T) {
+	load := func(doc string) *asyncapi3.Config {
+		return parseOperationsConfig(t, doc, func(b []byte, v any) error { return yaml.Unmarshal(b, v) })
+	}
+	base := load(`
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      zeta:
+        payload: {type: string}
+      mid:
+        payload: {type: string}
+`)
+	patch := load(`
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      alpha:
+        payload: {type: string}
+      mid:
+        description: patched
+`)
+	base.Patch(patch)
+
+	ch := base.Channels["orders"].Value
+	require.Equal(t, "patched", ch.Messages["mid"].Value.Description)
+	for i := 0; i < 50; i++ {
+		msg, err := ch.GetMessageByPayload("foo")
+		require.NoError(t, err)
+		require.Equal(t, "zeta", ch.MessageId(msg))
+	}
+
+	// without zeta and mid the new message of the patch is found
+	delete(ch.Messages, "zeta")
+	delete(ch.Messages, "mid")
+	msg, err := ch.GetMessageByPayload("foo")
+	require.NoError(t, err)
+	require.Equal(t, "alpha", ch.MessageId(msg))
 }

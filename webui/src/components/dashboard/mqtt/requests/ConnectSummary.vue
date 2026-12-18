@@ -9,4 +9,5 @@ defineProps<{
   <span v-if="request.cleanSession">clean=true </span>
   <span v-if="request.username">user={{ request.username }} </span>
   <span v-if="request.message">will={{ request.message.topic }} </span>
+  <span v-if="response?.error">{{ response.error }}</span>
 </template>

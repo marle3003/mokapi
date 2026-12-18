@@ -21,18 +21,13 @@ type PublishArgs struct {
 	SkipValidation bool
 }
 
-// Publish validates and emits the message to the JavaScript handlers before it
-// is retained and delivered. A handler may publish again (mqtt.publish), so
-// s.m is never held while the emitter runs.
+// Publish emits the message to the JavaScript handlers before it is retained and
+// delivered. Unless args.SkipValidation is set, the value is checked against the
+// message schemas of the channel after the handlers ran, they may have changed it. The
+// bindings are checked by the caller (see checkPublish). A handler may publish again
+// (mqtt.publish), so s.m is never held while the emitter runs.
 func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.PublishReason, error) {
-	msg := &Message{
-		Topic:  publish.Topic,
-		Data:   publish.Data,
-		QoS:    args.QoS,
-		Retain: args.Retain,
-
-		Properties: publish.Properties,
-	}
+	msg := newMessage(publish, args)
 
 	s.m.Lock()
 	msg.ReceivedAt = s.now()
@@ -41,15 +36,6 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 	s.m.Unlock()
 	if !ok {
 		return mqtt.TopicNameInvalid, fmt.Errorf("topic %s not found", msg.Topic)
-	}
-
-	var messageId string
-	var err error
-	if !args.SkipValidation {
-		messageId, err = topic.validate(msg.Data)
-		if err != nil {
-			return mqtt.PayloadFormatInvalid, fmt.Errorf("mqtt: topic validation error '%s': %s", msg.Topic, err)
-		}
 	}
 
 	evt := &engine.MqttMessageEvent{
@@ -70,14 +56,15 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 		if evt.Value != string(msg.Data) {
 			msg.Data = []byte(evt.Value)
 		}
-		if !args.SkipValidation {
-			messageId, err = topic.validate(msg.Data)
-			if err != nil {
-				return mqtt.PayloadFormatInvalid, fmt.Errorf("mqtt: topic validation error '%s': %s", msg.Topic, err)
-			}
-		}
 		args.Retain = evt.Retain
 		msg.Properties = changedProperties(msg.Properties, evt)
+	}
+
+	messageId, err := topic.matchMessage(msg.Data)
+	if err != nil && !args.SkipValidation {
+		err = schemaError(err)
+		s.logRejectedMessage(apiName, "", topic, msg, args, err)
+		return mqtt.PayloadFormatInvalid, err
 	}
 
 	s.m.Lock()
@@ -98,6 +85,17 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 
 	s.logMessage(apiName, messageId, topic, msg, actions, args)
 	return mqtt.PublishSuccess, nil
+}
+
+func newMessage(publish *mqtt.PublishRequest, args PublishArgs) *Message {
+	return &Message{
+		Topic:  publish.Topic,
+		Data:   publish.Data,
+		QoS:    args.QoS,
+		Retain: args.Retain,
+
+		Properties: publish.Properties,
+	}
 }
 
 // changedProperties applies the handler's changes. The properties of the
@@ -145,9 +143,10 @@ func (s *Store) publish(rw mqtt.MessageWriter, publish *mqtt.PublishRequest, qos
 		ClientId: ctx.ClientId,
 	}
 
-	reason, err := s.Publish(publish, args)
-
-	if qos != 0 {
+	reason, err := s.publishChecked(publish, args)
+	// MQTT 3.1.1 has no way to tell the client that a message is rejected, it gets no PUBACK
+	accepted := reason == mqtt.PublishSuccess
+	if qos != 0 && (accepted || ctx.ProtocolVersion >= 5) {
 		res := &mqtt.PublishResponse{
 			MessageId:  publish.MessageId,
 			ReasonCode: reason,
@@ -160,6 +159,22 @@ func (s *Store) publish(rw mqtt.MessageWriter, publish *mqtt.PublishRequest, qos
 
 		_ = puback(rw, res)
 	}
+}
+
+// publishChecked rejects a message that violates the schema or the bindings before it
+// reaches the handlers, the rejection is logged but not retained or delivered.
+func (s *Store) publishChecked(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.PublishReason, error) {
+	s.m.Lock()
+	topic, ok := s.topic(publish.Topic)
+	apiName := s.cfg.Info.Name
+	s.m.Unlock()
+	if ok {
+		if rej := checkPublish(topic.cfg, publish.Data, args.QoS, args.Retain, publish.Properties); rej != nil {
+			s.logRejectedMessage(apiName, rej.MessageId, topic, newMessage(publish, args), args, rej.Err)
+			return rej.Reason, rej.Err
+		}
+	}
+	return s.Publish(publish, args)
 }
 
 func puback(rw mqtt.MessageWriter, payload *mqtt.PublishResponse) error {
@@ -220,7 +235,41 @@ func parameterizedChannel(cfg *asyncapi3.Config, name string) *asyncapi3.Channel
 }
 
 func (s *Store) logMessage(apiName string, messageId string, topic *Topic, msg *Message, actions []*engine.Action, args PublishArgs) {
-	topicName := topic.cfg.ResolveAddress()
+	entry := newLogMessage(apiName, messageId, topic, msg, args)
+	entry.Actions = actions
+	s.pushMessageLog(apiName, topic, entry, args)
+}
+
+// logRejectedMessage logs a message that was not accepted. It has no actions: the handlers did not
+// see it, or its value was refused after they did.
+func (s *Store) logRejectedMessage(apiName string, messageId string, topic *Topic, msg *Message, args PublishArgs, reason error) {
+	entry := newLogMessage(apiName, messageId, topic, msg, args)
+	entry.Error = singleLine(reason)
+	s.pushMessageLog(apiName, topic, entry, args)
+}
+
+func newLogMessage(apiName string, messageId string, topic *Topic, msg *Message, args PublishArgs) *LogMessage {
+	return &LogMessage{
+		Topic:     topic.Name,
+		MessageId: messageId,
+		Message: &LogValue{
+			Value:  string(msg.Data),
+			Binary: msg.Data,
+		},
+		QoS:        args.QoS,
+		Properties: newLogProperties(msg.Properties),
+		Retain:     args.Retain,
+		Api:        apiName,
+		ClientId:   args.ClientId,
+		ScriptFile: args.ScriptFile,
+	}
+}
+
+func (s *Store) pushMessageLog(apiName string, topic *Topic, entry *LogMessage, args PublishArgs) {
+	topicName := topic.Name
+	if topic.cfg != nil {
+		topicName = topic.cfg.ResolveAddress()
+	}
 	labels := []string{apiName, topicName}
 	if topic.Name != topicName {
 		labels = append(labels, topic.Name)
@@ -240,22 +289,7 @@ func (s *Store) logMessage(apiName string, messageId string, topic *Topic, msg *
 		traits.With("instance", topic.Name)
 	}
 
-	err := s.eh.Push(&LogMessage{
-		Topic:     topic.Name,
-		MessageId: messageId,
-		Message: &LogValue{
-			Value:  string(msg.Data),
-			Binary: msg.Data,
-		},
-		QoS:        args.QoS,
-		Properties: newLogProperties(msg.Properties),
-		Retain:     args.Retain,
-		Api:        apiName,
-		ClientId:   args.ClientId,
-		ScriptFile: args.ScriptFile,
-		Actions:    actions,
-	}, traits)
-	if err != nil {
+	if err := s.eh.Push(entry, traits); err != nil {
 		log.Errorf("mqtt: failed to log message: %s", err)
 	}
 }

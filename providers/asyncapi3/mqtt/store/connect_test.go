@@ -187,6 +187,7 @@ func TestConnect(t *testing.T) {
 				rr := mqtttest.NewRecorder()
 				s.ServeMessage(rr, &mqtt.Message{
 					Payload: &mqtt.ConnectRequest{
+						Version:  5,
 						ClientId: "foo",
 						WillFlag: true,
 						Topic:    "foo",

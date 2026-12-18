@@ -97,6 +97,8 @@ declare interface MqttMessageData {
   clientId: string
   script: string
   actions: Action[]
+  // why Mokapi rejected the message, a rejected message was not delivered; unset if accepted
+  error?: string
 }
 
 declare interface MqttMessage {
@@ -136,6 +138,8 @@ declare interface MqttPublishMessage {
 declare interface MqttConnectResponse {
   sessionPresent: boolean
   reasonCode: { code: number, reason: string }
+  // why Mokapi refused the connection, unset if accepted
+  error?: string
 }
 
 declare interface MqttSubscribeRequest {
@@ -149,4 +153,6 @@ declare interface MqttSubscribeResponse {
 
 declare interface MqttDisconnecRequest {
   reason: number
+  // set if Mokapi ended the connection, e.g. a packet above maximumPacketSize
+  error?: string
 }

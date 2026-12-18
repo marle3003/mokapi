@@ -125,6 +125,15 @@ In windows narrower than 768 px, the panel is shown below the table.
 
 <img src="/docs/mqtt/dashboard-message-log-panel.png" width="700" alt="The MQTT message log with the detail panel open on the Value sub tab" />
 
+### Rejected messages
+
+Mokapi rejects a message from a client that breaks the schema or the `mqtt` bindings, see
+[Checks on client messages](/docs/mqtt/bindings.md#checks-on-client-messages). The message log still
+lists it, with a **Rejected** badge next to the topic. A rejected message has no actions, because no
+handler ran for it. Open it to see the reason: the detail panel shows the error, for example
+`qos 2 exceeds binding qos 1 of operation publishReading`, and the message and operation still show if
+Mokapi could match a message of the channel.
+
 ### Filter messages
 
 Active filters are shown as chips above the table. Click a chip to change its value in a popover,
@@ -184,6 +193,13 @@ opens a browser tab this way. Arrow keys up and down and `Escape` work as in the
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
 panel shows "MQTT Request not found".
+
+A rejected CONNECT shows its reason code and the error in the **Response** sub tab, for example
+`last will is required by binding of server broker`. This also holds for MQTT 3.1.1 clients, which
+get no CONNACK. A `Disconnect` with the reason code 149 (Packet too large) and the error
+`packet size 2048 exceeds maximumPacketSize 1200 of server broker` shows that Mokapi closed the
+connection because of `maximumPacketSize`, see
+[Maximum packet size](/docs/mqtt/bindings.md#maximum-packet-size).
 
 A client view has one selection. Selecting a request closes the message panel and selecting a
 message closes the request panel. **Pause** and **Resume** work as described in

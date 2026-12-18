@@ -6,9 +6,15 @@ import (
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
 	"mokapi/engine/enginetest"
+	"mokapi/mqtt"
+	"mokapi/mqtt/mqtttest"
 	"mokapi/providers/asyncapi3"
 	"mokapi/providers/asyncapi3/asyncapi3test"
+	"mokapi/providers/asyncapi3/mqtt/store"
 	"mokapi/runtime"
+	"mokapi/runtime/events"
+	"mokapi/runtime/events/eventstest"
+	"mokapi/runtime/monitor"
 	"sync"
 	"testing"
 
@@ -291,4 +297,29 @@ func TestMqttInfo_Snapshot(t *testing.T) {
 		}()
 		wg.Wait()
 	})
+}
+
+func TestMqttHandler_ForwardsPacketSizeLimit(t *testing.T) {
+	eh := &eventstest.Handler{}
+	cfg := asyncapi3test.NewConfig(
+		asyncapi3test.WithInfo("api", "", ""),
+		asyncapi3test.WithServer("broker", "mqtt", "localhost:1883", asyncapi3test.WithMqttServerBinding(
+			asyncapi3.MqttServerBindings{MaximumPacketSize: func() *int { v := 1200; return &v }()},
+		)),
+	)
+	s := store.New(cfg, enginetest.NewEngine(), eh, monitor.NewMqtt())
+	defer s.Close()
+	handler := runtime.NewMqttInfo(cfg, s).Handler(monitor.NewMqtt())
+
+	limiter, ok := handler.(mqtt.PacketSizeLimiter)
+	require.True(t, ok, "the handler must keep the limit of the store")
+
+	ctx, conn := mqtttest.NewTestClientContext()
+	defer conn.Close()
+	client := mqtt.ClientFromContext(ctx)
+	client.ServerAddress = "127.0.0.1:1883"
+	require.Equal(t, 1200, limiter.MaxPacketSize(client))
+
+	limiter.PacketTooLarge(client, 2048, 1200)
+	require.Len(t, eh.GetEvents(events.NewTraits().WithNamespace("mqtt").With("type", "request")), 1)
 }

@@ -165,7 +165,9 @@ func TestWillMessage(t *testing.T) {
 				topic, ok := s.Topic("foo")
 				require.True(t, ok)
 				require.Nil(t, topic.Retained)
-				require.Empty(t, eh.GetEvents(events.NewTraits().WithNamespace("mqtt").With("type", "message")))
+				evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt").With("type", "message"))
+				require.Len(t, evts, 1, "the rejected will is logged")
+				require.NotEmpty(t, evts[0].Data.(*store.LogMessage).Error)
 			},
 		},
 		{

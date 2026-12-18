@@ -289,6 +289,55 @@ export const events = [
       }
     },
   },
+  // Requests Mokapi refused or ended because of a binding, as the REST API lists them (error next to
+  // the reason code, a DISCONNECT of the server with reason 149 and an error). Of mqtt-client-1,
+  // whose request log has no other entry.
+  {
+    id: '5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b11',
+    traits: {
+      namespace: 'mqtt',
+      name: 'MQTT Temperature Sensor API',
+      type: 'request',
+      clientId: 'mqtt-client-1',
+    },
+    time: '2026-02-16T09:00:00.000000+01:00',
+    data: {
+      type: 1,
+      request: {
+        version: 5,
+        cleanSession: true,
+        keepAlive: 60,
+        message: {
+          qos: 1,
+          retain: true,
+          topic: 'home/other',
+          message: 'offline'
+        }
+      },
+      response: {
+        sessionPresent: false,
+        reasonCode: { reason: 'topic name invalid', code: 144 },
+        error: "will topic 'home/other' does not match lastWill topic 'sensors/status' of server Broker"
+      }
+    },
+  },
+  {
+    id: '5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b12',
+    traits: {
+      namespace: 'mqtt',
+      name: 'MQTT Temperature Sensor API',
+      type: 'request',
+      clientId: 'mqtt-client-1',
+    },
+    time: '2026-02-16T09:05:00.000000+01:00',
+    data: {
+      type: 14,
+      request: {
+        reason: 149,
+        error: 'packet size 2048 exceeds maximumPacketSize 1200 of server Broker'
+      }
+    },
+  },
   ...mqttMessageEvents([
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a01', time: '2026-02-15T08:00:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-2', retain: true, temperature: 21.5 },
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a02', time: '2026-02-15T08:01:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-1', temp: 18 },
