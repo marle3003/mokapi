@@ -33,11 +33,23 @@ export function publishAsync(args?: PublishArgs): Promise<PublishResult>;
 /**
  * Contains publish-specific arguments.
  * https://mokapi.io/docs/javascript-api/mokapi-mqtt/publishargs
+ * Values not set here are taken from the `mqtt` bindings of the AsyncAPI
+ * operation and message. Values set here take precedence.
  * @example
  * export default function() {
  *   const res = publish({
  *     topic: 'foo',
  *     value: `{"foo": "bar"}`
+ *   });
+ * }
+ * @example
+ * export default function() {
+ *   publish({
+ *     topic: 'foo',
+ *     value: 'ping',
+ *     qos: 1,
+ *     responseTopic: 'foo/reply',
+ *     correlationData: 'request-1'
  *   });
  * }
  */
@@ -60,8 +72,32 @@ export interface PublishArgs {
      */
     value?: string;
 
-    /** Whether the message should be retained */
+    /**
+     * Whether the message should be retained. If not set, the `retain` value
+     * of the AsyncAPI `mqtt` binding applies.
+     */
     retain?: boolean
+
+    /**
+     * Quality of service level of the message (0, 1 or 2). Any other value throws an error.
+     * If not set, the `qos` value of the AsyncAPI `mqtt` binding applies.
+     */
+    qos?: 0 | 1 | 2
+
+    /**
+     * Lifetime of the message in seconds. If not set, the `messageExpiryInterval`
+     * of the AsyncAPI `mqtt` operation binding applies.
+     */
+    messageExpiryInterval?: number
+
+    /** MIME type of the payload, for example `application/json`. */
+    contentType?: string
+
+    /** Topic on which the receiver should send its response (MQTT 5 request/response). */
+    responseTopic?: string
+
+    /** Data the receiver returns with the response to match it to the request. Sent as UTF-8. */
+    correlationData?: string
 
     /**
      * The retry option is used if script is executed before Kafka topic is set up.

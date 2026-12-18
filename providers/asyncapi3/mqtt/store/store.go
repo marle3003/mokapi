@@ -25,6 +25,7 @@ type Store struct {
 	cfg          *asyncapi3.Config
 	monitor      *monitor.Mqtt
 	eventEmitter engine.EventEmitter
+	now          func() time.Time
 
 	stopClientCleaner chan bool
 }
@@ -38,6 +39,7 @@ func New(cfg *asyncapi3.Config, emitter engine.EventEmitter, eh events.Handler, 
 		eh:            eh,
 		monitor:       m,
 		eventEmitter:  emitter,
+		now:           time.Now,
 	}
 
 	s.Update(cfg)

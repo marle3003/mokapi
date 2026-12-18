@@ -165,6 +165,17 @@ func (m *Message) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 		}
 	}
 
+	if m.Bindings != nil {
+		for _, s := range []*SchemaRef{m.Bindings.Mqtt.CorrelationData, m.Bindings.Mqtt.ResponseTopic} {
+			if s == nil {
+				continue
+			}
+			if err := s.Parse(config, reader); err != nil {
+				return err
+			}
+		}
+	}
+
 	for _, doc := range m.ExternalDocs {
 		if err := doc.Parse(config, reader); err != nil {
 			return err
@@ -230,8 +241,14 @@ func (m *Message) applyTrait(trait *MessageTrait) {
 	m.Examples = append(m.Examples, trait.Examples)
 	m.ExternalDocs = append(m.ExternalDocs, trait.ExternalDocs...)
 
-	if m.Bindings != nil && m.Bindings.Kafka.Key == nil {
-		m.Bindings.Kafka.Key = trait.Bindings.Kafka.Key
+	if m.Bindings == nil {
+		// a copy, messages that share a trait must not share its bindings
+		m.Bindings = trait.Bindings.clone(copies{})
+	} else if trait.Bindings != nil {
+		m.Bindings.Mqtt.applyTrait(trait.Bindings.Mqtt)
+		if m.Bindings.Kafka.Key == nil {
+			m.Bindings.Kafka.Key = trait.Bindings.Kafka.Key
+		}
 	}
 }
 

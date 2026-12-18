@@ -29,22 +29,35 @@ func (c *MqttClient) Publish(args *common.MqttPublishArgs) (*common.MqttPublishR
 		return nil, err
 	}
 
-	pa := store.PublishArgs{
-		// value is raw and written as is (an empty value is the MQTT tombstone), data is validated
-		SkipValidation: args.Value != nil,
-		Retain:         args.Retain,
-		ClientId:       args.ClientId,
-		ScriptFile:     args.ScriptFile,
-	}
-
-	payload, err := mqttPayload(t, args)
+	ch := t.Config()
+	msg, err := mqttMessage(t, args)
 	if err != nil {
 		return nil, err
 	}
 
+	payload, err := mqttPayload(ch, msg, args)
+	if err != nil {
+		return nil, err
+	}
+
+	settings, err := resolveMqttSettings(ch, msg, args)
+	if err != nil {
+		return nil, err
+	}
+
+	pa := store.PublishArgs{
+		// value is raw and written as is (an empty value is the MQTT tombstone), data is validated
+		SkipValidation: args.Value != nil,
+		QoS:            settings.qos,
+		Retain:         settings.retain,
+		ClientId:       args.ClientId,
+		ScriptFile:     args.ScriptFile,
+	}
+
 	req := &mqtt.PublishRequest{
-		Topic: t.Name,
-		Data:  payload,
+		Topic:      t.Name,
+		Data:       payload,
+		Properties: settings.properties,
 	}
 
 	_, err = m.Publish(req, pa)
@@ -59,27 +72,34 @@ func (c *MqttClient) Publish(args *common.MqttPublishArgs) (*common.MqttPublishR
 	}, nil
 }
 
-// mqttPayload returns the value as given, the encoded data, or a payload generated from a message
-// of the topic. A messageId selects that message, otherwise the message is chosen by the data
-// or, for a generated payload, randomly.
-func mqttPayload(t *store.Topic, args *common.MqttPublishArgs) ([]byte, error) {
+// mqttMessage returns the message the publish is about, nil if there is none (a topic without
+// channel, e.g. $SYS). A messageId selects that message, otherwise the message is chosen by the
+// data or, for a generated payload, randomly. A raw value says nothing about its message, so
+// it is only known if the channel has exactly one.
+func mqttMessage(t *store.Topic, args *common.MqttPublishArgs) (*asyncapi3.Message, error) {
 	ch := t.Config()
 	if ch == nil {
-		// a topic without channel has no messages, e.g. $SYS topics
 		if args.MessageId != "" {
 			return nil, fmt.Errorf("message '%v' not found in channel '%v'", args.MessageId, t.Name)
 		}
-		return args.Value, nil
+		return nil, nil
 	}
 
-	msg, err := selectMessage(ch, args.MessageId, func() (*asyncapi3.Message, error) {
-		if args.Data.IsSet {
+	return selectMessage(ch, args.MessageId, func() (*asyncapi3.Message, error) {
+		switch {
+		case args.Data.IsSet:
 			return ch.GetMessageByPayload(args.Data.Value)
+		case args.Value != nil:
+			return onlyMessage(ch), nil
 		}
 		return anyMessage(ch), nil
 	})
-	if err != nil {
-		return nil, err
+}
+
+// mqttPayload returns the value as given, the encoded data, or a payload generated from the message.
+func mqttPayload(ch *asyncapi3.Channel, msg *asyncapi3.Message, args *common.MqttPublishArgs) ([]byte, error) {
+	if ch == nil {
+		return args.Value, nil
 	}
 
 	switch {

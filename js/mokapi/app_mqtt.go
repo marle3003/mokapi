@@ -125,17 +125,12 @@ func prepareMqttPublish(vm *goja.Runtime, filter common.MqttFilter, vMsg goja.Va
 		panic(vm.ToValue(err.Error()))
 	}
 
-	return &common.MqttPublishArgs{
-		Cluster:    filter.Api,
-		Topic:      filter.Topic,
-		MessageId:  msg.MessageId,
-		Data:       msg.Data,
-		Value:      msg.Value,
-		Retain:     msg.Retain,
-		Retry:      args.Retry,
-		ClientId:   "mokapi-script",
-		ScriptFile: util.GetScriptFile(vm).Info.Key(),
-	}, args.result
+	msg.Cluster = filter.Api
+	msg.Topic = filter.Topic
+	msg.Retry = args.Retry
+	msg.ClientId = "mokapi-script"
+	msg.ScriptFile = util.GetScriptFile(vm).Info.Key()
+	return msg, args.result
 }
 
 func mapPublishMessage(vMsg *goja.Object) (*common.MqttPublishArgs, error) {
@@ -178,11 +173,18 @@ func mapPublishMessage(vMsg *goja.Object) (*common.MqttPublishArgs, error) {
 
 			}
 		case "retain":
+			if v := vMsg.Get(propName); goja.IsUndefined(v) || goja.IsNull(v) {
+				continue
+			}
 			v, ok := vMsg.Get(propName).Export().(bool)
 			if !ok {
 				return nil, fmt.Errorf("unexpected type for 'retain': expected boolean, got %s", util.JsType(vMsg.Get(propName)))
 			}
-			msg.Retain = v
+			msg.Retain = common.Optional[bool]{Value: v, IsSet: true}
+		default:
+			if err := util.SetMqttPublishOption(msg, propName, vMsg.Get(propName)); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return msg, nil

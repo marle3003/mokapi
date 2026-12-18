@@ -210,3 +210,35 @@ func TestStore_TopicsSnapshot(t *testing.T) {
 			topicNames(s.Topics()))
 	})
 }
+
+func TestStore_ConcurrentPublishAndExpiredRetainedRead(t *testing.T) {
+	s, clock, _ := newPropertiesStore(t)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				_, _ = s.Publish(
+					&mqtt.PublishRequest{Topic: "/foo/bar", Data: []byte("bar"), Properties: requestProperties(u32(1))},
+					store.PublishArgs{QoS: 1, Retain: true},
+				)
+				clock.Advance(300 * time.Millisecond)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+
+			c := newV5Client("client-"+strconv.Itoa(i), s)
+			defer c.close()
+			go func() { _, _ = io.Copy(io.Discard, c.conn) }()
+			c.connect()
+			for j := 0; j < 20; j++ {
+				c.subscribeQoS1("/foo/bar")
+				c.connect()
+			}
+		}()
+	}
+	wg.Wait()
+}

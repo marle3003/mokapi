@@ -22,6 +22,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestHandler_Mqtt(t *testing.T) {
@@ -401,5 +402,86 @@ func TestHandler_Mqtt_ExportAsyncApi(t *testing.T) {
 		h := newHandler(runtimetest.WithMqtt(mqttSpec()))
 		try.Handler(t, http.MethodGet, "http://foo.api/api/services/mqtt/unknown/asyncapi.yaml", nil, "", h,
 			try.HasStatusCode(http.StatusNotFound))
+	})
+}
+
+const mqttBindingsSpec = `
+asyncapi: 3.0.0
+info:
+  title: foo
+  version: "1.0"
+servers:
+  broker:
+    host: localhost:1883
+    protocol: mqtt
+    bindings:
+      mqtt:
+        clientId: dashboard
+        keepAlive: 60
+        bindingVersion: 0.2.0
+channels:
+  temperature:
+    address: home/temperature
+    messages:
+      reading:
+        contentType: application/json
+        bindings:
+          mqtt:
+            contentType: application/json
+            responseTopic: home/temperature/ack
+            bindingVersion: 0.2.0
+      plain: {}
+operations:
+  receiveReading:
+    action: receive
+    channel:
+      $ref: '#/channels/temperature'
+  publishReading:
+    action: send
+    channel:
+      $ref: '#/channels/temperature'
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+        messageExpiryInterval: 60
+`
+
+func newMqttBindingsApp(t *testing.T) *runtime.App {
+	t.Helper()
+	var cfg *asyncapi3.Config
+	require.NoError(t, yaml.Unmarshal([]byte(mqttBindingsSpec), &cfg))
+	c := dynamictest.NewConfig(cfg, dynamictest.WithInfo(dynamictest.NewConfigInfo()))
+	require.NoError(t, cfg.Parse(c, &dynamictest.Reader{}))
+
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	_, err := app.Mqtt.Add(c, enginetest.NewEngine())
+	require.NoError(t, err)
+	return app
+}
+
+func TestHandler_Mqtt_Bindings(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	t.Run("server lists the server binding as configs", func(t *testing.T) {
+		try.Handler(t,
+			http.MethodGet,
+			"http://foo.api/api/services/mqtt/foo",
+			nil,
+			"",
+			api.New(newMqttBindingsApp(t), static.Api{}),
+			try.HasStatusCode(200),
+			try.BodyContains(`"configs":{"bindingVersion":"0.2.0","clientId":"dashboard","keepAlive":60}`))
+	})
+
+	t.Run("topic lists operations and message bindings", func(t *testing.T) {
+		try.Handler(t,
+			http.MethodGet,
+			"http://foo.api/api/services/mqtt/foo/topics",
+			nil,
+			"",
+			api.New(newMqttBindingsApp(t), static.Api{}),
+			try.HasStatusCode(200),
+			try.HasBody(`[{"name":"home/temperature","messages":{"plain":{"name":"plain","payload":null,"contentType":"application/json"},"reading":{"name":"reading","payload":null,"contentType":"application/json","bindings":{"bindingVersion":"0.2.0","contentType":"application/json","responseTopic":"home/temperature/ack"}}},"operations":[{"name":"publishReading","action":"send","bindings":{"messageExpiryInterval":60,"qos":1,"retain":true}},{"name":"receiveReading","action":"receive"}],"metrics":{"messages_total":0,"message_timestamp":0}}]`))
 	})
 }

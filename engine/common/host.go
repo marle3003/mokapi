@@ -180,11 +180,19 @@ type MqttPublishArgs struct {
 	Data      Optional[any]
 	// Value is the payload as given; an empty, non-nil value is an empty payload.
 	// Without Data and Value (nil), a payload is generated.
-	Value      []byte
-	Retain     bool
-	Retry      RetryArgs
-	ClientId   string
-	ScriptFile string
+	Value []byte
+	// QoS, Retain and MessageExpiryInterval override the operation binding if set.
+	QoS    Optional[byte]
+	Retain Optional[bool]
+	// MessageExpiryInterval is in seconds.
+	MessageExpiryInterval Optional[uint32]
+	// ContentType, ResponseTopic and CorrelationData override the message binding if not empty.
+	ContentType     string
+	ResponseTopic   string
+	CorrelationData string
+	Retry           RetryArgs
+	ClientId        string
+	ScriptFile      string
 }
 
 type MqttPublishResult struct {

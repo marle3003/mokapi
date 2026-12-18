@@ -22,7 +22,7 @@ func (s *Store) subscribe(rw mqtt.MessageWriter, subscribe *mqtt.SubscribeReques
 		retained := s.getRetainedMessages(topic.Name)
 		go func() {
 			for _, msg := range retained {
-				client.publish(msg)
+				client.publishRetained(msg)
 			}
 		}()
 	}
@@ -74,10 +74,17 @@ func (s *Store) unsubscribe(rw mqtt.MessageWriter, req *mqtt.UnsubscribeRequest,
 	})
 }
 
+// getRetainedMessages returns the retained messages for the filter and removes
+// the expired ones from their topic. The caller must hold s.m for writing.
 func (s *Store) getRetainedMessages(name string) []*Message {
 	var retained []*Message
+	now := s.now()
 	for _, topic := range s.topics {
 		if topic.Retained == nil || !topicMatches(name, topic.Name) {
+			continue
+		}
+		if _, ok := topic.Retained.propertiesAt(now); !ok {
+			topic.Retained = nil
 			continue
 		}
 

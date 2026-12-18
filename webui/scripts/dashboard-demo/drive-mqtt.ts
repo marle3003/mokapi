@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 
 export async function driveMqtt(): Promise<void> {
-    const client = mqtt.connect('mqtt://localhost:1883')
+    const client = mqtt.connect('mqtt://localhost:1883', { protocolVersion: 5 })
 
     await new Promise<void>((resolve, reject) => {
         client.on('connect', () => {
@@ -15,10 +15,19 @@ export async function driveMqtt(): Promise<void> {
                 }
 
                 console.log('mqtt: publish message')
+                // the sensor asks for an acknowledgement on its own topic, matched by the correlation data
                 client.publish('sensors/12345/data', JSON.stringify({
                     temp: 24,
                     timestamp: '2026-02-13T09:49:25.482366+01:00'
-                }));
+                }), {
+                    qos: 1,
+                    properties: {
+                        contentType: 'application/json',
+                        responseTopic: 'sensors/12345/ack',
+                        correlationData: Buffer.from('req-1'),
+                        messageExpiryInterval: 60
+                    }
+                });
             });
         });
 

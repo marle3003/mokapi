@@ -102,6 +102,7 @@ func (c *Config) UnmarshalYAML(node *yaml.Node) error {
 		return err
 	}
 	*c = Config(a)
+	c.setOperationOrder(yamlOperationNames(node))
 	return nil
 }
 
@@ -116,6 +117,7 @@ func (c *Config) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*c = Config(a)
+	c.setOperationOrder(jsonOperationNames(b))
 	return nil
 }
 

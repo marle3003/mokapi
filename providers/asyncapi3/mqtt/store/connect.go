@@ -73,6 +73,7 @@ func (s *Store) connect(rw mqtt.MessageWriter, connect *mqtt.ConnectRequest, ctx
 			Id:                    clientId,
 			SessionExpiryInterval: connect.Properties.SessionExpiryInterval(),
 			state:                 ClientConnected,
+			now:                   s.now,
 		}
 		c.attach(ctx, connect.KeepAlive)
 		s.clients[clientId] = c

@@ -2,7 +2,6 @@ package mqtt
 
 import (
 	"context"
-	"mokapi/buffer"
 	"net"
 )
 
@@ -30,18 +29,5 @@ func NewClientContext(ctx context.Context, conn net.Conn) context.Context {
 }
 
 func (c *ClientContext) Send(r *Message) error {
-	b := buffer.NewPageBuffer()
-
-	e := NewEncoder(b, c.ProtocolVersion)
-	r.Payload.Write(e, r.Header)
-
-	r.Header.Size = b.Size()
-
-	err := r.Header.Write(c.conn)
-	if err != nil {
-		return err
-	}
-
-	_, err = b.WriteTo(c.conn)
-	return err
+	return r.Write(c.conn, c)
 }

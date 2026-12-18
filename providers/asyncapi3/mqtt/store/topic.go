@@ -3,15 +3,42 @@ package store
 import (
 	"fmt"
 	"mokapi/media"
+	"mokapi/mqtt"
 	"mokapi/providers/asyncapi3"
 	"mokapi/schema/encoding"
+	"time"
 )
 
+// Message is immutable once it is published: retained and in-flight messages
+// are shared between goroutines.
 type Message struct {
 	Topic  string
 	Data   []byte
 	QoS    byte
 	Retain bool
+	// Properties are the MQTT 5 properties as published, MessageExpiryInterval
+	// is the original value. Use propertiesAt to get the ones to deliver.
+	Properties mqtt.PublishProperties
+	ReceivedAt time.Time
+}
+
+// propertiesAt returns the properties to deliver at the given time. The
+// message expiry interval is reduced by the time the message has been held
+// (MQTT 5, 3.3.2.3.3). ok is false if the message has expired. It applies to
+// retained delivery and resend, not to the live delivery of a new message.
+func (m *Message) propertiesAt(now time.Time) (props mqtt.PublishProperties, ok bool) {
+	props = m.Properties
+	if props.MessageExpiryInterval == nil {
+		return props, true
+	}
+
+	held := uint32(max(now.Sub(m.ReceivedAt), 0) / time.Second)
+	if held >= *props.MessageExpiryInterval {
+		return props, false
+	}
+	remaining := *props.MessageExpiryInterval - held
+	props.MessageExpiryInterval = &remaining
+	return props, true
 }
 
 type Topic struct {

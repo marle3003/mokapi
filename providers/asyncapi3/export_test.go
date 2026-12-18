@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestExport(t *testing.T) {
@@ -429,4 +430,143 @@ func TestExport(t *testing.T) {
 			tc.test(t, string(b), "", err)
 		})
 	}
+}
+
+const mqttSpec = `
+asyncapi: 3.0.0
+info:
+  title: Smart Home
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:1883
+    protocol: mqtt
+    bindings:
+      mqtt:
+        bindingVersion: 0.2.0
+        clientId: dashboard
+        cleanSession: false
+        lastWill:
+          topic: will
+          qos: 1
+          message: gone
+          retain: true
+        keepAlive: 60
+        sessionExpiryInterval: 30
+        maximumPacketSize: 1200
+channels:
+  temperature:
+    address: home/temperature
+    bindings:
+      mqtt:
+        bindingVersion: 0.2.0
+operations:
+  publishReading:
+    action: send
+    channel:
+      $ref: '#/channels/temperature'
+    bindings:
+      mqtt:
+        bindingVersion: 0.2.0
+        qos: 1
+        retain: false
+        messageExpiryInterval: 60
+components:
+  messages:
+    reading:
+      bindings:
+        mqtt:
+          bindingVersion: 0.2.0
+          contentType: application/json
+          payloadFormatIndicator: 1
+          responseTopic: home/temperature/ack
+          correlationData:
+            type: string
+            format: uuid
+`
+
+func TestExport_MqttBindingsRoundTrip(t *testing.T) {
+	cfg := &asyncapi3.Config{}
+	require.NoError(t, yaml.Unmarshal([]byte(mqttSpec), cfg))
+	// Parse resolves the $ref of the operation channel
+	cfg.Channels["temperature"].Value.Config = cfg
+	cfg.Operations["publishReading"].Value.Channel.Value = cfg.Channels["temperature"].Value
+	cfg.Channels["temperature"].Value.Messages = map[string]*asyncapi3.MessageRef{"reading": cfg.Components.Messages["reading"]}
+
+	e := cfg.Export()
+
+	t.Run("json", func(t *testing.T) {
+		b, err := json.Marshal(e)
+		require.NoError(t, err)
+		var m map[string]any
+		require.NoError(t, json.Unmarshal(b, &m))
+
+		server := m["servers"].(map[string]any)["broker"].(map[string]any)["bindings"].(map[string]any)["mqtt"]
+		require.Equal(t, map[string]any{
+			"bindingVersion": "0.2.0", "clientId": "dashboard", "cleanSession": false,
+			"lastWill":  map[string]any{"topic": "will", "qos": 1.0, "message": "gone", "retain": true},
+			"keepAlive": 60.0, "sessionExpiryInterval": 30.0, "maximumPacketSize": 1200.0,
+		}, server)
+		channel := m["channels"].(map[string]any)["temperature"].(map[string]any)["bindings"].(map[string]any)["mqtt"]
+		require.Equal(t, map[string]any{"bindingVersion": "0.2.0"}, channel)
+		op := m["operations"].(map[string]any)["publishReading"].(map[string]any)["bindings"].(map[string]any)["mqtt"]
+		require.Equal(t, map[string]any{"bindingVersion": "0.2.0", "qos": 1.0, "retain": false, "messageExpiryInterval": 60.0}, op)
+		msg := m["channels"].(map[string]any)["temperature"].(map[string]any)["messages"].(map[string]any)["reading"].(map[string]any)["bindings"].(map[string]any)["mqtt"]
+		require.Equal(t, map[string]any{
+			"bindingVersion": "0.2.0", "contentType": "application/json", "payloadFormatIndicator": 1.0,
+			"responseTopic":   "home/temperature/ack",
+			"correlationData": map[string]any{"type": "string", "format": "uuid"},
+		}, msg)
+
+		// reading the export again gives the same typed values
+		back := &asyncapi3.Config{}
+		require.NoError(t, json.Unmarshal(b, back))
+		require.Equal(t, 1, *back.Operations["publishReading"].Value.Bindings.Mqtt.Qos)
+		require.Equal(t, "dashboard", back.Servers.Lookup("broker").Value.Bindings.Mqtt.ClientId)
+	})
+
+	t.Run("yaml", func(t *testing.T) {
+		b, err := yaml.Marshal(e)
+		require.NoError(t, err)
+		back := &asyncapi3.Config{}
+		require.NoError(t, yaml.Unmarshal(b, back))
+
+		s := back.Servers.Lookup("broker").Value.Bindings.Mqtt
+		require.Equal(t, "dashboard", s.ClientId)
+		require.Equal(t, false, *s.CleanSession)
+		require.Equal(t, "will", s.LastWill.Topic)
+		require.Equal(t, 1200, *s.MaximumPacketSize)
+		require.True(t, back.Channels["temperature"].Value.Bindings.Mqtt.IsSet())
+		o := back.Operations["publishReading"].Value.Bindings.Mqtt
+		require.Equal(t, false, *o.Retain)
+		require.Equal(t, 60, *o.MessageExpiryInterval)
+		m := back.Channels["temperature"].Value.Messages["reading"].Value.Bindings.Mqtt
+		require.Equal(t, 1, *m.PayloadFormatIndicator)
+		topic, err := m.ResponseTopic.JsonSchema()
+		require.NoError(t, err)
+		require.Equal(t, "home/temperature/ack", *topic.Const)
+		require.Contains(t, string(b), "responseTopic: home/temperature/ack")
+		require.Contains(t, string(b), "bindingVersion: 0.2.0")
+	})
+}
+
+func TestExport_EmptyMqttBindingsAreNotWritten(t *testing.T) {
+	cfg := &asyncapi3.Config{}
+	require.NoError(t, yaml.Unmarshal([]byte(`
+operations:
+  foo:
+    action: send
+    bindings:
+      kafka:
+        clientId:
+          type: string
+`), cfg))
+
+	b, err := json.Marshal(cfg)
+	require.NoError(t, err)
+	require.NotContains(t, string(b), "mqtt")
+
+	b, err = yaml.Marshal(cfg)
+	require.NoError(t, err)
+	require.NotContains(t, string(b), "mqtt")
 }

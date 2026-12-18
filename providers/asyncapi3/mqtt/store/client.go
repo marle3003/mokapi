@@ -30,6 +30,7 @@ type Client struct {
 	ctx          *mqtt.ClientContext
 	messageId    uint16
 	inflight     []*InflightMessage
+	now          func() time.Time
 }
 
 type Subscription struct {
@@ -46,7 +47,23 @@ type InflightMessage struct {
 	SendAt    time.Time
 }
 
+// publish delivers a message to the client right away. Expiry does not apply: the
+// message has not been held, so the original interval is sent (MQTT 5, 3.3.2.3.3).
 func (c *Client) publish(msg *Message) {
+	c.deliver(msg, msg.Properties)
+}
+
+// publishRetained delivers a retained message on subscribe. A retained message
+// that has expired in the meantime is not delivered.
+func (c *Client) publishRetained(msg *Message) {
+	props, ok := msg.propertiesAt(c.now())
+	if !ok {
+		return
+	}
+	c.deliver(msg, props)
+}
+
+func (c *Client) deliver(msg *Message, props mqtt.PublishProperties) {
 	ctx := c.context()
 	for _, sub := range c.subscriptions() {
 		if topicMatches(sub.Name, msg.Topic) {
@@ -58,22 +75,29 @@ func (c *Client) publish(msg *Message) {
 				c.appendInflight(id, msg)
 			}
 
-			err := ctx.Send(&mqtt.Message{
-				Header: &mqtt.Header{
-					Type:   mqtt.PUBLISH,
-					QoS:    effectiveQoS,
-					Retain: false,
-				},
-				Payload: &mqtt.PublishRequest{
-					MessageId: id,
-					Topic:     msg.Topic,
-					Data:      msg.Data,
-				},
-			})
+			err := ctx.Send(newPublishPacket(msg, id, effectiveQoS, false, props))
 			if err != nil {
 				log.Errorf("mqtt: failed to publish msg %d: %v", id, err)
 			}
 		}
+	}
+}
+
+// newPublishPacket builds the PUBLISH sent to a subscriber. props are the properties
+// to deliver, see Message.propertiesAt.
+func newPublishPacket(msg *Message, id uint16, qos byte, retain bool, props mqtt.PublishProperties) *mqtt.Message {
+	return &mqtt.Message{
+		Header: &mqtt.Header{
+			Type:   mqtt.PUBLISH,
+			QoS:    qos,
+			Retain: retain,
+		},
+		Payload: &mqtt.PublishRequest{
+			MessageId:  id,
+			Topic:      msg.Topic,
+			Data:       msg.Data,
+			Properties: props,
+		},
 	}
 }
 
@@ -157,27 +181,23 @@ func (c *Client) ResendInflight(duration time.Duration) {
 	c.m.Lock()
 	defer c.m.Unlock()
 
-	now := time.Now()
+	now := c.now()
+	pending := c.inflight[:0]
 	for _, inflight := range c.inflight {
+		props, ok := inflight.Message.propertiesAt(now)
+		if !ok {
+			continue
+		}
+		pending = append(pending, inflight)
 
 		t := inflight.SendAt.Add(duration)
 		if duration > 0 && t.After(now) {
 			continue
 		}
 
-		c.ctx.Send(&mqtt.Message{
-			Header: &mqtt.Header{
-				Type:   mqtt.PUBLISH,
-				QoS:    inflight.QoS,
-				Retain: inflight.Message.Retain,
-			},
-			Payload: &mqtt.PublishRequest{
-				MessageId: inflight.MessageId,
-				Topic:     inflight.Message.Topic,
-				Data:      inflight.Message.Data,
-			},
-		})
+		c.ctx.Send(newPublishPacket(inflight.Message, inflight.MessageId, inflight.QoS, inflight.Message.Retain, props))
 	}
+	c.inflight = pending
 }
 
 func (c *Client) appendInflight(id uint16, msg *Message) {
@@ -188,7 +208,7 @@ func (c *Client) appendInflight(id uint16, msg *Message) {
 		QoS:       msg.QoS,
 		MessageId: id,
 		Message:   msg,
-		SendAt:    time.Now(),
+		SendAt:    c.now(),
 	})
 }
 

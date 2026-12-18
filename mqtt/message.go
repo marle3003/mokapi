@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -25,6 +26,9 @@ func (m *Message) WithContext(ctx context.Context) *Message {
 	return m
 }
 
+// Write writes the packet with a single Write call. A connection is used by several
+// goroutines (the answer to a request and messages published to the client), a packet
+// written in pieces could be interleaved with another one.
 func (m *Message) Write(w io.Writer, ctx *ClientContext) error {
 	b := buffer.NewPageBuffer()
 	defer b.Unref()
@@ -36,12 +40,15 @@ func (m *Message) Write(w io.Writer, ctx *ClientContext) error {
 	m.Payload.Write(e, m.Header)
 
 	m.Header.Size = b.Size()
-	err := m.Header.Write(w)
-	if err != nil {
+	var packet bytes.Buffer
+	if err := m.Header.Write(&packet); err != nil {
+		return err
+	}
+	if _, err := b.WriteTo(&packet); err != nil {
 		return err
 	}
 
-	_, err = b.WriteTo(w)
+	_, err := w.Write(packet.Bytes())
 	return err
 }
 

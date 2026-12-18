@@ -58,3 +58,18 @@ func anyMessage(ch *asyncapi3.Channel) *asyncapi3.Message {
 	}
 	return nil
 }
+
+// onlyMessage returns the message of the channel if it has exactly one, otherwise nil.
+func onlyMessage(ch *asyncapi3.Channel) *asyncapi3.Message {
+	var found *asyncapi3.Message
+	for _, ref := range ch.Messages {
+		if ref == nil || ref.Value == nil {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = ref.Value
+	}
+	return found
+}

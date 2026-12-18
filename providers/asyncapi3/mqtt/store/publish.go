@@ -30,9 +30,12 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 		Data:   publish.Data,
 		QoS:    args.QoS,
 		Retain: args.Retain,
+
+		Properties: publish.Properties,
 	}
 
 	s.m.Lock()
+	msg.ReceivedAt = s.now()
 	topic, ok := s.topic(msg.Topic)
 	apiName := s.cfg.Info.Name
 	s.m.Unlock()
@@ -53,7 +56,13 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 		Api:    apiName,
 		Topic:  topic.Name,
 		Value:  string(msg.Data),
+		QoS:    args.QoS,
 		Retain: args.Retain,
+
+		ContentType:           msg.Properties.ContentType,
+		ResponseTopic:         msg.Properties.ResponseTopic,
+		CorrelationData:       string(msg.Properties.CorrelationData),
+		MessageExpiryInterval: copyUint32(msg.Properties.MessageExpiryInterval),
 	}
 	actions := s.eventEmitter.EmitMqtt(evt)
 	if actions != nil {
@@ -68,6 +77,7 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 			}
 		}
 		args.Retain = evt.Retain
+		msg.Properties = changedProperties(msg.Properties, evt)
 	}
 
 	s.m.Lock()
@@ -86,8 +96,29 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 		}
 	}()
 
-	s.logMessage(apiName, messageId, topic, msg.Data, actions, args)
+	s.logMessage(apiName, messageId, topic, msg, actions, args)
 	return mqtt.PublishSuccess, nil
+}
+
+// changedProperties applies the handler's changes. The properties of the
+// request are not modified, they may still be referenced by the caller.
+func changedProperties(p mqtt.PublishProperties, evt *engine.MqttMessageEvent) mqtt.PublishProperties {
+	p.ContentType = evt.ContentType
+	p.ResponseTopic = evt.ResponseTopic
+	// compare as string to keep the original bytes if the handler left the value untouched
+	if evt.CorrelationData != string(p.CorrelationData) {
+		p.CorrelationData = []byte(evt.CorrelationData)
+	}
+	p.MessageExpiryInterval = copyUint32(evt.MessageExpiryInterval)
+	return p
+}
+
+func copyUint32(v *uint32) *uint32 {
+	if v == nil {
+		return nil
+	}
+	c := *v
+	return &c
 }
 
 // retainedMessage returns the message to keep for its topic. A retained message
@@ -188,7 +219,7 @@ func parameterizedChannel(cfg *asyncapi3.Config, name string) *asyncapi3.Channel
 	return nil
 }
 
-func (s *Store) logMessage(apiName string, messageId string, topic *Topic, data []byte, actions []*engine.Action, args PublishArgs) {
+func (s *Store) logMessage(apiName string, messageId string, topic *Topic, msg *Message, actions []*engine.Action, args PublishArgs) {
 	topicName := topic.cfg.ResolveAddress()
 	labels := []string{apiName, topicName}
 	if topic.Name != topicName {
@@ -213,9 +244,11 @@ func (s *Store) logMessage(apiName string, messageId string, topic *Topic, data 
 		Topic:     topic.Name,
 		MessageId: messageId,
 		Message: &LogValue{
-			Value:  string(data),
-			Binary: data,
+			Value:  string(msg.Data),
+			Binary: msg.Data,
 		},
+		QoS:        args.QoS,
+		Properties: newLogProperties(msg.Properties),
 		Retain:     args.Retain,
 		Api:        apiName,
 		ClientId:   args.ClientId,

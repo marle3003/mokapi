@@ -401,6 +401,27 @@ export interface MqttEventMessage {
 
     /** MQTT message value */
     value: string;
+
+    /** Quality of service level of the message (0, 1 or 2). Changing it has no effect. */
+    readonly qos: 0 | 1 | 2;
+
+    /** MIME type of the payload, for example `application/json`. */
+    contentType: string;
+
+    /** Topic on which the receiver should send its response (MQTT 5 request/response). */
+    responseTopic: string;
+
+    /**
+     * Data used to match a response to the request, as UTF-8 string.
+     * An empty string means not set. Setting an empty string removes it from the message.
+     */
+    correlationData: string;
+
+    /**
+     * Lifetime of the message in seconds as received, or `null` if not set.
+     * Changes are applied to the published message.
+     */
+    messageExpiryInterval: number | null;
 }
 
 /**
@@ -3307,12 +3328,44 @@ export interface MqttPublishMessage {
      * to any new subscriber on this topic. Only the last retained message
      * per topic is stored.
      *
-     * @default false
+     * If not set, the `retain` value of the AsyncAPI `mqtt` binding applies.
      *
      * @example
      * app.mqtt().topic('sensors/temperature').publish({ value: '21.5', retain: true })
      */
     retain?: boolean
+
+    /**
+     * Quality of service level of the message (0, 1 or 2). Any other value throws an error.
+     * If not set, the `qos` value of the AsyncAPI `mqtt` binding applies.
+     *
+     * @example
+     * app.mqtt().publish('sensors/temperature', { value: '21.5', qos: 1 })
+     */
+    qos?: 0 | 1 | 2
+
+    /**
+     * Lifetime of the message in seconds. If not set, the `messageExpiryInterval`
+     * of the AsyncAPI `mqtt` operation binding applies.
+     *
+     * @example
+     * app.mqtt().publish('sensors/temperature', { value: '21.5', messageExpiryInterval: 60 })
+     */
+    messageExpiryInterval?: number
+
+    /** MIME type of the payload, for example `application/json`. */
+    contentType?: string
+
+    /**
+     * Topic on which the receiver should send its response (MQTT 5 request/response).
+     *
+     * @example
+     * app.mqtt().publish('sensors/request', { value: 'ping', responseTopic: 'sensors/reply', correlationData: 'request-1' })
+     */
+    responseTopic?: string
+
+    /** Data the receiver returns with the response to match it to the request. Sent as UTF-8. */
+    correlationData?: string
 }
 
 /**

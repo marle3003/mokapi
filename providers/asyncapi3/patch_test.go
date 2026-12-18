@@ -1264,3 +1264,107 @@ func TestConfig_Patch_PayloadWithoutValue(t *testing.T) {
 	require.NotPanics(t, func() { first.Patch(patch) })
 	require.Equal(t, schematest.New("string"), first.Channels["foo"].Value.Messages["foo"].Value.Payload.Value)
 }
+
+func TestConfig_Patch_MqttBindings(t *testing.T) {
+	base := mustParseYaml(t, `
+servers:
+  broker:
+    bindings:
+      mqtt:
+        bindingVersion: 0.2.0
+        clientId: base
+        cleanSession: true
+        lastWill: { topic: will, qos: 1, retain: true }
+        keepAlive: 10
+channels:
+  ch:
+    bindings:
+      mqtt: { bindingVersion: 0.2.0 }
+operations:
+  op:
+    action: send
+    bindings:
+      mqtt: { qos: 1, retain: true }
+components:
+  messages:
+    msg:
+      bindings:
+        mqtt: { contentType: text/plain, payloadFormatIndicator: 1 }
+`)
+	patch := mustParseYaml(t, `
+servers:
+  broker:
+    bindings:
+      mqtt:
+        clientId: patched
+        cleanSession: false
+        lastWill: { message: gone, qos: 0 }
+        maximumPacketSize: 100
+channels:
+  ch:
+    bindings:
+      mqtt: { other: 1 }
+operations:
+  op:
+    action: send
+    bindings:
+      mqtt: { retain: false, messageExpiryInterval: 5 }
+components:
+  messages:
+    msg:
+      bindings:
+        mqtt:
+          payloadFormatIndicator: 0
+          responseTopic: reply
+          correlationData: { type: string }
+`)
+
+	base.Patch(patch)
+
+	s := base.Servers.Lookup("broker").Value.Bindings.Mqtt
+	require.Equal(t, "patched", s.ClientId)
+	require.Equal(t, false, *s.CleanSession, "false overwrites true")
+	require.Equal(t, 10, *s.KeepAlive, "not set in patch stays")
+	require.Equal(t, 100, *s.MaximumPacketSize)
+	require.Equal(t, &asyncapi3.MqttLastWill{Topic: "will", Qos: intPtr(0), Message: "gone", Retain: boolPtr(true)}, s.LastWill)
+
+	require.True(t, base.Channels["ch"].Value.Bindings.Mqtt.IsSet())
+
+	o := base.Operations["op"].Value.Bindings.Mqtt
+	require.Equal(t, 1, *o.Qos, "not set in patch stays")
+	require.Equal(t, false, *o.Retain, "false overwrites true")
+	require.Equal(t, 5, *o.MessageExpiryInterval)
+
+	m := base.Components.Messages["msg"].Value.Bindings.Mqtt
+	require.Equal(t, "text/plain", m.ContentType)
+	require.Equal(t, 0, *m.PayloadFormatIndicator, "0 overwrites 1")
+	require.NotNil(t, m.CorrelationData)
+	require.NotNil(t, m.ResponseTopic)
+}
+
+func TestConfig_Patch_MqttBindings_IntoConfigWithoutBindings(t *testing.T) {
+	base := mustParseYaml(t, `
+operations:
+  op:
+    action: send
+`)
+	patch := mustParseYaml(t, `
+servers:
+  broker:
+    bindings:
+      mqtt: { keepAlive: 0 }
+operations:
+  op:
+    action: send
+    bindings:
+      mqtt: { qos: 0 }
+`)
+
+	base.Patch(patch)
+
+	require.Equal(t, 0, *base.Servers.Lookup("broker").Value.Bindings.Mqtt.KeepAlive)
+	require.Equal(t, 0, *base.Operations["op"].Value.Bindings.Mqtt.Qos)
+	// the result does not share values with the patch
+	*base.Operations["op"].Value.Bindings.Mqtt.Qos = 2
+	require.Equal(t, 0, *patch.Operations["op"].Value.Bindings.Mqtt.Qos)
+}

@@ -152,6 +152,8 @@ func (r *ChannelRef) patch(patch *ChannelRef, cp copies) {
 	if r.Value == nil {
 		r.Value = patch.Value.clone(cp)
 	} else {
+		// operations of the patch refer to the channel of c from now on
+		cp[patch.Value] = r.Value
 		r.Value.patch(patch.Value, cp)
 	}
 }
@@ -174,7 +176,14 @@ func (c *Channel) patch(patch *Channel, cp copies) {
 }
 
 func (c *Config) patchOperations(patch *Config, cp copies) {
+	existing := maps.Clone(c.Operations)
+	after := c.lastOperationOrder() + 1
 	c.Operations = patchMap(c.Operations, patch.Operations, cp, (*OperationRef).clone, (*OperationRef).patch)
+	for name, op := range c.Operations {
+		if _, ok := existing[name]; !ok && op != nil {
+			op.order += after
+		}
+	}
 }
 
 func (r *OperationRef) patch(patch *OperationRef, cp copies) {
@@ -215,6 +224,8 @@ func (r *MessageRef) patch(patch *MessageRef, cp copies) {
 	if r.Value == nil {
 		r.Value = patch.Value.clone(cp)
 	} else {
+		// operations of the patch refer to the message of c from now on
+		cp[patch.Value] = r.Value
 		r.Value.patch(patch.Value, cp)
 	}
 }

@@ -100,7 +100,10 @@ func (m *Module) mapParams(args goja.Value) (*common.MqttPublishArgs, error) {
 				}
 			case "retain":
 				v := params.Get(k)
-				pa.Retain = v.ToBoolean()
+				if goja.IsUndefined(v) || goja.IsNull(v) {
+					continue
+				}
+				pa.Retain = common.Optional[bool]{Value: v.ToBoolean(), IsSet: true}
 			case "value":
 				value := params.Get(k)
 				if goja.IsUndefined(value) {
@@ -117,6 +120,10 @@ func (m *Module) mapParams(args goja.Value) (*common.MqttPublishArgs, error) {
 				var err error
 				pa.Retry, err = util.ConvertToRetryArgs(retry)
 				if err != nil {
+					return nil, err
+				}
+			default:
+				if err := util.SetMqttPublishOption(pa, k, params.Get(k)); err != nil {
 					return nil, err
 				}
 			}

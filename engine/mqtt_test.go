@@ -231,7 +231,7 @@ func TestMqttClient_Publish(t *testing.T) {
 			if args.Topic == "" {
 				args.Topic = "sensors/events"
 			}
-			args.Retain = true
+			args.Retain = common.Optional[bool]{IsSet: true, Value: true}
 			result, err := engine.NewMqttClient(app).Publish(&args)
 
 			retained := ""

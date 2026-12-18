@@ -46,7 +46,14 @@ type mqttTopic struct {
 	Tags        []kafkaTag               `json:"tags,omitempty"`
 	Parameters  []string                 `json:"parameters,omitempty"`
 	Instances   []mqttTopicInstance      `json:"instances,omitempty"`
+	Operations  []mqttOperation          `json:"operations,omitempty"`
 	Metrics     mqttTopicMetrics         `json:"metrics"`
+}
+
+type mqttOperation struct {
+	Name     string                          `json:"name"`
+	Action   string                          `json:"action"`
+	Bindings asyncapi3.MqttOperationBindings `json:"bindings,omitzero"`
 }
 
 type mqttTopicInstance struct {
@@ -171,6 +178,10 @@ func (h *handler) getMqttInfo(w http.ResponseWriter, r *http.Request) {
 			Protocol:    s.Value.Protocol,
 		}
 
+		if s.Value.Bindings != nil {
+			ms.Configs = s.Value.Bindings.Mqtt.Configs()
+		}
+
 		for _, r := range s.Value.Tags {
 			if r.Value == nil {
 				continue
@@ -274,6 +285,7 @@ func newMqttTopic(name string, ch *asyncapi3.Channel, cfg *asyncapi3.Config) mqt
 		Summary:     ch.Summary,
 		Description: ch.Description,
 		Messages:    getMessageConfigs(ch, cfg),
+		Operations:  getMqttOperations(ch, cfg),
 	}
 
 	for _, tRef := range ch.Tags {
@@ -286,5 +298,25 @@ func newMqttTopic(name string, ch *asyncapi3.Channel, cfg *asyncapi3.Config) mqt
 		})
 	}
 
+	return result
+}
+
+// getMqttOperations lists the operations of the channel sorted by name, so the order doesn't
+// depend on map iteration.
+func getMqttOperations(ch *asyncapi3.Channel, cfg *asyncapi3.Config) []mqttOperation {
+	var result []mqttOperation
+	for name, ref := range cfg.Operations {
+		if ref == nil || ref.Value == nil || ref.Value.Channel == nil || ref.Value.Channel.Value != ch {
+			continue
+		}
+		op := mqttOperation{Name: name, Action: ref.Value.Action}
+		if ref.Value.Bindings != nil {
+			op.Bindings = ref.Value.Bindings.Mqtt
+		}
+		result = append(result, op)
+	}
+	slices.SortFunc(result, func(a, b mqttOperation) int {
+		return strings.Compare(a.Name, b.Name)
+	})
 	return result
 }

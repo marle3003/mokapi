@@ -114,6 +114,11 @@
                 "path": "/docs/mqtt/scripting"
               },
               {
+                "label": "Bindings",
+                "source": "mqtt/bindings.md",
+                "path": "/docs/mqtt/bindings"
+              },
+              {
                 "label": "Dashboard",
                 "source": "mqtt/dashboard.md",
                 "path": "/docs/mqtt/dashboard"

@@ -368,6 +368,38 @@ curl -X DELETE http://localhost:3000/devices/status
 Subscribers that are still connected receive the empty message, which `mosquitto_sub -v` prints as
 `devices/status (null)`. A subscriber that connects afterwards gets nothing.
 
+## QoS and MQTT 5 properties
+
+`publish()` takes `qos`, `messageExpiryInterval`, `contentType`, `responseTopic` and `correlationData`
+besides `retain`. What you don't set comes from the `mqtt` bindings of the AsyncAPI specification, and
+without a binding Mokapi uses QoS 0 and no properties. See [MQTT bindings](/docs/mqtt/bindings.md) for the
+bindings and the precedence.
+
+A handler can answer a request with MQTT 5 request and response. It reads `responseTopic` and
+`correlationData` from the message and publishes the answer on the response topic. This example needs a
+`devices/request` topic in the specification.
+
+```javascript
+import { app } from 'mokapi'
+
+export default function() {
+    // Answer on the response topic of the request and return its correlation data
+    app.mqtt().topic('devices/request').message((message) => {
+        if (message.responseTopic) {
+            app.mqtt().publish(message.responseTopic, {
+                value: 'pong',
+                qos: 1,
+                correlationData: message.correlationData
+            })
+        }
+    })
+}
+```
+
+An MQTT 3.1.1 client receives the messages without properties. A `qos` other than 0, 1 or 2 throws
+`invalid qos: expected 0, 1 or 2`. The response topic needs a topic in the specification, as every topic that
+you publish to.
+
 ## Publish invalid messages
 
 To test how a client handles a broken message, publish one that violates the schema. `publish()` with
@@ -428,7 +460,7 @@ sets some itself, such as the event type, and you can add your own with the `tag
 `app.mqtt().topic('sensors/pressure').message(handler, { tags: { owner: 'weather' } })`.
 See [EventArgs](/docs/javascript-api/mokapi/eventhandler/eventargs.md).
 
-Messages that your script published have the client `mokapi-script` and link to the script. The retained status
+Select a message to see its QoS, and the MQTT 5 properties that are set, see [Message details](/docs/mqtt/dashboard.md#message-details). Messages that your script published have the client `mokapi-script` and link to the script. The retained status
 shows a **Retained** badge. The broken battery reading is listed like any other message, because Mokapi doesn't
 validate a message published with `value`.
 
@@ -437,6 +469,7 @@ Jobs, such as the one that publishes the humidity, have their own log, see
 
 ## Reference
 
+- [MQTT bindings](/docs/mqtt/bindings.md): defaults for QoS, retain and MQTT 5 properties from the specification
 - [MqttRouter](/docs/javascript-api/mokapi/app/mqtt-router.md): `app.mqtt()` with `topic()`, `message()` and `publish()`
 - [every](/docs/javascript-api/mokapi/every.md): schedule a job
 - [sleep](/docs/javascript-api/mokapi/sleep.md): delay a handler

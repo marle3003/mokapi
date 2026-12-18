@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { MqttMessageLogModel } from '../../models/mqtt'
+import { useTable } from '../../components/table'
 import { pauseClock } from '../../helpers/clock'
 import { formatDateTime } from '../../helpers/format'
 
@@ -329,6 +330,49 @@ test.describe('MQTT message log: detail panel', () => {
         await log.panel.tab('Details').click()
 
         await expect(log.panel.content.getByText('Event Handlers')).toHaveCount(0)
+    })
+
+    test('shows the QoS of a message in the summary', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+
+        await log.time(log.row(newId(8))).click()
+        await expect(log.panel.element.getByLabel('QoS', { exact: true })).toHaveText('1')
+
+        await log.time(log.row(newId(2))).click()
+        await expect(log.panel.element.getByLabel('QoS', { exact: true })).toHaveText('0')
+    })
+
+    test('Details lists the MQTT 5 properties that are set', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await log.time(log.row(newId(8))).click()
+
+        await log.panel.tab('Details').click()
+
+        const properties = useTable(log.panel.content.getByRole('table', { name: 'Properties' }), ['Property', 'Value'])
+        await expect(properties.getByRole('row')).toHaveCount(6)
+        const expected = [
+            ['contentType', 'application/json'],
+            ['correlationData', 'req-7'],
+            ['messageExpiryInterval', '60'],
+            ['payloadFormatIndicator', '1'],
+            ['responseTopic', 'home/livingroom/temperature/ack'],
+        ]
+        for (const [i, [name, value]] of expected.entries()) {
+            await expect(properties.getRow(i + 1).getCellByName('Property')).toHaveText(name)
+            await expect(properties.getRow(i + 1).getCellByName('Value')).toHaveText(value)
+        }
+    })
+
+    test('Details has no Properties table for a message without', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await log.time(log.row(homeFirst)).click()
+
+        await log.panel.tab('Details').click()
+
+        await expect(log.panel.content.getByRole('table', { name: 'Properties' })).toHaveCount(0)
     })
 
     test('the client of a message from a script links to the script', async ({ page }) => {

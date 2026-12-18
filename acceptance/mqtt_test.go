@@ -446,3 +446,201 @@ func (suite *MqttReloadSuite) TestRetainedMessageSurvivesFileReload() {
 	require.NoError(t, err, "retained message must be delivered to the new subscriber after reload")
 	require.Equal(t, "online", string(msg.Payload.(*mqtt.PublishRequest).Data))
 }
+
+// MqttBindingsSuite checks what the broker does with the MQTT 5 properties of messages that
+// clients publish, with an AsyncAPI document that has no scripts: it forwards them to MQTT 5
+// subscribers, keeps them for retained and queued messages, honors the message expiry interval, and
+// refuses a document with an invalid mqtt binding.
+type MqttBindingsSuite struct {
+	BaseSuite
+	mqttPort int
+}
+
+const sensorBindings = "Sensor Bindings"
+
+func (suite *MqttBindingsSuite) SetupSuite() {
+	suite.mqttPort = try.GetFreePort()
+	dir := writeFixtures(suite.T(), "mqtt-bindings", []string{"asyncapi.yml", "invalid.yml"},
+		map[string]int{"MQTT": suite.mqttPort})
+
+	cfg := static.NewConfig()
+	cfg.Api.Port = try.GetFreePort()
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
+	suite.initCmd(cfg)
+
+	try.WaitFor(suite.T(), func() bool { return isListening(suite.mqttPort) })
+}
+
+// requestProperties are the properties of a client that sends a request and expects the answer on
+// another topic. The correlation data is not valid UTF-8 on purpose, the broker must not change it.
+func requestProperties() mqttProperties {
+	return mqttProperties{
+		PayloadFormatIndicator: bytePtr(1),
+		MessageExpiryInterval:  uint32Ptr(60),
+		ContentType:            "text/plain",
+		ResponseTopic:          "sensors/replies",
+		CorrelationData:        []byte{0xff, 0x00, 0x01},
+	}
+}
+
+func (suite *MqttBindingsSuite) requireRequestProperties(p mqttProperties) {
+	t := suite.T()
+	require.NotNil(t, p.PayloadFormatIndicator)
+	require.Equal(t, byte(1), *p.PayloadFormatIndicator)
+	require.Equal(t, "text/plain", p.ContentType)
+	require.Equal(t, "sensors/replies", p.ResponseTopic)
+	require.Equal(t, []byte{0xff, 0x00, 0x01}, p.CorrelationData)
+	requireExpiryBetween(t, p, 58, 60)
+}
+
+func (suite *MqttBindingsSuite) dial(version byte, clientId string, cleanSession bool) *mqttWire {
+	return dialMqtt(suite.T(), suite.mqttPort, version, clientId, cleanSession)
+}
+
+func (suite *MqttBindingsSuite) subscribe(version byte, clientId, topic string) *mqttWire {
+	w := suite.dial(version, clientId, true)
+	w.subscribe(topic, 1)
+	return w
+}
+
+// TestClientPropertiesAreForwarded verifies that an MQTT 5 subscriber gets the properties a client
+// published, and an MQTT 3.1.1 subscriber the same message without properties.
+func (suite *MqttBindingsSuite) TestClientPropertiesAreForwarded() {
+	topic := "sensors/forward"
+	v5 := suite.subscribe(5, "forward-v5", topic)
+	v4 := suite.subscribe(4, "forward-v4", topic)
+	publisher := suite.dial(5, "forward-publisher", true)
+
+	reason := publisher.publish(topic, "request", wirePublishOptions{QoS: 1, Properties: requestProperties()})
+
+	require.Equal(suite.T(), byte(0), reason)
+	msg := v5.mustReceive()
+	require.Equal(suite.T(), "request", msg.Payload)
+	suite.requireRequestProperties(msg.Properties)
+
+	legacy := v4.mustReceive()
+	require.Equal(suite.T(), "request", legacy.Payload)
+	require.True(suite.T(), legacy.Properties.isEmpty())
+}
+
+// TestClientPropertiesAreForwardedForRetainedMessage verifies that a subscriber that comes later
+// gets the retained message with the properties of the publisher.
+func (suite *MqttBindingsSuite) TestClientPropertiesAreForwardedForRetainedMessage() {
+	topic := "sensors/retained"
+	publisher := suite.dial(5, "retained-publisher", true)
+	publisher.publish(topic, "request", wirePublishOptions{QoS: 1, Retain: true, Properties: requestProperties()})
+
+	late := suite.subscribe(5, "retained-subscriber", topic)
+
+	msg := late.mustReceive()
+	require.Equal(suite.T(), "request", msg.Payload)
+	suite.requireRequestProperties(msg.Properties)
+}
+
+// TestClientPropertiesAreForwardedOnRedelivery verifies that a QoS 1 message that a client with a
+// persistent session missed is delivered with its properties after the client reconnects.
+func (suite *MqttBindingsSuite) TestClientPropertiesAreForwardedOnRedelivery() {
+	topic := "sensors/redelivery"
+	subscriber := suite.dial(5, "redelivery-subscriber", false)
+	subscriber.subscribe(topic, 1)
+	subscriber.close()
+
+	publisher := suite.dial(5, "redelivery-publisher", true)
+	publisher.publish(topic, "request", wirePublishOptions{QoS: 1, Properties: requestProperties()})
+
+	reconnected := suite.dial(5, "redelivery-subscriber", false)
+	msg := reconnected.mustReceive()
+	require.Equal(suite.T(), "request", msg.Payload)
+	suite.requireRequestProperties(msg.Properties)
+}
+
+// TestRetainedMessageOfClientExpires verifies that a retained message gets the remaining interval on
+// delivery and isn't delivered anymore after the interval has passed.
+func (suite *MqttBindingsSuite) TestRetainedMessageOfClientExpires() {
+	topic := "sensors/expiring"
+	publisher := suite.dial(5, "expiring-publisher", true)
+	publisher.publish(topic, "reading", wirePublishOptions{QoS: 1, Retain: true,
+		Properties: mqttProperties{MessageExpiryInterval: uint32Ptr(2)}})
+
+	first := suite.subscribe(5, "expiring-first", topic)
+	requireExpiryBetween(suite.T(), first.mustReceive().Properties, 1, 2)
+
+	time.Sleep(2500 * time.Millisecond)
+	second := suite.subscribe(5, "expiring-second", topic)
+	second.mustReceiveNothing()
+}
+
+// TestMessageWithIntervalZeroIsOnlyDeliveredToConnectedSubscribers verifies that a message with a
+// message expiry interval of 0 reaches the subscribers that are connected when it is published, but
+// not a subscriber that comes later, because the retained message has expired already.
+func (suite *MqttBindingsSuite) TestMessageWithIntervalZeroIsOnlyDeliveredToConnectedSubscribers() {
+	topic := "sensors/interval-zero"
+	connected := suite.subscribe(5, "zero-connected", topic)
+	publisher := suite.dial(5, "zero-publisher", true)
+
+	publisher.publish(topic, "now or never", wirePublishOptions{QoS: 1, Retain: true,
+		Properties: mqttProperties{MessageExpiryInterval: uint32Ptr(0)}})
+
+	msg := connected.mustReceive()
+	require.Equal(suite.T(), "now or never", msg.Payload)
+	requireExpiryBetween(suite.T(), msg.Properties, 0, 0)
+
+	late := suite.subscribe(5, "zero-late", topic)
+	late.mustReceiveNothing()
+}
+
+// TestQueuedMessageExpiresForOfflineSession verifies that a message for a client that is offline
+// is dropped when its interval has passed before the client reconnects.
+func (suite *MqttBindingsSuite) TestQueuedMessageExpiresForOfflineSession() {
+	topic := "sensors/offline"
+	subscriber := suite.dial(5, "offline-subscriber", false)
+	subscriber.subscribe(topic, 1)
+	subscriber.close()
+
+	publisher := suite.dial(5, "offline-publisher", true)
+	publisher.publish(topic, "short-lived", wirePublishOptions{QoS: 1,
+		Properties: mqttProperties{MessageExpiryInterval: uint32Ptr(1)}})
+	publisher.publish(topic, "long-lived", wirePublishOptions{QoS: 1,
+		Properties: mqttProperties{MessageExpiryInterval: uint32Ptr(60)}})
+	time.Sleep(1500 * time.Millisecond)
+
+	reconnected := suite.dial(5, "offline-subscriber", false)
+	msg := reconnected.mustReceive()
+	require.Equal(suite.T(), "long-lived", msg.Payload, "the expired message is dropped")
+	reconnected.mustReceiveNothing()
+}
+
+// TestLogMessageShowsClientProperties verifies that the dashboard REST API lists the qos and the
+// properties of a message a client published. The correlation data is shown as text if it is valid
+// UTF-8, otherwise as Base64.
+func (suite *MqttBindingsSuite) TestLogMessageShowsClientProperties() {
+	publisher := suite.dial(5, "log-publisher", true)
+	publisher.publish("sensors/log-binary", "request", wirePublishOptions{QoS: 1, Properties: requestProperties()})
+	publisher.publish("sensors/log-text", "request", wirePublishOptions{QoS: 1,
+		Properties: mqttProperties{ResponseTopic: "sensors/replies", CorrelationData: []byte("req-7")}})
+	api := suite.cfg.Api.Port
+
+	binary := logMessageOf(suite.T(), api, sensorBindings, "sensors/log-binary")
+	require.Equal(suite.T(), float64(1), binary["qos"])
+	props, ok := binary["properties"].(map[string]any)
+	require.True(suite.T(), ok, "properties are missing: %v", binary)
+	require.Equal(suite.T(), "text/plain", props["contentType"])
+	require.Equal(suite.T(), "sensors/replies", props["responseTopic"])
+	require.Equal(suite.T(), float64(1), props["payloadFormatIndicator"])
+	require.Equal(suite.T(), float64(60), props["messageExpiryInterval"])
+	require.Equal(suite.T(), "/wAB", props["correlationDataBase64"], "not valid UTF-8")
+
+	text, ok := logMessageOf(suite.T(), api, sensorBindings, "sensors/log-text")["properties"].(map[string]any)
+	require.True(suite.T(), ok, "properties are missing")
+	require.Equal(suite.T(), "req-7", text["correlationData"])
+	require.NotContains(suite.T(), text, "correlationDataBase64")
+}
+
+// TestOperationWithInvalidQosFailsToLoad verifies that a document with qos 3 in a mqtt binding is not
+// loaded, while the valid document of the same directory is.
+func (suite *MqttBindingsSuite) TestOperationWithInvalidQosFailsToLoad() {
+	try.WaitFor(suite.T(), func() bool { return suite.cmd.App.Mqtt.Get(sensorBindings) != nil })
+	time.Sleep(time.Second)
+
+	require.Nil(suite.T(), suite.cmd.App.Mqtt.Get("Invalid Bindings"))
+}

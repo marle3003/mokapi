@@ -20,7 +20,7 @@ Below, the view has five sub tabs:
 |----------|--------------------------------------------------------------------------------------|
 | Topics   | All topics with summary, time of the last message and number of messages. This is the default. |
 | Messages | The log of the messages for this cluster, see [Message log](#message-log)            |
-| Servers  | The servers from the specification, with host, description and tags                  |
+| Servers  | The servers from the specification, with host, description, tags and `mqtt` bindings |
 | Clients  | The clients that connected, with client id, address and protocol version             |
 | Configs  | The files Mokapi loaded for this cluster, for example the specification and patches  |
 
@@ -48,7 +48,9 @@ Click a topic in the **Topics** sub tab to open it. A topic with a template name
 `sensors/{sensorId}/data` also lists its instances, the topics that received messages. The topic
 view has two sub tabs: **Messages** shows the message log of this topic, **Config** shows the
 message definition from the specification (name, title, summary, content type and the schema of
-key and value). Selecting tags in the Topics sub tab filters the topic table. The switch
+key and value). If the topic has operations, the Config tab starts with the **Operations** table with the
+name, action and `mqtt` bindings of each operation. If the selected message has `mqtt` bindings, a
+**Bindings** tab next to the schema tabs lists them, see [MQTT bindings](/docs/mqtt/bindings.md). Selecting tags in the Topics sub tab filters the topic table. The switch
 **A-Z** / **By tag** groups the topics, see
 [Group by tag](/docs/get-started/dashboard.md#group-by-tag).
 
@@ -94,7 +96,13 @@ two sub tabs:
 | Sub tab | Content                                                                      |
 |---------|------------------------------------------------------------------------------|
 | Value   | The value of the message. This is the default.                               |
-| Details | Client and content type, and the event handlers that ran for the message     |
+| Details | Client and content type, the MQTT 5 properties and the event handlers that ran for the message |
+
+The top of the panel also shows the QoS of the message. The Details sub tab lists the MQTT 5
+properties that are set (`contentType`, `payloadFormatIndicator`, `responseTopic`, `correlationData` and
+`messageExpiryInterval`) in a **Properties** table. The table is hidden if the message has none.
+The dashboard shows `correlationData` as text. If the bytes aren't valid UTF-8, the REST API adds
+`correlationDataBase64` with the original bytes.
 
 The client in Details links to the client view. For a message that a script published, it links
 to the script file instead.

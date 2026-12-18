@@ -1,20 +1,56 @@
 package store
 
 import (
+	"encoding/base64"
 	"mokapi/engine/common"
 	"mokapi/mqtt"
 	"mokapi/runtime/events"
+	"unicode/utf8"
 )
 
 type LogMessage struct {
 	Topic      string           `json:"topic"`
 	Message    *LogValue        `json:"message"`
+	QoS        byte             `json:"qos"`
+	Properties *LogProperties   `json:"properties,omitempty"`
 	Retain     bool             `json:"retain"`
 	MessageId  string           `json:"messageId"`
 	Api        string           `json:"api"`
 	ClientId   string           `json:"clientId"`
 	ScriptFile string           `json:"script"`
 	Actions    []*common.Action `json:"actions"`
+}
+
+// LogProperties are the MQTT 5 properties of a message. CorrelationData is
+// shown as text, or as Base64 only if it is not valid UTF-8.
+type LogProperties struct {
+	ContentType            string  `json:"contentType,omitempty"`
+	PayloadFormatIndicator *byte   `json:"payloadFormatIndicator,omitempty"`
+	ResponseTopic          string  `json:"responseTopic,omitempty"`
+	CorrelationData        string  `json:"correlationData,omitempty"`
+	CorrelationDataBase64  string  `json:"correlationDataBase64,omitempty"`
+	MessageExpiryInterval  *uint32 `json:"messageExpiryInterval,omitempty"`
+}
+
+// newLogProperties returns nil if no property is set, so that the JSON omits it.
+func newLogProperties(p mqtt.PublishProperties) *LogProperties {
+	if p.ContentType == "" && p.PayloadFormatIndicator == nil && p.ResponseTopic == "" &&
+		len(p.CorrelationData) == 0 && p.MessageExpiryInterval == nil {
+		return nil
+	}
+
+	l := &LogProperties{
+		ContentType:            p.ContentType,
+		PayloadFormatIndicator: p.PayloadFormatIndicator,
+		ResponseTopic:          p.ResponseTopic,
+		MessageExpiryInterval:  p.MessageExpiryInterval,
+	}
+	if utf8.Valid(p.CorrelationData) {
+		l.CorrelationData = string(p.CorrelationData)
+	} else {
+		l.CorrelationDataBase64 = base64.StdEncoding.EncodeToString(p.CorrelationData)
+	}
+	return l
 }
 
 type EventMqttInfo struct {

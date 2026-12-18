@@ -12,7 +12,7 @@ type PublishRequest struct {
 	Topic      string
 	MessageId  uint16
 	Data       []byte
-	Properties Properties
+	Properties PublishProperties
 }
 
 func (r *PublishRequest) Read(d *Decoder, h *Header) {
@@ -23,7 +23,6 @@ func (r *PublishRequest) Read(d *Decoder, h *Header) {
 	}
 
 	if d.IsV5() {
-		r.Properties = Properties{}
 		r.Properties.Read(d)
 	}
 

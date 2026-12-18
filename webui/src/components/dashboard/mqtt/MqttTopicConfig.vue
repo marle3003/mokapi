@@ -5,6 +5,7 @@ import SchemaValidate from '../SchemaValidate.vue'
 import { usePrettyLanguage } from '@/composables/usePrettyLanguage'
 import { computed, onMounted, ref } from 'vue'
 import { useMarkdown } from '@/composables/markdown'
+import { formatBindingValue, sortedEntries } from '@/composables/mqtt-bindings'
 
 const props = defineProps<{
     topic: MqttTopic,
@@ -146,10 +147,11 @@ const examplePath = computed(() => {
             </div>
             
         </div>
-        <div class="row mt-2">
+        <div class="row mt-2" :key="selected.name">
             <ul class="nav nav-pills tab-sm" role="tablist">
                 <li class="nav-link" :class="selected.key ? '' : 'disabled'" id="tab-config-schemas-key" data-bs-toggle="pill" data-bs-target="#tabpanel-config-schemas-key" type="button" role="tab" aria-controls="tabpanel-config-schemas-key" aria-selected="false">Key</li>
                 <li class="nav-link active" id="tab-config-schemas-message" data-bs-toggle="pill" data-bs-target="#tabpanel-config-schemas-message" type="button" role="tab" aria-controls="tabpanel-config-schemas-message" aria-selected="true">Value</li>
+                <li v-if="selected.bindings" class="nav-link" id="tab-config-schemas-bindings" data-bs-toggle="pill" data-bs-target="#tabpanel-config-schemas-bindings" type="button" role="tab" aria-controls="tabpanel-config-schemas-bindings" aria-selected="false">Bindings</li>
             </ul>
 
             <div class="tab-content" id="tab-config-schemas">
@@ -168,6 +170,24 @@ const examplePath = computed(() => {
                             </div>
                         </div>
                     </section>
+                </div>
+                <div class="tab-pane fade" id="tabpanel-config-schemas-bindings" role="tabpanel" v-if="selected.bindings" aria-labelledby="tab-config-schemas-bindings">
+                    <div class="table-responsive-sm">
+                        <table class="table dataTable" aria-label="Message Bindings">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="text-left col-4">Name</th>
+                                    <th scope="col" class="text-left col">Value</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="[name, value] in sortedEntries(selected.bindings)" :key="name">
+                                    <td>{{ name }}</td>
+                                    <td>{{ formatBindingValue(value) }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

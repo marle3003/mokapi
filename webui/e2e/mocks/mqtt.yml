@@ -55,8 +55,9 @@ components:
               tags:
                 $ref: './kafka.yml#/components/schemas/Tags'
               configs:
-                additionalProperties:
-                  type: ['number', 'string']
+                type: object
+                description: The mqtt server binding, e.g. clientId, keepAlive, lastWill
+                additionalProperties: {}
         topics:
           type: array
           items:
@@ -82,6 +83,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MqttTopicInstance'
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/MqttOperation'
+    MqttOperation:
+      type: object
+      properties:
+        name:
+          type: string
+        action:
+          type: string
+          enum: [send, receive]
+        bindings:
+          description: The mqtt operation binding, e.g. qos, retain, messageExpiryInterval
+          type: object
+          additionalProperties: {}
     MqttTopicInstance:
       type: object
       properties:
@@ -110,5 +127,9 @@ components:
           $ref: 'schema.yml#/components/schemas/Schema'
         contentType:
           type: string
+        bindings:
+          description: The mqtt message binding, e.g. contentType, responseTopic, correlationData, bindingVersion
+          type: object
+          additionalProperties: {}
     MqttTopicBindings: {}
       

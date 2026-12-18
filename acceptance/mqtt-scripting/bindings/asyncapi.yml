@@ -1,0 +1,140 @@
+asyncapi: 3.0.0
+info:
+  title: Smart Home
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__MQTT__
+    protocol: mqtt
+    bindings:
+      mqtt:
+        clientId: dashboard
+        keepAlive: 60
+        maximumPacketSize: 1200
+channels:
+  temperature:
+    address: home/{room}/temperature
+    parameters:
+      room:
+        description: Room of the sensor, every test uses its own room
+    messages:
+      reading:
+        $ref: '#/components/messages/reading'
+  lights:
+    address: home/lights
+    messages:
+      state:
+        $ref: '#/components/messages/lightState'
+  blinds:
+    address: home/blinds
+    messages:
+      position:
+        $ref: '#/components/messages/position'
+  scenes:
+    address: home/scenes
+    messages:
+      sunrise:
+        $ref: '#/components/messages/sunrise'
+      sunset:
+        $ref: '#/components/messages/sunset'
+  request:
+    address: home/request
+    messages:
+      command:
+        $ref: '#/components/messages/command'
+operations:
+  publishReading:
+    action: send
+    channel:
+      $ref: '#/channels/temperature'
+    bindings:
+      mqtt:
+        qos: 1
+        retain: true
+        messageExpiryInterval: 60
+  # the receive operation is first in the document and first in alphabetical order,
+  # the send operation has to win anyway
+  aReceiveLights:
+    action: receive
+    channel:
+      $ref: '#/channels/lights'
+    bindings:
+      mqtt:
+        qos: 0
+        messageExpiryInterval: 111
+  bSendLights:
+    action: send
+    channel:
+      $ref: '#/channels/lights'
+    bindings:
+      mqtt:
+        qos: 1
+        messageExpiryInterval: 222
+  # first in the document, last in alphabetical order
+  zBlindsFirst:
+    action: send
+    channel:
+      $ref: '#/channels/blinds'
+    bindings:
+      mqtt:
+        qos: 1
+        messageExpiryInterval: 31
+  aBlindsSecond:
+    action: send
+    channel:
+      $ref: '#/channels/blinds'
+    bindings:
+      mqtt:
+        qos: 0
+        messageExpiryInterval: 32
+  sendScenes:
+    action: send
+    channel:
+      $ref: '#/channels/scenes'
+    bindings:
+      mqtt:
+        qos: 1
+        messageExpiryInterval: 77
+components:
+  messages:
+    reading:
+      contentType: application/json
+      payload:
+        type: object
+        properties:
+          celsius: { type: number }
+      bindings:
+        mqtt:
+          responseTopic: home/temperature/ack
+          correlationData:
+            type: string
+            format: uuid
+    lightState:
+      contentType: text/plain
+      payload:
+        type: string
+      bindings:
+        mqtt:
+          responseTopic: home/lights/ack
+    position:
+      contentType: text/plain
+      payload:
+        type: string
+    sunrise:
+      contentType: text/plain
+      payload:
+        type: string
+      bindings:
+        mqtt:
+          responseTopic: home/scenes/sunrise/ack
+    sunset:
+      contentType: text/plain
+      payload:
+        type: string
+      bindings:
+        mqtt:
+          responseTopic: home/scenes/sunset/ack
+    command:
+      contentType: text/plain
+      payload:
+        type: string

@@ -152,6 +152,8 @@ type messageConfig struct {
 	Payload     *schemaInfo `json:"payload"`
 	Header      *schemaInfo `json:"header,omitempty"`
 	ContentType string      `json:"contentType"`
+	// Bindings is only set for MQTT messages, Kafka's key binding is shown as Key.
+	Bindings asyncapi3.MqttMessageBindings `json:"bindings,omitzero"`
 }
 
 type kafkaBindings struct {
@@ -927,6 +929,10 @@ func getMessageConfigs(ch *asyncapi3.Channel, cfg *asyncapi3.Config) map[string]
 
 		if m.ContentType == "" {
 			m.ContentType = cfg.DefaultContentType
+		}
+
+		if msg.Bindings != nil {
+			m.Bindings = msg.Bindings.Mqtt
 		}
 
 		if msg.Bindings != nil && msg.Bindings.Kafka.Key != nil {
