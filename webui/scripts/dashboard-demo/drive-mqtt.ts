@@ -1,7 +1,11 @@
 import mqtt from 'mqtt';
 
 export async function driveMqtt(): Promise<void> {
-    const client = mqtt.connect('mqtt://localhost:1883', { protocolVersion: 5 })
+    // The session outlives the connection, so the client stays listed in the dashboard after DISCONNECT.
+    const client = mqtt.connect('mqtt://localhost:1883', {
+        protocolVersion: 5,
+        properties: { sessionExpiryInterval: 3600 }
+    })
 
     await new Promise<void>((resolve, reject) => {
         client.on('connect', () => {
