@@ -1,5 +1,6 @@
 import type { HttpEventFilter } from '@/types/dashboard.js'
 import { shorten, type FilterChip } from '@/composables/filter-chip'
+import { saveToStorage } from '@/composables/local-storage'
 
 // The filter of an HTTP request log as the user edits it. Every filter has a checkbox that
 // switches it on, so a value stays while the filter is off.
@@ -102,7 +103,7 @@ export function loadFilter(key: string): HttpRequestFilter {
 }
 
 export function saveFilter(key: string, filter: HttpRequestFilter) {
-    localStorage.setItem(key, JSON.stringify(filter))
+    saveToStorage(key, JSON.stringify(filter))
 }
 
 export function toEventQuery(filter: HttpRequestFilter, { serviceName }: FilterContext): EventQuery {

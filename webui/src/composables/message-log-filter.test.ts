@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMessageLogFilter } from './message-log-filter'
 
 type Field = 'cluster' | 'topic' | 'clientId'
@@ -101,6 +101,19 @@ describe('message log filter', () => {
 
       expect(loadFilter('test-filter-a')).toEqual(filterWith({ topic: 'orders' }))
       expect(loadFilter('test-filter-b')).toEqual(defaultFilter())
+    })
+
+    describe('when saving fails', () => {
+      afterEach(() => vi.restoreAllMocks())
+
+      // setItem throws when the storage is full (QuotaExceededError) or blocks writes but allows reads.
+      it('does not throw', () => {
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new DOMException('full', 'QuotaExceededError')
+        })
+
+        expect(() => saveFilter('test-filter-a', filterWith({ topic: 'orders' }))).not.toThrow()
+      })
     })
   })
 

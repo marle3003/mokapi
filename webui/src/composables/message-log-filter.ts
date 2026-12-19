@@ -1,4 +1,5 @@
 import { shorten, type FilterChip } from '@/composables/filter-chip'
+import { saveToStorage } from '@/composables/local-storage'
 
 export interface MessageLogFilterContext {
     // set when the log belongs to one service, an address (topic or channel, and an instance of a
@@ -78,7 +79,7 @@ export function createMessageLogFilter<F extends string>({ storagePrefix, addres
     }
 
     function saveFilter(key: string, filter: Filter) {
-        localStorage.setItem(key, JSON.stringify(filter))
+        saveToStorage(key, JSON.stringify(filter))
     }
 
     function toEventQuery(filter: Filter, context: MessageLogFilterContext): MessageLogEventQuery {

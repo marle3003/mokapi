@@ -7,6 +7,7 @@ import type Fuse from 'fuse.js';
 import { loadCollapse, loadModal } from '@/composables/bootstrap-modal';
 import type { AppInfoResponse } from '@/types/dashboard';
 import { useDashboard } from '@/composables/dashboard';
+import { saveToStorage } from '@/composables/local-storage';
 import { usePromo } from '@/composables/promo';
 import NavDocItem from './NavDocItem.vue';
 import { isExternalWebsiteLink, toWebsiteUrl } from '@/composables/website-url';
@@ -57,7 +58,7 @@ const isPromoEnabled = computed(() => {
 function switchTheme() {
   let theme = document.documentElement.getAttribute('data-theme');
   theme = theme == 'dark' ? 'light' : 'dark'
-  localStorage.setItem('theme', theme)
+  saveToStorage('theme', theme)
   router.go(0)
 }
 

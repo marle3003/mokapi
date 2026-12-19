@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useDashboard } from '@/composables/dashboard'
+import { saveToStorage } from '@/composables/local-storage'
 import { onMounted, ref, useTemplateRef, watch } from 'vue'
 
 const props = defineProps({
@@ -55,7 +56,7 @@ function setBody() {
 function switchTheme() {
   isDark.value = !isDark.value
   const theme = isDark.value ? 'dark' : 'light'
-  localStorage.setItem('mail-body-theme', theme)
+  saveToStorage('mail-body-theme', theme)
   
 }
 </script>
