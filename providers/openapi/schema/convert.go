@@ -64,6 +64,7 @@ func (c *JsonSchemaConverter) Convert(s *Schema) *schema.Schema {
 		UnevaluatedProperties: c.Convert(s.UnevaluatedProperties),
 		PropertyNames:         c.Convert(s.PropertyNames),
 		Not:                   c.Convert(s.Not),
+		ContentSchema:         c.Convert(s.ContentSchema),
 		If:                    c.Convert(s.If),
 		Then:                  c.Convert(s.Then),
 		Else:                  c.Convert(s.Else),

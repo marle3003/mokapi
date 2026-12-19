@@ -40,6 +40,20 @@ func TestRef_MarshalJSON(t *testing.T) {
 				require.Equal(t, `{"type":"string"}`, s)
 			},
 		},
+		{
+			name: "with contentSchema",
+			s: schematest.New("string",
+				schematest.WithContentMediaType("application/json"),
+				schematest.WithContentSchema(schematest.New("object"))),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `{"type":"string","contentMediaType":"application/json","contentSchema":{"type":"object"}}`, s)
+
+				var back *schema.Schema
+				require.NoError(t, json.Unmarshal([]byte(s), &back))
+				require.Equal(t, "object", back.ContentSchema.Type.String())
+			},
+		},
 	}
 
 	t.Parallel()

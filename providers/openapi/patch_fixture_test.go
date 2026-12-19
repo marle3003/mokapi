@@ -331,6 +331,7 @@ func schemaWithAllKeywords(bare bool) *schema.Schema {
 
 		ContentMediaType: text(bare, "application/json"),
 		ContentEncoding:  text(bare, "base64"),
+		ContentSchema:    nested(),
 
 		Xml:      &schema.Xml{Name: text(bare, "pet"), Prefix: text(bare, "p"), Namespace: text(bare, "https://xml.io"), Wrapped: pointer(bare, true), Attribute: pointer(bare, true)},
 		Nullable: pointer(bare, true),

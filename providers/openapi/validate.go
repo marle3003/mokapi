@@ -248,7 +248,7 @@ func validateResponseBody(res *Response, statusCode int, contentTypeHeader, body
 	if mt == nil {
 		return []ValidationError{{Location: responseBodyLocation, Message: fmt.Sprintf("content type '%s' is not defined for status code %d", contentType, statusCode)}}
 	}
-	if mt.Schema == nil || !isJson(contentType) {
+	if mt.Schema == nil || !contentType.IsJson() {
 		return nil
 	}
 	if _, err := mt.parseData(data, contentType, partial); err != nil {
@@ -288,7 +288,7 @@ func hasMediaTypeWithoutSchema(content Content) bool {
 func singleJsonMediaType(content Content) *MediaType {
 	var found *MediaType
 	for _, mt := range content {
-		if isJson(mt.ContentType) {
+		if mt.ContentType.IsJson() {
 			if found != nil {
 				return nil
 			}
@@ -296,8 +296,4 @@ func singleJsonMediaType(content Content) *MediaType {
 		}
 	}
 	return found
-}
-
-func isJson(contentType media.ContentType) bool {
-	return contentType.Subtype == "json" || strings.HasSuffix(contentType.Subtype, "+json")
 }

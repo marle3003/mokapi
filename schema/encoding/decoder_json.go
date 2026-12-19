@@ -4,14 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"mokapi/media"
-	"strings"
 )
 
 type JsonDecoder struct {
 }
 
 func (d *JsonDecoder) IsSupporting(contentType media.ContentType) bool {
-	return contentType.Subtype == "json" || strings.HasSuffix(contentType.Subtype, "+json")
+	return contentType.IsJson()
 }
 
 func (d *JsonDecoder) Decode(b []byte, state *DecodeState) (any, error) {

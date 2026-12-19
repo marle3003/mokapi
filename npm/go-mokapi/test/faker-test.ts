@@ -50,6 +50,11 @@ s.minLength = 5;
 s.maxLength = 10;
 s.pattern = "foo";
 s.format = "foo";
+s.contentMediaType = "application/json";
+s.contentEncoding = "base64";
+s.contentSchema = { type: "object", properties: { id: { type: "integer" } } };
+// @ts-expect-error
+s.contentSchema = "foo";
 // @ts-expect-error
 s.items = [];
 s.items = { type: "string" };

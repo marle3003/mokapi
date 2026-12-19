@@ -254,6 +254,27 @@ export interface JSONSchema {
      */
     format?: string;
 
+    // Content
+    /**
+     * The media type of the content of a string, e.g. application/json.
+     * Together with contentSchema, a JSON media type (application/json, text/json, a +json suffix)
+     * makes fake() return a JSON string.
+     */
+    contentMediaType?: string;
+
+    /**
+     * The encoding of the content of a string, e.g. base64.
+     * It is not used for generation. A string with contentEncoding gets no JSON from contentSchema.
+     */
+    contentEncoding?: string;
+
+    /**
+     * Describes the JSON inside a string with a JSON contentMediaType. fake() generates a value for
+     * this schema and returns it as a JSON string. It is used for generation only, a string is not
+     * validated against it. pattern, minLength and maxLength still apply to the JSON string.
+     */
+    contentSchema?: JSONSchema;
+
     // Arrays
     /**
      * Specifies the schema of the items in the array.

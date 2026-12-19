@@ -88,6 +88,10 @@ func (c ContentType) IsXml() bool {
 	return c.Subtype == "xml" || c.Subtype == "rss+xml" || c.Subtype == "xhtml+xml" || c.Subtype == "atom+xml" || c.Subtype == "xslt+xml"
 }
 
+func (c ContentType) IsJson() bool {
+	return c.Subtype == "json" || strings.HasSuffix(c.Subtype, "+json")
+}
+
 func (c ContentType) IsDerivedFrom(contentType ContentType) bool {
 	if contentType.IsAny() {
 		return true

@@ -75,8 +75,9 @@ type Schema struct {
 	Examples    []Example `yaml:"examples,omitempty" json:"examples,omitempty"`
 
 	// Media
-	ContentMediaType string `yaml:"contentMediaType,omitempty" json:"contentMediaType,omitempty"`
-	ContentEncoding  string `yaml:"contentEncoding,omitempty" json:"contentEncoding,omitempty"`
+	ContentMediaType string  `yaml:"contentMediaType,omitempty" json:"contentMediaType,omitempty"`
+	ContentEncoding  string  `yaml:"contentEncoding,omitempty" json:"contentEncoding,omitempty"`
+	ContentSchema    *Schema `yaml:"contentSchema,omitempty" json:"contentSchema,omitempty"`
 
 	// both are valid: https://json-schema.org/draft/2019-09/release-notes#semi-incompatible-changes
 	Definitions map[string]*Schema `yaml:"definitions,omitempty" json:"definitions,omitempty"`
@@ -289,6 +290,12 @@ func (s *Schema) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 			if err := r.Parse(config, reader); err != nil {
 				return err
 			}
+		}
+	}
+
+	if !s.skipParse("contentSchema") {
+		if err := s.ContentSchema.Parse(config, reader); err != nil {
+			return err
 		}
 	}
 

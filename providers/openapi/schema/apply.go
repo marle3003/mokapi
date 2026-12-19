@@ -185,6 +185,9 @@ func (s *Schema) apply(ref *Schema) {
 	if !s.isSet("contentEncoding") {
 		s.ContentEncoding = ref.ContentEncoding
 	}
+	if !s.isSet("contentSchema") {
+		s.ContentSchema = ref.ContentSchema
+	}
 
 	if !s.isSet("xml") {
 		s.Xml = ref.Xml

@@ -218,6 +218,7 @@ func (s *Schema) patch(patch *Schema, visited patchedPairs) {
 	if len(patch.ContentEncoding) > 0 {
 		s.ContentEncoding = patch.ContentEncoding
 	}
+	s.ContentSchema = patchSchema(s.ContentSchema, patch.ContentSchema, visited)
 
 	s.Definitions = patchSchemaMap(s.Definitions, patch.Definitions, visited)
 	s.Defs = patchSchemaMap(s.Defs, patch.Defs, visited)

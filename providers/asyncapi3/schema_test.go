@@ -3,6 +3,7 @@ package asyncapi3_test
 import (
 	"encoding/json"
 	"mokapi/config/dynamic"
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/media"
 	"mokapi/providers/asyncapi3"
 	openapi "mokapi/providers/openapi/schema"
@@ -181,4 +182,42 @@ func TestSchemaRef_JsonSchema(t *testing.T) {
 			tc.test(t, s, err)
 		})
 	}
+}
+
+func TestSchemaRef_ContentSchema(t *testing.T) {
+	var cfg *asyncapi3.Config
+	require.NoError(t, yaml.Unmarshal([]byte(`
+asyncapi: 3.0.0
+info:
+  title: foo
+  version: '1.0'
+channels:
+  events:
+    messages:
+      event:
+        payload:
+          type: object
+          properties:
+            data:
+              type: string
+              contentMediaType: application/json
+              contentSchema:
+                $ref: '#/components/schemas/Chunk'
+components:
+  schemas:
+    Chunk:
+      type: object
+      properties:
+        content:
+          type: string
+`), &cfg))
+	require.NoError(t, cfg.Parse(dynamictest.NewConfig(cfg), &dynamictest.Reader{}))
+
+	payload, err := cfg.Channels["events"].Value.Messages["event"].Value.Payload.JsonSchema()
+	require.NoError(t, err)
+
+	data := payload.Properties.Get("data")
+	require.Equal(t, "application/json", data.ContentMediaType)
+	require.Equal(t, "object", data.ContentSchema.Type.String())
+	require.Equal(t, "string", data.ContentSchema.Properties.Get("content").Type.String())
 }

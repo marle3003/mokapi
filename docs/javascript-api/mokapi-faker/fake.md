@@ -61,6 +61,34 @@ export default function() {
 }
 ```
 
+### JSON inside a string
+
+A string schema with a JSON `contentMediaType` and a `contentSchema` produces a string that contains JSON generated from `contentSchema`. The media type counts as JSON if its subtype is `json` or its suffix is `+json`, such as `application/json` or `application/vnd.api+json`. Parameters like `charset` are ignored.
+
+```javascript
+import { fake } from 'mokapi/faker'
+
+export default function() {
+    const payload = fake({
+        type: 'string',
+        contentMediaType: 'application/json',
+        contentSchema: {
+            type: 'object',
+            properties: {
+                id: { type: 'integer' }
+            }
+        }
+    })
+    console.log(payload) // {"id":42}
+}
+```
+
+Properties appear in the order of the schema. `const`, `enum` and `examples` of the string schema take precedence over `contentSchema`. `contentSchema` itself takes precedence over property-name rules (a property named `email`, for example) and over `format` when choosing what to generate.
+
+Mokapi uses `contentSchema` only to generate data and doesn't validate strings against it, because JSON Schema 2020-12 treats it as an annotation. `contentEncoding` (such as `base64`) isn't supported: if it is set, the string is generated as if there were no `contentSchema`.
+
+The JSON string must still satisfy `pattern`, `minLength`, `maxLength` and asserted formats such as `email`. Mokapi retries a few times. If the JSON still doesn't fit, `fake()` fails with an error such as `generated JSON for contentSchema does not satisfy maxLength 50`.
+
 ## Customizing the generated data
 
 The generator is built as a tree of nodes. You can change existing nodes or add your own to produce data that fits your business domain, for example addresses
