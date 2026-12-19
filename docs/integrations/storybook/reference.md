@@ -100,8 +100,9 @@ result, see [Failing stories](/docs/integrations/storybook/failing-stories.md):
 
 In test mode `'error'`, the story fails with the message described in
 [Error message](/docs/integrations/storybook/failing-stories.md#error-message): `Mokapi contract validation failed: ` and the
-headline `<N> response(s) do(es) not match the contract.`, followed by one line
-per invalid response with its errors, and the notice texts of the other failing
+headline `<N> response(s) do(es) not match the contract.` (with WebSocket
+messages, for example `1 response and 2 messages do not match the contract.`),
+followed by one line per invalid response or message with its errors, and the notice texts of the other failing
 results.
 
 The notice about a missing worker only appears while validation is on. With

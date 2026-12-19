@@ -223,9 +223,9 @@ mounted. A re-render that keeps the component, for example a change in Controls
 or in a toolbar, keeps the list and adds the responses of the new requests.
 Switching to another story, **Reload Story** and switching validation start a
 new list. Until the first response arrives, the panel shows
-`No responses validated since this story was mounted.`
+`Nothing validated since this story was mounted.`
 
-The tab title shows a badge with the number of invalid responses. Responses that
+The tab title shows a badge with the number of invalid responses and messages. Responses that
 are not in the contract and not-reachable entries are not counted.
 
 ### Toolbar
@@ -239,7 +239,7 @@ has:
   it is the headline of the [error message](/docs/integrations/storybook/failing-stories.md#error-message), for example
   `1 response does not match the contract.` Without one, it is a short headline
   for the first notice, see the table below. For `SKIP` without such a notice it
-  is `No response was checked against the contract.`
+  is `Nothing was checked against the contract.`
 - The line `Partial responses: missing properties are not checked.`, only while
   the story validates with [partial responses](#partial-responses). It is shown
   in every state, also with `WARN` and `FAIL`, in its own row below the badge
