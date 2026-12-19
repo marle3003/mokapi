@@ -27,3 +27,18 @@ export function replaceAppVersion(markdown: string, version: string): string {
 export function toSearchText(markdown: string, version: string): string {
     return removeMetadata(replaceAppVersion(markdown, version))
 }
+
+// A ">" or "loading=" inside a quoted attribute value (e.g. alt="a > b") is text, not markup,
+// so the tag pattern and the `loading` check treat quoted values as one unit.
+const quotedValue = /"[^"]*"|'[^']*'/g
+const imgTag = /<img(\s(?:"[^"]*"|'[^']*'|[^>"'])*?)(\s*\/?)>/gi
+const loadingAttribute = /\sloading\s*=/i
+
+// Images below the fold are not needed for the first paint. An image that sets `loading` itself
+// (e.g. "eager" for the first image of a page) is left alone.
+export function addLazyLoading(html: string): string {
+    return html.replace(imgTag, (tag, attributes: string, ending: string) =>
+        loadingAttribute.test(attributes.replace(quotedValue, '""'))
+            ? tag
+            : `<img${attributes} loading="lazy" decoding="async"${ending}>`)
+}

@@ -84,6 +84,8 @@ result, see [Failing stories](/docs/integrations/storybook/failing-stories.md):
 |--------|---------------|
 | `Mokapi is not reachable at <url>. Check the dashboardUrl option and that Mokapi is running.` | The request failed. Start Mokapi or fix `dashboardUrl` |
 | `Mokapi at <url> does not support /api/services/http/validate. Update Mokapi to 0.58.0.` | Your Mokapi is older than 0.58.0 |
+| `Mokapi at <url> does not support /api/services/websocket/validate. Update Mokapi to 0.62.0.` | A story with a WebSocket message met a Mokapi older than 0.62.0. HTTP validation still works. Update Mokapi |
+| `Mokapi: binary WebSocket message not validated` | The component sent or received a binary frame. Mokapi validates text messages only. Not a failing result |
 | Mokapi's message, for example for an unknown API | `parameters.mokapi.api` names an API that Mokapi doesn't serve. Use the `info.title` of your contract |
 | `Mokapi answered HTTP <status>: <message>` | Any other unexpected answer from Mokapi. Mokapi's message is added if it sent one |
 | `Mokapi: parameters.mokapi.test must be 'error', 'warning' or 'off'.` | A story, component or preview sets an invalid test mode. The story uses the global `mokapiTest` |
@@ -98,8 +100,9 @@ result, see [Failing stories](/docs/integrations/storybook/failing-stories.md):
 
 In test mode `'error'`, the story fails with the message described in
 [Error message](/docs/integrations/storybook/failing-stories.md#error-message): `Mokapi contract validation failed: ` and the
-headline `<N> response(s) do(es) not match the contract.`, followed by one line
-per invalid response with its errors, and the notice texts of the other failing
+headline `<N> response(s) do(es) not match the contract.` (with WebSocket
+messages, for example `1 response and 2 messages do not match the contract.`),
+followed by one line per invalid response or message with its errors, and the notice texts of the other failing
 results.
 
 The notice about a missing worker only appears while validation is on. With
@@ -145,7 +148,7 @@ validation off, a story without a worker runs without any message.
   Only React projects are tested.
 - A Storybook served over HTTPS can't reach Mokapi on a plain `http://` address, see
   [Static builds and deployment](#static-builds-and-deployment).
-- Requires Mokapi 0.58.0 or newer, and 0.60.0 for partial responses, see [Requirements](/docs/integrations/storybook#requirements).
+- Requires Mokapi 0.58.0 or newer, 0.60.0 for partial responses and 0.62.0 for WebSocket messages, see [Requirements](/docs/integrations/storybook#requirements).
 
 ## Static builds and deployment
 

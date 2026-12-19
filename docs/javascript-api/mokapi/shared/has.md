@@ -1,6 +1,6 @@
 ---
 title: shared.has( key )
-description: Checks whether a key exists in Mokapi's shared storage.
+description: Use shared.has() in a Mokapi script to check whether a key exists in the shared storage before you read it or create a new entry.
 ---
 # shared.has( key )
 

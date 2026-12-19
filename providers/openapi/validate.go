@@ -98,7 +98,7 @@ func (m *OperationMatch) ValidateRequest(headers map[string]string, body string)
 	errs := m.validateParameters(r)
 	if m.Operation.RequestBody != nil && m.Operation.RequestBody.Value != nil {
 		if _, err := BodyFromRequest(r, m.Operation); err != nil {
-			errs = append(errs, newValidationErrors("request.body", err)...)
+			errs = append(errs, NewValidationErrors("request.body", err)...)
 		}
 	}
 	return errs
@@ -117,7 +117,7 @@ func (m *OperationMatch) validateParameters(r *http.Request) []ValidationError {
 			continue
 		}
 		if _, err := parseParameter(param, r); err != nil {
-			errs = append(errs, newValidationErrors(fmt.Sprintf("request.%s.%s", param.Type, param.Name), err)...)
+			errs = append(errs, NewValidationErrors(fmt.Sprintf("request.%s.%s", param.Type, param.Name), err)...)
 		}
 	}
 	return append(errs, m.validatePathParameters(pathParams, r)...)
@@ -131,7 +131,7 @@ func (m *OperationMatch) validatePathParameters(params []*Parameter, r *http.Req
 		for _, param := range params {
 			if _, ok := values[param.Name]; !ok {
 				notFound := fmt.Errorf("path parameter %s not found in route %s", param.Name, route)
-				errs = append(errs, newValidationErrors("request.path."+param.Name, notFound)...)
+				errs = append(errs, NewValidationErrors("request.path."+param.Name, notFound)...)
 			}
 		}
 		return errs
@@ -142,7 +142,7 @@ func (m *OperationMatch) validatePathParameters(params []*Parameter, r *http.Req
 	var errs []ValidationError
 	for _, param := range params {
 		if _, err := findPathValues([]*Parameter{param}, route, r); err != nil {
-			errs = append(errs, newValidationErrors("request.path."+param.Name, err)...)
+			errs = append(errs, NewValidationErrors("request.path."+param.Name, err)...)
 		}
 	}
 	if len(errs) == 0 {
@@ -150,7 +150,7 @@ func (m *OperationMatch) validatePathParameters(params []*Parameter, r *http.Req
 		if len(params) > 0 {
 			location += "." + params[0].Name
 		}
-		errs = newValidationErrors(location, err)
+		errs = NewValidationErrors(location, err)
 	}
 	return errs
 }
@@ -163,9 +163,9 @@ func toHttpHeader(headers map[string]string) http.Header {
 	return h
 }
 
-// newValidationErrors turns a schema error into one entry per violation, using the format of
+// NewValidationErrors turns a schema error into one entry per violation, using the format of
 // the endpoint /api/schema/validate. Any other error becomes a single entry with its message.
-func newValidationErrors(location string, err error) []ValidationError {
+func NewValidationErrors(location string, err error) []ValidationError {
 	var schemaError *parser.Error
 	if !errors.As(err, &schemaError) {
 		return []ValidationError{{Location: location, Message: err.Error()}}
@@ -226,7 +226,7 @@ func validateResponseHeaders(definitions Headers, h http.Header) []ValidationErr
 		param.Name = name
 		// header values arrive as strings and are converted like request headers
 		if _, err := parseHeader(&param, h); err != nil {
-			errs = append(errs, newValidationErrors("response.header."+name, err)...)
+			errs = append(errs, NewValidationErrors("response.header."+name, err)...)
 		}
 	}
 	return errs
@@ -252,7 +252,7 @@ func validateResponseBody(res *Response, statusCode int, contentTypeHeader, body
 		return nil
 	}
 	if _, err := mt.parseData(data, contentType, partial); err != nil {
-		return newValidationErrors(responseBodyLocation, err)
+		return NewValidationErrors(responseBodyLocation, err)
 	}
 	return nil
 }
@@ -273,7 +273,7 @@ func validateResponseBodyDetectContentType(res *Response, data []byte, partial b
 	if mt := singleJsonMediaType(res.Content); mt != nil {
 		_, err = mt.parseData(data, mt.ContentType, partial)
 	}
-	return newValidationErrors(responseBodyLocation, err)
+	return NewValidationErrors(responseBodyLocation, err)
 }
 
 func hasMediaTypeWithoutSchema(content Content) bool {

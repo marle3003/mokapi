@@ -48,6 +48,23 @@ describe('http Request breadcrumb', () => {
     expect(operation.to).toEqual({ name: 'httpEndpoint', params: { service: 'Swagger Petstore', endpoint: ['pet', '{petId}', 'get'] } })
   })
 
+  it('shows the webhook crumbs of a webhook call', async () => {
+    const view = await mountRequest(httpEvent({ name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' }))
+
+    expect(tailTexts(view)).toEqual(['Swagger Petstore', 'Webhooks', 'newPet', 'POST', 'Request'])
+  })
+
+  it('shows the error and no response of a webhook call the receiver never answered', async () => {
+    const event = httpEvent({ name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' })
+    event.data = { request: { method: 'POST', url: 'http://127.0.0.1:18082/pets' }, duration: 1003, error: 'connection refused' }
+    const view = await mountRequest(event)
+
+    const response = view.get('section[aria-labelledby="response"]')
+    expect(response.text()).toContain('No response was received.')
+    expect(view.text()).toContain('connection refused')
+    expect(view.text()).not.toContain('Client IP')
+  })
+
   it('leaves out path and method of a request that matched no operation', async () => {
     const view = await mountRequest(httpEvent({ name: 'Swagger Petstore' }))
 

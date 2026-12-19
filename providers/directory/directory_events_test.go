@@ -90,6 +90,7 @@ func TestDirectory_ServeBind_HandlerOverridesResult(t *testing.T) {
 		{name: "failure becomes success", password: "wrong",
 			set: setStatus(ldap.Success, ""), status: ldap.Success, message: "Success"},
 		{name: "handler leaves result", password: "secret", set: func(*common.LdapEvent) {}, status: ldap.Success},
+		{name: "handler leaves a refused bind", password: "wrong", set: func(*common.LdapEvent) {}, status: ldap.InvalidCredentials},
 	}
 
 	for _, tc := range testcases {
@@ -127,6 +128,16 @@ func TestDirectory_ServeBind_HandlerSeesDirectoryResult(t *testing.T) {
 	h.ServeLDAP(ldaptest.NewRecorder(), ldaptest.NewRequest(1, &ldap.BindRequest{Version: 3, Name: "cn=bob,ou=people,dc=foo,dc=com", Password: "wrong", Auth: ldap.Simple}))
 
 	require.Equal(t, int64(ldap.InvalidCredentials), seen.Status)
+}
+
+func TestDirectory_ServeBind_LogShowsHandlerStatus(t *testing.T) {
+	h, _, eh := newTestHandler(&recordingEmitter{handler: setStatus(ldap.InvalidCredentials, "account locked")})
+
+	h.ServeLDAP(ldaptest.NewRecorder(), monitoredRequest(&ldap.BindRequest{Version: 3, Name: "cn=bob,ou=people,dc=foo,dc=com", Password: "secret", Auth: ldap.Simple}))
+
+	l := eh.Events[0].Data.(*directory.BindLog)
+	require.Equal(t, "InvalidCredentials", l.Response.Status)
+	require.Equal(t, "account locked", l.Response.Message)
 }
 
 func TestDirectory_ServeBind_AnonymousBindRunsHandler(t *testing.T) {
@@ -189,6 +200,30 @@ func TestDirectory_ServeCompare_HandlerOverrides(t *testing.T) {
 	require.Equal(t, int64(ldap.CompareFalse), before, "handler sees the directory's own answer")
 }
 
+func TestDirectory_ServeCompare_HandlerChangesResult(t *testing.T) {
+	testcases := []struct {
+		name   string
+		value  string
+		set    func(e *common.LdapEvent)
+		status uint8
+	}{
+		{name: "false becomes true", value: "other@foo.com", set: setStatus(ldap.CompareTrue, ""), status: ldap.CompareTrue},
+		{name: "true becomes false", value: "bob@foo.com", set: setStatus(ldap.CompareFalse, ""), status: ldap.CompareFalse},
+		{name: "handler leaves result", value: "bob@foo.com", set: func(*common.LdapEvent) {}, status: ldap.CompareTrue},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _, _ := newTestHandler(&recordingEmitter{handler: tc.set})
+			rr := ldaptest.NewRecorder()
+
+			h.ServeLDAP(rr, ldaptest.NewRequest(1, &ldap.CompareRequest{Dn: "cn=bob,ou=people,dc=foo,dc=com", Attribute: "mail", Value: tc.value}))
+
+			require.Equal(t, tc.status, rr.Message.(*ldap.CompareResponse).ResultCode)
+		})
+	}
+}
+
 func TestDirectory_ServeSearch_EventHasApi(t *testing.T) {
 	emitter := &recordingEmitter{}
 	h, _, _ := newTestHandler(emitter)
@@ -223,6 +258,8 @@ type writeOperation struct {
 	name    string
 	request ldap.Message
 	op      common.LdapOperation
+	// dn is the DN of the entry the event is about
+	dn string
 	// applied reports whether the directory applied the request
 	applied func(entries *directory.EntryStore) bool
 	// result reads the result code and message the client gets
@@ -235,6 +272,7 @@ func writeOperations() []writeOperation {
 			name:    "add",
 			request: &ldap.AddRequest{Dn: "cn=new,ou=people,dc=foo,dc=com", Attributes: []ldap.Attribute{{Type: "cn", Values: []string{"new"}}}},
 			op:      common.LdapAdd,
+			dn:      "cn=new,ou=people,dc=foo,dc=com",
 			applied: func(s *directory.EntryStore) bool { _, ok := s.Get("cn=new,ou=people,dc=foo,dc=com"); return ok },
 			result: func(m ldap.Message) (uint8, string, string) {
 				r := m.(*ldap.AddResponse)
@@ -247,6 +285,7 @@ func writeOperations() []writeOperation {
 				{Operation: ldap.ReplaceOperation, Modification: ldap.Modification{Type: "mail", Values: []string{"amy@foo.com"}}},
 			}},
 			op: common.LdapModify,
+			dn: "cn=amy,ou=people,dc=foo,dc=com",
 			applied: func(s *directory.EntryStore) bool {
 				e, _ := s.Get("cn=amy,ou=people,dc=foo,dc=com")
 				return len(e.Attributes["mail"]) > 0
@@ -260,6 +299,7 @@ func writeOperations() []writeOperation {
 			name:    "delete",
 			request: &ldap.DeleteRequest{Dn: "cn=amy,ou=people,dc=foo,dc=com"},
 			op:      common.LdapDelete,
+			dn:      "cn=amy,ou=people,dc=foo,dc=com",
 			applied: func(s *directory.EntryStore) bool { _, ok := s.Get("cn=amy,ou=people,dc=foo,dc=com"); return !ok },
 			result: func(m ldap.Message) (uint8, string, string) {
 				r := m.(*ldap.DeleteResponse)
@@ -270,6 +310,7 @@ func writeOperations() []writeOperation {
 			name:    "modifyDn",
 			request: &ldap.ModifyDNRequest{Dn: "cn=amy,ou=people,dc=foo,dc=com", NewRdn: "cn=amelia", DeleteOldDn: true},
 			op:      common.LdapModifyDn,
+			dn:      "cn=amy,ou=people,dc=foo,dc=com",
 			applied: func(s *directory.EntryStore) bool { _, ok := s.Get("cn=amelia,ou=people,dc=foo,dc=com"); return ok },
 			result: func(m ldap.Message) (uint8, string, string) {
 				r := m.(*ldap.ModifyDNResponse)
@@ -294,6 +335,7 @@ func TestDirectory_WriteOperation_HandlerRejects_NotApplied(t *testing.T) {
 			require.Empty(t, matchedDn)
 			require.False(t, tc.applied(entries), "the change must not be applied")
 			require.Equal(t, tc.op, emitter.events[0].Operation)
+			require.Equal(t, tc.dn, emitter.events[0].Dn)
 		})
 	}
 }
@@ -411,14 +453,26 @@ func TestDirectory_Log_ActionsOnAllOperations(t *testing.T) {
 }
 
 func TestDirectory_RejectedWrite_LogShowsHandlerStatus(t *testing.T) {
-	h, _, eh := newTestHandler(&recordingEmitter{handler: setStatus(ldap.UnwillingToPerform, "no deletes")})
+	logResponse := map[string]func(data any) *directory.Response{
+		"add":      func(data any) *directory.Response { return data.(*directory.AddLog).Response },
+		"modify":   func(data any) *directory.Response { return data.(*directory.ModifyLog).Response },
+		"delete":   func(data any) *directory.Response { return data.(*directory.DeleteLog).Response },
+		"modifyDn": func(data any) *directory.Response { return data.(*directory.ModifyDNLog).Response },
+	}
 
-	h.ServeLDAP(ldaptest.NewRecorder(), monitoredRequest(&ldap.DeleteRequest{Dn: "cn=amy,ou=people,dc=foo,dc=com"}))
+	for _, tc := range writeOperations() {
+		t.Run(tc.name, func(t *testing.T) {
+			h, _, eh := newTestHandler(&recordingEmitter{handler: setStatus(ldap.UnwillingToPerform, "no writes")})
 
-	l := eh.Events[0].Data.(*directory.DeleteLog)
-	require.Equal(t, "UnwillingToPerform", l.Response.Status)
-	require.Equal(t, "no deletes", l.Response.Message)
-	require.Empty(t, l.Response.MatchedDn)
+			h.ServeLDAP(ldaptest.NewRecorder(), monitoredRequest(tc.request))
+
+			require.Len(t, eh.Events, 1)
+			res := logResponse[tc.name](eh.Events[0].Data)
+			require.Equal(t, "UnwillingToPerform", res.Status)
+			require.Equal(t, "no writes", res.Message)
+			require.Empty(t, res.MatchedDn)
+		})
+	}
 }
 
 func TestDirectory_HandlersRunWithoutMonitor(t *testing.T) {

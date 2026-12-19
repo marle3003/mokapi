@@ -221,6 +221,46 @@ func TestHandler_Http_Validate(t *testing.T) {
 			result: `{"valid":true,"partialResponse":true,"operation":{"api":"Profile API","method":"GET","path":"/profile"},"errors":[]}`,
 		},
 		{
+			name: "partialResponse still reports a wrong type",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(newProfileApi("Profile API", "name", "email"))
+			},
+			body: `{
+				"partialResponse": true,
+				"request": { "method": "GET", "url": "/api/v1/profile?id=1" },
+				"response": { "statusCode": 200, "headers": { "Content-Type": "application/json" }, "body": "{\"name\":42}" }
+			}`,
+			status: 200,
+			result: `{"valid":false,"partialResponse":true,"operation":{"api":"Profile API","method":"GET","path":"/profile"},"errors":[
+				{"location":"response.body","schema":"#/name/type","message":"invalid type, expected string but got number"}
+			]}`,
+		},
+		{
+			name: "partialResponse still reports a missing required response header",
+			app: func() *runtime.App {
+				required := true
+				return runtimetest.NewHttpApp(openapitest.NewConfig("3.0",
+					openapitest.WithInfo("Profile API", "1.0", ""),
+					openapitest.WithServer("/api/v1", ""),
+					openapitest.WithPath("/profile", openapitest.WithOperation("get",
+						openapitest.WithResponse(200,
+							openapitest.UseResponseHeaderRef("X-Request-Id", &openapi.HeaderRef{Value: &openapi.Header{
+								Parameter: openapi.Parameter{Name: "X-Request-Id", Required: &required, Schema: schematest.New("string")},
+							}}),
+							openapitest.WithContent("application/json", openapitest.WithSchema(
+								schematest.New("object", schematest.WithProperty("name", schematest.New("string"))))))))))
+			},
+			body: `{
+				"partialResponse": true,
+				"request": { "method": "GET", "url": "/api/v1/profile" },
+				"response": { "statusCode": 200, "headers": { "Content-Type": "application/json" }, "body": "{\"name\":\"Jane\"}" }
+			}`,
+			status: 200,
+			result: `{"valid":false,"partialResponse":true,"operation":{"api":"Profile API","method":"GET","path":"/profile"},"errors":[
+				{"location":"response.header.X-Request-Id","message":"parameter is required"}
+			]}`,
+		},
+		{
 			name: "partialResponse validates the request strictly",
 			app: func() *runtime.App {
 				return runtimetest.NewHttpApp(newProfileApi("Profile API", "name", "email"))

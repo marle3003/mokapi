@@ -4,6 +4,7 @@ import Footer from '@/components/Footer.vue'
 import ImageDialog from '@/components/ImageDialog.vue'
 import { isValidImage } from '@/composables/image-dialog'
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import dayjs from 'dayjs'
 import { ref } from 'vue'
 
@@ -40,7 +41,7 @@ INFO[${time(dayjs().second(2))}] Processing http request GET http://localhost/ap
 `
 
 const title = `OpenAPI Mock Server & HTTP REST API Mocking | Mokapi`
-const description = `Spin up an open-source HTTP mock server instantly from your OpenAPI specifications. Validate REST requests, simulate edge cases, and automate your testing.`
+const { description } = landingPages.http
 useMeta(title, description, "https://mokapi.io/http")
 
 const image = ref<HTMLImageElement | undefined>();
@@ -68,12 +69,12 @@ function getConsoleContent() {
           <div class="col-12 col-lg-6 px-0">
             <h1>OpenAPI Mock Server & HTTP API Simulation</h1>
             <div class="badge-list mb-3" role="navigation" aria-label="API type navigation">
-              <span class="badge bg-primary" aria-current="page" aria-label="You are currently on the HTTP API page">HTTP</span>
-              <a href="/kafka"><span class="badge bg-secondary" aria-label="Go to Kafka API page">Kafka</span></a>
-              <a href="/mqtt"><span class="badge bg-secondary" aria-label="Go to MQTT API page">MQTT</span></a>
-              <a href="/websocket"><span class="badge bg-secondary" aria-label="Go to WebSocket API page">WebSocket</span></a>
-              <a href="/ldap"><span class="badge bg-secondary" aria-label="Go to LDAP API page">LDAP</span></a>
-              <a href="/mail"><span class="badge bg-secondary" aria-label="Go to Email API page">Email</span></a>
+              <a href="/http" aria-current="page"><span class="badge bg-primary">HTTP</span></a>
+              <a href="/kafka"><span class="badge bg-secondary">Kafka</span></a>
+              <a href="/mqtt"><span class="badge bg-secondary">MQTT</span></a>
+              <a href="/websocket"><span class="badge bg-secondary">WebSocket</span></a>
+              <a href="/ldap"><span class="badge bg-secondary">LDAP</span></a>
+              <a href="/mail"><span class="badge bg-secondary">Email</span></a>
             </div>
             <p class="lead description">
               Mokapi is an open-source OpenAPI mock server designed to create realistic HTTP and REST
@@ -90,7 +91,7 @@ function getConsoleContent() {
             </p>
           </div>
           <div class="col-12 col-lg-5">
-            <img src="/logo.svg" alt="Mokapi API Mock Tool" class="mx-auto d-block no-dialog" />
+            <img src="/logo.png" alt="Mokapi API Mock Tool" class="mx-auto d-block no-dialog" />
           </div>
           <div class="col-12 d-block d-md-none">
             <p style="margin-top: 2rem;">
@@ -223,7 +224,7 @@ function getConsoleContent() {
 
         <div class="row pb-4 pb-lg-5 mb-lg-5">
           <div class="col-12 col-lg-6 ps-lg-5 pe-lg-3 d-flex align-items-center">
-            <img src="/http.png" alt="Mokapi's dashboard with an overview of all mocked APIs including metrics and logs." style="width:100%" />
+            <img src="/http.png" alt="Mokapi dashboard showing the request log of the Swagger Petstore API with the details of an opened request." style="width:100%" />
           </div>
           <div class="col-12 col-lg-6 ps-lg-3 pe-lg-5 d-flex align-items-center">
             <div class="text-lg-start text-center">

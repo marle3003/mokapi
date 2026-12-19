@@ -1,6 +1,7 @@
 ---
 title: "Acceptance Testing with Mokapi: Focus on What Matters"
 description: Discover how Mokapi simplifies acceptance testing with mock APIs for REST or Kafka. Stay aligned with specs and test with confidence.
+date: 2025-06-25
 subtitle: Acceptance tests should tell you whether your software is ready to ship, not whether a third-party API happened to be up. Here's how Mokapi makes that possible.
 image:
     url: "/acceptance-testing.png"
@@ -12,6 +13,9 @@ links:
       href: /resources/tutorials/running-mokapi-in-a-ci-cd-pipeline
     - title: Keep Your API Contracts in Check
       href: /resources/blogs/guard-your-api-contracts
+related:
+  - /docs/http/quick-start
+  - /docs/javascript-api/mokapi/on
 ---
 
 # Acceptance Testing with Mokapi: Focus on What Matters

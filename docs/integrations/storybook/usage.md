@@ -1,6 +1,6 @@
 ---
 title: Using the Storybook Addon
-description: Switch Mokapi validation on and off, choose the API, disable stories, validate partial responses and read the Mokapi panel in Storybook.
+description: Switch Mokapi validation on and off, choose the API, disable stories, validate partial responses and WebSocket messages and read the Mokapi panel in Storybook.
 ---
 
 # Using the Storybook Addon
@@ -54,6 +54,68 @@ Storybook parameters. A story can overwrite the value of the project.
 
 If `api` names an API that Mokapi doesn't know, the panel shows a notice with
 Mokapi's message, see [Errors](/docs/integrations/storybook/reference.md#errors).
+
+## WebSocket messages
+
+The addon also validates the text messages of a WebSocket that your story mocks with MSW's
+`ws.link()`. It sends each message to Mokapi, which checks it against the AsyncAPI contract of
+the channel. The stories need no addon code:
+
+```ts
+// src/Chat.stories.ts
+import { ws } from 'msw';
+import { Chat } from './Chat';
+
+const chat = ws.link('wss://chat.example.com/*');
+
+export default {
+  title: 'Chat',
+  component: Chat,
+  parameters: { mokapi: { api: 'Chat API' } },
+};
+
+export const Welcome = {
+  parameters: {
+    msw: {
+      handlers: [
+        chat.addEventListener('connection', ({ client }) => {
+          client.send(JSON.stringify({ type: 'welcome', text: 'Hi' }));
+        }),
+      ],
+    },
+  },
+};
+```
+
+Mokapi finds the channel from the path of the socket URL, for example `/rooms/general`
+for `/rooms/{room}`, and ignores host and query. A message from the mocked server to the
+component is validated as `send`, a message from the component as `receive`, like the
+`action` in AsyncAPI. The details are in
+[Validate a WebSocket message](/docs/configuration/dashboard-api.md#validate-a-websocket-message).
+
+The panel lists a message like a response, with a `WS` badge and an arrow that shows the
+way the message travels, instead of a method and a status. A story counts as failed in the
+same way as for HTTP, see [Failing stories](/docs/integrations/storybook/failing-stories.md).
+
+`parameters.mokapi.api` goes to both validation endpoints, and the WebSocket endpoint searches
+only AsyncAPI contracts. If the AsyncAPI title differs from the `api` you set for the whole
+project, set `api` in the story file or in the story, as in the example above. See
+[Choosing the API](#choosing-the-api).
+
+Some messages aren't validated:
+
+- A binary frame. The panel shows the notice
+  `Mokapi: binary WebSocket message not validated`, which doesn't fail the story.
+- A socket that the component opens before the addon's `beforeEach` runs, for example in module
+  code that runs at import time.
+- The query of the URL, Mokapi doesn't check it against `bindings.ws.query`.
+
+If a handler forwards the connection with `server.connect()`, the messages that the real
+server sends to the mock are validated as well, as they reach the component.
+
+Requires Mokapi 0.62.0 and MSW 2.13.0 or newer, which reports sockets to the addon. With an
+older Mokapi, the panel shows a notice, see [Notices](#notices). With an older MSW, no socket
+is validated and the panel stays empty.
 
 ## Disabling a story
 
@@ -161,9 +223,9 @@ mounted. A re-render that keeps the component, for example a change in Controls
 or in a toolbar, keeps the list and adds the responses of the new requests.
 Switching to another story, **Reload Story** and switching validation start a
 new list. Until the first response arrives, the panel shows
-`No responses validated since this story was mounted.`
+`Nothing validated since this story was mounted.`
 
-The tab title shows a badge with the number of invalid responses. Responses that
+The tab title shows a badge with the number of invalid responses and messages. Responses that
 are not in the contract and not-reachable entries are not counted.
 
 ### Toolbar
@@ -177,7 +239,7 @@ has:
   it is the headline of the [error message](/docs/integrations/storybook/failing-stories.md#error-message), for example
   `1 response does not match the contract.` Without one, it is a short headline
   for the first notice, see the table below. For `SKIP` without such a notice it
-  is `No response was checked against the contract.`
+  is `Nothing was checked against the contract.`
 - The line `Partial responses: missing properties are not checked.`, only while
   the story validates with [partial responses](#partial-responses). It is shown
   in every state, also with `WARN` and `FAIL`, in its own row below the badge
@@ -252,7 +314,8 @@ preview.
 Notices appear below the toolbar when the addon can't validate:
 
 - Mokapi is not reachable.
-- The Mokapi at `dashboardUrl` has no validation endpoint and must be updated to 0.58.0.
+- The Mokapi at `dashboardUrl` has no validation endpoint and must be updated to 0.58.0 (0.62.0 for WebSocket messages).
+- A binary WebSocket message was not validated.
 - Mokapi reports a configuration error, for example an unknown `api`.
 - `parameters.mokapi.test` has an invalid value.
 - `parameters.mokapi.partial` has an invalid value.

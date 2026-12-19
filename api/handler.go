@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"mokapi/config/static"
+	"mokapi/providers/asyncapi3"
 	"mokapi/runtime"
 	"mokapi/webui"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/gorilla/mux"
 	log "github.com/sirupsen/logrus"
+	"gopkg.in/yaml.v3"
 )
 
 type Handler interface {
@@ -70,6 +72,7 @@ type service struct {
 	Status      string        `json:"status,omitempty"`
 	Metrics     any           `json:"metrics,omitempty"`
 	Items       []serviceItem `json:"items,omitempty"`
+	Webhooks    []serviceItem `json:"webhooks,omitempty"`
 }
 
 type contact struct {
@@ -175,6 +178,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.validate(w, r)
 	case p == "/api/services/http/validate":
 		h.validateHttpExchange(w, r)
+	case p == "/api/services/websocket/validate":
+		h.validateWebsocketMessage(w, r)
 	case strings.HasPrefix(p, "/api/system/"):
 		h.serveSystem(w, r)
 	case strings.HasPrefix(p, "/api/configs"):
@@ -310,6 +315,46 @@ func (h *handler) getInfo(w http.ResponseWriter, _ *http.Request) {
 func write(w http.ResponseWriter, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	writeJsonBody(w, data)
+}
+
+// exportAsyncApi writes the AsyncAPI specification of a service as JSON or YAML.
+// It responds with 404 if the service has no configuration.
+func exportAsyncApi(w http.ResponseWriter, ext string, cfg *asyncapi3.Config) {
+	if cfg == nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	writeAsyncApi(w, ext, cfg.Export())
+}
+
+func writeAsyncApi(w http.ResponseWriter, ext string, spec any) {
+	var b []byte
+	var err error
+	var ct string
+	switch ext {
+	case "json":
+		b, err = json.Marshal(spec)
+		ct = "application/json"
+	case "yaml":
+		var buf bytes.Buffer
+		enc := yaml.NewEncoder(&buf)
+		enc.SetIndent(2)
+		err = enc.Encode(spec)
+		if err == nil {
+			err = enc.Close()
+		}
+		b = buf.Bytes()
+		ct = "application/yaml"
+	}
+
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(err.Error()))
+		return
+	}
+
+	w.Header().Set("Content-Type", ct)
+	_, _ = w.Write(b)
 }
 
 func writeJsonBody(w http.ResponseWriter, v any) {

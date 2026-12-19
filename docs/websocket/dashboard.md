@@ -1,6 +1,6 @@
 ---
 title: Analyze your mocked WebSocket API in Dashboard
-description: See the channels of your mocked WebSocket APIs in the dashboard, inspect the messages and connection requests Mokapi handled and filter them by service, path or client.
+description: See the channels of your mocked WebSocket APIs in the dashboard, inspect the messages and connections Mokapi handled and filter them by path or client.
 ---
 # Analyze your mocked WebSocket API in Dashboard
 
@@ -15,7 +15,7 @@ Mocked WebSocket APIs are listed in the WebSocket group of the sidebar. Click th
 the view of the API in a tab.
 
 The top card shows the name, version and contact of the API. **Export** downloads the API as an
-AsyncAPI specification in JSON or YAML. Below, the view has five sub tabs:
+AsyncAPI specification (JSON or YAML) or as a [Bruno collection](/docs/websocket/export-bruno.md). Below, the view has five sub tabs:
 
 | Sub tab  | Content                                                                              |
 |----------|--------------------------------------------------------------------------------------|
@@ -27,6 +27,10 @@ AsyncAPI specification in JSON or YAML. Below, the view has five sub tabs:
 
 Click the **WebSocket** heading in the sidebar to open the WebSocket page. It shows the
 [metrics](#metrics), the list of all WebSocket services and the log of all their messages.
+
+In the service list, the **Last** column shows only the time for a message from today, month, day and
+time for an earlier day this year, and only the date for an earlier year. Hover over the value to
+see the full timestamp.
 
 ## Metrics
 

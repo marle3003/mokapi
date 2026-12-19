@@ -21,3 +21,19 @@ export async function getCellByName(table: Locator, columnName: string, row: Loc
 
     return row.getByRole('cell').nth(colIndex);
 }
+
+// Number of lines the operation badges of a cell take, counted from the distinct rounded y positions.
+// Measured in one evaluate, so a layout shift between two badges can't split a line.
+export async function badgeLineCount(cell: Locator): Promise<number> {
+    return cell.evaluate(element => new Set(
+        Array.from(element.querySelectorAll('.badge.operation'))
+            .map(badge => Math.round(badge.getBoundingClientRect().y))
+    ).size);
+}
+
+// A cell is single-line when it is no higher than a cell of the same row that never wraps (e.g. Req / Err).
+export async function isSingleLine(cell: Locator, reference: Locator): Promise<boolean> {
+    const cellBox = await cell.boundingBox();
+    const referenceBox = await reference.boundingBox();
+    return Math.round(cellBox!.height) <= Math.round(referenceBox!.height);
+}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getRouteName } from '@/composables/dashboard'
+import { formatBindingValue, sortedEntries } from '@/composables/mqtt-bindings'
 
 defineProps<{
     event: ServiceEvent
@@ -28,5 +29,21 @@ defineProps<{
             <p id="message-contenttype" class="label">Content Type</p>
             <p aria-labelledby="message-contenttype">{{ contentType ?? '-' }}</p>
         </div>
+    </div>
+    <div v-if="data.properties" class="table-responsive-sm">
+        <table class="table dataTable" aria-label="Properties">
+            <thead>
+                <tr>
+                    <th scope="col" class="text-left col-4">Property</th>
+                    <th scope="col" class="text-left col">Value</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="[name, value] in sortedEntries(data.properties)" :key="name">
+                    <td>{{ name }}</td>
+                    <td>{{ formatBindingValue(value) }}</td>
+                </tr>
+            </tbody>
+        </table>
     </div>
 </template>

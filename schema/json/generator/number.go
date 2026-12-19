@@ -32,7 +32,7 @@ func numbers() []*Node {
 		{
 			Name:       "age",
 			Attributes: []string{"age"},
-			Fake:       fakeAge,
+			Fake:       fakeAgeWithDefaultRange(0, 100),
 		},
 		{
 			Name:       "year",
@@ -199,9 +199,16 @@ func newNumber(r *Request) (any, error) {
 	return v, nil
 }
 
-func fakeAge(r *Request) (any, error) {
-	minValue, maxValue := getRangeWithDefault(r.Schema, 0, 100)
-	return int64(gofakeit.Number(int(minValue), int(maxValue))), nil
+// fakeAgeWithDefaultRange returns a function that generates an age within the limits of the
+// schema, or within the given range if the schema has none. The age is stored so a birth date of
+// the same object can be derived from it.
+func fakeAgeWithDefaultRange(minDefault, maxDefault float64) func(r *Request) (any, error) {
+	return func(r *Request) (any, error) {
+		minValue, maxValue := getRangeWithDefault(r.Schema, minDefault, maxDefault)
+		age := gofakeit.Number(int(minValue), int(maxValue))
+		storeAge(r, age)
+		return int64(age), nil
+	}
 }
 
 func getRangeWithDefault(s *schema.Schema, min, max float64) (float64, float64) {

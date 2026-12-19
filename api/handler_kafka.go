@@ -22,7 +22,6 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
-	"gopkg.in/yaml.v3"
 )
 
 type kafkaInfo struct {
@@ -153,6 +152,8 @@ type messageConfig struct {
 	Payload     *schemaInfo `json:"payload"`
 	Header      *schemaInfo `json:"header,omitempty"`
 	ContentType string      `json:"contentType"`
+	// Bindings is only set for MQTT messages, Kafka's key binding is shown as Key.
+	Bindings asyncapi3.MqttMessageBindings `json:"bindings,omitzero"`
 }
 
 type kafkaBindings struct {
@@ -235,7 +236,7 @@ func (h *handler) setupKafka() {
 
 	r.HandleFunc("", h.getKafkaClusters).Methods(http.MethodGet)
 	r.HandleFunc("/{cluster}", h.getKafkaInfo).Methods(http.MethodGet)
-	r.HandleFunc("/{cluster}/asyncapi.{ext}", h.exportAsyncApi).Methods(http.MethodGet)
+	r.HandleFunc("/{cluster}/asyncapi.{ext}", h.exportKafkaAsyncApi).Methods(http.MethodGet)
 	r.HandleFunc("/{cluster}/channels/{channel}", h.getKafkaChannel).Methods(http.MethodGet)
 	r.HandleFunc("/{cluster}/topics", h.getKafkaTopics).Methods(http.MethodGet)
 	r.HandleFunc("/{cluster}/topics/{topic}", h.getKafkaTopic).Methods(http.MethodGet)
@@ -930,6 +931,10 @@ func getMessageConfigs(ch *asyncapi3.Channel, cfg *asyncapi3.Config) map[string]
 			m.ContentType = cfg.DefaultContentType
 		}
 
+		if msg.Bindings != nil {
+			m.Bindings = msg.Bindings.Mqtt
+		}
+
 		if msg.Bindings != nil && msg.Bindings.Kafka.Key != nil {
 			s, err := msg.Bindings.Kafka.Key.GetSchema()
 			if err != nil {
@@ -1016,51 +1021,15 @@ func getSoftware(name, version string) string {
 	return software
 }
 
-func (h *handler) exportAsyncApi(w http.ResponseWriter, r *http.Request) {
+func (h *handler) exportKafkaAsyncApi(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 
 	ki := h.app.Kafka.Get(vars["cluster"])
 	if ki == nil {
-		w.WriteHeader(404)
+		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	cfg := ki.Config()
-	if cfg == nil {
-		w.WriteHeader(404)
-		return
-	}
-
-	e := cfg.Export()
-
-	ext := vars["ext"]
-	var b []byte
-	var err error
-	var ct string
-	switch ext {
-	case "json":
-		b, err = json.Marshal(e)
-		ct = "application/json"
-		break
-	case "yaml":
-		var buf bytes.Buffer
-		enc := yaml.NewEncoder(&buf)
-		enc.SetIndent(2)
-		err = enc.Encode(e)
-		if err != nil {
-			err = enc.Close()
-		}
-		b = buf.Bytes()
-		ct = "application/yaml"
-	}
-
-	if err != nil {
-		w.WriteHeader(500)
-		_, _ = w.Write([]byte(err.Error()))
-		return
-	}
-
-	w.Header().Set("Content-Type", ct)
-	_, _ = w.Write(b)
+	exportAsyncApi(w, vars["ext"], ki.Config())
 }
 
 func (p kafkaTopicInstanceParameters) MarshalJSON() ([]byte, error) {

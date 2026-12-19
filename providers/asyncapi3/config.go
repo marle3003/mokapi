@@ -1,8 +1,10 @@
 package asyncapi3
 
 import (
+	"fmt"
 	"mokapi/config/dynamic"
 	"mokapi/sortedmap"
+	"mokapi/version"
 
 	"gopkg.in/yaml.v3"
 )
@@ -11,6 +13,11 @@ import (
 const DefaultContentType = "application/json"
 
 var supportedProtocols = []string{"kafka", "mqtt", "ws"}
+
+var supportedVersions = []version.Version{
+	version.New("3.0"),
+	version.New("3.1"),
+}
 
 type mockability int
 
@@ -35,6 +42,18 @@ type Config struct {
 	Operations map[string]*OperationRef `yaml:"operations,omitempty" json:"operations,omitempty"`
 
 	Components *Components `yaml:"components,omitempty" json:"components,omitempty"`
+}
+
+func (c *Config) Validate() error {
+	if len(c.Version) == 0 {
+		return fmt.Errorf("no version defined")
+	}
+
+	v := version.New(c.Version)
+	if !v.IsSupported(supportedVersions...) {
+		return fmt.Errorf("not supported version: %v", c.Version)
+	}
+	return nil
 }
 
 type Info struct {
@@ -102,6 +121,7 @@ func (c *Config) UnmarshalYAML(node *yaml.Node) error {
 		return err
 	}
 	*c = Config(a)
+	c.setOperationOrder(yamlOperationNames(node))
 	return nil
 }
 
@@ -116,6 +136,7 @@ func (c *Config) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*c = Config(a)
+	c.setOperationOrder(jsonOperationNames(b))
 	return nil
 }
 

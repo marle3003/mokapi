@@ -1,6 +1,6 @@
 ---
 title: findByName( name )
-description: Retrieves a node from the faker tree to customize the generated data.
+description: Use findByName() from mokapi/faker to get a node of the faker tree and replace its logic, so generated data fits your business domain.
 ---
 # findByName( name )
 
@@ -80,6 +80,20 @@ is generated again instead of copying the parent's value. A `manager` object wit
 `firstName` and `lastName` gets a new name. Properties it doesn't declare are inherited:
 the `email` in a nested `contact` object is built from the parent's `firstName` and
 `lastName`.
+
+The country of an address is stored in `context.values` under the key `$location` as an
+ISO 3166-1 alpha-2 code such as `'CH'`. Built-in nodes for `city`, `zip`, `street`, `country`
+and `phone` set it when it is missing and `currency` and `state` only read it. A nested
+object inherits the code of its parent, but a country that the nested object picks itself
+is discarded with the object, so `billingAddress` and `shippingAddress` can differ. A custom
+node can read `r.context.values['$location']` to stay in the same country, and it is `undefined`
+as long as no node has picked a country.
+
+The built-in nodes `website`, `domain` and `company` (also used by `organization` and the
+`name` child of both) store their value in `context.values` under `website`, `domain` and
+`company`. The built-in `email` node reads them, in this order, to choose the domain of the
+address. A custom node can read the same keys, for example `r.context.values.company`. A nested
+object inherits these values from its parent.
 
 Values that a node stores under its own key, such as the `city` of an address, are
 inherited by nested objects as well. "One address per context" in the
@@ -220,3 +234,8 @@ export default function() {
 
 With these nodes in place, every mocked response and every call to `fake` that
 contains an address returns one of your addresses.
+
+A custom `city` doesn't change the other properties. The built-in `phone` still picks a
+country of its own, so a `Zürich` can come with a phone number from another country, and
+`currency` stays random as long as no built-in node has chosen a country. Override these
+nodes as well if they must match.

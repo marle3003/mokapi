@@ -1,6 +1,6 @@
 ---
 title: Analyze your mocked LDAP API in Dashboard
-description: The LDAP request log of the Mokapi dashboard lists the requests to your mocked LDAP directory, shows a request next to the table and filters by service and operation.
+description: The LDAP request log in the Mokapi dashboard lists requests to your mocked LDAP directory, shows each request next to the table and filters by operation.
 ---
 # Analyze your mocked LDAP API in Dashboard
 
@@ -23,6 +23,10 @@ contact of the service. Below, the view has three sub tabs:
 Click the **LDAP** heading in the sidebar to open the LDAP page. It shows the [metrics](#metrics),
 the list of all LDAP services with the time of their last request and their number of requests,
 and the log of all their requests.
+
+In the service list, the **Last** column shows only the time for a request from today, month, day
+and time for an earlier day this year, and only the date for an earlier year. Hover over the value
+to see the full timestamp.
 
 ## Metrics
 

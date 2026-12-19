@@ -1037,6 +1037,26 @@ func TestHandler_KafkaAPI(t *testing.T) {
 				)
 			},
 		},
+		{
+			name: "export AsyncAPI of unknown cluster",
+			app: func() *runtime.App {
+				return runtimetest.NewKafkaApp(
+					asyncapi3test.NewConfig(
+						asyncapi3test.WithInfo("foo", "", ""),
+					),
+				)
+			},
+			test: func(t *testing.T, app *runtime.App, h http.Handler) {
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/services/kafka/unknown/asyncapi.yaml",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(http.StatusNotFound),
+				)
+			},
+		},
 	}
 
 	t.Parallel()

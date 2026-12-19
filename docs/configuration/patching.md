@@ -55,114 +55,11 @@ patch can reference files next to it, e.g. `$ref: './schemas/pet.yml'`.
 Mokapi patches any configuration file even if the source comes from a different provider.
 ```
 
-## Patching boolean flags
+## Boolean flags
 
 A boolean flag that is missing in the patch file keeps its value from the base file. Only an explicit
-value in the patch changes it, so `false` overrides a `true` from the base. This applies to flags such as
-`deprecated`, `nullable`, `explode`, `allowReserved`, `requestBody.required` and the Kafka bindings `confluent.value.schema.validation` and
-`confluent.key.schema.validation`.
-
-```yaml tab="Base Config"
-openapi: 3.0.3
-info:
-  title: Petstore
-paths:
-  /pets:
-    get:
-      deprecated: true
-```
-
-```yaml tab="Patch Config"
-openapi: 3.0.3
-info:
-  title: Petstore
-paths:
-  /pets:
-    get:
-      deprecated: false
-```
-
-```yaml tab=Result
-openapi: 3.0.3
-info:
-  title: Petstore
-paths:
-  /pets:
-    get:
-      deprecated: false
-```
-
-## Patching security
-
-A `security` list in a patch file replaces the existing list instead of adding alternatives. This works
-on the operation level and on the global (top-level) level. An empty list (`security: []`) removes the
-requirement. A patch without a `security` key keeps the existing one. Because patches are applied in
-alphabetical order of their file names (see the intro of this page), the `security` of a later patch
-replaces the one of an earlier file.
-
-```yaml tab="Base Config"
-openapi: 3.0.3
-info:
-  title: Petstore
-security:
-  - apiKey: []
-paths:
-  /pets:
-    get:
-      security:
-        - apiKey: []
-```
-
-```yaml tab="Patch Config"
-openapi: 3.0.3
-info:
-  title: Petstore
-paths:
-  /pets:
-    get:
-      security:
-        - bearerAuth: []
-```
-
-```yaml tab=Result
-openapi: 3.0.3
-info:
-  title: Petstore
-security:
-  - apiKey: []
-paths:
-  /pets:
-    get:
-      security:
-        - bearerAuth: []
-```
-
-To make the operation public, apply a patch with `security: []` to the same Base Config:
-
-```yaml tab="Patch Config"
-openapi: 3.0.3
-info:
-  title: Petstore
-paths:
-  /pets:
-    get:
-      security: []
-```
-
-```yaml tab=Result
-openapi: 3.0.3
-info:
-  title: Petstore
-security:
-  - apiKey: []
-paths:
-  /pets:
-    get:
-      security: []
-```
-
-The global `security` stays, but `GET /pets` no longer requires a scheme. See
-[Mocking OpenAPI Security Schemes](/docs/http/security.md) for how Mokapi evaluates the requirement.
+value in the patch changes it, so `false` overrides a `true` from the base. Which flags this covers is
+described on the page of each specification.
 
 ## Patching Discriminators
 
@@ -173,10 +70,24 @@ The global `security` stays, but `GET /pets` no longer requires a scheme. See
 | SMTP     | *info.title*  |
 | LDAP     | *info.title*  |
 
-For AsyncAPI, Mokapi merges servers, channels, operations and components by key, so a patch file can add
-operations as well. Values such as the `asyncapi` version, `id` and `defaultContentType` come from the first file.
+## AsyncAPI
 
-## Benefits
+AsyncAPI is used for Kafka and MQTT, so these rules apply to both. Mokapi merges servers, channels,
+operations and components by key, so a patch file can add operations as well. Values such as the
+`asyncapi` version, `id` and `defaultContentType` come from the first file.
 
-- <p><strong>Update Without Disruption:</strong><br />Easily upgrade to new versions of configurations while preserving your custom changes.</p>
-- <p><strong>Version Control Friendly:</strong><br />Simplifies collaboration by allowing multiple users to apply patches without conflicts.
+The `messages` list of an operation in a patch file replaces the existing list, and `messages: []` leaves the
+operation without messages. A patch without `messages` keeps the existing list.
+
+## Protocol-specific rules
+
+Some elements have their own merge rules:
+
+- [Patching OpenAPI Specifications](/docs/http/patching.md): boolean flags such as `deprecated` and `security` requirements
+- [Kafka Configuration](/docs/kafka/config.md#schema-validation): the schema validation flags of Kafka channel bindings
+
+## Why use patches
+
+When a new version of the original specification comes out, you replace the file and keep your patch files
+as they are, so your changes survive the update. Patch files are small and separate from the original, which
+keeps diffs in version control readable and lets several people keep their own patches without conflicts.

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import CodeBlock from '@/components/CodeBlock.vue'
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import Footer from '@/components/Footer.vue'
 import { isValidImage } from '@/composables/image-dialog'
 import { ref } from 'vue'
 import ImageDialog from '@/components/ImageDialog.vue'
+import FaqSection from '@/components/FaqSection.vue'
 
 const ldap = `dn: dc=mokapi,dc=io
 
@@ -19,8 +21,27 @@ uid: bmiller
 userPassword: bar123
 `
 
-const title = `Local LDAP Mock Server for Authentication Testing | Mokapi`
-const description = `Spin up a lightweight LDAP mock server instantly. Test authentication flows, directory queries, and user roles locally or in CI without Active Directory.`
+const faq = [
+  {
+    question: 'What is a mock LDAP server?',
+    answer: "A mock LDAP server answers bind, search and write requests from a directory that you define, so your application can run its login and user lookup code without Active Directory or OpenLDAP. Mokapi serves LDAP version 3. You describe the directory in a YAML file and in LDIF files, and your application connects to it like to any other LDAP server.",
+  },
+  {
+    question: 'How do I start a mock LDAP server with Mokapi?',
+    answer: "Create an ldap.yaml with a host such as :389 and a list of LDIF files, put your users and groups in an LDIF file, then run mokapi ldap.yaml. You can check it with ldapsearch, bind as one of the users, and watch every request in the dashboard. Mokapi watches the files and applies changes without a restart.",
+  },
+  {
+    question: 'Which LDAP operations does the mock support?',
+    answer: "Bind with simple authentication (anonymous bind works too), search with the scopes base, one level and subtree, compare, add, modify, delete and modifyDN. Search filters can combine and, or and not with equality, substring, presence and comparison matches, and the paged results control is supported. SASL is not supported. Changes that clients make are lost when you reload the configuration.",
+  },
+  {
+    question: 'Can I test failed logins or read-only directories?',
+    answer: "Yes. A JavaScript handler can reject a login although the password is correct, lock an account, change the entries of a search result, fail a request with a result code or refuse changes below a subtree. That lets you test how your application reacts to errors that a real directory rarely produces on demand.",
+  },
+]
+
+const title = `Mock LDAP Server for Testing | Mokapi`
+const { description } = landingPages.ldap
 useMeta(title, description, "https://mokapi.io/ldap")
 
 const image = ref<HTMLImageElement | undefined>();
@@ -42,14 +63,14 @@ function showImage(evt: MouseEvent) {
       <div class="container">
         <div class="row hero-title">
           <div class="col-12 col-lg-6">
-            <h1>Local LDAP Mock Server & Directory Simulation</h1>
+            <h1>Mock LDAP Server for Testing</h1>
             <div class="badge-list mb-3" role="navigation" aria-label="API type navigation">
-              <a href="/http"><span class="badge bg-secondary" aria-label="Go to HTTP API page">HTTP</span></a>
-              <a href="/kafka"><span class="badge bg-secondary" aria-label="Go to Kafka API page">Kafka</span></a>
-              <a href="/mqtt"><span class="badge bg-secondary" aria-label="Go to MQTT API page">MQTT</span></a>
-              <a href="/websocket"><span class="badge bg-secondary" aria-label="Go to WebSocket API page">WebSocket</span></a>
-              <span class="badge bg-primary" aria-current="page" aria-label="You are currently on the LDAP API page">LDAP</span>
-              <a href="/mail"><span class="badge bg-secondary" aria-label="Go to Email API page">Email</span></a>
+              <a href="/http"><span class="badge bg-secondary">HTTP</span></a>
+              <a href="/kafka"><span class="badge bg-secondary">Kafka</span></a>
+              <a href="/mqtt"><span class="badge bg-secondary">MQTT</span></a>
+              <a href="/websocket"><span class="badge bg-secondary">WebSocket</span></a>
+              <a href="/ldap" aria-current="page"><span class="badge bg-primary">LDAP</span></a>
+              <a href="/mail"><span class="badge bg-secondary">Email</span></a>
             </div>
             <p class="lead description">
               Mokapi provides a lightweight LDAP mock server to test login flows, directory queries, and
@@ -71,7 +92,7 @@ function showImage(evt: MouseEvent) {
             </p>
           </div>
           <div class="col-12 col-lg-5 justify-content-center">
-            <img src="/logo.svg" alt="Mokapi API Mock Tool" class="mx-auto d-block no-dialog" />
+            <img src="/logo.png" alt="Mokapi API Mock Tool" class="mx-auto d-block no-dialog" />
           </div>
           <div class="col-12 d-block d-md-none">
             <p style="margin-top: 2rem;">
@@ -269,7 +290,7 @@ function showImage(evt: MouseEvent) {
             <p class="lead mb-4 text">
               Understand exactly how clients interact with your LDAP mock.
             </p>
-            <img src="/dashboard-ldap-mock.png" class="img-fluid rounded shadow" alt="LDAP requests and responses in the Mokapi dashboard" />
+            <img src="/dashboard-ldap-mock.png" class="img-fluid rounded shadow" alt="Mokapi dashboard showing the LDAP request log with the details of an opened search request" />
           </div>
         </div>
       </div>
@@ -302,6 +323,7 @@ function showImage(evt: MouseEvent) {
         </div>
     </section>
 
+    <FaqSection :items="faq" />
   </main>
   <Footer></Footer>
   <ImageDialog v-model:show="showImageDialog" v-model:image="image" />

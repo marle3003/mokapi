@@ -36,6 +36,15 @@ export const clusters = [
           },
         ],
         description: 'Development server',
+        configs: {
+          clientId: 'temperature-dashboard',
+          cleanSession: true,
+          keepAlive: 60,
+          sessionExpiryInterval: 3600,
+          maximumPacketSize: 1200,
+          lastWill: { topic: 'sensors/status', qos: 1, message: 'offline', retain: true },
+          bindingVersion: '0.2.0',
+        },
       },
     ],
     topics: [
@@ -89,8 +98,27 @@ export const clusters = [
             title: 'Temperature Measurement',
             payload: { schema: Measurement },
             contentType: 'application/json',
+            bindings: {
+              contentType: 'application/json',
+              payloadFormatIndicator: 1,
+              responseTopic: 'home/livingroom/temperature/ack',
+              correlationData: { type: 'string', format: 'uuid' },
+              bindingVersion: '0.2.0',
+            },
           },
         },
+        // not sorted, the dashboard sorts them
+        operations: [
+          {
+            name: 'receiveMeasurement',
+            action: 'receive',
+          },
+          {
+            name: 'publishMeasurement',
+            action: 'send',
+            bindings: { qos: 1, retain: true, messageExpiryInterval: 60 },
+          },
+        ],
         bindings: {
           qos: 1,
           retain: false,
@@ -123,6 +151,7 @@ export default async function () {
                   ...('description' in x ? { description: x.description } : {}),
                   ...('tags' in x ? { tags: x.tags } : {}),
                   messages: x.messages,
+                  ...('operations' in x ? { operations: x.operations } : {}),
                   ...('parameters' in x ? { parameters: x.parameters} : {}),
                   ...('instances' in x ? { instances: x.instances?.map((i) => (
                     {
@@ -168,6 +197,8 @@ export const events = [
         }),
       },
       clientId: 'mqtt-client-1',
+      qos: 0,
+      retain: false,
     },
   },
   {
@@ -258,6 +289,55 @@ export const events = [
       }
     },
   },
+  // Requests Mokapi refused or ended because of a binding, as the REST API lists them (error next to
+  // the reason code, a DISCONNECT of the server with reason 149 and an error). Of mqtt-client-1,
+  // whose request log has no other entry.
+  {
+    id: '5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b11',
+    traits: {
+      namespace: 'mqtt',
+      name: 'MQTT Temperature Sensor API',
+      type: 'request',
+      clientId: 'mqtt-client-1',
+    },
+    time: '2026-02-16T09:00:00.000000+01:00',
+    data: {
+      type: 1,
+      request: {
+        version: 5,
+        cleanSession: true,
+        keepAlive: 60,
+        message: {
+          qos: 1,
+          retain: true,
+          topic: 'home/other',
+          message: 'offline'
+        }
+      },
+      response: {
+        sessionPresent: false,
+        reasonCode: { reason: 'topic name invalid', code: 144 },
+        error: "will topic 'home/other' does not match lastWill topic 'sensors/status' of server Broker"
+      }
+    },
+  },
+  {
+    id: '5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b12',
+    traits: {
+      namespace: 'mqtt',
+      name: 'MQTT Temperature Sensor API',
+      type: 'request',
+      clientId: 'mqtt-client-1',
+    },
+    time: '2026-02-16T09:05:00.000000+01:00',
+    data: {
+      type: 14,
+      request: {
+        reason: 149,
+        error: 'packet size 2048 exceeds maximumPacketSize 1200 of server Broker'
+      }
+    },
+  },
   ...mqttMessageEvents([
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a01', time: '2026-02-15T08:00:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-2', retain: true, temperature: 21.5 },
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a02', time: '2026-02-15T08:01:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-1', temp: 18 },
@@ -266,11 +346,31 @@ export const events = [
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a05', time: '2026-02-15T08:04:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-2', temp: 19 },
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a06', time: '2026-02-15T08:05:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mokapi-script', temperature: 23.5, script: 'examples/mqtt-sensor.js' },
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a07', time: '2026-02-15T08:06:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/123/data', clientId: 'mqtt-client-2', temp: 35 },
-    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a08', time: '2026-02-15T08:07:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-1', temperature: 24.0 },
+    {
+      id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a08', time: '2026-02-15T08:07:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-1', temperature: 24.0, qos: 1,
+      properties: {
+        contentType: 'application/json',
+        payloadFormatIndicator: 1,
+        responseTopic: 'home/livingroom/temperature/ack',
+        correlationData: 'req-7',
+        messageExpiryInterval: 60,
+      },
+    },
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a09', time: '2026-02-15T08:08:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-1', temp: 20 },
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a0a', time: '2026-02-15T08:09:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-2', temperature: 24.5 },
   ]),
 ];
+
+// the MQTT 5 properties as the REST API lists them, correlationDataBase64 instead of
+// correlationData if the bytes aren't valid UTF-8
+interface MqttMessageProperties {
+  contentType?: string
+  payloadFormatIndicator?: number
+  responseTopic?: string
+  correlationData?: string
+  correlationDataBase64?: string
+  messageExpiryInterval?: number
+}
 
 interface MqttMessageSeed {
   id: string
@@ -282,6 +382,8 @@ interface MqttMessageSeed {
   temp?: number
   temperature?: number
   retain?: boolean
+  qos?: number
+  properties?: MqttMessageProperties
   withActions?: boolean
   script?: string
 }
@@ -311,7 +413,9 @@ function mqttMessageEvents(seeds: MqttMessageSeed[]) {
             : { sensorId: '12345', temperature: seed.temperature, unit: 'celsius', timestamp: seed.time }),
         },
         clientId: seed.clientId,
-        ...(seed.retain ? { retain: true } : {}),
+        qos: seed.qos ?? 0,
+        retain: seed.retain ?? false,
+        ...(seed.properties ? { properties: seed.properties } : {}),
         ...(seed.script ? { script: seed.script } : {}),
         ...(seed.withActions ? {
           actions: [

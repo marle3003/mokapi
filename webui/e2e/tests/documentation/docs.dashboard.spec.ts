@@ -10,7 +10,11 @@ test.describe('docs in the dashboard', () => {
                 const images = page.locator('.content img')
                 await expect(images.first()).toBeVisible()
                 for (const image of await images.all()) {
-                    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+                    // images are lazy: they load when they come near the viewport
+                    await expect.poll(() => image.evaluate((img: HTMLImageElement) => {
+                        img.scrollIntoView({ block: 'center' })
+                        return img.naturalWidth
+                    })).toBeGreaterThan(0)
                 }
             })
         }
@@ -20,8 +24,17 @@ test.describe('docs in the dashboard', () => {
         await page.goto('/docs/mail/client')
         const images = page.locator('.carousel img')
         await expect(images).toHaveCount(4)
-        for (const image of await images.all()) {
+        // hidden slides are lazy: an image loads once its slide is shown
+        const slides = page.locator('.carousel-item')
+        for (let i = 0; i < 4; i++) {
+            const image = slides.nth(i).locator('img')
+            await expect(image).toBeVisible()
             await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+            if (i < 3) {
+                await page.locator('.carousel-control-next').click()
+                // Bootstrap ignores a click while the slide transition runs
+                await expect(slides.nth(i + 1)).toHaveClass(/\bactive\b/)
+            }
         }
     })
 
@@ -55,6 +68,13 @@ test.describe('docs in the dashboard', () => {
             await page.getByRole('textbox', { name: 'Search' }).fill("Explore and Debug APIs with AI: Mokapi's MCP Server")
             await expect(page.locator('.search-results a')).toHaveCount(0)
         })
+    })
+
+    test('a docs page has no Related block', async ({ page }) => {
+        await page.goto('/docs/kafka/quick-start')
+
+        await expect(page.locator('.content h1')).toBeVisible()
+        await expect(page.locator('section.related')).toHaveCount(0)
     })
 
     test('pages of the website are not part of the dashboard', async ({ page }) => {

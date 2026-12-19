@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   addableFields,
   defaultFilter,
@@ -70,5 +70,18 @@ describe('filterByJobName', () => {
     filterByJobName('every')
 
     expect(loadFilter(filterStorageKey({}))).toEqual(filterWith({ name: 'every' }))
+  })
+
+  describe('when saving fails', () => {
+    afterEach(() => vi.restoreAllMocks())
+
+    // setItem throws when the storage is full (QuotaExceededError) or blocks writes but allows reads.
+    it('does not throw', () => {
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError')
+      })
+
+      expect(() => filterByJobName('cron')).not.toThrow()
+    })
   })
 })

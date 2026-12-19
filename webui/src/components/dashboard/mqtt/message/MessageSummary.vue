@@ -29,6 +29,10 @@ const { format } = usePrettyDates()
         </div>
     </div>
     <div class="row mb-2">
+        <div class="col-2">
+            <p id="message-qos" class="label">QoS</p>
+            <p aria-labelledby="message-qos">{{ data.qos }}</p>
+        </div>
         <div v-if="!inPanel" class="col-2">
             <p id="message-retain" class="label">Retain</p>
             <p aria-labelledby="message-retain">{{ data.retain }}</p>

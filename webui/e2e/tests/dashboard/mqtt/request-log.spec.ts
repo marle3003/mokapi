@@ -460,6 +460,55 @@ test.describe('MQTT request log', () => {
     })
 })
 
+// The requests of mqtt-client-1 that Mokapi refused (CONNECT with a wrong will) or ended (a packet
+// above maximumPacketSize, DISCONNECT with reason 149).
+test.describe('MQTT request log: errors', () => {
+    test.use({ layout: 'new' })
+    const rejectedConnect = '5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b11'
+    const tooLarge = '5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b12'
+    const client1 = `/dashboard/mqtt/service/${encodeURIComponent(cluster)}/clients/mqtt-client-1`
+
+    test('the rows show why the connection was refused or ended', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(client1)
+
+        await expect(log.rows).toHaveCount(2)
+        await expect(log.row(rejectedConnect)).toContainText("will topic 'home/other' does not match lastWill topic 'sensors/status'")
+        await expect(log.row(tooLarge)).toContainText('149 (Packet too large)')
+        await expect(log.row(tooLarge)).toContainText('packet size 2048 exceeds maximumPacketSize 1200')
+    })
+
+    test('the Response tab of a refused CONNECT shows the reason code and the error', async ({ page }) => {
+        const { log, view } = useRequestLog(page)
+        await page.goto(client1)
+        await log.time(log.row(rejectedConnect)).click()
+
+        await log.panel.tab('Response').click()
+
+        await expect(view.field(log.panel.content, 'Reason Code')).toHaveText('144')
+        await expect(view.field(log.panel.content, 'Error')).toHaveText("will topic 'home/other' does not match lastWill topic 'sensors/status' of server Broker")
+    })
+
+    test('a DISCONNECT of the server shows the reason and the error', async ({ page }) => {
+        const { log, view } = useRequestLog(page)
+        await page.goto(client1)
+
+        await log.time(log.row(tooLarge)).click()
+
+        await expect(view.field(log.panel.content, 'Reason')).toHaveText('149 (Packet too large)')
+        await expect(view.field(log.panel.content, 'Error')).toHaveText('packet size 2048 exceeds maximumPacketSize 1200 of server Broker')
+    })
+
+    test('a request without error has no Error field', async ({ page }) => {
+        const { log, view } = useRequestLog(page)
+        await page.goto(client)
+        await log.time(log.row(disconnect)).click()
+
+        await expect(view.field(log.panel.content, 'Reason')).toHaveText('0 (Normal disconnection)')
+        await expect(log.panel.content.getByText('Error', { exact: true })).toHaveCount(0)
+    })
+})
+
 // The Classic layout is the default of the fixture.
 test.describe('MQTT request log: Classic layout', () => {
     test.use({ layout: 'classic' })

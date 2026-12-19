@@ -15,6 +15,12 @@ defineProps<{
       <p aria-labelledby="reason">{{ response.reasonCode.reason }}</p>
     </div>
   </div>
+  <div v-if="response.error" class="row mb-2">
+    <div class="col">
+      <p id="error" class="label">Error</p>
+      <p aria-labelledby="error">{{ response.error }}</p>
+    </div>
+  </div>
   <div class="row mb-2">
     <div class="col-2">
       <p id="session-present" class="label">Session Present</p>

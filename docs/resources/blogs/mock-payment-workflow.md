@@ -1,11 +1,16 @@
 ---
 title: "How to Mock a Payment API Service for Playwright"
 description: Learn how to mock a payment provider with Mokapi using real HTML pages and Kafka events, so Playwright tests can walk through an actual checkout flow.
+date: 2026-06-21
 subtitle: Most teams skip testing the checkout flow because they can't control a real payment service in their test environment. Here's how Mokapi removes that excuse.
 image:
   url: "/mock-api-payment-flow.png"
   alt: Diagram showing a shop checkout flow where Mokapi mocks both the payment provider API and a hosted payment page, with a Kafka topic carrying the payment result back to the shop backend.
 tech: http
+related:
+  - /docs/http/scripting
+  - /docs/kafka/scripting
+  - /docs/javascript-api/mokapi-kafka/produce
 ---
 
 # Mocking a Payment API Service in Checkout Flows

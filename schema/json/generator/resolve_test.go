@@ -76,11 +76,11 @@ func TestFindBestMatch_ConsumedTokens(t *testing.T) {
 		{
 			name: "merged path parts",
 			setup: func(t *testing.T) {
-				appendToRoot(t, leaf("orderStatus", "orderStatus"))
+				appendToRoot(t, leaf("shipmentTrack", "shipmentTrack"))
 			},
-			path:   []string{"order", "status"},
-			node:   "orderStatus",
-			tokens: []string{"orderstatus"},
+			path:   []string{"shipment", "track"},
+			node:   "shipmentTrack",
+			tokens: []string{"shipmenttrack"},
 		},
 		{
 			name: "wildcard attribute consumes the real token",

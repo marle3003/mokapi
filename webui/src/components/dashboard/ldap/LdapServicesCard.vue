@@ -8,16 +8,8 @@ import { useMarkdown } from '@/composables/markdown';
 
 const { dashboard } = useDashboard();
 const { services, isLoading, close } = dashboard.value.getServices('ldap')
-const {format} = usePrettyDates()
+const { formatLast, formatLastTitle } = usePrettyDates()
 const router = useRouter()
-
-function lastRequest(service: Service){
-    const n = service.metrics.request_timestamp
-    if (n == 0){
-        return '-'
-    }
-    return format(n)
-}
 
 function goToService(service: Service, openInNewTab = false){
     if (getSelection()?.toString()) {
@@ -50,7 +42,7 @@ onUnmounted(() => {
                     <tr>
                         <th scope="col" class="text-left w-25">Name</th>
                         <th scope="col" class="text-left w-50">Description</th>
-                        <th scope="col" class="text-center" style="width:15%">Last Request</th>
+                        <th scope="col" class="text-center" style="width:15%" title="Time of the last request">Last</th>
                         <th scope="col" class="text-center">Requests</th>
                     </tr>
                 </thead>
@@ -62,7 +54,7 @@ onUnmounted(() => {
                             </router-link>
                         </td>
                         <td><div v-html="useMarkdown(service.description).content" class="table-markdown"></div></td>
-                        <td class="text-center">{{ lastRequest(service) }}</td>
+                        <td class="text-center text-nowrap" :title="formatLastTitle(service.metrics.request_timestamp)">{{ formatLast(service.metrics.request_timestamp) }}</td>
                         <td class="text-center">{{ service.metrics.requests_total }}</td>
                     </tr>
                 </tbody>

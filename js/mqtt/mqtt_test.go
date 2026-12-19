@@ -70,7 +70,7 @@ func TestMqtt(t *testing.T) {
 				r.Equal(t, "c", published.Cluster)
 				r.Equal(t, "t", published.Topic)
 				r.Equal(t, []byte("v"), published.Value)
-				r.True(t, published.Retain)
+				r.Equal(t, common.Optional[bool]{IsSet: true, Value: true}, published.Retain)
 				r.Equal(t, common.RetryArgs{
 					MaxRetryTime:     time.Second,
 					InitialRetryTime: 2 * time.Millisecond,
@@ -127,6 +127,109 @@ func TestMqtt(t *testing.T) {
 					mqtt.publish({ topic: 't', messageId: 12 })
 				`)
 				r.EqualError(t, err, "unexpected type for 'messageId': expected string, got Integer at mokapi/js/mqtt.(*Module).Publish-fm (native)")
+			},
+		},
+		{
+			name: "publish maps qos, expiry and MQTT 5 properties",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				var published *common.MqttPublishArgs
+				host.MqttClientTest = &enginetest.MqttClient{PublishFunc: func(args *common.MqttPublishArgs) (*common.MqttPublishResult, error) {
+					published = args
+					return &common.MqttPublishResult{}, nil
+				}}
+
+				_, err := vm.RunString(`
+					const mqtt = require("mokapi/mqtt")
+					mqtt.publish({ topic: 't', qos: 2, messageExpiryInterval: 60, contentType: 'text/plain',
+						responseTopic: 'reply/1', correlationData: 'id-1' })
+				`)
+				r.NoError(t, err)
+				r.Equal(t, common.Optional[byte]{IsSet: true, Value: 2}, published.QoS)
+				r.Equal(t, common.Optional[uint32]{IsSet: true, Value: 60}, published.MessageExpiryInterval)
+				r.Equal(t, "text/plain", published.ContentType)
+				r.Equal(t, "reply/1", published.ResponseTopic)
+				r.Equal(t, "id-1", published.CorrelationData)
+			},
+		},
+		{
+			name: "qos 0 is set",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				var published *common.MqttPublishArgs
+				host.MqttClientTest = &enginetest.MqttClient{PublishFunc: func(args *common.MqttPublishArgs) (*common.MqttPublishResult, error) {
+					published = args
+					return &common.MqttPublishResult{}, nil
+				}}
+
+				_, err := vm.RunString(`
+					const mqtt = require("mokapi/mqtt")
+					mqtt.publish({ topic: 't', qos: 0, retain: false })
+				`)
+				r.NoError(t, err)
+				r.Equal(t, common.Optional[byte]{IsSet: true, Value: 0}, published.QoS)
+				r.Equal(t, common.Optional[bool]{IsSet: true, Value: false}, published.Retain)
+			},
+		},
+		{
+			name: "undefined and null options are not set",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				var published *common.MqttPublishArgs
+				host.MqttClientTest = &enginetest.MqttClient{PublishFunc: func(args *common.MqttPublishArgs) (*common.MqttPublishResult, error) {
+					published = args
+					return &common.MqttPublishResult{}, nil
+				}}
+
+				_, err := vm.RunString(`
+					const mqtt = require("mokapi/mqtt")
+					mqtt.publish({ topic: 't', retain: undefined, qos: null, messageExpiryInterval: undefined,
+						contentType: null, responseTopic: undefined, correlationData: null })
+				`)
+				r.NoError(t, err)
+				r.Equal(t, common.MqttPublishArgs{
+					Topic:      "t",
+					ClientId:   "mokapi-script",
+					ScriptFile: "64613435-3062-6462-3033-316532633233",
+					Retry:      published.Retry,
+				}, *published)
+			},
+		},
+		{
+			name: "retain other values are converted to boolean",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				var published []*common.MqttPublishArgs
+				host.MqttClientTest = &enginetest.MqttClient{PublishFunc: func(args *common.MqttPublishArgs) (*common.MqttPublishResult, error) {
+					published = append(published, args)
+					return &common.MqttPublishResult{}, nil
+				}}
+
+				_, err := vm.RunString(`
+					const mqtt = require("mokapi/mqtt")
+					mqtt.publish({ topic: 't', retain: 0 })
+					mqtt.publish({ topic: 't', retain: 'yes' })
+				`)
+				r.NoError(t, err)
+				r.Equal(t, common.Optional[bool]{IsSet: true, Value: false}, published[0].Retain)
+				r.Equal(t, common.Optional[bool]{IsSet: true, Value: true}, published[1].Retain)
+			},
+		},
+		{
+			name: "invalid options throw",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				host.MqttClientTest = &enginetest.MqttClient{PublishFunc: func(args *common.MqttPublishArgs) (*common.MqttPublishResult, error) {
+					r.Fail(t, "must not publish")
+					return nil, nil
+				}}
+
+				for script, msg := range map[string]string{
+					`{ qos: 3 }`:                            "invalid qos: expected 0, 1 or 2",
+					`{ qos: -1 }`:                           "invalid qos: expected 0, 1 or 2",
+					`{ qos: 1.5 }`:                          "invalid qos: expected 0, 1 or 2",
+					`{ qos: '1' }`:                          "invalid qos: expected 0, 1 or 2",
+					`{ messageExpiryInterval: -1 }`:         "invalid messageExpiryInterval",
+					`{ messageExpiryInterval: 4294967296 }`: "invalid messageExpiryInterval",
+				} {
+					_, err := vm.RunString(`require("mokapi/mqtt").publish(` + script + `)`)
+					r.ErrorContains(t, err, msg, script)
+				}
 			},
 		},
 		{

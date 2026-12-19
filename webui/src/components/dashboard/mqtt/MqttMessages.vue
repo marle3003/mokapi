@@ -28,7 +28,7 @@ const {
 
 const messages = computed(() => events.value.map(event => {
     const data = <MqttMessageData>event.data
-    return { id: event.id, time: event.time, topic: data.topic, value: data.message.value ?? data.message.binary }
+    return { id: event.id, time: event.time, topic: data.topic, value: data.message.value ?? data.message.binary, error: data.error }
 }))
 </script>
 
@@ -61,6 +61,7 @@ const messages = computed(() => events.value.map(event => {
                                     </router-link>
                                 </td>
                                 <td class="message">
+                                    <span v-if="msg.error" class="badge bg-danger me-1" :title="msg.error">Rejected</span>
                                     <span v-if="showAddressColumn">{{ msg.value }}</span>
                                     <router-link v-else custom :to="{ name: getRouteName('mqttMessage').value, params: { id: msg.id } }" v-slot="{ href }">
                                         <a class="row-link" :href="href" @click="onLinkClick">{{ msg.value }}</a>

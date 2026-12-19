@@ -1,6 +1,13 @@
+import dayjs from 'dayjs'
 import { test, expect } from '../../models/fixture-dashboard'
 import { getCellByColumnName } from '../../helpers/table'
 import { useMqttMessages } from '../../components/mqtt'
+import { formatDate, formatTimestamp } from '../../helpers/format'
+
+// Mock timestamps (e2e/mocks/metrics.ts): the template topic's latest instance is from February 2026,
+// the topic home/livingroom/temperature from an earlier year
+const lastInstanceMessage = 1771058965
+const lastTopicMessage = 1672182690
 
 test('Visit MQTT overview', async ({ page }) => {
     const { openFullView } = useMqttMessages(page)
@@ -17,6 +24,8 @@ test('Visit MQTT overview', async ({ page }) => {
         const rows = table.locator('tbody tr');
         await expect(rows).toHaveCount(1);
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('MQTT Temperature Sensor API');
+        await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
 
         await dashboard.getByRole('link', { name: 'MQTT', exact: true }).click()
         await expect(page.getByRole('table', { name: 'Recent Messages' })).toBeVisible()
@@ -36,12 +45,13 @@ test('Visit MQTT overview', async ({ page }) => {
         await expect(rows).toHaveCount(2);
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('home/livingroom/temperature');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Channel for messages FROM the sensor (Publish)');
-        await expect(await getCellByColumnName(table, 'Last Message', rows.nth(0))).not.toBeEmpty();
+        await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('1');
 
         await expect(await getCellByColumnName(table, 'Name', rows.nth(1))).toHaveText('Template sensors/{sensorId}/data, 2 topics');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last Message', rows.nth(1))).not.toBeEmpty();
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('-');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('1');
 
         await test.step('Visit home/livingroom/temperature', async () => {
@@ -113,7 +123,8 @@ test('Visit MQTT overview', async ({ page }) => {
             const instances = page.getByRole('table', { name: 'Topics' })
             const instance = instances.locator('tbody tr').nth(0);
             await expect(await getCellByColumnName(instances, 'Topic', instance)).toContainText('sensors/123/data')
-            await expect(await getCellByColumnName(instances, 'Last Message', instance)).not.toHaveText('-')
+            await expect(instances.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message')
+            await expect(await getCellByColumnName(instances, 'Last', instance)).not.toHaveText('-')
             await expect(await getCellByColumnName(instances, 'Messages', instance)).toContainText('1')
 
             const messages = page.getByRole('table', { name: 'Messages' });
@@ -194,4 +205,44 @@ test('Visit MQTT overview', async ({ page }) => {
 
     })
     
+})
+
+test.describe('MQTT Last column', () => {
+    // the short format depends on today's date, the mock messages are from February 2026
+    test.beforeEach(async ({ page }) => {
+        await page.clock.setFixedTime(new Date(2026, 5, 1, 12, 0, 0))
+    })
+
+    test('shows the short format and the full timestamp as tooltip in the services table', async ({ page }) => {
+        await page.goto('/dashboard/mqtt')
+
+        const table = page.getByRole('table', { name: 'MQTT Clusters' })
+        const cell = await getCellByColumnName(table, 'Last', table.locator('tbody tr').nth(0))
+        await expect(cell).toHaveText(dayjs.unix(lastInstanceMessage).format('MM-DD HH:mm'))
+        await expect(cell).toHaveAttribute('title', formatTimestamp(lastInstanceMessage))
+    })
+
+    test('shows the short format and the full timestamp as tooltip in the topics table', async ({ page }) => {
+        await page.goto('/dashboard/mqtt')
+        await page.getByText('MQTT Temperature Sensor API').click()
+
+        const table = page.getByRole('table', { name: 'Topics' })
+        const rows = table.locator('tbody tr')
+        const topic = await getCellByColumnName(table, 'Last', rows.nth(0))
+        await expect(topic).toHaveText(formatDate(lastTopicMessage))
+        await expect(topic).toHaveAttribute('title', formatTimestamp(lastTopicMessage))
+        const template = await getCellByColumnName(table, 'Last', rows.nth(1))
+        await expect(template).toHaveText(dayjs.unix(lastInstanceMessage).format('MM-DD HH:mm'))
+        await expect(template).toHaveAttribute('title', formatTimestamp(lastInstanceMessage))
+
+        await test.step('instances of a topic template', async () => {
+            await table.getByText('sensors/{sensorId}/data').click()
+
+            await expect(page.getByLabel('Topic Template', { exact: true })).toHaveText('sensors/{sensorId}/data')
+            const instances = page.getByRole('table', { name: 'Topics' })
+            const instance = await getCellByColumnName(instances, 'Last', instances.locator('tbody tr').nth(0))
+            await expect(instance).toHaveText(dayjs.unix(lastInstanceMessage).format('MM-DD HH:mm'))
+            await expect(instance).toHaveAttribute('title', formatTimestamp(lastInstanceMessage))
+        })
+    })
 })

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import CodeBlock from '@/components/CodeBlock.vue'
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import Footer from '@/components/Footer.vue'
 import { ref } from 'vue'
 import { isValidImage } from '@/composables/image-dialog'
@@ -21,7 +22,7 @@ export default function() {
 }`
 
 const title = `Mock WebSocket Servers from AsyncAPI | Mokapi`
-const description = `Mock WebSocket servers from AsyncAPI specs. Test real-time apps with validated messages, rooms, and scripted replies, without a real backend.`
+const { description } = landingPages.websocket
 useMeta(title, description, "https://mokapi.io/websocket")
 
 const image = ref<HTMLImageElement | undefined>();
@@ -45,12 +46,12 @@ function showImage(evt: MouseEvent) {
           <div class="col-12 col-lg-6 px-0">
             <h1>Mock WebSocket Servers with AsyncAPI</h1>
             <div class="badge-list mb-3" role="navigation" aria-label="API type navigation">
-              <a href="/http"><span class="badge bg-secondary" aria-label="Go to HTTP API page">HTTP</span></a>
-              <a href="/kafka"><span class="badge bg-secondary" aria-label="Go to Kafka API page">Kafka</span></a>
-              <a href="/mqtt"><span class="badge bg-secondary" aria-label="Go to MQTT API page">MQTT</span></a>
-              <span class="badge bg-primary" aria-current="page" aria-label="You are currently on the WebSocket API page">WebSocket</span>
-              <a href="/ldap"><span class="badge bg-secondary" aria-label="Go to LDAP API page">LDAP</span></a>
-              <a href="/mail"><span class="badge bg-secondary" aria-label="Go to Email API page">Email</span></a>
+              <a href="/http"><span class="badge bg-secondary">HTTP</span></a>
+              <a href="/kafka"><span class="badge bg-secondary">Kafka</span></a>
+              <a href="/mqtt"><span class="badge bg-secondary">MQTT</span></a>
+              <a href="/websocket" aria-current="page"><span class="badge bg-primary">WebSocket</span></a>
+              <a href="/ldap"><span class="badge bg-secondary">LDAP</span></a>
+              <a href="/mail"><span class="badge bg-secondary">Email</span></a>
             </div>
             <p class="lead description">
               Simulate WebSocket servers, channels, and messages without running a real backend.
@@ -70,7 +71,7 @@ function showImage(evt: MouseEvent) {
             </p>
           </div>
           <div class="col-12 col-lg-5">
-            <img src="/logo.svg" alt="Mokapi API Mock Tool" class="mx-auto d-block no-dialog" />
+            <img src="/logo.png" alt="Mokapi API Mock Tool" class="mx-auto d-block no-dialog" />
           </div>
           <div class="col-12 d-block d-md-none">
             <p style="margin-top: 2rem;">
@@ -237,11 +238,11 @@ function showImage(evt: MouseEvent) {
           Follow every connection and message, including direction and payload, in Mokapi’s dashboard.
         </p>
 
-        <!-- <img
+        <img
           src="/websocket-dashboard.png"
-          alt="Mokapi dashboard showing WebSocket connections and messages"
+          alt="Mokapi dashboard showing the WebSocket message log with the details of an opened message"
           class="img-fluid shadow rounded"
-        /> -->
+        />
       </div>
     </section>
     

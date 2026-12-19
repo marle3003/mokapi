@@ -9,7 +9,12 @@ test.describe('docs on the website', () => {
                 const images = page.locator('.content img')
                 await expect(images.first()).toBeVisible()
                 for (const image of await images.all()) {
-                    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+                    // images are lazy: they load when they come near the viewport. Scrolling inside the
+                    // poll retries when hydration replaces the content nodes.
+                    await expect.poll(() => image.evaluate((img: HTMLImageElement) => {
+                        img.scrollIntoView({ block: 'center' })
+                        return img.naturalWidth
+                    })).toBeGreaterThan(0)
                 }
             })
         }
@@ -19,14 +24,23 @@ test.describe('docs on the website', () => {
         await page.goto('/docs/mail/client')
         const images = page.locator('.carousel img')
         await expect(images).toHaveCount(4)
-        for (const image of await images.all()) {
+        // hidden slides are lazy: an image loads once its slide is shown
+        const slides = page.locator('.carousel-item')
+        for (let i = 0; i < 4; i++) {
+            const image = slides.nth(i).locator('img')
+            await expect(image).toBeVisible()
             await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+            if (i < 3) {
+                await page.locator('.carousel-control-next').click()
+                // Bootstrap ignores a click while the slide transition runs
+                await expect(slides.nth(i + 1)).toHaveClass(/\bactive\b/)
+            }
         }
     })
 
     test('links to pages of the website stay internal', async ({ page }) => {
         await page.goto('/docs/ldap/overview')
-        await expect(page.getByRole('link', { name: /Mock LDAP Authentication in Node.js/ }))
+        await expect(page.locator('.content').getByRole('link', { name: /Mock LDAP Authentication in Node.js/ }))
             .toHaveAttribute('href', '/resources/tutorials/mock-ldap-authentication-in-node')
     })
 

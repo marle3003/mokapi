@@ -29,7 +29,7 @@ paths:
                   type: object
   /send:
     post:
-      description: Calls send() or sendAsync() of app.mail() or app.api(scope).mail()
+      description: Calls send() or sendAsync() of app.api(scope).mail()
       requestBody:
         content:
           application/json:

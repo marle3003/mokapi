@@ -10,7 +10,7 @@ func companyNodes() []*Node {
 			Fake:       fakeCompany,
 			Children: []*Node{
 				{
-					Name:       "name",
+					Name:       "companyName",
 					Attributes: []string{"name", "fullName"},
 					Fake:       fakeCompany,
 				},
@@ -27,7 +27,7 @@ func companyNodes() []*Node {
 			Fake:       fakeCompany,
 			Children: []*Node{
 				{
-					Name:       "name",
+					Name:       "organizationName",
 					Attributes: []string{"name", "fullName"},
 					Fake:       fakeCompany,
 				},
@@ -38,7 +38,9 @@ func companyNodes() []*Node {
 
 func fakeCompany(r *Request) (any, error) {
 	if r.Schema.IsString() || r.Schema.IsAny() {
-		return gofakeit.Company(), nil
+		company := gofakeit.Company()
+		r.Context.Values["company"] = company
+		return company, nil
 	}
 	return nil, NotSupported
 }

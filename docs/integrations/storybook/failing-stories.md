@@ -140,7 +140,7 @@ Storybook's status store:
 The status has the title `Mokapi`. For an error or a warning, its description is
 the headline of the [error message](#error-message), for example
 `1 response does not match the contract.`. For a pass it is
-`All responses match the contract.`. A story with a success status gets
+`Everything matches the contract.`. A story with a success status gets
 Storybook's green icon in the sidebar and shows up in the filter
 **Stories with passing tests**. A skipped story, one that passed without a single
 response checked against the contract, gets no status, like the gray `SKIP` badge
@@ -170,18 +170,18 @@ whether Mokapi checked the story. A docs entry has no row.
 |-------|-----|--------|--------|
 | No result | gray | none | disabled, `Mokapi: No result` |
 | Passed | green | none | `Mokapi: Passed` |
-| Warning | yellow | invalid responses | `Mokapi: Warning (1 invalid response)` |
-| Error | red | invalid responses | `Mokapi: Error (2 invalid responses)` |
+| Warning | yellow | invalid responses and messages | `Mokapi: Warning (1 invalid)` |
+| Error | red | invalid responses and messages | `Mokapi: Error (2 invalid)` |
 
 The row says "No result" for a story without a Mokapi status. This covers a
 skipped story, mode `'off'`, validation off and `disable: true`. The tooltip of a
 story is `Validate with Mokapi or run tests to see results`,
-`All responses match the contract.` or the headline of the error or warning.
+`Everything matches the contract.` or the headline of the error or warning.
 
 A component or a group shows the worst status of the stories below it, in the
 order error, warning, passed, no result. The number is the sum of their invalid
-responses. Its tooltip is `Contract validation failed`,
-`Contract validation has warnings`, `All responses match the contract.` or, without
+responses and messages. Its tooltip is `Contract validation failed`,
+`Contract validation has warnings`, `Everything matches the contract.` or, without
 a result, the same text as for a story.
 
 A click on the button selects a story and opens the **Mokapi** panel. For a
@@ -211,7 +211,7 @@ to have the tests check contracts, see [Vitest](#vitest).
 The button has the same states, dot, number and texts as the
 [context menu](#context-menu), but it covers all stories of the Storybook, as a
 component or group row does: the worst status wins and the number is the sum of
-the invalid responses. Its tooltips are always the fixed texts, such as
+the invalid responses and messages. Its tooltips are always the fixed texts, such as
 `Contract validation failed`, also when a single story fails. A click selects a
 story and opens the **Mokapi** panel. The story is the first one with an error,
 otherwise the first with a warning, otherwise the first that passed, in the order
@@ -251,8 +251,9 @@ error of the failed test.
 <img src="/docs/integrations/storybook/error-message.png" width="700" alt="Mokapi panel of the Renamed field story in test mode error: FAIL badge, the headline 1 response does not match the contract and the entry with the error required properties are missing: firstName, lastName" />
 
 With several invalid responses, the headline reads
-`N responses do not match the contract.` The headline counts invalid
-responses only. Other failing results (not reachable, endpoint missing,
+`N responses do not match the contract.` With WebSocket messages it names
+both, for example `1 response and 2 messages do not match the contract.` The
+headline counts invalid responses and messages only. Other failing results (not reachable, endpoint missing,
 configuration error, timeout) follow as lines with the same text as in the
 panel. Without an invalid response, the headline is the text of the first
 failing notice, for example
@@ -391,7 +392,7 @@ the Mokapi statuses in the sidebar:
   `'off'`. Skipped stories count as part of the run.
 - Stories that didn't take part in the run keep their status.
 
-The description of the status is the headline (`All responses match the contract.`
+The description of the status is the headline (`Everything matches the contract.`
 for a pass). The **Contract** row in the context menu and in the **Run tests**
 widget opens the **Mokapi** panel, see [Run tests widget](#run-tests-widget). The
 widget row shows the result right after the run.
@@ -402,7 +403,7 @@ Response details. This includes a passed run with its valid entries. A line abov
 A story with [partial responses](/docs/integrations/storybook/usage.md#partial-responses) shows `PARTIAL` and the
 partial line there as well.
 The hint to turn validation on and the line
-`No responses validated since this story was mounted.` don't appear for it. This
+`Nothing validated since this story was mounted.` don't appear for it. This
 works with validation off in the Storybook UI too, so with the setup above
 (`defaultValidation: false` and `initialGlobals: { mokapiValidation: 'on' }`) you
 see the contract errors of the test run in the panel.

@@ -93,6 +93,206 @@ object level where such a property exists. For `GET /users/123` with a schema
 randomly. Query filters in a root array or in a wrapper such as `{ items: [...] }` still
 apply to every item, because the items are the shallowest level that has the property.
 
+### Consistent Locations
+
+Properties that describe a place belong to one country. Mokapi picks a country for the object and
+generates all location properties from it, so a customer doesn't live in Zürich with a Brazilian
+zip code and a Japanese phone number:
+
+```yaml
+schema:
+  type: object
+  properties:
+    firstName: { type: string }
+    phone: { type: string }
+    currency: { type: string }
+    address:
+      type: object
+      properties:
+        street: { type: string }
+        city: { type: string }
+        zipCode: { type: string }
+        state: { type: string }
+        country: { type: string }
+        countryCode: { type: string }
+```
+
+```json
+{
+  "firstName": "Anna",
+  "phone": "+41448203917",
+  "currency": "CHF",
+  "address": {
+    "street": "Bahnhofstrasse 12",
+    "city": "Zürich",
+    "zipCode": "8001",
+    "state": "Zürich",
+    "country": "Switzerland",
+    "countryCode": "CH"
+  }
+}
+```
+
+Mokapi has data for 15 countries: US, CA, MX, BR, GB, DE, FR, CH, IT, ES, NL, SE, IN, JP and
+AU. The country is picked randomly, and a fixed `Seed` gives the same country every time.
+
+These properties follow the country:
+
+| Property                                  | Value                                                                  |
+|-------------------------------------------|------------------------------------------------------------------------|
+| `city`                                    | A city of the country                                                  |
+| `zip`, `zipCode`, `postalCode`            | The zip code of the city, or the zip format of the country             |
+| `street`                                  | A street name with a house number in the order of the country          |
+| `country`, `countryCode`                  | The English name and the ISO 3166-1 alpha-2 code                       |
+| `phone`, `fax`                            | Compact E.164 number with the calling code of the country, `+41448203917` |
+| `address` (as a string)                   | `Bahnhofstrasse 12, Zürich ZH 8001`                                    |
+
+`currency` and `state` (also `region` and `province`) only follow a country that another property
+has already chosen. A `currency` or `state` without any other location property is generated as
+before, so order states such as `pending` are not affected. If the object has a `city`, the
+`state` is the state of that city.
+
+A nested object uses the country of its parent. If the parent has no country yet, each nested
+object picks its own. A `billingAddress` and a `shippingAddress` are therefore each consistent,
+but they may be in different countries.
+
+Constraints in your schema win. Values from `enum` and `const` are used as they are, and a
+generated value that doesn't fit `pattern`, `minLength` or `maxLength` is replaced as
+before. An `enum` on `country` doesn't change the country of the other properties.
+
+### Consistent People
+
+An email address, a company and a person's age belong together. Mokapi builds the email domain
+from the company or website of the same object and derives the birth date from the age, so an
+employee of "Golden Helix" doesn't get an address at a random domain, and a person who is
+34 years old doesn't have a birth date in 1962:
+
+```yaml
+schema:
+  type: object
+  properties:
+    firstName: { type: string }
+    lastName: { type: string }
+    company: { type: string }
+    email: { type: string }
+    birthDate: { type: string, format: date }
+    age: { type: integer, minimum: 18, maximum: 65 }
+    contact:
+      type: object
+      properties:
+        email: { type: string }
+```
+
+```json
+{
+  "firstName": "Anna",
+  "lastName": "Keller",
+  "company": "Golden Helix",
+  "email": "anna.keller@goldenhelix.com",
+  "birthDate": "1991-03-14",
+  "age": 35,
+  "contact": {
+    "email": "anna.keller@goldenhelix.com"
+  }
+}
+```
+
+The domain of an `email` comes from the first of these properties of the same object:
+
+| Property                                                       | Domain of the email                                       |
+|----------------------------------------------------------------|-----------------------------------------------------------|
+| `website`                                                      | The host of the website, `golden-helix.com`               |
+| `domain`, `domainName`                                         | The domain as it is                                       |
+| `company`, `organization`, `companyName`, `organizationName`   | The company name as a domain, `goldenhelix.com`           |
+
+For a company name, Mokapi removes diacritics, punctuation, spaces and a legal suffix such as
+`Inc`, `LLC`, `GmbH`, `AG`, `Ltd`, `Corp`, `Co`, `SA` or `BV`, and always adds `.com`. "Müller & Söhne GmbH"
+becomes `mullersohne.com`. A name with nothing usable left, such as "Inc", gives no domain, and the email
+keeps its random domain.
+
+If the object has a `firstName` and a `lastName`, the email is `firstname.lastname@domain`. Without
+them, the local part is random and only the domain follows the object. Only these names count,
+`url` and `dob` don't. A `url` can point anywhere, so it isn't used for the email.
+
+A nested object such as `contact` uses the company, website and domain of its parent, like it
+does for first and last names.
+
+If an object has both an age and a birth date, they always fit each other, whatever order the
+properties have. Mokapi generates the age first, so `minimum` and `maximum` of the age always
+hold, and picks a birth date that matches it. The birth date can be `birthDate`, `birthday`,
+`birth` or `dateOfBirth`, with `format: date` or `date-time` (without a format the date is
+used). Age and birth date are per object: the age of a parent doesn't change the birth date of
+a nested object, such as a `child`.
+
+Constraints in your schema win. Values from `enum` and `const` are used as they are. An `enum` on
+`website`, `domain` or `company` still sets the email domain, but a `const` doesn't, and a
+`const` or `enum` on `birthDate` doesn't change the age. A generated value that doesn't fit
+`pattern`, `minLength` or `maxLength` is replaced as before, and the email or birth date may
+then follow the discarded value.
+
+### Common Fields and Money
+
+Some everyday properties get values that fit their meaning. This order has a plausible status, a
+price and a time zone and locale that match the country of its address:
+
+```yaml
+schema:
+  type: object
+  properties:
+    orderId: { type: string }
+    status: { type: string }
+    total: { type: number }
+    timezone: { type: string }
+    locale: { type: string }
+    address:
+      type: object
+      properties:
+        city: { type: string }
+        countryCode: { type: string }
+```
+
+```json
+{
+  "orderId": "b7c2e1a0-5d4f-4c0e-9d1a-6f3e2a8b9c10",
+  "status": "shipped",
+  "total": 49.9,
+  "timezone": "Europe/Zurich",
+  "locale": "de-CH",
+  "address": {
+    "city": "Zürich",
+    "countryCode": "CH"
+  }
+}
+```
+
+A `status` without `enum` is `active`, `inactive` or `pending`. If the object looks like an
+order, the status is `pending`, `paid`, `shipped`, `delivered` or `cancelled`. Mokapi detects an
+order by properties such as `orderId`, `items` and `total`, by a URL path such as `/orders`, or
+by the property name `orderStatus`. A `status` of another type, such as an integer HTTP status
+code, is not affected.
+
+`timezone` (also `tz`) is an IANA time zone such as `Europe/Zurich`, and `locale` is a BCP 47
+language tag such as `de-CH`. Both follow the country of the object, like the properties in
+[Consistent Locations](#consistent-locations). Without any location property, Mokapi picks a
+country for them. A `language` is not tied to `locale`.
+
+`price`, `amount` and `total` are numbers from 1 to 1000 with two decimals:
+
+| Schema                                  | Value                                          |
+|-----------------------------------------|------------------------------------------------|
+| `type: number`                          | `49.9`                                         |
+| `type: integer`                         | A whole number from 1 to 1000                  |
+| `type: string`                          | `"49.90"`, always with two decimals            |
+| `minimum: 5000`                         | A price from 5000 to 6000                      |
+| `maximum: 0.5`                          | A price from 0 to 0.5                          |
+| `minimum: 10`, `maximum: 20`            | A price from 10 to 20                          |
+| `multipleOf: 5`                         | A multiple of 5, such as `35`                  |
+
+`minimum`, `maximum`, their exclusive variants and `multipleOf` always win. If you set only a
+minimum above 1000, the range moves up and keeps its width. If you set only a positive maximum
+below 1, the range starts at 0. Values from `enum` and `const` are used as they are, and a
+generated value that doesn't fit `pattern`, `minLength` or `maxLength` is replaced as before.
+
 ## Declarative Formats in Schema
 
 Use standard OpenAPI formats to generate specific data types automatically. 
@@ -161,6 +361,21 @@ Some placeholders take parameters after a colon, separated by commas, such as `{
 or `{price:5,50}`. If a placeholder is unknown, Mokapi keeps it unchanged in the output.
 A `format` is ignored if the schema also sets `pattern`, `minLength` or `maxLength`. In the
 last two cases Mokapi generates a random string of the requested length instead.
+
+Placeholders such as `{city}`, `{zip}`, `{country}` and `{phone}` are generated independently of
+each other. They are not tied to the country of the object, so `{zip} {city}` can combine a
+zip code and a city from different countries. Use properties named `city`, `zipCode` and so on
+if the values must fit together (see [Consistent Locations](#consistent-locations)).
+
+The placeholders `{email}` and `{company}` are generated independently as well. They are not
+tied to the other values of the object, so `{email}` doesn't use the company or the name of the
+same object. Use properties named `email`, `company`, `firstName` and so on if the values must
+fit together (see [Consistent People](#consistent-people)).
+
+`{timezone}` and `{price}` work the same way. `{timezone}` returns a Windows-style name such as
+"Kaliningrad Standard Time", not an IANA zone, and doesn't follow the country of the object.
+`{price}` ignores the bounds of the schema. Use properties named `timezone` and `price` for
+values that fit (see [Common Fields and Money](#common-fields-and-money)).
 
 These placeholders are commonly used:
 

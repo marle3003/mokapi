@@ -8,6 +8,7 @@ import (
 	"runtime/debug"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
@@ -18,6 +19,19 @@ var ErrServerClosed = errors.New("mqtt: Server closed")
 type Handler interface {
 	ServeMessage(rw MessageWriter, m *Message)
 }
+
+// PacketSizeLimiter can be implemented by a Handler to limit the size of packets
+// a client may send.
+type PacketSizeLimiter interface {
+	// MaxPacketSize returns the largest packet in bytes the client may send, 0 means unlimited.
+	MaxPacketSize(ctx *ClientContext) int
+	// PacketTooLarge is called when a client sent a packet of size bytes above limit.
+	// The server ends the connection afterwards.
+	PacketTooLarge(ctx *ClientContext, size, limit int)
+}
+
+// drainTimeout is how long the server waits for the rest of a rejected packet.
+const drainTimeout = 2 * time.Second
 
 type HandlerFunc func(rw MessageWriter, m *Message)
 
@@ -91,11 +105,19 @@ func (s *Server) serve(conn net.Conn, ctx context.Context) {
 	client := ClientFromContext(ctx)
 	client.Addr = conn.RemoteAddr().String()
 	client.conn = conn
+	limiter, _ := s.Handler.(PacketSizeLimiter)
 	for {
+		if limiter != nil {
+			client.MaxPacketSize = limiter.MaxPacketSize(client)
+		}
 		r := &Message{Context: ctx}
 		err := r.Read(conn, client)
 		if err != nil {
+			var tooLarge *PacketTooLargeError
 			switch {
+			case errors.As(err, &tooLarge):
+				rejectTooLargePacket(conn, client, limiter, tooLarge)
+				return
 			case err == io.EOF || errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.ECONNRESET):
 				return
 			default:
@@ -111,6 +133,29 @@ func (s *Server) serve(conn net.Conn, ctx context.Context) {
 
 		s.Handler.ServeMessage(res, r)
 	}
+}
+
+// rejectTooLargePacket tells an MQTT 5 client why the connection ends. Before CONNECT, and for
+// MQTT 3.1.1, there is nothing to send. The rest of the packet is read and dropped before the
+// connection is closed: closing a connection with unread data resets it and the client could lose
+// the DISCONNECT.
+func rejectTooLargePacket(conn net.Conn, client *ClientContext, limiter PacketSizeLimiter, e *PacketTooLargeError) {
+	if limiter != nil {
+		limiter.PacketTooLarge(client, e.Size, e.Limit)
+	}
+
+	if client.ProtocolVersion == 5 {
+		msg := &Message{
+			Header:  &Header{Type: DISCONNECT},
+			Payload: &DisconnectRequest{Reason: DisconnectPacketTooLarge},
+		}
+		if err := msg.Write(conn, client); err != nil {
+			return
+		}
+	}
+
+	_ = conn.SetReadDeadline(time.Now().Add(drainTimeout))
+	_, _ = io.CopyN(io.Discard, conn, int64(e.RemainingLength))
 }
 
 func (s *Server) closeConn(conn net.Conn) {

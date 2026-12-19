@@ -26,3 +26,12 @@ func WithKafkaServerBinding(k asyncapi3.BrokerBindings) ServerOptions {
 		s.Bindings.Kafka = k
 	}
 }
+
+func WithMqttServerBinding(b asyncapi3.MqttServerBindings) ServerOptions {
+	return func(s *asyncapi3.Server) {
+		if s.Bindings == nil {
+			s.Bindings = &asyncapi3.ServerBindings{}
+		}
+		s.Bindings.Mqtt = b
+	}
+}

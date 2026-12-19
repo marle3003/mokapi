@@ -1,6 +1,6 @@
 ---
 title: Running Mokapi | Common Commands
-description: The commands you use most to start Mokapi with a spec file, a directory, a URL, a Git repository or a script, and how to change the dashboard port and log level.
+description: The commands you use most to start Mokapi with a spec file, a directory, a URL, a Git repository or a script, and to change the dashboard port.
 ---
 # Running Mokapi
 

@@ -81,6 +81,35 @@ paths:
                 type: array
                 items:
                   $ref: 'http.yml#/components/schemas/Operation'
+  /api/services/http/{name}/webhooks:
+    get:
+      summary: Operations of the webhooks of the http service
+      operationId: httpWebhooks
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: method
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: webhook operations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: 'http.yml#/components/schemas/Operation'
   /api/services/http/{name}/openapi.{format}:
     get:
       summary: Information about the http service

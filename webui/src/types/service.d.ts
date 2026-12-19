@@ -9,6 +9,7 @@ declare interface Service {
     configs: Config[]
     status?: string
     items?: ServiceItem[]
+    webhooks?: ServiceItem[]
 }
 
 declare interface ServiceItem {

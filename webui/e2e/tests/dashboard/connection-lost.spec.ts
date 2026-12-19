@@ -351,7 +351,7 @@ test.describe('Connection lost: stale data is dimmed', () => {
     })
 
     test('a source view after a label is dimmed once and keeps its controls', async ({ page }) => {
-        await openAndPauseClock(page, '/dashboard/http/services/Swagger%20Petstore/pet/findByStatus/get')
+        await openAndPauseClock(page, '/dashboard/http/services/Swagger%20Petstore/paths/pet/findByStatus/get')
         await page.getByRole('tab', { name: /Headers/ }).click()
         await page.getByRole('row', { name: /^Expires-After / }).click()
         const dialog = page.getByRole('dialog')

@@ -1,6 +1,6 @@
 ---
 title: "LDAP Mocking: Query and Bind to a Mocked Directory with Mokapi"
-description: Start a mocked LDAP directory from a YAML file and an LDIF file, search it and bind as a user with ldapsearch, add an entry and inspect the requests in the dashboard.
+description: Start a mocked LDAP directory from a YAML and an LDIF file, search it and bind as a user with ldapsearch, add an entry and check requests in the dashboard.
 ---
 # Mocking an LDAP Directory
 

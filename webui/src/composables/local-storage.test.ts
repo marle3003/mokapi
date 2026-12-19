@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, nextTick, type Ref } from 'vue'
 
@@ -12,6 +12,10 @@ async function load() {
 describe('useLocalStorage', () => {
   beforeEach(() => {
     localStorage.clear()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('returns the default value when nothing is stored', async () => {
@@ -99,6 +103,46 @@ describe('useLocalStorage', () => {
 
       expect(localStorage.getItem('key')).toBe('"changed"')
       expect(useLocalStorage('key', 'default', { sync: false }).value).toBe('changed')
+    })
+  })
+
+  describe('when saving fails', () => {
+    // setItem throws when the storage is full (QuotaExceededError) or blocks writes but allows reads.
+    function failSaving() {
+      return vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError')
+      })
+    }
+
+    it('does not report an error and keeps the change in memory', async () => {
+      const useLocalStorage = await load()
+      const state = useLocalStorage('key', 'default')
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      failSaving()
+
+      state.value = 'changed'
+      await nextTick()
+
+      expect(consoleError).not.toHaveBeenCalled()
+      expect(consoleWarn).not.toHaveBeenCalled()
+      expect(state.value).toBe('changed')
+    })
+
+    it('saves later changes once saving works again', async () => {
+      const useLocalStorage = await load()
+      const state = useLocalStorage('key', 'default')
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const setItem = failSaving()
+
+      state.value = 'lost'
+      await nextTick()
+      setItem.mockRestore()
+      state.value = 'saved'
+      await nextTick()
+
+      expect(localStorage.getItem('key')).toBe('"saved"')
     })
   })
 })

@@ -5,10 +5,12 @@ import (
 	"mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
 	"mokapi/sortedmap"
+	"net/mail"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/brianvoe/gofakeit/v7"
 	"github.com/stretchr/testify/require"
 )
 
@@ -290,9 +292,9 @@ func TestObject(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t,
 					map[string]any{
-						"name":            "Ivy",
-						"credit_card":     "2824193600225549",
-						"billing_address": "EEalaJFOjl",
+						"name":            "Jaguar",
+						"credit_card":     "8241936002255491",
+						"billing_address": "kYvs",
 					},
 					v)
 			},
@@ -316,8 +318,8 @@ func TestObject(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t,
 					map[string]any{
-						"name":            "Ivy",
-						"billing_address": "vtLnEEalaJ",
+						"name":            "Jaguar",
+						"billing_address": "sBhpyDmbo",
 					},
 					v)
 			},
@@ -361,7 +363,7 @@ func TestObject(t *testing.T) {
 					map[string]any{
 						"name":            "Ivy",
 						"credit_card":     "2824193600225549",
-						"billing_address": "EEalaJFOjl",
+						"billing_address": "kYvs",
 					},
 					v)
 			},
@@ -396,7 +398,7 @@ func TestObject(t *testing.T) {
 					schematest.WithProperty("country", schematest.New("string")),
 					schematest.WithIf(schematest.NewTypes(nil,
 						schematest.WithProperty("country", schematest.New("string",
-							schematest.WithConst("Benin")),
+							schematest.WithConst("Canada")),
 						),
 						schematest.WithRequired("country"),
 					)),
@@ -411,7 +413,7 @@ func TestObject(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t,
 					map[string]any{
-						"country":     "Benin",
+						"country":     "Canada",
 						"postal_code": "80291",
 					},
 					v)
@@ -445,7 +447,7 @@ func TestObject(t *testing.T) {
 					schematest.WithProperty("country", schematest.New("string")),
 					schematest.WithIf(schematest.NewTypes(nil,
 						schematest.WithProperty("country", schematest.New("string",
-							schematest.WithConst("Benin")),
+							schematest.WithConst("Canada")),
 						),
 						schematest.WithRequired("country"),
 					)),
@@ -460,7 +462,7 @@ func TestObject(t *testing.T) {
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
 				require.Equal(t,
-					map[string]any{"country": "Benin", "postal_code": "80291"},
+					map[string]any{"country": "Canada", "postal_code": "80291"},
 					v)
 			},
 		},
@@ -500,7 +502,7 @@ func TestObject(t *testing.T) {
 					schematest.WithProperty("country", schematest.New("string")),
 					schematest.WithIf(schematest.NewTypes(nil,
 						schematest.WithProperty("country", schematest.New("string",
-							schematest.WithConst("Benin")),
+							schematest.WithConst("Canada")),
 						),
 						schematest.WithRequired("country"),
 					)),
@@ -515,7 +517,7 @@ func TestObject(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, map[string]any{"country": "Azerbaijan"}, v)
+				require.Equal(t, map[string]any{"country": "United States"}, v)
 			},
 		},
 		{
@@ -526,7 +528,7 @@ func TestObject(t *testing.T) {
 					schematest.WithProperty("country", schematest.New("string")),
 					schematest.WithIf(schematest.NewTypes(nil,
 						schematest.WithProperty("country", schematest.New("string",
-							schematest.WithConst("Canada")),
+							schematest.WithConst("Switzerland")),
 						),
 						schematest.WithRequired("country"),
 					)),
@@ -541,7 +543,7 @@ func TestObject(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t,
 					map[string]any{
-						"country":     "Benin",
+						"country":     "Canada",
 						"postal_code": "C0O 9F0",
 					},
 					v)
@@ -800,6 +802,7 @@ func TestObject_NestedObjectsAndContext(t *testing.T) {
 		v, err := New(&Request{Schema: schematest.New("object",
 			schematest.WithProperty("firstName", str()),
 			schematest.WithProperty("lastName", str()),
+			schematest.WithProperty("email", str()),
 			schematest.WithProperty("friends", schematest.New("array",
 				schematest.WithItems("object",
 					schematest.WithProperty("firstName", str()),
@@ -807,11 +810,12 @@ func TestObject_NestedObjectsAndContext(t *testing.T) {
 					schematest.WithProperty("email", str()),
 					schematest.WithRequired("firstName", "lastName", "email")),
 				schematest.WithMinItems(3), schematest.WithMaxItems(3))),
-			schematest.WithRequired("firstName", "lastName", "friends"),
+			schematest.WithRequired("firstName", "lastName", "email", "friends"),
 		)})
 
 		require.NoError(t, err)
 		obj := v.(map[string]any)
+		emailMatchesName(t, obj)
 		names := map[string]bool{obj["firstName"].(string) + " " + obj["lastName"].(string): true}
 		for _, f := range obj["friends"].([]any) {
 			friend := f.(map[string]any)
@@ -1088,4 +1092,254 @@ func TestObject_UnanchoredPatternPropertyIsPaddedWithAlphanumerics(t *testing.T)
 		}
 	}
 	require.Greater(t, generated, 0)
+}
+
+func TestObject_Location(t *testing.T) {
+	addressSchema := func() *schema.Schema {
+		return schematest.New("object",
+			schematest.WithProperty("city", nil),
+			schematest.WithProperty("country", nil),
+			schematest.WithRequired("city", "country"),
+		)
+	}
+	// zipFitsCountry checks the zip of the parent against the country of the nested address
+	zipFitsCountry := func(t *testing.T, m map[string]any) {
+		t.Helper()
+		address := m["address"].(map[string]any)
+		c := countryByName(t, address["country"].(string))
+		require.True(t, c.hasCity(address["city"].(string)), "%v", m)
+		require.Regexp(t, zipRegexp(c.zipFormat), m["zip"], "%v", m)
+	}
+
+	t.Run("zip after the address uses the country of the address", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("address", addressSchema()),
+			schematest.WithProperty("zip", nil),
+			schematest.WithRequired("address", "zip"),
+		)
+		for seed := int64(1); seed <= 30; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			zipFitsCountry(t, v.(map[string]any))
+		}
+	})
+
+	t.Run("zip before the address uses the country of the address", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("zip", nil),
+			schematest.WithProperty("address", addressSchema()),
+			schematest.WithRequired("address", "zip"),
+		)
+		for seed := int64(1); seed <= 30; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			zipFitsCountry(t, v.(map[string]any))
+		}
+	})
+
+	t.Run("nested object inherits the country of its parent", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("country", nil),
+			schematest.WithProperty("address", addressSchema()),
+			schematest.WithRequired("country", "address"),
+		)
+		for seed := int64(1); seed <= 30; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			m := v.(map[string]any)
+			require.Equal(t, m["country"], m["address"].(map[string]any)["country"])
+		}
+	})
+
+	t.Run("billing and shipping address are each consistent and may differ", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("billingAddress", addressSchema()),
+			schematest.WithProperty("shippingAddress", addressSchema()),
+			schematest.WithRequired("billingAddress", "shippingAddress"),
+		)
+		differ := false
+		for seed := int64(1); seed <= 20; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			m := v.(map[string]any)
+			for _, name := range []string{"billingAddress", "shippingAddress"} {
+				a := m[name].(map[string]any)
+				require.True(t, countryByName(t, a["country"].(string)).hasCity(a["city"].(string)), "%v", m)
+			}
+			if m["billingAddress"].(map[string]any)["country"] != m["shippingAddress"].(map[string]any)["country"] {
+				differ = true
+			}
+		}
+		require.True(t, differ)
+	})
+
+	t.Run("items of an array pick their own country", func(t *testing.T) {
+		s := schematest.New("array", schematest.WithMinItems(10), schematest.WithMaxItems(10), schematest.WithItemsNew(addressSchema()))
+		Seed(1)
+		v, err := New(NewRequest(nil, s, nil))
+		require.NoError(t, err)
+		countriesSeen := map[any]struct{}{}
+		for _, item := range v.([]any) {
+			a := item.(map[string]any)
+			require.True(t, countryByName(t, a["country"].(string)).hasCity(a["city"].(string)))
+			countriesSeen[a["country"]] = struct{}{}
+		}
+		require.Greater(t, len(countriesSeen), 1)
+	})
+
+	// countryTakesNoPostalCode fails whenever the generated country is the given one: the
+	// condition adds postal_code, which exceeds maxProperties=1 and forces a retry.
+	countryTakesNoPostalCode := func(code string) *schema.Schema {
+		return schematest.New("object",
+			schematest.WithProperty("country", schematest.New("string")),
+			schematest.WithIf(schematest.NewTypes(nil,
+				schematest.WithProperty("country", schematest.New("string", schematest.WithConst(code))),
+				schematest.WithRequired("country"),
+			)),
+			schematest.WithThen(schematest.NewTypes(nil,
+				schematest.WithProperty("postal_code", schematest.New("string")),
+				schematest.WithRequired("postal_code"),
+			)),
+			schematest.WithRequired("country"),
+			schematest.WithMaxProperties(1),
+		)
+	}
+	// firstPick returns the country the first location property draws with the given seed
+	firstPick := func(seed int64) *country {
+		Seed(seed)
+		return countries[gofakeit.Number(0, len(countries)-1)]
+	}
+
+	t.Run("a retry draws another country", func(t *testing.T) {
+		for seed := int64(1); seed <= 30; seed++ {
+			c := firstPick(seed)
+			Seed(seed)
+			v, err := New(NewRequest(nil, countryTakesNoPostalCode(c.name), nil))
+			require.NoError(t, err, "seed %v", seed)
+			require.NotEqual(t, c.name, v.(map[string]any)["country"])
+		}
+	})
+
+	t.Run("a retry keeps the country of the parent", func(t *testing.T) {
+		for seed := int64(1); seed <= 30; seed++ {
+			c := firstPick(seed)
+			s := schematest.New("object",
+				schematest.WithProperty("address", countryTakesNoPostalCode(c.name)),
+				schematest.WithRequired("address"),
+			)
+			req := NewRequest(nil, s, nil)
+			req.Context.Values[locationKey] = c.code
+			_, err := New(req)
+			require.Error(t, err, "seed %v", seed)
+		}
+	})
+}
+
+func TestObject_EmailDomain(t *testing.T) {
+	str := func() *schema.Schema { return schematest.New("string") }
+	build := func(names ...string) *schema.Schema {
+		s := schematest.New("object", schematest.WithRequired(names...))
+		for _, name := range names {
+			schematest.WithProperty(name, str())(s)
+		}
+		return s
+	}
+	domainOfEmail := func(s string) string { return s[strings.LastIndex(s, "@")+1:] }
+
+	t.Run("website wins over domain and company in every order", func(t *testing.T) {
+		orders := [][]string{
+			{"email", "website", "domain", "company"},
+			{"website", "email", "domain", "company"},
+			{"company", "domain", "website", "email"},
+			{"company", "email", "domain", "website"},
+		}
+		for _, order := range orders {
+			t.Run(strings.Join(order, ","), func(t *testing.T) {
+				for seed := int64(1); seed <= 10; seed++ {
+					Seed(seed)
+					v, err := New(NewRequest(nil, build(order...), nil))
+					require.NoError(t, err)
+					obj := v.(map[string]any)
+					require.Equal(t, obj["website"], domainOfEmail(obj["email"].(string)), "%v", obj)
+				}
+			})
+		}
+	})
+
+	t.Run("domain wins over company", func(t *testing.T) {
+		for _, order := range [][]string{{"email", "company", "domain"}, {"domain", "company", "email"}} {
+			Seed(1)
+			v, err := New(NewRequest(nil, build(order...), nil))
+			require.NoError(t, err)
+			obj := v.(map[string]any)
+			require.Equal(t, obj["domain"], domainOfEmail(obj["email"].(string)), "%v", obj)
+		}
+	})
+
+	t.Run("company gives the domain, email listed first", func(t *testing.T) {
+		for seed := int64(1); seed <= 10; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, build("email", "company"), nil))
+			require.NoError(t, err)
+			obj := v.(map[string]any)
+			domain := domainFromCompany(obj["company"].(string))
+			require.Equal(t, domain, domainOfEmail(obj["email"].(string)), "%v", obj)
+		}
+	})
+
+	t.Run("organization and the name of a company give the domain", func(t *testing.T) {
+		for _, name := range []string{"organization", "companyName", "organizationName"} {
+			Seed(1)
+			v, err := New(NewRequest(nil, build("email", name), nil))
+			require.NoError(t, err)
+			obj := v.(map[string]any)
+			require.Equal(t, domainFromCompany(obj[name].(string)), domainOfEmail(obj["email"].(string)), "%v", obj)
+		}
+	})
+
+	t.Run("name, email and company sort without a circular dependency", func(t *testing.T) {
+		Seed(1)
+		v, err := New(NewRequest(nil, build("name", "email", "company"), nil))
+		require.NoError(t, err)
+		obj := v.(map[string]any)
+		require.Equal(t, domainFromCompany(obj["company"].(string)), domainOfEmail(obj["email"].(string)), "%v", obj)
+	})
+
+	t.Run("email with names and a company", func(t *testing.T) {
+		Seed(1)
+		v, err := New(NewRequest(nil, build("email", "firstName", "lastName", "company"), nil))
+		require.NoError(t, err)
+		obj := v.(map[string]any)
+		require.Equal(t,
+			strings.ToLower(obj["firstName"].(string))+"."+strings.ToLower(obj["lastName"].(string))+"@"+domainFromCompany(obj["company"].(string)),
+			obj["email"])
+	})
+
+	t.Run("nested email uses the company of the parent", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("company", str()),
+			schematest.WithProperty("contact", build("email")),
+			schematest.WithRequired("company", "contact"),
+		)
+		for seed := int64(1); seed <= 10; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			obj := v.(map[string]any)
+			email := obj["contact"].(map[string]any)["email"].(string)
+			require.Equal(t, domainFromCompany(obj["company"].(string)), domainOfEmail(email), "%v", obj)
+		}
+	})
+
+	t.Run("email without a source is a valid address", func(t *testing.T) {
+		Seed(1)
+		v, err := New(NewRequest(nil, build("email"), nil))
+		require.NoError(t, err)
+		_, err = mail.ParseAddress(v.(map[string]any)["email"].(string))
+		require.NoError(t, err)
+	})
 }

@@ -93,7 +93,7 @@ func TestApp_AddHttp(t *testing.T) {
 					openapitest.NewConfig("3.0", openapitest.WithInfo("foo", "", "")),
 				))
 
-				w, err := app.Http.Webhook("foo", common.WebhookArgs{})
+				w, _, err := app.Http.Webhook("foo", common.WebhookArgs{})
 				require.EqualError(t, err, "webhook not found: foo")
 				require.Nil(t, w)
 			},
@@ -108,7 +108,7 @@ func TestApp_AddHttp(t *testing.T) {
 					),
 				))
 
-				w, err := app.Http.Webhook("foo", common.WebhookArgs{})
+				w, _, err := app.Http.Webhook("foo", common.WebhookArgs{})
 				require.NoError(t, err)
 				require.NotNil(t, w)
 			},
@@ -129,9 +129,50 @@ func TestApp_AddHttp(t *testing.T) {
 					),
 				))
 
-				w, err := app.Http.Webhook("foo", common.WebhookArgs{})
+				w, _, err := app.Http.Webhook("foo", common.WebhookArgs{})
 				require.EqualError(t, err, "ambiguous webhook 'foo': use args.api to refine")
 				require.Nil(t, w)
+			},
+		},
+		{
+			name: "webhook found without api returns the name of its api",
+			test: func(t *testing.T, app *runtime.App) {
+				app.Http.Add(newConfig(
+					openapitest.NewConfig("3.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithWebhook("x"),
+					),
+				))
+
+				_, api, err := app.Http.Webhook("x", common.WebhookArgs{})
+				require.NoError(t, err)
+				require.Equal(t, "foo", api)
+			},
+		},
+		{
+			name: "webhook found with api returns the name of its api",
+			test: func(t *testing.T, app *runtime.App) {
+				app.Http.Add(newConfig(
+					openapitest.NewConfig("3.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithWebhook("x"),
+					),
+				))
+
+				_, api, err := app.Http.Webhook("x", common.WebhookArgs{Api: "foo"})
+				require.NoError(t, err)
+				require.Equal(t, "foo", api)
+			},
+		},
+		{
+			name: "event store for webhook available",
+			test: func(t *testing.T, app *runtime.App) {
+				app.Http.Add(newConfig(openapitest.NewConfig("3.0", openapitest.WithInfo("foo", "", ""),
+					openapitest.WithWebhook("newPet"))))
+
+				traits := events.NewTraits().WithNamespace("http").WithName("foo").With("webhook", "newPet").With("method", "POST")
+				err := app.Events.Push(&eventstest.Event{Name: "bar"}, traits)
+				require.NoError(t, err, "event store should be available")
 			},
 		},
 		{
@@ -144,7 +185,7 @@ func TestApp_AddHttp(t *testing.T) {
 				app.Http.Add(file)
 				app.Http.Remove(file)
 
-				w, err := app.Http.Webhook("x", common.WebhookArgs{Api: "foo"})
+				w, _, err := app.Http.Webhook("x", common.WebhookArgs{Api: "foo"})
 				require.EqualError(t, err, "api not found: foo")
 				require.Nil(t, w)
 			},
@@ -156,7 +197,7 @@ func TestApp_AddHttp(t *testing.T) {
 
 				var w *openapi.Path
 				var err error
-				require.NotPanics(t, func() { w, err = app.Http.Webhook("x", common.WebhookArgs{}) })
+				require.NotPanics(t, func() { w, _, err = app.Http.Webhook("x", common.WebhookArgs{}) })
 				require.EqualError(t, err, "webhook not found: x")
 				require.Nil(t, w)
 			},
@@ -166,7 +207,7 @@ func TestApp_AddHttp(t *testing.T) {
 			test: func(t *testing.T, app *runtime.App) {
 				app.Http.Set("foo", runtime.NewHttpInfo(nil))
 
-				w, err := app.Http.Webhook("x", common.WebhookArgs{Api: "foo"})
+				w, _, err := app.Http.Webhook("x", common.WebhookArgs{Api: "foo"})
 				require.EqualError(t, err, "api not found: foo")
 				require.Nil(t, w)
 			},
@@ -187,7 +228,7 @@ func TestApp_AddHttp(t *testing.T) {
 					),
 				))
 
-				w, err := app.Http.Webhook("foo", common.WebhookArgs{Api: "foo"})
+				w, _, err := app.Http.Webhook("foo", common.WebhookArgs{Api: "foo"})
 				require.NoError(t, err)
 				require.NotNil(t, w)
 				require.NotNil(t, w.Get)
@@ -202,6 +243,24 @@ func TestApp_AddHttp(t *testing.T) {
 			tc.test(t, app)
 		})
 	}
+}
+
+func TestApp_AddHttp_WebhookEventStore(t *testing.T) {
+	cfg := &static.Config{Event: static.Event{Store: map[string]static.Store{"default": {Size: 2}}}}
+	app := runtime.New(cfg, &dynamictest.Reader{})
+	app.Http.Add(newConfig(openapitest.NewConfig("3.0", openapitest.WithInfo("foo", "", ""),
+		openapitest.WithWebhook("newPet"))))
+	api := events.NewTraits().WithNamespace("http").WithName("foo")
+	webhook := events.NewTraits().WithNamespace("http").WithName("foo").With("webhook", "newPet")
+
+	require.NoError(t, app.Events.Push(&eventstest.Event{Name: "incoming"}, api))
+	for range 3 {
+		require.NoError(t, app.Events.Push(&eventstest.Event{Name: "webhook"}, webhook))
+	}
+
+	require.Len(t, app.Events.GetEvents(webhook), 2, "webhook store keeps its own size")
+	all := app.Events.GetEvents(events.NewTraits().WithNamespace("http").WithName("foo"))
+	require.Len(t, all, 3, "incoming event is still there")
 }
 
 func TestApp_AddHttp_Patching(t *testing.T) {
@@ -701,8 +760,8 @@ func TestHttpStore_ConcurrentAccess(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := 0; i < 200; i++ {
-				_, _ = app.Http.Webhook("unknown", common.WebhookArgs{})
-				_, _ = app.Http.Webhook("unknown", common.WebhookArgs{Api: "foo"})
+				_, _, _ = app.Http.Webhook("unknown", common.WebhookArgs{})
+				_, _, _ = app.Http.Webhook("unknown", common.WebhookArgs{Api: "foo"})
 			}
 		}()
 		wg.Wait()

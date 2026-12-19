@@ -35,3 +35,20 @@ export class MqttRequestLogModel extends LogModel<never> {
         return row.getByRole('cell').last()
     }
 }
+
+// The Config tab of an MQTT topic: its operations and the schema tabs of the selected message.
+export class MqttTopicConfigModel {
+    readonly configTab: Locator
+    readonly operations: Locator
+    readonly messageTabs: Locator
+    readonly bindingsTab: Locator
+    readonly bindings: Locator
+
+    constructor(page: Page) {
+        this.configTab = page.getByRole('tab', { name: 'Config', exact: true })
+        this.operations = page.getByRole('table', { name: 'Operations' })
+        this.messageTabs = page.getByRole('tabpanel', { name: 'Config' }).locator('.nav-pills').getByRole('tab')
+        this.bindingsTab = page.getByRole('tab', { name: /Bindings$/ })
+        this.bindings = page.getByRole('table', { name: 'Message Bindings' })
+    }
+}

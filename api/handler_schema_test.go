@@ -452,7 +452,7 @@ func TestHandler_Schema_Example(t *testing.T) {
 						assert.Equal(t, "application/json", m["contentType"])
 						b, err := base64.StdEncoding.DecodeString(m["value"].(string))
 						assert.NoError(t, err)
-						assert.Equal(t, `{"category":"Biography","description":"Publish a changelog entry for the day.","features":"gnVbyxlsTI5","id":"712bb33a-15d8-4f03-bf67-0454bb6697ec","keywords":"AQyBy","name":"Jet","price":170469.93,"url":"https://www.leadworld-class.com/open-source"}`, string(b))
+						assert.Equal(t, `{"category":"Biography","description":"Publish a changelog entry for the day.","features":"gnVbyxlsTI5","id":"712bb33a-15d8-4f03-bf67-0454bb6697ec","keywords":"AQyBy","name":"Jet","price":585.46,"url":"https://www.leadworld-class.com/open-source"}`, string(b))
 					}),
 				)
 			},

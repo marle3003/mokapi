@@ -1,6 +1,6 @@
 ---
 title: encoding( value, [encoding] )
-description: Returns marshalled string representation of value
+description: Use marshal() in a Mokapi script to convert a JavaScript value into a string, for example JSON or XML, using a given content type.
 ---
 # marshal( value, [encoding] )
 

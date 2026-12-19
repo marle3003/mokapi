@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
@@ -62,6 +64,83 @@ info:
 `,
 			test: func(t *testing.T, _ *openapi.Config, err error) {
 				require.NoError(t, err)
+			},
+		},
+		{
+			name: "supported patch version 3.1.2",
+			data: `
+openapi: 3.1.2
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "supported patch version 3.2.1",
+			data: `
+openapi: 3.2.1
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "unknown patch version 3.2.7",
+			data: `
+openapi: 3.2.7
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "unknown patch version 3.0.9",
+			data: `
+openapi: 3.0.9
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "unknown patch version 3.1.0-rc0",
+			data: `
+openapi: 3.1.0-rc0
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.NoError(t, err)
+			},
+		},
+		{
+			name: "unknown minor or major version 3.3.0",
+			data: `
+openapi: 3.3.0
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.EqualError(t, err, "not supported version: 3.3.0")
+			},
+		},
+		{
+			name: "unknown minor or major version 4.0.0",
+			data: `
+openapi: 4.0.0
+info:
+  title: foo
+`,
+			test: func(t *testing.T, _ *openapi.Config, err error) {
+				require.EqualError(t, err, "not supported version: 4.0.0")
 			},
 		},
 		{
@@ -1261,3 +1340,59 @@ components:
       in: header
 
 `
+
+func TestConfig_Validate_WebhooksVersion(t *testing.T) {
+	testcases := []struct {
+		name     string
+		data     string
+		warnings []string
+	}{
+		{
+			name: "3.0 with webhooks",
+			data: `
+openapi: 3.0.3
+info:
+  title: Petstore
+webhooks:
+  newPet: {}
+`,
+			warnings: []string{"webhooks are not supported in OpenAPI 3.0.x, use 3.1 or later: 'Petstore'"},
+		},
+		{
+			name: "3.1 with webhooks",
+			data: `
+openapi: 3.1.0
+info:
+  title: Petstore
+webhooks:
+  newPet: {}
+`,
+		},
+		{
+			name: "3.0 without webhooks",
+			data: `
+openapi: 3.0.3
+info:
+  title: Petstore
+`,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			hook := test.NewGlobal()
+			c := &openapi.Config{}
+			require.NoError(t, yaml.Unmarshal([]byte(tc.data), c))
+
+			require.NoError(t, c.Validate())
+
+			var warnings []string
+			for _, entry := range hook.AllEntries() {
+				if entry.Level == logrus.WarnLevel {
+					warnings = append(warnings, entry.Message)
+				}
+			}
+			require.Equal(t, tc.warnings, warnings)
+		})
+	}
+}

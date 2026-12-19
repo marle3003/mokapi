@@ -22,14 +22,14 @@ func TestGenerator(t *testing.T) {
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
 				require.Equal(t, map[string]any{
-					"address":   "2824 North Walkborough, Plano, California 22554",
-					"city":      "Plano",
-					"country":   "Brazil",
-					"latitude":  17.057939,
-					"longitude": 30.125984,
-					"state":     "California",
-					"street":    "2824 North Walkborough",
-					"zip":       "22554",
+					"address":   "42 Lakeshore Road, Ottawa ON K1P 1J1",
+					"city":      "Ottawa",
+					"country":   "Canada",
+					"latitude":  44.406442,
+					"longitude": -127.529695,
+					"state":     "Ontario",
+					"street":    "42 Lakeshore Road",
+					"zip":       "K1P 1J1",
 				}, v)
 			},
 		},

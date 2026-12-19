@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useMeta } from '@/composables/meta'
+import { landingPages } from '@/composables/landing-pages'
 import Footer from '@/components/Footer.vue'
 import { ref } from 'vue'
 import { isValidImage } from '@/composables/image-dialog'
 import ImageDialog from '@/components/ImageDialog.vue'
 
 const title = `Mock Kafka Topics from AsyncAPI | Mokapi`
-const description = `Mock Kafka topics from AsyncAPI specs. Test event-driven systems with realistic messages without waiting for real producers.`
+const { description } = landingPages.kafka
 useMeta(title, description, "https://mokapi.io/kafka")
 
 const image = ref<HTMLImageElement | undefined>();
@@ -30,12 +31,12 @@ function showImage(evt: MouseEvent) {
           <div class="col-12 col-lg-6 px-0">
             <h1>Mock Kafka Topics with AsyncAPI</h1>
             <div class="badge-list mb-3" role="navigation" aria-label="API type navigation">
-              <a href="/http"><span class="badge bg-secondary" aria-label="Go to HTTP API page">HTTP</span></a>
-              <span class="badge bg-primary" aria-current="page" aria-label="You are currently on the Kafka API page">Kafka</span>
-              <a href="/mqtt"><span class="badge bg-secondary" aria-label="Go to MQTT API page">MQTT</span></a>
-              <a href="/websocket"><span class="badge bg-secondary" aria-label="Go to WebSocket API page">WebSocket</span></a>
-              <a href="/ldap"><span class="badge bg-secondary" aria-label="Go to LDAP API page">LDAP</span></a>
-              <a href="/mail"><span class="badge bg-secondary" aria-label="Go to Email API page">Email</span></a>
+              <a href="/http"><span class="badge bg-secondary">HTTP</span></a>
+              <a href="/kafka" aria-current="page"><span class="badge bg-primary">Kafka</span></a>
+              <a href="/mqtt"><span class="badge bg-secondary">MQTT</span></a>
+              <a href="/websocket"><span class="badge bg-secondary">WebSocket</span></a>
+              <a href="/ldap"><span class="badge bg-secondary">LDAP</span></a>
+              <a href="/mail"><span class="badge bg-secondary">Email</span></a>
             </div>
             <p class="lead description">
               Simulate Kafka topics and messages without running a Kafka cluster.
@@ -55,7 +56,7 @@ function showImage(evt: MouseEvent) {
             </p>
           </div>
           <div class="col-12 col-lg-5">
-            <img src="/logo.svg" alt="Mokapi API Mock Tool" class="mx-auto d-block no-dialog" />
+            <img src="/logo.png" alt="Mokapi API Mock Tool" class="mx-auto d-block no-dialog" />
           </div>
           <div class="col-12 d-block d-md-none">
             <p style="margin-top: 2rem;">
@@ -215,7 +216,7 @@ function showImage(evt: MouseEvent) {
 
         <img
           src="/kafka-dashboard.png"
-          alt="Mokapi dashboard showing Kafka topics, messages, and consumer groups"
+          alt="Mokapi dashboard showing the Kafka message log with the details of an opened message"
           class="img-fluid shadow rounded"
         />
       </div>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref, inject, computed, watch, defineAsyncComponent } from 'vue';
+import { onMounted, onUnmounted, ref, inject, computed, watch, defineAsyncComponent } from 'vue';
 import { useRoute } from 'vue-router';
 import { useMarkdown } from '@/composables/markdown'
-import { getLoadedMarkdown, loadMarkdown } from '@/composables/docs-content'
-import { useMeta } from '@/composables/meta'
+import { getLastModified, getLoadedMarkdown, getRelatedCatalog, loadMarkdown } from '@/composables/docs-content'
+import { removeArticleMeta, removeStructuredData, useArticleMeta, useMeta, useStructuredData } from '@/composables/meta'
+import { articleNode, author, breadcrumbNode, graph, toDay } from '@/composables/structured-data'
 import PageNotFound from './PageNotFound.vue';
 import KofiLink from '@/components/KofiLink.vue'
 import type { Modal } from 'bootstrap'
@@ -11,6 +12,8 @@ import { loadModal } from '@/composables/bootstrap-modal'
 import { useFileResolver } from '@/composables/file-resolver';
 import DocNav from '@/components/docs/DocNav.vue';
 import DocToc from '@/components/docs/DocToc.vue';
+import RelatedLinks from '@/components/docs/RelatedLinks.vue'
+import { relatedCardsOf } from '@/composables/related-links'
 import { copyCode, selectCode } from '@/composables/code-block'
 
 // The footer (merch shop, landing pages) is not part of the dashboard build
@@ -75,6 +78,12 @@ const showNavigation = computed(() => {
   return !current.value.index?.hideNavigation
 })
 
+// The block is part of the website, the dashboard build has neither the resources nor the catalog.
+const relatedCards = computed(() =>
+  import.meta.env.VITE_WEBSITE === 'true' && data.value?.content && current.value
+    ? relatedCardsOf(current.value, metadata.value, nav, getRelatedCatalog())
+    : [])
+
 // the column right of the content needs two entries to be an overview
 const showToc = computed(() => showNavigation.value && !component.value && headings.value.length >= 2)
 
@@ -99,9 +108,33 @@ watch([current, metadata], () => {
     }
     if (metadata.value) {
       useMeta(title, metadata.value.description, getCanonicalUrl(current.value), metadata.value.image)
+      useStructuredDataOf(current.value, metadata.value, breadcrumb.value)
     }
+  } else {
+    removeArticleMeta()
+    removeStructuredData()
   }
 }, { immediate: true })
+
+// The next page sets its own head tags, a landing page has no structured data.
+onUnmounted(() => {
+  removeArticleMeta()
+  removeStructuredData()
+})
+
+// Blogs and tutorials are articles, every page with a trail gets a breadcrumb.
+function useStructuredDataOf(entry: DocEntry, meta: DocMeta, trail: DocEntry[]) {
+  const modified = entry.source ? getLastModified(entry.source) : undefined
+  const article = modified && meta.date
+    ? articleNode({ path: entry.path ?? '', title: meta.title || entry.label, description: meta.description, published: meta.date, modified, image: meta.image })
+    : undefined
+  if (modified && meta.date && article) {
+    useArticleMeta({ published: toDay(meta.date), modified, author: author.name })
+  } else {
+    removeArticleMeta()
+  }
+  useStructuredData(graph(...(article ? [article] : []), breadcrumbNode(trail)))
+}
 
 function getCanonicalUrl(entry: DocEntry) {
   if (entry.canonical) {
@@ -152,6 +185,7 @@ function isLast(breadcrumb: DocEntry[], index: number) {
         <div v-if="data?.content" v-html="data.content" class="content" @click="onContentClick" @dblclick="selectCode"></div>
         <div v-else-if="component" class="content"><component :is="component" /></div>
         <page-not-found v-else-if="!loading" />
+        <RelatedLinks v-if="relatedCards.length" :cards="relatedCards" />
       </div>
     </div>
     <aside class="d-none d-xxl-block toc" v-if="showToc">
@@ -179,14 +213,16 @@ function isLast(breadcrumb: DocEntry[], index: number) {
 <style>
 main.has-sidebar {
   display: grid;
-  grid-template-columns: 290px auto;
+  grid-template-columns: 290px minmax(0, 1fr);
   grid-template-areas: "sd doc";
 }
 main.resources {
+  width: 100%;
   margin-inline: auto;
   max-width: 1200px;
 }
 main.resource-article {
+  width: 100%;
   margin-inline: auto;
   max-width: 750px;
 }
@@ -202,7 +238,9 @@ main.resource-article {
 }
 .doc-main {
   grid-area: doc;
+  width: auto;
   margin-left: 1rem;
+  margin-right: 0;
   padding-top: calc(1.5rem + var(--promo-height));
   padding-bottom: 3rem;
 }
@@ -366,7 +404,7 @@ pre {
 @media only screen and (max-width: 767.98px)  {
   main.has-sidebar {
     display: grid;
-    grid-template-columns: auto;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "doc";
   }
 

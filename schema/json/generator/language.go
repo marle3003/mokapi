@@ -11,6 +11,12 @@ func languages() []*Node {
 			Attributes: []string{"language"},
 			Fake:       fakeLanguage,
 		},
+		{
+			Name:       "locale",
+			Attributes: []string{"locale"},
+			DependsOn:  []string{locationKey},
+			Fake:       fakeLocale,
+		},
 	}
 }
 
@@ -31,4 +37,10 @@ func fakeLanguage(r *Request) (any, error) {
 		}
 	}
 	return gofakeit.LanguageAbbreviation(), nil
+}
+
+// fakeLocale returns a BCP 47 tag of the country of the record, e.g. de-CH. It is not tied to
+// the language node, which gives a plain language code.
+func fakeLocale(r *Request) (any, error) {
+	return fakeOneOfCountry(r, func(c *country) []string { return c.locales })
 }

@@ -3,12 +3,14 @@ package store_test
 import (
 	"mokapi/engine/common"
 	"mokapi/mqtt"
+	"mokapi/providers/asyncapi3"
 	"mokapi/providers/asyncapi3/asyncapi3test"
 	"mokapi/providers/asyncapi3/mqtt/store"
 	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
 	"mokapi/runtime/monitor"
 	"mokapi/schema/json/schema/schematest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -130,4 +132,298 @@ func TestPublish_ValueChangedByHandlerWithSkipValidation(t *testing.T) {
 
 	topic, _ := s.Topic("foo")
 	require.Equal(t, `unknown`, string(topic.Retained.Data))
+}
+
+// propertiesEmitter records the event it received and lets a handler change it.
+type propertiesEmitter struct {
+	common.EventEmitter
+	received *common.MqttMessageEvent
+	change   func(evt *common.MqttMessageEvent)
+}
+
+func (e *propertiesEmitter) EmitMqtt(evt *common.MqttMessageEvent) []*common.Action {
+	copied := *evt
+	e.received = &copied
+	if e.change != nil {
+		e.change(evt)
+	}
+	return []*common.Action{{}}
+}
+
+func newPropertiesTestStore(emitter common.EventEmitter) *store.Store {
+	return store.New(asyncapi3test.NewConfig(
+		asyncapi3test.WithInfo("test-server", "", ""),
+		asyncapi3test.WithChannel("foo", asyncapi3test.WithMessage("msg")),
+	), emitter, &eventstest.Handler{}, monitor.NewMqtt())
+}
+
+func uint32Ptr(v uint32) *uint32 { return &v }
+
+func TestPublish_EventHasQoSAndProperties(t *testing.T) {
+	emitter := &propertiesEmitter{}
+	s := newPropertiesTestStore(emitter)
+	defer s.Close()
+
+	_, err := s.Publish(&mqtt.PublishRequest{
+		Topic: "foo",
+		Data:  []byte(`on`),
+		Properties: mqtt.PublishProperties{
+			ContentType:           "text/plain",
+			ResponseTopic:         "reply/1",
+			CorrelationData:       []byte("abc"),
+			MessageExpiryInterval: uint32Ptr(60),
+		},
+	}, store.PublishArgs{QoS: 1})
+	require.NoError(t, err)
+
+	evt := emitter.received
+	require.Equal(t, byte(1), evt.QoS)
+	require.Equal(t, "text/plain", evt.ContentType)
+	require.Equal(t, "reply/1", evt.ResponseTopic)
+	require.Equal(t, "abc", evt.CorrelationData)
+	require.Equal(t, uint32(60), *evt.MessageExpiryInterval)
+}
+
+func TestPublish_EventWithoutProperties(t *testing.T) {
+	emitter := &propertiesEmitter{}
+	s := newPropertiesTestStore(emitter)
+	defer s.Close()
+
+	_, err := s.Publish(&mqtt.PublishRequest{Topic: "foo", Data: []byte(`on`)}, store.PublishArgs{})
+	require.NoError(t, err)
+
+	evt := emitter.received
+	require.Empty(t, evt.ContentType)
+	require.Empty(t, evt.ResponseTopic)
+	require.Empty(t, evt.CorrelationData)
+	require.Nil(t, evt.MessageExpiryInterval)
+}
+
+func TestPublish_PropertiesChangedByHandler(t *testing.T) {
+	original := uint32(60)
+	req := &mqtt.PublishRequest{
+		Topic: "foo",
+		Data:  []byte(`on`),
+		Properties: mqtt.PublishProperties{
+			ContentType:           "text/plain",
+			ResponseTopic:         "reply/1",
+			CorrelationData:       []byte("abc"),
+			MessageExpiryInterval: &original,
+		},
+	}
+	emitter := &propertiesEmitter{change: func(evt *common.MqttMessageEvent) {
+		evt.ContentType = "application/json"
+		evt.ResponseTopic = "reply/2"
+		evt.CorrelationData = "xyz"
+		evt.MessageExpiryInterval = uint32Ptr(10)
+		evt.QoS = 2
+	}}
+	s := newPropertiesTestStore(emitter)
+	defer s.Close()
+
+	_, err := s.Publish(req, store.PublishArgs{QoS: 1, Retain: true})
+	require.NoError(t, err)
+
+	topic, _ := s.Topic("foo")
+	msg := topic.Retained
+	require.Equal(t, "application/json", msg.Properties.ContentType)
+	require.Equal(t, "reply/2", msg.Properties.ResponseTopic)
+	require.Equal(t, []byte("xyz"), msg.Properties.CorrelationData)
+	require.Equal(t, uint32(10), *msg.Properties.MessageExpiryInterval)
+	require.Equal(t, byte(1), msg.QoS, "QoS is not written back")
+
+	require.Equal(t, "text/plain", req.Properties.ContentType, "request is not modified")
+	require.Equal(t, uint32(60), original, "request is not modified")
+}
+
+func TestPublish_PropertiesRemovedByHandler(t *testing.T) {
+	emitter := &propertiesEmitter{change: func(evt *common.MqttMessageEvent) {
+		evt.ContentType = ""
+		evt.ResponseTopic = ""
+		evt.CorrelationData = ""
+		evt.MessageExpiryInterval = nil
+	}}
+	s := newPropertiesTestStore(emitter)
+	defer s.Close()
+
+	_, err := s.Publish(&mqtt.PublishRequest{
+		Topic: "foo",
+		Data:  []byte(`on`),
+		Properties: mqtt.PublishProperties{
+			ContentType:           "text/plain",
+			ResponseTopic:         "reply/1",
+			CorrelationData:       []byte("abc"),
+			MessageExpiryInterval: uint32Ptr(60),
+		},
+	}, store.PublishArgs{Retain: true})
+	require.NoError(t, err)
+
+	topic, _ := s.Topic("foo")
+	p := topic.Retained.Properties
+	require.Empty(t, p.ContentType)
+	require.Empty(t, p.ResponseTopic)
+	require.Empty(t, p.CorrelationData)
+	require.Nil(t, p.MessageExpiryInterval)
+}
+
+func TestPublish_NonUtf8CorrelationDataUnchangedByHandler(t *testing.T) {
+	binary := []byte{0xff, 0xfe, 0x00}
+	s := newPropertiesTestStore(&keepValueEmitter{})
+	defer s.Close()
+
+	_, err := s.Publish(&mqtt.PublishRequest{
+		Topic:      "foo",
+		Data:       []byte(`on`),
+		Properties: mqtt.PublishProperties{CorrelationData: binary},
+	}, store.PublishArgs{Retain: true})
+	require.NoError(t, err)
+
+	topic, _ := s.Topic("foo")
+	require.Equal(t, binary, topic.Retained.Properties.CorrelationData)
+}
+
+// newBoundStore has the topic "foo" (string payload) whose operation allows QoS 1 at most and no
+// retain. The emitter counts the handler calls.
+func newBoundStore(emitter common.EventEmitter, eh events.Handler) *store.Store {
+	cfg := asyncapi3test.NewConfig(
+		asyncapi3test.WithInfo("test-server", "", ""),
+		asyncapi3test.WithChannel("foo", asyncapi3test.WithMessage("msg", asyncapi3test.WithPayload(schematest.New("string")))),
+	)
+	qos, retain := 1, false
+	cfg.Operations = map[string]*asyncapi3.OperationRef{
+		"publishFoo": {Value: &asyncapi3.Operation{
+			Action:   "send",
+			Channel:  &asyncapi3.ChannelRef{Value: cfg.Channels["foo"].Value},
+			Bindings: &asyncapi3.OperationBindings{Mqtt: asyncapi3.MqttOperationBindings{Qos: &qos, Retain: &retain}},
+		}},
+	}
+	return store.New(cfg, emitter, eh, monitor.NewMqtt())
+}
+
+type countingEmitter struct {
+	common.EventEmitter
+	calls  atomic.Int32
+	change func(evt *common.MqttMessageEvent)
+}
+
+func (e *countingEmitter) EmitMqtt(evt *common.MqttMessageEvent) []*common.Action {
+	e.calls.Add(1)
+	if e.change == nil {
+		return nil
+	}
+	e.change(evt)
+	return []*common.Action{{}}
+}
+
+func TestPublish_RejectedByBindingRunsNoHandler(t *testing.T) {
+	eh := &eventstest.Handler{}
+	emitter := &countingEmitter{}
+	s := newBoundStore(emitter, eh)
+	defer s.Close()
+	publisher := newClient("publisher", s)
+	defer publisher.close()
+	publisher.clientCtx.ProtocolVersion = 5
+	publisher.connect()
+
+	rr := publisher.send(&mqtt.Message{
+		Header:  &mqtt.Header{QoS: 2, Retain: true},
+		Payload: &mqtt.PublishRequest{MessageId: 7, Topic: "foo", Data: []byte("on")},
+		Context: publisher.ctx,
+	})
+
+	require.Equal(t, mqtt.PUBREC, rr.Message.Header.Type, "QoS 2 is answered with PUBREC")
+	res := rr.Message.Payload.(*mqtt.PublishResponse)
+	require.Equal(t, mqtt.ImplementationSpecificError, res.ReasonCode)
+	require.Equal(t, "qos 2 exceeds binding qos 1 of operation publishFoo", res.Properties.ReasonString())
+	require.Zero(t, emitter.calls.Load(), "handler must not run")
+	topic, _ := s.Topic("foo")
+	require.Nil(t, topic.Retained)
+
+	evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt").With("type", "message"))
+	require.Len(t, evts, 1)
+	entry := evts[0].Data.(*store.LogMessage)
+	require.Equal(t, "qos 2 exceeds binding qos 1 of operation publishFoo", entry.Error)
+	require.Equal(t, "msg", entry.MessageId)
+	require.Equal(t, "on", entry.Message.Value)
+	require.Empty(t, entry.Actions)
+}
+
+func TestPublish_RejectedForMqtt311GetsNoAck(t *testing.T) {
+	s := newBoundStore(&countingEmitter{}, &eventstest.Handler{})
+	defer s.Close()
+	publisher := newClient("publisher", s)
+	defer publisher.close()
+	publisher.clientCtx.ProtocolVersion = 4
+	publisher.connect()
+
+	rr := publisher.send(&mqtt.Message{
+		Header:  &mqtt.Header{QoS: 2},
+		Payload: &mqtt.PublishRequest{MessageId: 7, Topic: "foo", Data: []byte("on")},
+		Context: publisher.ctx,
+	})
+	require.Nil(t, rr.Message)
+
+	rr = publisher.send(&mqtt.Message{
+		Header:  &mqtt.Header{QoS: 1},
+		Payload: &mqtt.PublishRequest{MessageId: 8, Topic: "foo", Data: []byte("on")},
+		Context: publisher.ctx,
+	})
+	require.Equal(t, mqtt.PublishSuccess, rr.Message.Payload.(*mqtt.PublishResponse).ReasonCode, "accepted messages are acknowledged")
+}
+
+func TestPublish_ChangeByHandlerIsNotCheckedAgainstBindings(t *testing.T) {
+	emitter := &countingEmitter{change: func(evt *common.MqttMessageEvent) {
+		evt.Retain = true
+		evt.QoS = 2
+	}}
+	s := newBoundStore(emitter, &eventstest.Handler{})
+	defer s.Close()
+
+	reason, err := s.Publish(&mqtt.PublishRequest{Topic: "foo", Data: []byte("on")}, store.PublishArgs{QoS: 1})
+
+	require.NoError(t, err)
+	require.Equal(t, mqtt.PublishSuccess, reason)
+	topic, _ := s.Topic("foo")
+	require.NotNil(t, topic.Retained)
+}
+
+func TestPublish_SchemaErrorAfterHandlerIsRejectedAndLogged(t *testing.T) {
+	eh := &eventstest.Handler{}
+	s := newStringTopicStore(changeValue(`unknown`), eh)
+	defer s.Close()
+	publisher := newClient("publisher", s)
+	defer publisher.close()
+	publisher.clientCtx.ProtocolVersion = 5
+	publisher.connect()
+
+	rr := publisher.send(&mqtt.Message{
+		Header:  &mqtt.Header{QoS: 1},
+		Payload: &mqtt.PublishRequest{MessageId: 7, Topic: "foo", Data: []byte("on")},
+		Context: publisher.ctx,
+	})
+
+	require.Equal(t, mqtt.PayloadFormatInvalid, rr.Message.Payload.(*mqtt.PublishResponse).ReasonCode)
+	evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt").With("type", "message"))
+	require.Len(t, evts, 1)
+	entry := evts[0].Data.(*store.LogMessage)
+	require.NotEmpty(t, entry.Error)
+	require.Equal(t, "unknown", entry.Message.Value, "the value the handler produced")
+	topic, _ := s.Topic("foo")
+	require.Nil(t, topic.Retained)
+}
+
+func TestPublish_NoAckForQoS0Rejection(t *testing.T) {
+	s := newBoundStore(&countingEmitter{}, &eventstest.Handler{})
+	defer s.Close()
+	publisher := newClient("publisher", s)
+	defer publisher.close()
+	publisher.clientCtx.ProtocolVersion = 5
+	publisher.connect()
+
+	rr := publisher.send(&mqtt.Message{
+		Header:  &mqtt.Header{QoS: 0, Retain: true},
+		Payload: &mqtt.PublishRequest{Topic: "foo", Data: []byte("on")},
+		Context: publisher.ctx,
+	})
+	require.Nil(t, rr.Message)
 }

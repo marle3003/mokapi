@@ -1,6 +1,6 @@
 ---
 title: date ( [args] )
-description: Returns a textual representation of the date.
+description: Use date() in a Mokapi script to get the current time or a given timestamp as a formatted string, with a custom layout that defaults to RFC3339.
 ---
 # date ( [args] )
 

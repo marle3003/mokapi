@@ -5,6 +5,7 @@ import (
 	"mokapi/config/dynamic"
 	"mokapi/media"
 	"mokapi/providers/asyncapi3"
+	openapi "mokapi/providers/openapi/schema"
 	avro "mokapi/schema/avro/schema"
 	"mokapi/schema/json/schema"
 	"testing"
@@ -107,4 +108,77 @@ func TestSchemaRef_Marshal_AvroRef(t *testing.T) {
 	b, err := ref.Marshal("foo", media.ParseContentType("avro/binary"))
 	require.NoError(t, err)
 	require.Equal(t, []byte{6, 'f', 'o', 'o'}, b)
+}
+
+type unsupportedSchema struct{}
+
+func (unsupportedSchema) Parse(*dynamic.Config, dynamic.Reader) error { return nil }
+
+func TestSchemaRef_JsonSchema(t *testing.T) {
+	jsonString := &schema.Schema{Type: schema.Types{"string"}}
+
+	testcases := []struct {
+		name string
+		ref  *asyncapi3.SchemaRef
+		test func(t *testing.T, s *schema.Schema, err error)
+	}{
+		{
+			name: "nil reference is an empty schema",
+			ref:  nil,
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, &schema.Schema{}, s)
+			},
+		},
+		{
+			name: "missing value is an empty schema",
+			ref:  &asyncapi3.SchemaRef{},
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, &schema.Schema{}, s)
+			},
+		},
+		{
+			name: "json schema is returned as is",
+			ref:  &asyncapi3.SchemaRef{Value: jsonString},
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Same(t, jsonString, s)
+			},
+		},
+		{
+			name: "openapi schema is converted",
+			ref: &asyncapi3.SchemaRef{Value: &asyncapi3.MultiSchemaFormat{
+				Format: "application/vnd.oai.openapi;version=3.0.0",
+				Schema: &asyncapi3.SchemaRef{Value: &openapi.Schema{Type: schema.Types{"string"}}},
+			}},
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, schema.Types{"string"}, s.Type)
+			},
+		},
+		{
+			name: "avro schema is converted",
+			ref:  &asyncapi3.SchemaRef{Value: &asyncapi3.AvroRef{Schema: &avro.Schema{Type: []interface{}{"string"}}}},
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, schema.Types{"string"}, s.Type)
+			},
+		},
+		{
+			name: "unsupported schema type returns error",
+			ref:  &asyncapi3.SchemaRef{Value: unsupportedSchema{}},
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.EqualError(t, err, "unsupported schema type: asyncapi3_test.unsupportedSchema")
+				require.Nil(t, s)
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := tc.ref.JsonSchema()
+			tc.test(t, s, err)
+		})
+	}
 }

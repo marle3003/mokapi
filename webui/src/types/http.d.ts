@@ -1,5 +1,6 @@
 declare interface HttpService extends Service {
     paths: HttpPath[]
+    webhooks?: HttpWebhook[]
     servers: HttpServer[]
     tags: HttpTag[]
 }
@@ -11,6 +12,22 @@ declare interface HttpPath {
     operations: HttpOperationInfo[]
     status: string
     errors?: Error[]
+}
+
+declare interface HttpWebhook {
+    name: string
+    summary?: string
+    description?: string
+    operations: HttpWebhookOperationInfo[]
+}
+
+declare interface HttpWebhookOperationInfo {
+    method: string
+    summary?: string
+    description?: string
+    operationId?: string
+    deprecated: boolean
+    tags?: string[]
 }
 
 declare interface HttpOperationInfo {
@@ -59,11 +76,15 @@ declare interface HttpParameter {
 
 declare interface HttpEventData {
     request: HttpEventRequest
-    response: HttpEventResponse
+    // missing when a webhook receiver was unreachable or timed out
+    response?: HttpEventResponse
     duration: number
     deprecated: boolean
     actions: Action[]
     clientIP: string
+    // config id of the script that sent a webhook
+    script?: string
+    error?: string
 }
 
 declare interface HttpEventRequest {

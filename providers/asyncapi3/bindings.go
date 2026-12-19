@@ -6,7 +6,8 @@ import (
 )
 
 type ServerBindings struct {
-	Kafka BrokerBindings `yaml:"kafka" json:"kafka"`
+	Kafka BrokerBindings     `yaml:"kafka" json:"kafka"`
+	Mqtt  MqttServerBindings `yaml:"mqtt" json:"mqtt"`
 }
 
 type ChannelBindings struct {
@@ -17,13 +18,13 @@ type ChannelBindings struct {
 
 type OperationBindings struct {
 	Kafka     KafkaOperationBinding      `yaml:"kafka" json:"kafka"`
-	Mqtt      MqttOperationBindings      `yaml:"mqtt" json:"mqtt"`
+	Mqtt      MqttOperationBindings      `yaml:"mqtt,omitempty" json:"mqtt,omitzero"`
 	Websocket WebsocketOperationBindings `yaml:"ws" json:"ws"`
 }
 
 type MessageBinding struct {
 	Kafka     KafkaMessageBinding      `yaml:"kafka" json:"kafka"`
-	Mqtt      MqttMessageBindings      `yaml:"mqtt" json:"mqtt"`
+	Mqtt      MqttMessageBindings      `yaml:"mqtt,omitempty" json:"mqtt,omitzero"`
 	Websocket WebsocketMessageBindings `yaml:"ws" json:"ws"`
 }
 
@@ -40,6 +41,18 @@ func (s *ServerBindings) MarshalJSON() ([]byte, error) {
 		result.Write(b)
 	}
 
+	if !s.Mqtt.IsZero() {
+		b, err = json.Marshal(&s.Mqtt)
+		if err != nil {
+			return nil, err
+		}
+		if result.Len() > 1 {
+			result.WriteString(`,`)
+		}
+		result.WriteString(`"mqtt": `)
+		result.Write(b)
+	}
+
 	result.WriteString("}")
 	return result.Bytes(), nil
 }
@@ -50,6 +63,10 @@ func (s *ServerBindings) MarshalYAML() (any, error) {
 	kafka := s.Kafka.marshal()
 	if len(kafka) > 0 {
 		m["kafka"] = kafka
+	}
+
+	if !s.Mqtt.IsZero() {
+		m["mqtt"] = s.Mqtt.marshal()
 	}
 
 	return m, nil
@@ -65,6 +82,18 @@ func (c *ChannelBindings) MarshalJSON() ([]byte, error) {
 	}
 	if len(b) > 2 {
 		result.WriteString(`"kafka": `)
+		result.Write(b)
+	}
+
+	if !c.Mqtt.IsZero() {
+		b, err = json.Marshal(&c.Mqtt)
+		if err != nil {
+			return nil, err
+		}
+		if result.Len() > 1 {
+			result.WriteString(`,`)
+		}
+		result.WriteString(`"mqtt": `)
 		result.Write(b)
 	}
 
@@ -92,6 +121,10 @@ func (c *ChannelBindings) MarshalYAML() (any, error) {
 		m["kafka"] = kafka
 	}
 
+	if !c.Mqtt.IsZero() {
+		m["mqtt"] = c.Mqtt.marshal()
+	}
+
 	if len(c.Websocket.Method) > 0 || c.Websocket.Query != nil || c.Websocket.Headers != nil {
 		m["websocket"] = c.Websocket
 	}
@@ -105,6 +138,7 @@ func (s *ServerBindings) patch(patch *ServerBindings) {
 	}
 
 	s.Kafka.Patch(patch.Kafka)
+	s.Mqtt.patch(patch.Mqtt)
 }
 
 func (c *ChannelBindings) patch(patch *ChannelBindings) {
@@ -113,6 +147,7 @@ func (c *ChannelBindings) patch(patch *ChannelBindings) {
 	}
 
 	c.Kafka.Patch(patch.Kafka)
+	c.Mqtt.patch(patch.Mqtt)
 	c.Websocket.patch(patch.Websocket)
 }
 
@@ -122,6 +157,7 @@ func (o *OperationBindings) patch(patch *OperationBindings) {
 	}
 
 	o.Kafka.Patch(patch.Kafka)
+	o.Mqtt.patch(patch.Mqtt)
 }
 
 func (m *MessageBinding) patch(patch *MessageBinding) {
@@ -130,4 +166,5 @@ func (m *MessageBinding) patch(patch *MessageBinding) {
 	}
 
 	m.Kafka.Patch(patch.Kafka)
+	m.Mqtt.patch(patch.Mqtt)
 }

@@ -17,6 +17,7 @@ channels:
     parameters:
       roomId:
         description: The unique identifier of the chat room the user wants to join.
+        examples: [general]
         schema:
           type: string
     messages:

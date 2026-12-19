@@ -1,6 +1,6 @@
 ---
 title: Use the MCP Server with an AI Client
-description: Configure Mokapi's MCP server with a flag, environment variable or config file, find its endpoint URL and connect AI clients such as Claude Code or GitHub Copilot, also when Mokapi runs in Docker.
+description: Enable Mokapi's MCP server with a flag, environment variable or config file, find its endpoint URL and connect AI clients such as Claude Code or Copilot.
 ---
 # Use the MCP Server with an AI Client
 

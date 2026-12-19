@@ -243,19 +243,11 @@ func parseArgs(args *goja.Object) (*RequestArgs, common.HttpClientOptions, error
 					opts.MaxRedirects = redirects
 				}
 			case "timeout":
-				v := args.Get(k)
-				switch v.ExportType().Kind() {
-				case reflect.Int64:
-					opts.Timeout = time.Duration(v.ToInteger()) * time.Millisecond
-				case reflect.String:
-					d, err := time.ParseDuration(v.String())
-					if err != nil {
-						return rArgs, opts, fmt.Errorf("expected duration for timeout: %w", err)
-					}
-					opts.Timeout = d
-				default:
-					return rArgs, opts, fmt.Errorf("unexpected type for 'timeout': got %s, expected Number or String", util.JsType(v))
+				d, err := util.ParseTimeout(args.Get(k))
+				if err != nil {
+					return rArgs, opts, err
 				}
+				opts.Timeout = d
 			case "method":
 				v := args.Get(k)
 				if v.ExportType().Kind() != reflect.String {
@@ -269,11 +261,11 @@ func parseArgs(args *goja.Object) (*RequestArgs, common.HttpClientOptions, error
 				}
 				rArgs.Body = v.Export()
 			case "insecure":
-				v := args.Get(k)
-				if v.ExportType().Kind() != reflect.Bool {
-					return rArgs, opts, fmt.Errorf("unexpected type for 'insecure': got %s, expected Boolean", util.JsType(v))
+				insecure, err := util.ParseInsecure(args.Get(k))
+				if err != nil {
+					return rArgs, opts, err
 				}
-				opts.Insecure = v.ToBoolean()
+				opts.Insecure = insecure
 			}
 		}
 	}

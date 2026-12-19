@@ -6,16 +6,21 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// disconnect holds s.m only to resolve the client and to log the request. The
-// will is published afterwards without the lock, see ServeMessage.
+// disconnect holds s.m only to resolve the client, to log the request and to end a session
+// that doesn't outlive its connection. The will is published afterwards without the lock, see
+// ServeMessage.
 func (s *Store) disconnect(disconnect *mqtt.DisconnectRequest, ctx *mqtt.ClientContext) {
 	s.m.Lock()
 	client, ok := s.clients[ctx.ClientId]
 	if !ok {
 		s.m.Unlock()
-		panic("client not found")
+		return
 	}
 	s.logRequest(&DisconnectRequest{Reason: disconnect.Reason}, nil, ctx)
+	// a DISCONNECT of an old connection must not end the session that has reconnected since
+	if client.context() == ctx && client.endsWithConnection() {
+		delete(s.clients, ctx.ClientId)
+	}
 	s.m.Unlock()
 
 	if disconnect.Reason != mqtt.DisconnectWithWillMessage {

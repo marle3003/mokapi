@@ -31,3 +31,31 @@ app.mqtt().publish("topic", { messageId: "alarm", data: { level: "critical" }, r
 app.mqtt().topic("topic").publish({ messageId: "alarm" });
 // @ts-expect-error
 app.mqtt().publish("topic", { messageId: 1 });
+
+app.mqtt().publish("topic", {
+    qos: 1,
+    messageExpiryInterval: 60,
+    contentType: "text/plain",
+    responseTopic: "topic/reply",
+    correlationData: "request-1",
+});
+// @ts-expect-error
+app.mqtt().publish("topic", { qos: 3 });
+// @ts-expect-error
+app.mqtt().publish("topic", { messageExpiryInterval: "60" });
+// @ts-expect-error
+app.mqtt().publish("topic", { correlationData: 1 });
+
+app.mqtt().message((m: MqttEventMessage) => {
+    const qos: 0 | 1 | 2 = m.qos;
+    const expiry: number | null = m.messageExpiryInterval;
+    m.messageExpiryInterval = 30;
+    m.messageExpiryInterval = null;
+    m.contentType = "text/plain";
+    m.responseTopic = "topic/reply";
+    m.correlationData = "";
+    // @ts-expect-error
+    m.qos = 1;
+    // @ts-expect-error
+    m.correlationData = 1;
+});

@@ -1,6 +1,7 @@
 ---
 title: "Mokapi Meets MSW: Reuse Your Browser Mocks as a Contract-Checked Mock Server"
 description: Run your existing MSW handlers in Mokapi with mokapi-msw-adapter. Keep one set of mocks and validate every response against your OpenAPI contract.
+date: 2026-11-05
 subtitle: Your Storybook and browser mocks already describe your API. Serve the same MSW handlers over real HTTP with Mokapi and find out when they drift from the contract.
 image:
   url: "/mokapi-msw-adapter-flow.png"
@@ -18,6 +19,9 @@ links:
     - title: Get Started with Mokapi
       description: Up and running in seconds
       href: /docs/get-started/installation
+related:
+  - /docs/http/quick-start
+  - /docs/javascript-api/modules
 ---
 
 # Mokapi Meets MSW: Reuse Your Browser Mocks as a Contract-Checked Mock Server

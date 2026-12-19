@@ -1,3 +1,5 @@
+import { absoluteImageUrl, defaultImage } from '@/composables/structured-data'
+
 const defaultDescription = `Speed up testing process by creating stable development or test environments, reducing external dependencies, and simulating APIs that don't even exist yet.`
 
 // A tag of the document head, identified by a CSS selector. The browser applies it to `document`
@@ -74,65 +76,44 @@ export function useMeta(title: string, description: string, canonicalUrl: string
     }
 
     if (!image) {
-        image = { url: '/og-logo.png', alt: 'Mokapi logo' }
+        image = defaultImage
     }
 
     setHeadTag(metaTag('property', 'og:url', canonicalUrl))
     setHeadTag(metaTag('property', 'og:title', title))
     setHeadTag(metaTag('property', 'og:description', description))
-    setHeadTag(metaTag('property', 'og:image', 'https://mokapi.io' + image.url))
+    setHeadTag(metaTag('property', 'og:image', absoluteImageUrl(image)))
     setHeadTag(metaTag('property', 'og:image:alt', image.alt))
     setHeadTag(metaTag('property', 'og:type', 'website'))
 }
 
-const softwareApplicationSelector = 'script[type="application/ld+json"]'
+const structuredDataSelector = 'script[type="application/ld+json"]'
 
-export function removeSoftwareApplicationMeta() {
-    removeHeadTag(softwareApplicationSelector)
-}
-
-export function useSoftwareApplicationMeta(version: string) {
-    const structuredData = {
-        "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "Mokapi",
-        "url": "https://mokapi.io",
-        "sameAs": [
-            "https://github.com/marle3003/mokapi",
-            "https://hub.docker.com/r/mokapi/mokapi",
-            "https://www.npmjs.com/package/go-mokapi"
-        ],
-        "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Windows, macOS, Linux",
-        "description": "An open-source, local-first multi-protocol mock API tool driven by OpenAPI and AsyncAPI specifications to simulate HTTP, Kafka, WebSocket, MQTT, SMTP, and LDAP.",
-        "offers": {
-            "@type": "Offer",
-            "price": "0",
-            "priceCurrency": "USD"
-        },
-        "softwareRequirements": "Docker, Go runtime, or Node.js/npm",
-        "downloadUrl": "https://github.com/marle3003/mokapi/releases",
-        "softwareVersion": version, 
-        "license": "https://github.com/marle3003/mokapi/blob/main/LICENSE",
-        "keywords": "Mokapi, API simulation engine, Service Virtualization, Apache Kafka mock server, local LDAP mock, AsyncAPI simulation, offline development container, Go software",
-        "featureList": [
-            "Multi-Protocol Service Virtualization",
-            "Apache Kafka Event Stream Simulation",
-            "Local LDAP and SMTP Testing Server",
-            "Contract Testing via OpenAPI and AsyncAPI",
-            "JavaScript-driven Mock Behavior Scripting"
-        ],
-        "author": {
-            "@type": "Person",
-            "name": "Marcel Lehmann",
-            "url": "https://github.com/marle3003"
-        },
-    }
-
+// A page has exactly one JSON-LD script, so setting it again replaces the one of the previous page.
+export function useStructuredData(structuredData: object) {
     setHeadTag({
-        selector: softwareApplicationSelector,
+        selector: structuredDataSelector,
         tagName: 'script',
         attributes: { type: 'application/ld+json' },
         text: JSON.stringify(structuredData),
     })
+}
+
+export function removeStructuredData() {
+    removeHeadTag(structuredDataSelector)
+}
+
+const articleTagNames = ['article:published_time', 'article:modified_time', 'article:author']
+
+// Call after useMeta, which sets og:type to website.
+export function useArticleMeta(article: { published: string, modified: string, author: string }) {
+    setHeadTag(metaTag('property', 'og:type', 'article'))
+    setHeadTag(metaTag('property', 'article:published_time', article.published))
+    setHeadTag(metaTag('property', 'article:modified_time', article.modified))
+    setHeadTag(metaTag('property', 'article:author', article.author))
+}
+
+// og:type stays: the next useMeta sets it to website again.
+export function removeArticleMeta() {
+    articleTagNames.forEach((name) => removeHeadTag(`meta[property="${name}"]`))
 }

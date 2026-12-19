@@ -21,6 +21,9 @@ import {
     sleep,
     SmtpEventHandler,
     SmtpEventMessage,
+    webhook,
+    WebhookArgs,
+    WebhookResponse,
     WebsocketEvent,
     WebsocketEventHandler,
 } from "mokapi";
@@ -156,6 +159,26 @@ sleep("1s");
 delay({});
 const d: Promise<void> = delay(12);
 delay("1s").then(() => {});
+
+const hookResponse: WebhookResponse = webhook("newPet", "http://localhost:3000/hooks");
+const hookStatus: number = hookResponse.statusCode;
+const hookArgs: WebhookArgs = {
+    method: "POST",
+    data: { id: 1 },
+    body: "{}",
+    headers: { "X-Signature": "sig" },
+    query: { event: "created", ids: [1, 2] },
+    cookies: { session: "abc" },
+    api: "Petstore",
+    timeout: "5s",
+    insecure: true,
+};
+webhook("newPet", "http://localhost:3000/hooks", hookArgs);
+webhook("newPet", "http://localhost:3000/hooks", { timeout: 5000 });
+// @ts-expect-error
+webhook("newPet");
+// @ts-expect-error
+webhook("newPet", "http://localhost:3000/hooks", { timeout: true });
 
 let h: HttpEventHandler = () => {};
 h = () => {};

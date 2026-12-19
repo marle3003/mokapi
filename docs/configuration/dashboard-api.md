@@ -1,6 +1,6 @@
 ---
 title: Dashboard API
-description: The REST API behind the Mokapi dashboard, including the endpoint that validates an HTTP request and response against your OpenAPI contracts.
+description: The REST API behind the Mokapi dashboard, with endpoints that validate an HTTP request and response or a WebSocket message against your contracts.
 ---
 # Dashboard API
 
@@ -20,6 +20,7 @@ The endpoints:
 | GET /api/jobs                     | Scheduled jobs                                            |
 | GET /api/search/query?q=...       | Full-text search, see [Search panel](/docs/get-started/dashboard.md#search-panel)       |
 | POST /api/services/http/validate  | Validate an HTTP request and response, see below          |
+| POST /api/services/websocket/validate | Validate a WebSocket message, see [Validate a WebSocket message](#validate-a-websocket-message) |
 
 ## Validate a request and response
 
@@ -204,3 +205,104 @@ Access-Control-Allow-Origin: *
 Access-Control-Allow-Methods: GET, POST
 Access-Control-Allow-Headers: Content-Type
 ```
+
+## Validate a WebSocket message
+
+`POST /api/services/websocket/validate` checks one WebSocket message against the AsyncAPI
+contracts loaded in Mokapi. Use it to verify that what a client sends, or what a mocked server
+answers, matches the channel's message payload. Available since Mokapi 0.62.0. Like the HTTP
+endpoint, it has no side effects: Mokapi doesn't create an event or a metric, doesn't run a
+script and doesn't open a channel instance.
+
+```bash
+curl -X POST http://localhost:8080/api/services/websocket/validate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "api": "Chat API",
+    "url": "/rooms/general",
+    "direction": "send",
+    "data": "{\"type\": \"welcome\", \"text\": \"Hi\"}"
+  }'
+```
+
+| Field     | Required | Description                                                             |
+|-----------|----------|-------------------------------------------------------------------------|
+| api       | no       | `info.title` of the AsyncAPI specification. Without it, Mokapi searches all WebSocket APIs. |
+| url       | yes      | Path and optional query of the connection, for example `/rooms/general`. See [Finding the channel](#finding-the-channel). |
+| direction | yes      | `send` or `receive`, see below                                          |
+| data      | no       | The message as a string. An empty string is validated like any other message. |
+
+`direction` is the `action` of the AsyncAPI operation, seen from the server. `send` is a
+message from the server to the client, `receive` one from the client to the server. This is
+the opposite of the direction column in the dashboard's WebSocket log, which names the message
+from the client's view.
+
+### Message result
+
+If the request is well-formed, Mokapi answers with status `200`, even if the validation fails.
+
+```json
+{
+  "valid": false,
+  "operation": {
+    "api": "Chat API",
+    "channel": "/rooms/{room}",
+    "operation": "sendWelcome",
+    "message": "welcome"
+  },
+  "errors": [
+    {
+      "location": "message.payload",
+      "schema": "#/required",
+      "message": "required properties are missing: text"
+    }
+  ]
+}
+```
+
+| Field     | Description                                                                          |
+|-----------|--------------------------------------------------------------------------------------|
+| valid     | `true` if `errors` is empty                                                          |
+| operation | The matched message: `api`, `channel` as written in the contract, `operation` (the operation's name, empty for a channel without operations) and `message`. Missing if no channel or operation matches. |
+| errors    | List of violations, an empty array if the message is valid                           |
+
+Each error has a `location`, a `message` and, for schema violations, a `schema` with the JSON
+pointer to the failed schema keyword.
+
+| Location        | Checks                                                                  |
+|-----------------|-------------------------------------------------------------------------|
+| operation       | No channel found, no operation for the direction, or several APIs match |
+| message.payload | The message against the payload schema                                  |
+
+### Finding the channel
+
+Mokapi finds the channel like it does for a real connection: only the path of `url` counts,
+compared with the channel `address`. A literal address wins over a parameterized one such as
+`/rooms/{room}`. The host and the path of the `servers` entry are ignored, and so is the
+query: Mokapi doesn't validate it against `bindings.ws.query`. Only channels that are available
+for the `ws` protocol take part.
+
+If no channel matches, the result has `valid: false`, no `operation` and a single error with the
+location `operation`. The same happens if the channel has no operation for the `direction`. If
+channels in several APIs match, the error lists these APIs and you set `api` to choose one.
+
+A channel without any operation is checked against all its messages.
+
+### Choosing the message
+
+Mokapi validates the data against the payload of every message that the channel's operations
+allow for the `direction`. The message is valid as soon as one payload accepts it, and the
+result names that message. If none accepts it, the result names the message with the fewest
+errors, the first one if several are equally close.
+
+### Message status codes
+
+| Status | Description                                                                   |
+|--------|-------------------------------------------------------------------------------|
+| 200    | The message was validated. Check `valid` in the body.                         |
+| 400    | Invalid JSON, a missing `url` or `direction`, a `direction` other than `send` or `receive`, or an unparseable `url` |
+| 404    | The API in `api` doesn't exist                                                |
+| 405    | The HTTP method is not `POST`                                                 |
+
+Errors use the format `{ "message": "api 'Chat API' not found" }`. The endpoint allows requests
+from any origin, see [CORS](#cors).

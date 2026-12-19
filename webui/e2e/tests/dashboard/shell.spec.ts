@@ -45,14 +45,14 @@ test.describe('Dashboard shell stays mounted', () => {
         const result = sidebar.getByRole('link', { name: /^GET \/pet\/findByStatus$/ })
         await result.click()
 
-        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/pet\/findByStatus\/get/)
+        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/findByStatus\/get/)
         await expect(filter).toHaveValue('pet')
         await expect(result).toBeFocused()
     })
 
     test('shows the data of the new endpoint', async ({ page }) => {
         const { filter, sidebar } = useShell(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/get')
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get')
         await expect(page.getByTestId('path')).toContainText('/pet/{petId}')
 
         await filter.fill('findByStatus')

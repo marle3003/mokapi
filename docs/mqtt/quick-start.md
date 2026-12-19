@@ -187,7 +187,7 @@ Every message published to `sensors/temperature` is validated against the Temper
 defined in `asyncapi.yaml`. If a message doesn't conform to the schema:
 
 - Mokapi rejects the message.
-- Mokapi logs a validation error describing what doesn't match.
+- The dashboard lists the message as rejected, with an error that describes what doesn't match.
 
 ## Test an Invalid Message
 
@@ -202,9 +202,9 @@ var message = new MqttApplicationMessageBuilder()
 await client.PublishAsync(message);
 ```
 
-Mokapi rejects this message because `value` is required by the schema. Check Mokapi's logs, you'll see
-a validation error identifying the missing field. The message won't appear in the dashboard either,
-since it was never accepted.
+Mokapi rejects this message because `value` is required by the schema. The message doesn't reach
+subscribers. Open the message log of the dashboard: it lists the message with a **Rejected** badge and a
+validation error that identifies the missing field.
 
 ## Next Steps
 

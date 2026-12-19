@@ -77,6 +77,27 @@ func TestEvent_MQTT(t *testing.T) {
 				require.Equal(t, []string{"foo"}, called)
 			},
 		},
+		{
+			name: "handler receives and changes properties",
+			test: func(t *testing.T) {
+				d := &engine.MqttEventDispatcher{}
+
+				d.Register("foo", &engine.MqttEventHandler{
+					Execute: func(ctx *common.EventContext) (bool, error) {
+						evt := ctx.Args[0].(*common.MqttMessageEvent)
+						require.Equal(t, byte(1), evt.QoS)
+						require.Equal(t, "reply/1", evt.ResponseTopic)
+						evt.ResponseTopic = "reply/2"
+						return true, nil
+					},
+				})
+
+				evt := &common.MqttMessageEvent{QoS: 1, ResponseTopic: "reply/1"}
+				d.EmitMqtt(evt)
+
+				require.Equal(t, "reply/2", evt.ResponseTopic)
+			},
+		},
 	}
 
 	for _, tc := range testcases {

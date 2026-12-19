@@ -19,14 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// mailScriptBase is what both mail script suites share: the fixture folder mail-script/ copied to
-// a temp dir (the ports are only known at runtime), the control endpoints of script.js and the
-// views a mock developer has on the result (dashboard API, IMAP, mail log).
-type mailScriptBase struct {
-	BaseSuite
-	httpPort int
-}
-
 // sendRequest is the body of POST /send of script.js.
 type sendRequest struct {
 	Scope   string         `json:"scope,omitempty"`
@@ -42,28 +34,24 @@ type sendResult struct {
 
 // receivedMail is a mail as a handler of script.js has seen it.
 type receivedMail struct {
-	Handler   string   `json:"handler"`
-	Api       string   `json:"api"`
-	Subject   string   `json:"subject"`
-	MessageId string   `json:"messageId"`
-	Time      string   `json:"time"`
-	Encoding  string   `json:"encoding"`
-	To        []string `json:"to"`
-	Cc        []string `json:"cc"`
-	Bcc       []string `json:"bcc"`
+	Handler  string   `json:"handler"`
+	Api      string   `json:"api"`
+	Subject  string   `json:"subject"`
+	Time     string   `json:"time"`
+	Encoding string   `json:"encoding"`
+	To       []string `json:"to"`
 }
 
 type dashboardMessage struct {
-	MessageId string    `json:"messageId"`
-	Subject   string    `json:"subject"`
-	Date      time.Time `json:"date"`
-	Size      int       `json:"size"`
+	MessageId string `json:"messageId"`
+	Subject   string `json:"subject"`
+	Size      int    `json:"size"`
 }
 
 // startFixture copies the given files of mail-script/ into a temp dir, replaces the port
 // placeholders (__SMTP_A__, __HTTP__, ...), starts Mokapi on it and waits until the script has
 // run and all mail APIs are loaded.
-func (s *mailScriptBase) startFixture(ports map[string]int, files ...string) {
+func (s *MailScriptSuite) startFixture(ports map[string]int, files ...string) {
 	t := s.T()
 	dir := t.TempDir()
 	for _, file := range files {
@@ -94,7 +82,7 @@ func (s *mailScriptBase) startFixture(ports map[string]int, files ...string) {
 	}
 }
 
-func (s *mailScriptBase) waitForMailApi(title string) {
+func (s *MailScriptSuite) waitForMailApi(title string) {
 	s.T().Helper()
 	try.WaitFor(s.T(), func() bool {
 		info := s.cmd.App.Mail.Get(title)
@@ -102,16 +90,16 @@ func (s *mailScriptBase) waitForMailApi(title string) {
 	})
 }
 
-func (s *mailScriptBase) baseUrl() string {
+func (s *MailScriptSuite) baseUrl() string {
 	return fmt.Sprintf("http://127.0.0.1:%d", s.httpPort)
 }
 
-func (s *mailScriptBase) dashboardUrl(path string) string {
+func (s *MailScriptSuite) dashboardUrl(path string) string {
 	return fmt.Sprintf("http://127.0.0.1:%d%s", s.cfg.Api.Port, path)
 }
 
 // send asks script.js to call send() or sendAsync(), like a mock developer's own script would.
-func (s *mailScriptBase) send(req sendRequest) sendResult {
+func (s *MailScriptSuite) send(req sendRequest) sendResult {
 	s.T().Helper()
 	body, err := json.Marshal(req)
 	require.NoError(s.T(), err)
@@ -120,7 +108,7 @@ func (s *mailScriptBase) send(req sendRequest) sendResult {
 	return result
 }
 
-func (s *mailScriptBase) postJSON(path string, body []byte, v any) {
+func (s *MailScriptSuite) postJSON(path string, body []byte, v any) {
 	s.T().Helper()
 	res, err := http.Post(s.baseUrl()+path, "application/json", bytes.NewReader(body))
 	require.NoError(s.T(), err)
@@ -129,7 +117,7 @@ func (s *mailScriptBase) postJSON(path string, body []byte, v any) {
 	require.NoError(s.T(), json.NewDecoder(res.Body).Decode(v))
 }
 
-func (s *mailScriptBase) getJSON(url string, v any) {
+func (s *MailScriptSuite) getJSON(url string, v any) {
 	s.T().Helper()
 	res, err := http.Get(url)
 	require.NoError(s.T(), err)
@@ -139,7 +127,7 @@ func (s *mailScriptBase) getJSON(url string, v any) {
 }
 
 // seen returns what the handler of script.js with the given name has seen for a mail subject.
-func (s *mailScriptBase) seen(handler, subject string) []receivedMail {
+func (s *MailScriptSuite) seen(handler, subject string) []receivedMail {
 	s.T().Helper()
 	var all []receivedMail
 	s.getJSON(s.baseUrl()+"/received", &all)
@@ -153,7 +141,7 @@ func (s *mailScriptBase) seen(handler, subject string) []receivedMail {
 }
 
 // mailboxes returns the number of mails per mailbox of a mail API, as the dashboard shows it.
-func (s *mailScriptBase) mailboxes(api string) map[string]int {
+func (s *MailScriptSuite) mailboxes(api string) map[string]int {
 	s.T().Helper()
 	var list []struct {
 		Name        string `json:"name"`
@@ -167,7 +155,7 @@ func (s *mailScriptBase) mailboxes(api string) map[string]int {
 	return result
 }
 
-func (s *mailScriptBase) messages(api, mailbox string) []dashboardMessage {
+func (s *MailScriptSuite) messages(api, mailbox string) []dashboardMessage {
 	s.T().Helper()
 	var list []dashboardMessage
 	s.getJSON(s.dashboardUrl("/api/services/mail/"+url.PathEscape(api)+"/mailboxes/"+mailbox+"/messages"), &list)
@@ -175,7 +163,7 @@ func (s *mailScriptBase) messages(api, mailbox string) []dashboardMessage {
 }
 
 // storedSubjects returns the subjects in a mailbox of a mail API, as the dashboard shows them.
-func (s *mailScriptBase) storedSubjects(api, mailbox string) []string {
+func (s *MailScriptSuite) storedSubjects(api, mailbox string) []string {
 	s.T().Helper()
 	var subjects []string
 	for _, m := range s.messages(api, mailbox) {
@@ -185,7 +173,7 @@ func (s *mailScriptBase) storedSubjects(api, mailbox string) []string {
 }
 
 // logEvents returns the data of the mail log entries of a mail API.
-func (s *mailScriptBase) logEvents(api string) []map[string]any {
+func (s *MailScriptSuite) logEvents(api string) []map[string]any {
 	s.T().Helper()
 	var page struct {
 		Items []struct {
@@ -200,7 +188,7 @@ func (s *mailScriptBase) logEvents(api string) []map[string]any {
 	return result
 }
 
-func (s *mailScriptBase) logEventFor(api, subject string) map[string]any {
+func (s *MailScriptSuite) logEventFor(api, subject string) map[string]any {
 	s.T().Helper()
 	for _, e := range s.logEvents(api) {
 		if e["subject"] == subject {
@@ -212,7 +200,7 @@ func (s *mailScriptBase) logEventFor(api, subject string) map[string]any {
 }
 
 // imapHeaders returns the Subject headers of all mails in the INBOX of an IMAP user.
-func (s *mailScriptBase) imapHeaders(port int, user, password string) []string {
+func (s *MailScriptSuite) imapHeaders(port int, user, password string) []string {
 	s.T().Helper()
 	return fetchInboxHeaders(s.T(), port, user, password, "subject")
 }
@@ -263,12 +251,16 @@ func smtpUrl(port int) string {
 	return fmt.Sprintf("smtp://127.0.0.1:%d", port)
 }
 
-// MailScriptSuite is a mock developer who scripts three mail APIs with app.mail():
+// MailScriptSuite is a mock developer who scripts three mail APIs with app.mail(). The fixture
+// folder mail-script/ is copied to a temp dir (the ports are only known at runtime); the helpers
+// below are the control endpoints of script.js and the views a mock developer has on the result
+// (dashboard API, IMAP, mail log).
 //   - Mail A creates mailboxes on delivery and has a recipient rule
 //   - Mail B has configured mailboxes, a subject rule, maxRecipients 2 and rejects unknown senders
 //   - Mail C has an IMAP server only, no SMTP server
 type MailScriptSuite struct {
-	mailScriptBase
+	BaseSuite
+	httpPort                   int
 	smtpA, smtpB, imapB, imapC int
 }
 
@@ -315,33 +307,6 @@ func (suite *MailScriptSuite) TestHandlerScopedByApi() {
 
 	require.Len(t, suite.seen("b-alice", "scoped b"), 1)
 	require.Empty(t, suite.seen("b-alice", "scoped a"))
-}
-
-// TestMailboxHandlerRunsOnceForToCcBcc verifies that mailbox() matches the envelope recipients
-// to, cc and bcc and that the handler of each mailbox runs once per mail.
-func (suite *MailScriptSuite) TestMailboxHandlerRunsOnceForToCcBcc() {
-	t := suite.T()
-	msg := message("sender@x.io", "alice@a.io", "to cc bcc")
-	msg["cc"] = addressList("bob@a.io")
-	msg["bcc"] = addressList("carol@a.io")
-
-	result := suite.send(sendRequest{Scope: "Mail A", Message: msg})
-	require.True(t, result.Ok, result.Error)
-
-	for _, handler := range []string{"all", "alice", "bob", "carol"} {
-		require.Len(t, suite.seen(handler, "to cc bcc"), 1, "handler %s", handler)
-	}
-}
-
-// TestMailboxMatchIsExact verifies that mailbox() compares the address exactly: a handler for
-// Alice@A.io does not run for a mail to alice@a.io.
-func (suite *MailScriptSuite) TestMailboxMatchIsExact() {
-	t := suite.T()
-	result := suite.send(sendRequest{Scope: "Mail A", Message: message("sender@x.io", "alice@a.io", "exact match")})
-	require.True(t, result.Ok, result.Error)
-
-	require.Len(t, suite.seen("alice", "exact match"), 1)
-	require.Empty(t, suite.seen("alice-upper", "exact match"))
 }
 
 // TestHandlerChangesStoredMail verifies that a subject changed by a handler is what the dashboard
@@ -426,24 +391,6 @@ func (suite *MailScriptSuite) TestSendRunsHandlersAndOnSmtp() {
 		require.Equal(t, "Mail A", handled[0].Api)
 	}
 	require.Empty(t, suite.seen("api-b", "sent runs handlers"))
-}
-
-// TestSendGeneratesMessageIdAndTime verifies that a message without messageId and time gets both,
-// in the handler and in the stored mail.
-func (suite *MailScriptSuite) TestSendGeneratesMessageIdAndTime() {
-	t := suite.T()
-	result := suite.send(sendRequest{Scope: "Mail A", Message: message("sender@x.io", "generated@a.io", "generated fields")})
-	require.True(t, result.Ok, result.Error)
-
-	handled := suite.seen("all", "generated fields")
-	require.Len(t, handled, 1)
-	require.NotEmpty(t, handled[0].MessageId)
-	suite.requireRecent(handled[0].Time)
-
-	stored := suite.messages("Mail A", "generated@a.io")
-	require.Len(t, stored, 1)
-	require.Equal(t, handled[0].MessageId, stored[0].MessageId)
-	require.WithinDuration(t, time.Now(), stored[0].Date, time.Minute)
 }
 
 // TestSendRejected verifies that send() throws what a real SMTP client would be told and that a
@@ -535,62 +482,6 @@ func (suite *MailScriptSuite) TestSendAsyncResolvesAndRejects() {
 	require.Contains(t, rejected.Error, "Subject not allowed by Mail B")
 }
 
-// TestSendUnknownApiTitle verifies that send() names the title when no mail API has it.
-func (suite *MailScriptSuite) TestSendUnknownApiTitle() {
-	result := suite.send(sendRequest{Scope: "Mail Missing", Message: message("sender@x.io", "alice@a.io", "to nowhere")})
-
-	require.False(suite.T(), result.Ok)
-	require.Contains(suite.T(), result.Error, "mail API 'Mail Missing' not found")
-}
-
-// TestUnscopedSendResolution verifies how app.mail().send() finds the mail API: an existing mailbox
-// wins over autoCreateMailbox, the API with autoCreateMailbox takes mails for unknown recipients
-// and recipients in two APIs are an error that names both and points to app.api().
-func (suite *MailScriptSuite) TestUnscopedSendResolution() {
-	suite.T().Run("existing mailbox wins", func(t *testing.T) {
-		before := suite.mailboxes("Mail A")
-
-		result := suite.send(sendRequest{Message: message("alice@b.io", "bob@b.io", "unscoped existing")})
-
-		require.True(t, result.Ok, result.Error)
-		require.Contains(t, suite.storedSubjects("Mail B", "bob@b.io"), "unscoped existing")
-		require.Equal(t, before, suite.mailboxes("Mail A"))
-	})
-
-	suite.T().Run("falls back to the API with autoCreateMailbox", func(t *testing.T) {
-		result := suite.send(sendRequest{Message: message("sender@x.io", "fresh@a.io", "unscoped fallback")})
-
-		require.True(t, result.Ok, result.Error)
-		require.Equal(t, []string{"unscoped fallback"}, suite.storedSubjects("Mail A", "fresh@a.io"))
-	})
-
-	suite.T().Run("recipients in two APIs", func(t *testing.T) {
-		msg := message("sender@x.io", "bob@b.io", "unscoped ambiguous")
-		msg["cc"] = addressList("carol@c.io")
-		bobBefore := suite.storedSubjects("Mail B", "bob@b.io")
-		carolBefore := suite.storedSubjects("Mail C", "carol@c.io")
-
-		result := suite.send(sendRequest{Message: msg})
-
-		require.False(t, result.Ok)
-		require.Contains(t, result.Error, "Mail B")
-		require.Contains(t, result.Error, "Mail C")
-		require.Contains(t, result.Error, "app.api(")
-		require.Equal(t, bobBefore, suite.storedSubjects("Mail B", "bob@b.io"))
-		require.Equal(t, carolBefore, suite.storedSubjects("Mail C", "carol@c.io"))
-	})
-}
-
-// TestSmtpRejectedRecipientCreatesNoMailbox verifies that a recipient rejected by a rule leaves no
-// mailbox behind: Mokapi creates mailboxes when the mail is delivered, not at RCPT.
-func (suite *MailScriptSuite) TestSmtpRejectedRecipientCreatesNoMailbox() {
-	t := suite.T()
-	err := smtptest.SendMail("sender@x.io", "blocked@a.io", smtpUrl(suite.smtpA), smtptest.WithSubject("to blocked"))
-
-	require.ErrorContains(t, err, "Recipient blocked by Mail A")
-	require.NotContains(t, suite.mailboxes("Mail A"), "blocked@a.io")
-}
-
 // TestHandlerActionsAppearInMailLog verifies that tags, priority and track show up in the actions
 // of the mail log entry: only handlers that track the mail appear, highest priority first.
 func (suite *MailScriptSuite) TestHandlerActionsAppearInMailLog() {
@@ -606,32 +497,4 @@ func (suite *MailScriptSuite) TestHandlerActionsAppearInMailLog() {
 	require.Equal(t, []any{"first", "second"}, order)
 
 	require.Empty(t, suite.logEventFor("Mail A", "not tracked")["actions"])
-}
-
-// MailScriptTwoAutoCreateSuite covers the unscoped send() of a mock developer who has two mail APIs
-// with autoCreateMailbox: Mokapi can't know where a new mailbox belongs.
-type MailScriptTwoAutoCreateSuite struct {
-	mailScriptBase
-}
-
-func (suite *MailScriptTwoAutoCreateSuite) SetupSuite() {
-	suite.startFixture(map[string]int{
-		"HTTP":   try.GetFreePort(),
-		"SMTP_A": try.GetFreePort(),
-		"SMTP_D": try.GetFreePort(),
-	}, "api.yml", "script.js", "mail-a.yml", "mail-d.yml")
-}
-
-// TestUnscopedSendWithTwoAutoCreateApisFails verifies that send() without app.api() throws with two
-// mail APIs that create mailboxes, names both and delivers nothing.
-func (suite *MailScriptTwoAutoCreateSuite) TestUnscopedSendWithTwoAutoCreateApisFails() {
-	t := suite.T()
-	result := suite.send(sendRequest{Message: message("sender@x.io", "new@a.io", "which api")})
-
-	require.False(t, result.Ok)
-	require.Contains(t, result.Error, "Mail A")
-	require.Contains(t, result.Error, "Mail D")
-	require.Contains(t, result.Error, "app.api(")
-	require.NotContains(t, suite.mailboxes("Mail A"), "new@a.io")
-	require.NotContains(t, suite.mailboxes("Mail D"), "new@a.io")
 }

@@ -119,7 +119,7 @@ test.describe('Classic view: rows', () => {
         const popup = page.waitForEvent('popup')
         await row.locator('td').last().click({ button: 'middle' })
 
-        expect((await popup).url()).toMatch(/\/dashboard\/http\/services\/Books%20API\/books$/)
+        expect((await popup).url()).toMatch(/\/dashboard\/http\/services\/Books%20API\/paths\/books$/)
     })
 })
 

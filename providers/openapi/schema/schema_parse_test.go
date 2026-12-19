@@ -280,6 +280,44 @@ $ref: '#/$defs/a'
 				require.Equal(t, "integer", person.Data().(*schema.Schema).Items.Type.String())
 			},
 		},
+		{
+			name: "oneOf with $ref is resolved",
+			test: func(t *testing.T) {
+				reader := &dynamictest.Reader{
+					Data: map[string]*dynamic.Config{
+						"https://example.com/schemas/address": dynamictest.NewConfig(schematest.New("string")),
+					},
+				}
+
+				cfg := dynamictest.NewConfig(&schema.Schema{
+					OneOf: []*schema.Schema{
+						{Reference: dynamic.Reference[*schema.Schema]{Ref: "https://example.com/schemas/address"}},
+						schematest.New("integer"),
+					},
+				})
+
+				err := cfg.Data().(*schema.Schema).Parse(cfg, reader)
+				require.NoError(t, err)
+
+				oneOf := cfg.Data().(*schema.Schema).OneOf
+				require.Equal(t, "string", oneOf[0].Type.String())
+				require.Equal(t, "integer", oneOf[1].Type.String())
+			},
+		},
+		{
+			name: "oneOf with unresolvable $ref returns error",
+			test: func(t *testing.T) {
+				cfg := dynamictest.NewConfig(&schema.Schema{
+					OneOf: []*schema.Schema{
+						{Reference: dynamic.Reference[*schema.Schema]{Ref: "https://example.com/schemas/missing"}},
+					},
+				})
+
+				err := cfg.Data().(*schema.Schema).Parse(cfg, &dynamictest.Reader{})
+				require.Error(t, err)
+				require.Contains(t, err.Error(), "https://example.com/schemas/missing")
+			},
+		},
 	}
 
 	t.Parallel()

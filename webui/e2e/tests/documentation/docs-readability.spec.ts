@@ -80,4 +80,39 @@ test.describe('Docs page readability', () => {
         expect(h1, `h1 ${h1}px vs h2 ${h2}px`).toBeGreaterThanOrEqual(1.3 * h2)
         expect(await pixels(page, '.content h2', 'margin-top')).toBeGreaterThanOrEqual(40)
     })
+
+    test.describe('no horizontal overflow', () => {
+        // Lists the elements that stick out of the viewport, ignoring content inside a scroll container
+        // (code blocks, responsive tables) because those scroll on their own.
+        const overflowing = (page: Page) => page.evaluate(() => {
+            const viewport = document.documentElement.clientWidth
+            const scrolls = (el: Element) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)
+            const sticksOut: string[] = []
+            for (const el of Array.from(document.querySelectorAll('body *'))) {
+                const right = el.getBoundingClientRect().right
+                if (right <= viewport + 1) continue
+                let clipped = false
+                for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+                    if (scrolls(p)) { clipped = true; break }
+                }
+                if (!clipped) sticksOut.push(`${el.tagName.toLowerCase()}.${el.getAttribute('class') ?? ''} right=${Math.round(right)}`)
+            }
+            return { viewport, scrollWidth: document.documentElement.scrollWidth, sticksOut: sticksOut.slice(0, 10) }
+        })
+
+        for (const width of [375, 800, 1280]) {
+            for (const path of ['/docs/get-started/test-data', '/docs/get-started/dashboard', '/resources/blogs/acceptance-testing']) {
+                test(`${path} fits a ${width}px viewport`, async ({ page }, testInfo) => {
+                    test.skip(path.startsWith('/resources') && testInfo.project.name === 'dashboard', 'the dashboard build has no resources pages')
+                    await page.setViewportSize({ width, height: 800 })
+                    await page.goto(path)
+                    await expect(page.locator('.content h1')).toBeVisible()
+
+                    const result = await overflowing(page)
+                    expect(result.scrollWidth, JSON.stringify(result)).toBeLessThanOrEqual(result.viewport)
+                    expect(result.sticksOut, JSON.stringify(result)).toEqual([])
+                })
+            }
+        }
+    })
 })

@@ -8,6 +8,10 @@ servers:
     host: localhost:1883
     protocol: mqtt
     description: Public HiveMQ broker for testing purposes.
+    bindings:
+      mqtt:
+        keepAlive: 60
+        bindingVersion: 0.2.0
 channels:
   sensorData:
     address: 'sensors/{sensorId}/data'
@@ -23,13 +27,20 @@ operations:
     channel:
       $ref: '#/channels/sensorData'
     summary: Receives temperature data from sensors.
-    userBindings:
+    bindings:
       mqtt:
-      qos: 1
-    
+        qos: 1
+        messageExpiryInterval: 60
 components:
   messages:
     TemperaturePayload:
+      bindings:
+        mqtt:
+          contentType: application/json
+          responseTopic: sensors/12345/ack
+          correlationData:
+            type: string
+          bindingVersion: 0.2.0
       payload:
         type: object
         properties:

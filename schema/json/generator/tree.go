@@ -204,6 +204,7 @@ func buildTree() *Node {
 	r.Children = append(r.Children, products()...)
 	r.Children = append(r.Children, files()...)
 	r.Children = append(r.Children, companyNodes()...)
+	r.Children = append(r.Children, statuses()...)
 
 	return r
 }

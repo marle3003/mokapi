@@ -98,7 +98,7 @@ func (s *Store) updateLocked(cfg *asyncapi3.Config) (afterUnlock []func()) {
 		if !c.IsChannelAvailable("ws") {
 			continue
 		}
-		path := staticPath(key, c)
+		path := asyncapi3.StaticPath(key, c)
 
 		if c.Bindings != nil && c.Bindings.Websocket.Method != "" {
 			if strings.ToUpper(c.Bindings.Websocket.Method) != "GET" {
@@ -118,35 +118,9 @@ func (s *Store) updateLocked(cfg *asyncapi3.Config) (afterUnlock []func()) {
 	return afterUnlock
 }
 
-// staticPath returns the path a channel without parameters is served at.
-func staticPath(key string, c *asyncapi3.Channel) string {
-	if c.Address != "" {
-		return c.Address
-	}
-	return key
-}
-
-// matchLocked finds the channel definition that serves the path in the current specification:
-// a channel without parameters by its path, otherwise a parameterized channel whose address
-// pattern matches.
+// matchLocked finds the channel definition that serves the path in the current specification.
 func (s *Store) matchLocked(path string) (*asyncapi3.Channel, map[string]string, bool) {
-	var parameterized []*asyncapi3.Channel
-	for key, ref := range s.cfg.Channels {
-		if ref == nil || ref.Value == nil || !ref.Value.IsChannelAvailable("ws") {
-			continue
-		}
-		if len(ref.Value.Parameters) > 0 {
-			parameterized = append(parameterized, ref.Value)
-		} else if staticPath(key, ref.Value) == path {
-			return ref.Value, nil, true
-		}
-	}
-	for _, c := range parameterized {
-		if params, err := c.ExtractParams(path); err == nil {
-			return c, params, true
-		}
-	}
-	return nil, nil, false
+	return s.cfg.MatchChannel(path, "ws")
 }
 
 func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -187,6 +161,19 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		closeCh:    make(chan struct{}),
 		closing:    &closeRequest{},
 	}
+	// a new map per event: Traits.With changes the map in place
+	connTraits := func() events.Traits {
+		return events.NewTraits().
+			With("channel", ch.Name).
+			With("type", "connection").
+			With("clientId", client.Id)
+	}
+
+	// Log before the client is registered, so every message sent to it is logged after its
+	// connect event.
+	l := connectLog(ch, client)
+	s.log(l, connTraits())
+
 	// Register before Accept: the client's Dial returns with the handshake response, so a
 	// message sent right after it must already find the client. It is buffered in client.send
 	// until writeLoop starts.
@@ -197,6 +184,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Accept writes the error response itself, no need to write again
 		log.Errorf("websocket: %s", err)
+		s.log(closeLog(ch, client, err.Error(), "server"), connTraits())
 		return
 	}
 	defer func() { _ = conn.CloseNow() }()
@@ -204,12 +192,6 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	l := connectLog(ch, client)
-	// log event before run event engine to have the correct log order if event handler sends a message
-	s.log(l, events.NewTraits().
-		With("channel", ch.Name).
-		With("type", "connection").
-		With("clientId", client.Id))
 	l.SetActions(ch.runConnectEvent(client))
 
 	errCh := make(chan error, 2)
@@ -245,10 +227,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		cl := closeLog(ch, client, reason, closedBy)
 		cl.Actions = ch.runCloseEvent(client, reason, closedBy)
-		s.log(cl, events.NewTraits().
-			With("channel", ch.Name).
-			With("type", "connection").
-			With("clientId", client.Id))
+		s.log(cl, connTraits())
 	}
 }
 

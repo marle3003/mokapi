@@ -1,6 +1,6 @@
 ---
 title: decode( input )
-description: Decode base64 string
+description: Use decode() from mokapi/encoding in a Mokapi script to turn a base64 string back into its original text, for example to read a Basic auth header.
 ---
 # decode( input )
 

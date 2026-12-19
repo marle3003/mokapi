@@ -25,7 +25,7 @@ export function restorePinned(saved: unknown): string[] {
     return paths.filter((p, i) => paths.indexOf(p) === i)
 }
 
-type PinService = Pick<Service, 'name' | 'type' | 'items'>
+type PinService = Pick<Service, 'name' | 'type' | 'items' | 'webhooks'>
 
 // Where the service and its items are in the path of a protocol: `service` is the segment before the
 // service name, `item` the one before an item name (HTTP endpoints are the rest of the path), `log`
@@ -79,9 +79,23 @@ export function isPinTargetAvailable(fullPath: string, services: PinService[]): 
         return false
     }
     if (type === 'http') {
-        return isHttpEndpointAvailable(service, rest)
+        return isHttpPageAvailable(service, rest)
     }
     return route.item === undefined || rest[0] !== route.item || (service.items ?? []).some(i => i.name === rest[1])
+}
+
+// Webhooks are listed apart from the items, a webhook page is `webhooks/<name>/<method>`. A path that
+// doesn't start with `paths` or `webhooks` is the form from before paths moved below /paths, the router redirects it.
+function isHttpPageAvailable(service: PinService, rest: string[]): boolean {
+    const [kind, ...tail] = rest
+    if (kind === 'webhooks') {
+        return isHttpWebhookAvailable(service, tail)
+    }
+    return isHttpEndpointAvailable(service, kind === 'paths' ? tail : rest)
+}
+
+function isHttpWebhookAvailable(service: PinService, [name, method, ...extra]: string[]): boolean {
+    return extra.length === 0 && (service.webhooks ?? []).some(w => w.name === name && w.method === method)
 }
 
 function isHttpEndpointAvailable(service: PinService, endpoint: string[]): boolean {

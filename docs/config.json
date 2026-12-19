@@ -55,9 +55,19 @@
                 "path": "/docs/http/security"
               },
               {
+                "label": "Patching",
+                "source": "http/patching.md",
+                "path": "/docs/http/patching"
+              },
+              {
                 "label": "Scripting",
                 "source": "http/scripting.md",
                 "path": "/docs/http/scripting"
+              },
+              {
+                "label": "Webhooks",
+                "source": "http/webhooks.md",
+                "path": "/docs/http/webhooks"
               },
               {
                 "label": "Dashboard",
@@ -114,6 +124,11 @@
                 "path": "/docs/mqtt/scripting"
               },
               {
+                "label": "Bindings",
+                "source": "mqtt/bindings.md",
+                "path": "/docs/mqtt/bindings"
+              },
+              {
                 "label": "Dashboard",
                 "source": "mqtt/dashboard.md",
                 "path": "/docs/mqtt/dashboard"
@@ -139,6 +154,11 @@
                 "label": "Dashboard",
                 "source": "websocket/dashboard.md",
                 "path": "/docs/websocket/dashboard"
+              },
+              {
+                "label": "Export Bruno",
+                "source": "websocket/export-bruno.md",
+                "path": "/docs/websocket/export-bruno"
               }
             ]
           },
@@ -381,6 +401,11 @@
                 "label": "delay",
                 "source": "javascript-api/mokapi/delay.md",
                 "path": "/docs/javascript-api/mokapi/delay"
+              },
+              {
+                "label": "webhook",
+                "source": "javascript-api/mokapi/webhook.md",
+                "path": "/docs/javascript-api/mokapi/webhook"
               },
               {
                 "label": "marshal",

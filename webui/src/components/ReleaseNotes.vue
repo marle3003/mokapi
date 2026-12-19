@@ -2,7 +2,7 @@
 import { useReleaseNotes } from '@/composables/release-notes';
 import { computed, ref, watch } from 'vue';
 import { loadModal } from '@/composables/bootstrap-modal';
-import { useLocalStorage } from '@/composables/local-storage';
+import { saveToStorage, useLocalStorage } from '@/composables/local-storage';
 import { useDashboard } from '@/composables/dashboard';
 import type { AppInfoResponse } from '@/types/dashboard';
 import { useRoute } from '@/router';
@@ -91,7 +91,7 @@ function setItemWithExpiry(key: string, value: string, hours: number) {
     value,
     expiry: now.getTime() + hours * 60 * 60 * 1000, // expiration timestamp
   };
-  localStorage.setItem(key, JSON.stringify(item));
+  saveToStorage(key, JSON.stringify(item));
 }
 
 function getItemWithExpiry(key: string): string | null {

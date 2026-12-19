@@ -1,0 +1,23 @@
+asyncapi: 3.0.0
+info:
+  title: Invalid Bindings
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__MQTT__
+    protocol: mqtt
+channels:
+  status:
+    address: devices/status
+    messages:
+      status:
+        payload:
+          type: string
+operations:
+  publishStatus:
+    action: send
+    channel:
+      $ref: '#/channels/status'
+    bindings:
+      mqtt:
+        qos: 3

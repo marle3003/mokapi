@@ -32,7 +32,7 @@ test('Visit Dashboard Demo Overview', async ({ page, baseURL }) => {
     })
 
     for (const { title, value, route } of [
-        { title: 'HTTP Requests / Errors', value: '12 / 1', route: 'http' },
+        { title: 'HTTP Requests / Errors', value: '14 / 1', route: 'http' },
         { title: 'Kafka Messages', value: '4', route: 'kafka' },
         { title: 'SMTP Mails', value: '2', route: 'mail' },
         { title: 'LDAP Searches', value: '10', route: 'ldap' },
@@ -140,4 +140,30 @@ test.describe('Demo dashboard layout', () => {
         await expect(tabBar.getByRole('list', { name: 'Open tabs' }).getByRole('listitem')).toHaveText(['Overview', 'Configs'])
         await expect(page).toHaveURL(/\/dashboard-demo\/configs$/)
     })
+})
+
+test('the demo dashboard links to GitHub in the header but shows no star hint', async ({ page, baseURL }) => {
+    test.skip(baseURL === 'http://localhost:8080', 'the live dashboard shows the hint from the 3rd day')
+    await page.addInitScript(() => {
+        localStorage.setItem('dashboard-github-star-hint', JSON.stringify({ days: ['2020-01-01', '2020-01-02', '2020-01-03'], dismissed: false }))
+    })
+
+    await page.goto('/dashboard-demo')
+
+    await expect(page.getByRole('banner').locator('.star-link:visible')).toHaveAccessibleName('Star Mokapi on GitHub')
+    await expect(page.getByRole('heading', { name: 'Demo Dashboard' })).toBeVisible()
+    await expect(page.getByText('Enjoying Mokapi?')).toHaveCount(0)
+})
+
+test('the theme button switches the demo dashboard without reloading the page', async ({ page, baseURL }) => {
+    await page.goto(baseURL === 'http://localhost:8080' ? '/dashboard' : '/dashboard-demo')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await page.evaluate(() => { (window as unknown as { marker: string }).marker = 'same page' })
+
+    await page.getByRole('banner').getByRole('button', { name: 'Switch to dark mode' }).click()
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('style', /color-scheme:\s*dark/)
+    expect(await page.evaluate(() => (window as unknown as { marker: string }).marker)).toBe('same page')
 })

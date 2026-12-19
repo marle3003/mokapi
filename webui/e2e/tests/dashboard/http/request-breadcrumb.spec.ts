@@ -16,9 +16,28 @@ for (const layout of ['classic', 'new'] as const) {
             await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Swagger Petstore', '/pet/findByStatus', 'GET', 'Request'])
             await expect(breadcrumb.getByRole('link', { name: 'HTTP' })).toHaveAttribute('href', /\/dashboard\/http$/)
             await expect(breadcrumb.getByRole('link', { name: 'Swagger Petstore' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Swagger%20Petstore$/)
-            await expect(breadcrumb.getByRole('link', { name: '/pet/findByStatus' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Swagger%20Petstore\/pet\/findByStatus$/)
-            await expect(breadcrumb.getByRole('link', { name: 'GET' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Swagger%20Petstore\/pet\/findByStatus\/get$/)
+            await expect(breadcrumb.getByRole('link', { name: '/pet/findByStatus' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/findByStatus$/)
+            await expect(breadcrumb.getByRole('link', { name: 'GET' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/findByStatus\/get$/)
             await expect(breadcrumb.getByRole('link', { name: 'Request' })).toHaveCount(0)
+        })
+    })
+}
+
+// A webhook call of the Petstore that was sent by a script (e2e/mocks/http.ts)
+const webhookCallPage = '/dashboard/http/requests/ee000001-0000-4000-8000-000000000001'
+
+for (const layout of ['classic', 'new'] as const) {
+    test.describe(`HTTP webhook call breadcrumb (${layout} layout)`, () => {
+        test.use({ layout })
+
+        test('shows the protocol, service, Webhooks, webhook, method and Request', async ({ page }) => {
+            const { breadcrumb } = layoutLocators(page)
+            await page.goto(webhookCallPage)
+
+            await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Swagger Petstore', 'Webhooks', 'newPet', 'POST', 'Request'])
+            await expect(breadcrumb.getByRole('link', { name: 'Webhooks' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Swagger%20Petstore#tab-webhooks$/)
+            await expect(breadcrumb.getByRole('link', { name: 'newPet' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Swagger%20Petstore\/webhooks\/newPet\/post$/)
+            await expect(breadcrumb.getByRole('link', { name: 'POST' })).toHaveAttribute('href', /\/webhooks\/newPet\/post$/)
         })
     })
 }
@@ -30,7 +49,7 @@ test.describe('HTTP request breadcrumb: navigation', () => {
 
         await breadcrumb.getByRole('link', { name: '/pet/findByStatus' }).click()
 
-        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/pet\/findByStatus$/)
+        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/findByStatus$/)
         await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Swagger Petstore', '/pet/findByStatus'])
     })
 

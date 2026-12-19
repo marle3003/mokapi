@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -209,4 +210,107 @@ func TestStore_TopicsSnapshot(t *testing.T) {
 			[]string{"foo", "$SYS/broker/version", "$SYS/broker/uptime"},
 			topicNames(s.Topics()))
 	})
+}
+
+func TestStore_ConcurrentPublishAndExpiredRetainedRead(t *testing.T) {
+	s, clock, _ := newPropertiesStore(t)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				_, _ = s.Publish(
+					&mqtt.PublishRequest{Topic: "/foo/bar", Data: []byte("bar"), Properties: requestProperties(u32(1))},
+					store.PublishArgs{QoS: 1, Retain: true},
+				)
+				clock.Advance(300 * time.Millisecond)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+
+			c := newV5Client("client-"+strconv.Itoa(i), s)
+			defer c.close()
+			go func() { _, _ = io.Copy(io.Discard, c.conn) }()
+			c.connect()
+			for j := 0; j < 20; j++ {
+				c.subscribeQoS1("/foo/bar")
+				c.connect()
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestPublish_RejectedAndAcceptedMessagesConcurrently(t *testing.T) {
+	s := newBoundStore(&countingEmitter{}, &eventstest.Handler{})
+	defer s.Close()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			publisher := newClient("publisher-"+strconv.Itoa(i), s)
+			defer publisher.close()
+			publisher.clientCtx.ProtocolVersion = 5
+			publisher.connect()
+			for j := 0; j < 20; j++ {
+				qos := byte(j % 3)
+				rr := publisher.send(&mqtt.Message{
+					Header:  &mqtt.Header{QoS: qos},
+					Payload: &mqtt.PublishRequest{MessageId: uint16(j), Topic: "foo", Data: []byte("on")},
+					Context: publisher.ctx,
+				})
+				if qos == 0 {
+					continue
+				}
+				want := mqtt.PublishSuccess
+				if qos == 2 {
+					want = mqtt.ImplementationSpecificError
+				}
+				assert.Equal(t, want, rr.Message.Payload.(*mqtt.PublishResponse).ReasonCode)
+			}
+		}(i)
+	}
+	wg.Wait()
+}
+
+func TestStore_ConcurrentQos2PublishesAndAcknowledgements(t *testing.T) {
+	s := newStoreWithEmitter(&handlerEmitter{onMqtt: func(*common.MqttMessageEvent) {}}, "foo")
+	defer s.Close()
+
+	subscriber := newClient("subscriber", s)
+	defer subscriber.close()
+	go func() { _, _ = io.Copy(io.Discard, subscriber.conn) }()
+	subscriber.connect()
+	subscriber.subscribe("foo", 2)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+
+			publisher := newClient("publisher-"+strconv.Itoa(i), s)
+			defer publisher.close()
+			go func() { _, _ = io.Copy(io.Discard, publisher.conn) }()
+			publisher.connect()
+			for j := 1; j <= 20; j++ {
+				id := uint16(j)
+				publisher.publishAt("foo", 2, id, false)
+				publisher.publishAt("foo", 2, id, true)
+				publisher.acknowledge(mqtt.PUBREL, id)
+				// the subscriber of these deliveries answers with the packet ids it got
+				subscriber.acknowledge(mqtt.PUBREC, id)
+				subscriber.acknowledge(mqtt.PUBCOMP, id)
+				for _, c := range s.Clients() {
+					c.ResendInflight(0)
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }

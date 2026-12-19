@@ -9,6 +9,7 @@ import { useRoute } from '@/router';
 import type { ServiceResult } from '@/types/dashboard';
 import { computed, ref, watch } from 'vue';
 import { useBreadcrumb } from '@/composables/breadcrumb';
+import { formatBindingValue, sortedEntries } from '@/composables/mqtt-bindings';
 
 const route = useRoute();
 const { dashboard } = useDashboard()
@@ -65,7 +66,7 @@ function formatValue(value: unknown, key: string) {
     case 'group.min.session.timeout.ms':
         return duration(value as number);
     default: 
-        return value;
+        return formatBindingValue(value);
   }
 }
 </script>
@@ -138,7 +139,7 @@ function formatValue(value: unknown, key: string) {
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="(value, key) in server.configs" :key="key">
+                                <tr v-for="[key, value] in sortedEntries(server.configs)" :key="key">
                                     <td>{{ key }}</td>
                                     <td>{{ formatValue(value, key) }}</td>
                                 </tr>

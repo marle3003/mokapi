@@ -33,6 +33,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestKafkaClient(t *testing.T) {
@@ -1356,4 +1357,96 @@ func TestKafkaClient_Produce_Api(t *testing.T) {
 		require.Equal(t, "foo", result.Api)
 		require.Equal(t, "sensors", result.Topic)
 	})
+}
+
+// Two messages match the data: the first message of the channel in the document is used, every time.
+func TestKafkaClient_Produce_DataSelectsFirstMatchingMessageInDocumentOrder(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	var cfg *asyncapi3.Config
+	require.NoError(t, yaml.Unmarshal([]byte(`
+asyncapi: 3.0.0
+info: {title: foo, version: '1.0'}
+channels:
+  readings:
+    address: readings
+    messages:
+      temperature:
+        contentType: application/json
+        payload: {type: object}
+        bindings:
+          kafka: {key: {type: string, const: temperature}}
+      humidity:
+        contentType: application/json
+        payload: {type: object}
+        bindings:
+          kafka: {key: {type: string, const: humidity}}
+`), &cfg))
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	e := enginetest.NewEngine(engine.WithKafkaClient(engine.NewKafkaClient(app)))
+	_, err := app.Kafka.Add(getConfig(cfg), e)
+	require.NoError(t, err)
+
+	const runs = 30
+	for i := 0; i < runs; i++ {
+		_, err = engine.NewKafkaClient(app).Produce(&common.KafkaProduceArgs{
+			Topic: "readings",
+			Messages: []common.KafkaMessage{{
+				Partition: 0,
+				Data:      common.Optional[any]{IsSet: true, Value: map[string]any{"value": 1}},
+			}},
+		})
+		require.NoError(t, err)
+	}
+
+	b, errCode := app.Kafka.Get("foo").Store.Topic("readings").Partition(0).Read(0, 100000)
+	require.Equal(t, kafka.None, errCode)
+	require.Len(t, b.Records, runs)
+	for _, r := range b.Records {
+		require.Equal(t, "temperature", kafka.BytesToString(r.Key))
+	}
+}
+
+// A raw value is decoded by the content type of the message, so JSON bytes select the message with
+// the object schema, not the one with the string schema before it.
+func TestKafkaClient_Produce_RawValueSelectsMessageByContentType(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	var cfg *asyncapi3.Config
+	require.NoError(t, yaml.Unmarshal([]byte(`
+asyncapi: 3.0.0
+info: {title: foo, version: '1.0'}
+channels:
+  readings:
+    address: readings
+    messages:
+      text:
+        contentType: application/json
+        payload: {type: string}
+        bindings:
+          kafka: {key: {type: string, const: text}}
+      reading:
+        contentType: application/json
+        payload: {type: object}
+        bindings:
+          kafka: {key: {type: string, const: reading}}
+`), &cfg))
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	e := enginetest.NewEngine(engine.WithKafkaClient(engine.NewKafkaClient(app)))
+	_, err := app.Kafka.Add(getConfig(cfg), e)
+	require.NoError(t, err)
+
+	_, err = engine.NewKafkaClient(app).Produce(&common.KafkaProduceArgs{
+		Topic: "readings",
+		Messages: []common.KafkaMessage{{
+			Value: common.Optional[[]byte]{IsSet: true, Value: []byte(`{"a":1}`)},
+		}},
+	})
+	require.NoError(t, err)
+
+	b, errCode := app.Kafka.Get("foo").Store.Topic("readings").Partition(0).Read(0, 100000)
+	require.Equal(t, kafka.None, errCode)
+	require.Len(t, b.Records, 1)
+	require.Equal(t, "reading", kafka.BytesToString(b.Records[0].Key))
+	require.Equal(t, `{"a":1}`, kafka.BytesToString(b.Records[0].Value))
 }

@@ -9,8 +9,7 @@ import { usePrettyLanguage } from '@/composables/usePrettyLanguage'
 import { useMarkdown } from '@/composables/markdown'
 
 const props = defineProps<{
-    service: HttpService,
-    path: HttpPath,
+    path: string,
     operation: HttpOperation
 }>()
 
@@ -55,7 +54,7 @@ function selectedContentChange(event: Event, statusCode: number | string){
     }
 }
 const examplePath = computed(() => {
-    return props.path.path.split('/').reverse().filter(x => x.startsWith('{'))
+    return props.path.split('/').reverse().filter(x => x.startsWith('{'))
 })
 </script>
 

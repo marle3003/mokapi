@@ -152,6 +152,8 @@ func (r *ChannelRef) patch(patch *ChannelRef, cp copies) {
 	if r.Value == nil {
 		r.Value = patch.Value.clone(cp)
 	} else {
+		// operations of the patch refer to the channel of c from now on
+		cp[patch.Value] = r.Value
 		r.Value.patch(patch.Value, cp)
 	}
 }
@@ -164,7 +166,14 @@ func (c *Channel) patch(patch *Channel, cp copies) {
 		c.Description = patch.Description
 	}
 
+	existing := maps.Clone(c.Messages)
+	after := c.lastMessageOrder() + 1
 	c.Messages = patchMap(c.Messages, patch.Messages, cp, (*MessageRef).clone, (*MessageRef).patch)
+	for id, ref := range c.Messages {
+		if _, ok := existing[id]; !ok && ref != nil {
+			ref.order += after
+		}
+	}
 
 	if c.Bindings != nil {
 		c.Bindings.patch(patch.Bindings)
@@ -174,7 +183,14 @@ func (c *Channel) patch(patch *Channel, cp copies) {
 }
 
 func (c *Config) patchOperations(patch *Config, cp copies) {
+	existing := maps.Clone(c.Operations)
+	after := c.lastOperationOrder() + 1
 	c.Operations = patchMap(c.Operations, patch.Operations, cp, (*OperationRef).clone, (*OperationRef).patch)
+	for name, op := range c.Operations {
+		if _, ok := existing[name]; !ok && op != nil {
+			op.order += after
+		}
+	}
 }
 
 func (r *OperationRef) patch(patch *OperationRef, cp copies) {
@@ -184,11 +200,11 @@ func (r *OperationRef) patch(patch *OperationRef, cp copies) {
 	if r.Value == nil {
 		r.Value = patch.Value.clone(cp)
 	} else {
-		r.Value.patch(patch.Value)
+		r.Value.patch(patch.Value, cp)
 	}
 }
 
-func (o *Operation) patch(patch *Operation) {
+func (o *Operation) patch(patch *Operation, cp copies) {
 	if patch == nil {
 		return
 	}
@@ -206,6 +222,10 @@ func (o *Operation) patch(patch *Operation) {
 	} else {
 		o.Bindings = patch.Bindings.clone()
 	}
+	// nil: the patch leaves "messages" out and keeps the list; messages: [] replaces it
+	if patch.Messages != nil {
+		o.Messages = cloneSlice(patch.Messages, cp, (*MessageRef).clone)
+	}
 }
 
 func (r *MessageRef) patch(patch *MessageRef, cp copies) {
@@ -215,6 +235,8 @@ func (r *MessageRef) patch(patch *MessageRef, cp copies) {
 	if r.Value == nil {
 		r.Value = patch.Value.clone(cp)
 	} else {
+		// operations of the patch refer to the message of c from now on
+		cp[patch.Value] = r.Value
 		r.Value.patch(patch.Value, cp)
 	}
 }

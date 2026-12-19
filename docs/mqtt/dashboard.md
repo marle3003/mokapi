@@ -1,6 +1,6 @@
 ---
 title: Analyze your mocked MQTT API in Dashboard
-description: See the topics, clients and messages of your mocked MQTT clusters in the dashboard, inspect each message and request and filter the message log by cluster, topic or client.
+description: See the topics, clients and messages of your mocked MQTT clusters in the dashboard, inspect each message and request and filter the log by topic or client.
 ---
 # Analyze your mocked MQTT API in Dashboard
 
@@ -20,12 +20,16 @@ Below, the view has five sub tabs:
 |----------|--------------------------------------------------------------------------------------|
 | Topics   | All topics with summary, time of the last message and number of messages. This is the default. |
 | Messages | The log of the messages for this cluster, see [Message log](#message-log)            |
-| Servers  | The servers from the specification, with host, description and tags                  |
+| Servers  | The servers from the specification, with host, description, tags and `mqtt` bindings |
 | Clients  | The clients that connected, with client id, address and protocol version             |
 | Configs  | The files Mokapi loaded for this cluster, for example the specification and patches  |
 
 Click the **MQTT** heading in the sidebar to open the MQTT page. It shows the [metrics](#metrics),
 the list of all MQTT clusters and the message log of all of them.
+
+In the cluster list, the **Last** column shows only the time for a message from today, month, day and
+time for an earlier day this year, and only the date for an earlier year. Hover over the value to
+see the full timestamp.
 
 ## Metrics
 
@@ -44,7 +48,9 @@ Click a topic in the **Topics** sub tab to open it. A topic with a template name
 `sensors/{sensorId}/data` also lists its instances, the topics that received messages. The topic
 view has two sub tabs: **Messages** shows the message log of this topic, **Config** shows the
 message definition from the specification (name, title, summary, content type and the schema of
-key and value). Selecting tags in the Topics sub tab filters the topic table. The switch
+key and value). If the topic has operations, the Config tab starts with the **Operations** table with the
+name, action and `mqtt` bindings of each operation. If the selected message has `mqtt` bindings, a
+**Bindings** tab next to the schema tabs lists them, see [MQTT bindings](/docs/mqtt/bindings.md). Selecting tags in the Topics sub tab filters the topic table. The switch
 **A-Z** / **By tag** groups the topics, see
 [Group by tag](/docs/get-started/dashboard.md#group-by-tag).
 
@@ -90,7 +96,13 @@ two sub tabs:
 | Sub tab | Content                                                                      |
 |---------|------------------------------------------------------------------------------|
 | Value   | The value of the message. This is the default.                               |
-| Details | Client and content type, and the event handlers that ran for the message     |
+| Details | Client and content type, the MQTT 5 properties and the event handlers that ran for the message |
+
+The top of the panel also shows the QoS of the message. The Details sub tab lists the MQTT 5
+properties that are set (`contentType`, `payloadFormatIndicator`, `responseTopic`, `correlationData` and
+`messageExpiryInterval`) in a **Properties** table. The table is hidden if the message has none.
+The dashboard shows `correlationData` as text. If the bytes aren't valid UTF-8, the REST API adds
+`correlationDataBase64` with the original bytes.
 
 The client in Details links to the client view. For a message that a script published, it links
 to the script file instead.
@@ -112,6 +124,15 @@ a limited number of messages in memory. If Mokapi has dropped the message, the p
 In windows narrower than 768 px, the panel is shown below the table.
 
 <img src="/docs/mqtt/dashboard-message-log-panel.png" width="700" alt="The MQTT message log with the detail panel open on the Value sub tab" />
+
+### Rejected messages
+
+Mokapi rejects a message from a client that breaks the schema or the `mqtt` bindings, see
+[Checks on client messages](/docs/mqtt/bindings.md#checks-on-client-messages). The message log still
+lists it, with a **Rejected** badge next to the topic. A rejected message has no actions, because no
+handler ran for it. Open it to see the reason: the detail panel shows the error, for example
+`qos 2 exceeds binding qos 1 of operation publishReading`, and the message and operation still show if
+Mokapi could match a message of the channel.
 
 ### Filter messages
 
@@ -172,6 +193,13 @@ opens a browser tab this way. Arrow keys up and down and `Escape` work as in the
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
 panel shows "MQTT Request not found".
+
+A rejected CONNECT shows its reason code and the error in the **Response** sub tab, for example
+`last will is required by binding of server broker`. This also holds for MQTT 3.1.1 clients, which
+get no CONNACK. A `Disconnect` with the reason code 149 (Packet too large) and the error
+`packet size 2048 exceeds maximumPacketSize 1200 of server broker` shows that Mokapi closed the
+connection because of `maximumPacketSize`, see
+[Maximum packet size](/docs/mqtt/bindings.md#maximum-packet-size).
 
 A client view has one selection. Selecting a request closes the message panel and selecting a
 message closes the request panel. **Pause** and **Resume** work as described in

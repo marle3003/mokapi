@@ -1,8 +1,12 @@
 ---
 title:  Mocking LDAP with Group Permissions in a Node.js Backend
 description: Learn how to mock LDAP authentication and group permission using Mokapi and a Node.js backend.
+date: 2025-02-17
 icon: bi-shield-lock
 tech: ldap
+related:
+  - /docs/ldap/scripting
+  - /docs/javascript-api/mokapi/app/ldap-router
 ---
 
 # Mocking LDAP with Group Permissions in a Node.js Backend

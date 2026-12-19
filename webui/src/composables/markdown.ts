@@ -14,7 +14,7 @@ import { MarkdownItHeadings, type DocHeading, type HeadingEnv } from './markdown
 import hljs from '@/plugins/highlight'
 import { images } from '#docs-images'
 import { sitePath } from './site-base'
-import { parseMetadata, removeMetadata, replaceAppVersion } from './markdown-text'
+import { addLazyLoading, parseMetadata, removeMetadata, replaceAppVersion } from './markdown-text'
 
 // headingIds: ids for h2 to h6 and the list of h2/h3 (docs pages). Other callers render many
 // fragments on one page, which would produce duplicate ids.
@@ -84,5 +84,5 @@ function replaceImageUrls(data: string) {
             }
         }
     } while(m)
-    return data
+    return addLazyLoading(data)
 }

@@ -8,12 +8,14 @@ import (
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/provider/file"
 	"mokapi/engine/common"
+	"mokapi/providers/openapi"
 	"mokapi/runtime/events"
 	"mokapi/schema/json/generator"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 
@@ -388,16 +390,35 @@ func (sh *scriptHost) Cwd() string {
 	return filepath.Dir(u.Opaque)
 }
 
-func (sh *scriptHost) Webhook(name string, url string, args common.WebhookArgs) (*common.WebhookResponse, error) {
-	wh, err := sh.engine.app.Http.Webhook(name, args)
+func (sh *scriptHost) Webhook(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions) (*common.WebhookResponse, error) {
+	wh, api, err := sh.engine.app.Http.Webhook(name, args)
 	if err != nil {
 		return nil, err
 	}
-	res, err := wh.RunWebhook(url, args)
+	res, l, err := wh.RunWebhook(sh.HttpClient(opts), url, args)
+	if l != nil {
+		sh.pushWebhookEvent(l, api, name)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("webhook %s failed: %w", name, err)
 	}
 	return res, nil
+}
+
+// pushWebhookEvent logs a sent webhook request. The event has no path, so the dashboard shows
+// it with the webhooks of the API and not with the incoming requests.
+func (sh *scriptHost) pushWebhookEvent(l *openapi.HttpLog, api, webhook string) {
+	l.Api = api
+	l.Script = sh.file.Info.Key()
+	if sh.sm == nil {
+		return
+	}
+
+	traits := events.NewTraits().WithNamespace("http").WithName(api).
+		With("webhook", webhook).With("method", strings.ToUpper(l.Request.Method))
+	if err := sh.sm.Push(l, traits); err != nil {
+		log.Errorf("failed to log webhook event: %v", err)
+	}
 }
 
 func getScriptPath(u *url.URL) string {

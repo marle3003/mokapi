@@ -229,3 +229,46 @@ func TestPublish(t *testing.T) {
 		})
 	}
 }
+
+func TestPublishResponse_Wire(t *testing.T) {
+	puback := func(reason mqtt.PublishReason) *mqtt.Message {
+		return &mqtt.Message{
+			Header:  &mqtt.Header{Type: mqtt.PUBACK},
+			Payload: &mqtt.PublishResponse{MessageId: 10, ReasonCode: reason},
+		}
+	}
+
+	t.Run("MQTT 3.1.1 PUBACK has no reason byte", func(t *testing.T) {
+		var b bytes.Buffer
+		err := puback(mqtt.PublishSuccess).Write(&b, &mqtt.ClientContext{ProtocolVersion: 4})
+		require.NoError(t, err)
+		require.Equal(t, []byte{0x40, 0x02, 0x00, 0x0A}, b.Bytes())
+	})
+
+	t.Run("MQTT 5 PUBACK has reason byte and properties", func(t *testing.T) {
+		var b bytes.Buffer
+		err := puback(mqtt.ImplementationSpecificError).Write(&b, &mqtt.ClientContext{ProtocolVersion: 5})
+		require.NoError(t, err)
+		require.Equal(t, []byte{0x40, 0x04, 0x00, 0x0A, 0x83, 0x00}, b.Bytes())
+	})
+
+	t.Run("read MQTT 3.1.1 PUBACK", func(t *testing.T) {
+		m := &mqtt.Message{}
+		err := m.Read(bytes.NewReader([]byte{0x40, 0x02, 0x00, 0x0A}), &mqtt.ClientContext{ProtocolVersion: 4})
+		require.NoError(t, err)
+		res := m.Payload.(*mqtt.PublishResponse)
+		require.Equal(t, uint16(10), res.MessageId)
+		require.Equal(t, mqtt.PublishSuccess, res.ReasonCode)
+	})
+
+	t.Run("read MQTT 5 PUBACK", func(t *testing.T) {
+		m := &mqtt.Message{}
+		in := []byte{0x40, 0x0A, 0x00, 0x0A, 0x99, 0x06, 0x1F, 0x00, 0x03, 'b', 'a', 'd'}
+		in[1] = byte(len(in) - 2)
+		err := m.Read(bytes.NewReader(in), &mqtt.ClientContext{ProtocolVersion: 5})
+		require.NoError(t, err)
+		res := m.Payload.(*mqtt.PublishResponse)
+		require.Equal(t, mqtt.PayloadFormatInvalid, res.ReasonCode)
+		require.Equal(t, "bad", res.Properties.ReasonString())
+	})
+}

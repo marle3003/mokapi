@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestConfig_Patch_Info(t *testing.T) {
@@ -970,6 +971,85 @@ func TestConfig_Patch_Operations(t *testing.T) {
 	}
 }
 
+// An operation lists its messages by reference to the messages of its channel. A patch
+// replaces that list (messages: [] means no messages), a patch without messages keeps it.
+func TestConfig_Patch_OperationMessages(t *testing.T) {
+	// newConfig has the channel "ch" with the messages "a" and "b" and the operation "op" on it.
+	// messages nil leaves "messages" out, an empty list is "messages: []".
+	newConfig := func(messages []string) *asyncapi3.Config {
+		ch := asyncapi3test.NewChannel(asyncapi3test.WithMessage("a"), asyncapi3test.WithMessage("b"))
+		c := asyncapi3test.NewConfig(
+			asyncapi3test.AddChannel("ch", ch),
+			asyncapi3test.WithOperation("op", asyncapi3test.WithOperationAction("send"), asyncapi3test.WithOperationChannel(ch)),
+		)
+		if messages != nil {
+			op := c.Operations["op"].Value
+			op.Messages = []*asyncapi3.MessageRef{}
+			for _, name := range messages {
+				op.Messages = append(op.Messages, &asyncapi3.MessageRef{Value: ch.Messages[name].Value})
+			}
+		}
+		return c
+	}
+
+	testcases := []struct {
+		name     string
+		first    []string
+		patch    []string
+		expected []string
+	}{
+		{name: "patch sets a subset of the channel messages", first: nil, patch: []string{"b"}, expected: []string{"b"}},
+		{name: "patch replaces the messages", first: []string{"a"}, patch: []string{"b"}, expected: []string{"b"}},
+		{name: "patch sets no messages", first: nil, patch: []string{}, expected: []string{}},
+		{name: "patch sets no messages to operation with messages", first: []string{"a"}, patch: []string{}, expected: []string{}},
+		{name: "patch without messages keeps messages", first: []string{"a"}, patch: nil, expected: []string{"a"}},
+		{name: "patch without messages keeps no messages", first: []string{}, patch: nil, expected: []string{}},
+		{name: "patch without messages keeps all messages", first: nil, patch: nil, expected: nil},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newConfig(tc.first)
+			c.Patch(newConfig(tc.patch))
+
+			op := c.Operations["op"].Value
+			if tc.expected == nil {
+				require.Nil(t, op.Messages)
+				return
+			}
+			require.NotNil(t, op.Messages)
+			require.Len(t, op.Messages, len(tc.expected))
+			for i, name := range tc.expected {
+				// the refs point to the messages of c, not to the ones of the patch
+				require.Same(t, c.Channels["ch"].Value.Messages[name].Value, op.Messages[i].Value)
+			}
+		})
+	}
+}
+
+// A message that only the patch's channel has ends up in the channel of c, and the
+// operation refers to that very message.
+func TestConfig_Patch_OperationMessageOnlyInPatchChannel(t *testing.T) {
+	newConfig := func(opts ...asyncapi3test.ChannelOptions) (*asyncapi3.Config, *asyncapi3.Channel) {
+		ch := asyncapi3test.NewChannel(opts...)
+		c := asyncapi3test.NewConfig(
+			asyncapi3test.AddChannel("ch", ch),
+			asyncapi3test.WithOperation("op", asyncapi3test.WithOperationAction("send"), asyncapi3test.WithOperationChannel(ch)),
+		)
+		return c, ch
+	}
+	c, _ := newConfig(asyncapi3test.WithMessage("a"))
+	patch, patchCh := newConfig(asyncapi3test.WithMessage("b"))
+	patch.Operations["op"].Value.Messages = []*asyncapi3.MessageRef{{Value: patchCh.Messages["b"].Value}}
+
+	c.Patch(patch)
+
+	op := c.Operations["op"].Value
+	require.Len(t, op.Messages, 1)
+	require.Same(t, c.Channels["ch"].Value.Messages["b"].Value, op.Messages[0].Value)
+	require.NotSame(t, patchCh.Messages["b"].Value, op.Messages[0].Value)
+}
+
 // Patch adds the entries of every Components map, not only servers, schemas and messages.
 func TestConfig_Patch_ComponentsOfAllKinds(t *testing.T) {
 	newConfig := func(key string) *asyncapi3.Config {
@@ -1263,4 +1343,151 @@ func TestConfig_Patch_PayloadWithoutValue(t *testing.T) {
 
 	require.NotPanics(t, func() { first.Patch(patch) })
 	require.Equal(t, schematest.New("string"), first.Channels["foo"].Value.Messages["foo"].Value.Payload.Value)
+}
+
+func TestConfig_Patch_MqttBindings(t *testing.T) {
+	base := mustParseYaml(t, `
+servers:
+  broker:
+    bindings:
+      mqtt:
+        bindingVersion: 0.2.0
+        clientId: base
+        cleanSession: true
+        lastWill: { topic: will, qos: 1, retain: true }
+        keepAlive: 10
+channels:
+  ch:
+    bindings:
+      mqtt: { bindingVersion: 0.2.0 }
+operations:
+  op:
+    action: send
+    bindings:
+      mqtt: { qos: 1, retain: true }
+components:
+  messages:
+    msg:
+      bindings:
+        mqtt: { contentType: text/plain, payloadFormatIndicator: 1 }
+`)
+	patch := mustParseYaml(t, `
+servers:
+  broker:
+    bindings:
+      mqtt:
+        clientId: patched
+        cleanSession: false
+        lastWill: { message: gone, qos: 0 }
+        maximumPacketSize: 100
+channels:
+  ch:
+    bindings:
+      mqtt: { other: 1 }
+operations:
+  op:
+    action: send
+    bindings:
+      mqtt: { retain: false, messageExpiryInterval: 5 }
+components:
+  messages:
+    msg:
+      bindings:
+        mqtt:
+          payloadFormatIndicator: 0
+          responseTopic: reply
+          correlationData: { type: string }
+`)
+
+	base.Patch(patch)
+
+	s := base.Servers.Lookup("broker").Value.Bindings.Mqtt
+	require.Equal(t, "patched", s.ClientId)
+	require.Equal(t, false, *s.CleanSession, "false overwrites true")
+	require.Equal(t, 10, *s.KeepAlive, "not set in patch stays")
+	require.Equal(t, 100, *s.MaximumPacketSize)
+	require.Equal(t, &asyncapi3.MqttLastWill{Topic: "will", Qos: intPtr(0), Message: "gone", Retain: boolPtr(true)}, s.LastWill)
+
+	require.True(t, base.Channels["ch"].Value.Bindings.Mqtt.IsSet())
+
+	o := base.Operations["op"].Value.Bindings.Mqtt
+	require.Equal(t, 1, *o.Qos, "not set in patch stays")
+	require.Equal(t, false, *o.Retain, "false overwrites true")
+	require.Equal(t, 5, *o.MessageExpiryInterval)
+
+	m := base.Components.Messages["msg"].Value.Bindings.Mqtt
+	require.Equal(t, "text/plain", m.ContentType)
+	require.Equal(t, 0, *m.PayloadFormatIndicator, "0 overwrites 1")
+	require.NotNil(t, m.CorrelationData)
+	require.NotNil(t, m.ResponseTopic)
+}
+
+func TestConfig_Patch_MqttBindings_IntoConfigWithoutBindings(t *testing.T) {
+	base := mustParseYaml(t, `
+operations:
+  op:
+    action: send
+`)
+	patch := mustParseYaml(t, `
+servers:
+  broker:
+    bindings:
+      mqtt: { keepAlive: 0 }
+operations:
+  op:
+    action: send
+    bindings:
+      mqtt: { qos: 0 }
+`)
+
+	base.Patch(patch)
+
+	require.Equal(t, 0, *base.Servers.Lookup("broker").Value.Bindings.Mqtt.KeepAlive)
+	require.Equal(t, 0, *base.Operations["op"].Value.Bindings.Mqtt.Qos)
+	// the result does not share values with the patch
+	*base.Operations["op"].Value.Bindings.Mqtt.Qos = 2
+	require.Equal(t, 0, *patch.Operations["op"].Value.Bindings.Mqtt.Qos)
+}
+
+// Messages of the first config come before the messages of the patch, whatever their names are.
+func TestConfig_Patch_MessageOrder(t *testing.T) {
+	load := func(doc string) *asyncapi3.Config {
+		return parseOperationsConfig(t, doc, func(b []byte, v any) error { return yaml.Unmarshal(b, v) })
+	}
+	base := load(`
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      zeta:
+        payload: {type: string}
+      mid:
+        payload: {type: string}
+`)
+	patch := load(`
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      alpha:
+        payload: {type: string}
+      mid:
+        description: patched
+`)
+	base.Patch(patch)
+
+	ch := base.Channels["orders"].Value
+	require.Equal(t, "patched", ch.Messages["mid"].Value.Description)
+	for i := 0; i < 50; i++ {
+		msg, err := ch.GetMessageByPayload("foo")
+		require.NoError(t, err)
+		require.Equal(t, "zeta", ch.MessageId(msg))
+	}
+
+	// without zeta and mid the new message of the patch is found
+	delete(ch.Messages, "zeta")
+	delete(ch.Messages, "mid")
+	msg, err := ch.GetMessageByPayload("foo")
+	require.NoError(t, err)
+	require.Equal(t, "alpha", ch.MessageId(msg))
 }

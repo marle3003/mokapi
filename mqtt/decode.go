@@ -78,12 +78,14 @@ func (d *Decoder) ReadUInt16() uint16 {
 }
 
 func (d *Decoder) ReadInt32() int32 {
+	return int32(d.ReadUInt32())
+}
+
+func (d *Decoder) ReadUInt32() uint32 {
 	if d.readFull(d.buffer[:4]) {
-		i := binary.BigEndian.Uint16(d.buffer[:4])
-		return int32(i)
-	} else {
-		return 0
+		return binary.BigEndian.Uint32(d.buffer[:4])
 	}
+	return 0
 }
 
 func (d *Decoder) readFull(b []byte) bool {

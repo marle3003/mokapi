@@ -28,7 +28,8 @@ type HttpStore struct {
 // whole config, so a reader takes one snapshot via Config and uses only that.
 type HttpInfo struct {
 	configSnapshot[openapi.Config]
-	seenPaths map[string]bool
+	seenPaths    map[string]bool
+	seenWebhooks map[string]bool
 }
 
 type httpHandler struct {
@@ -63,7 +64,8 @@ func (s *HttpStore) List() []*HttpInfo {
 // HttpStore.Add is not supported.
 func NewHttpInfo(cfg *openapi.Config) *HttpInfo {
 	hi := &HttpInfo{
-		seenPaths: map[string]bool{},
+		seenPaths:    map[string]bool{},
+		seenWebhooks: map[string]bool{},
 	}
 	hi.publish(cfg)
 	return hi
@@ -107,6 +109,14 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 			s.events.SetStore(int(store.Size), events.NewTraits().WithNamespace("http").WithName(name).With("path", path))
 			hc.seenPaths[path] = true
 		}
+	}
+
+	for webhook := range cfg.Webhooks {
+		if hc.seenWebhooks[webhook] {
+			continue
+		}
+		s.events.SetStore(int(store.Size), events.NewTraits().WithNamespace("http").WithName(name).With("webhook", webhook))
+		hc.seenWebhooks[webhook] = true
 	}
 
 	if s.cfg.Api.Search.Enabled {
@@ -215,12 +225,14 @@ func (s *HttpStore) Len() int {
 	return len(s.infos)
 }
 
-func (s *HttpStore) Webhook(name string, args common.WebhookArgs) (*openapi.Path, error) {
+// Webhook returns the webhook and the name of the API that defines it.
+func (s *HttpStore) Webhook(name string, args common.WebhookArgs) (*openapi.Path, string, error) {
 	s.m.RLock()
 	defer s.m.RUnlock()
 
 	if args.Api == "" {
 		var webhook *openapi.Path
+		var api string
 		for _, info := range s.infos {
 			cfg := info.Config()
 			if cfg == nil {
@@ -228,13 +240,14 @@ func (s *HttpStore) Webhook(name string, args common.WebhookArgs) (*openapi.Path
 			}
 			if w, ok := cfg.Webhooks[name]; ok {
 				if webhook != nil {
-					return nil, fmt.Errorf("ambiguous webhook '%s': use args.api to refine", name)
+					return nil, "", fmt.Errorf("ambiguous webhook '%s': use args.api to refine", name)
 				}
 				webhook = w.Value
+				api = cfg.Info.Name
 			}
 		}
 		if webhook != nil {
-			return webhook, nil
+			return webhook, api, nil
 		}
 	} else {
 		var cfg *openapi.Config
@@ -242,11 +255,11 @@ func (s *HttpStore) Webhook(name string, args common.WebhookArgs) (*openapi.Path
 			cfg = info.Config()
 		}
 		if cfg == nil {
-			return nil, fmt.Errorf("api not found: %s", args.Api)
+			return nil, "", fmt.Errorf("api not found: %s", args.Api)
 		}
 		if w, ok := cfg.Webhooks[name]; ok && w.Value != nil {
-			return w.Value, nil
+			return w.Value, cfg.Info.Name, nil
 		}
 	}
-	return nil, fmt.Errorf("webhook not found: %s", name)
+	return nil, "", fmt.Errorf("webhook not found: %s", name)
 }

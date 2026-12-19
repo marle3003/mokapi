@@ -1,6 +1,8 @@
 package generator
 
 import (
+	"fmt"
+	"mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
 	"strings"
 	"testing"
@@ -127,15 +129,15 @@ func TestPerson(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, map[string]any{
 					"contact": map[string]any{
-						"email": "riley.jones@vicee-markets.com",
-						"phone": "+15144065319"},
-					"email":     "riley.jones@groupschemas.com",
-					"firstname": "Riley",
+						"email": "luna.jackson@customerportals.io",
+						"phone": "+19115440653"},
+					"email":     "luna.jackson@internationalnext-generation.name",
+					"firstname": "Luna",
 					"gender":    "female",
-					"lastname":  "Jones",
-					"phone":     "+20524193600225",
+					"lastname":  "Jackson",
+					"phone":     "+18241936002",
 					"sex":       "female",
-					"username":  "rjones",
+					"username":  "ljackson",
 				}, v)
 			},
 		},
@@ -187,7 +189,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, map[string]any{"email": "kbryant57@berge.biz", "phone": "+992824193"}, v)
+				require.Equal(t, map[string]any{"email": "allison-gleason@graham.name", "phone": "+13282419360"}, v)
 			},
 		},
 		{
@@ -197,7 +199,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, "+992824193", v)
+				require.Equal(t, "+13282419360", v)
 			},
 		},
 		{
@@ -208,7 +210,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, "+992824193", v)
+				require.Equal(t, "+13282419360", v)
 			},
 		},
 		{
@@ -219,7 +221,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, "+992824193", v)
+				require.Equal(t, "+13282419360", v)
 			},
 		},
 		{
@@ -230,7 +232,7 @@ func TestPerson(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t, true, v)
+				require.Equal(t, false, v)
 			},
 		},
 		{
@@ -516,7 +518,7 @@ func TestPersonNameAttributesDoNotCaptureOtherNames(t *testing.T) {
 	paths := map[string]string{
 		"name":        "/name",
 		"productName": "/product/name",
-		"companyName": "/company/name",
+		"companyName": "/company/companyName",
 		"username":    "/username",
 		"userName":    "/username",
 		"fullName":    "/name",
@@ -536,4 +538,241 @@ func TestPersonNameAttributesDoNotCaptureOtherNames(t *testing.T) {
 			require.Equal(t, node, result.Matches[0].Node, "tokens %v", result.Matches[0].Tokens)
 		})
 	}
+}
+
+func TestPhone_Location(t *testing.T) {
+	t.Run("phone has the calling code and length of the country", func(t *testing.T) {
+		for _, c := range countries {
+			for _, name := range []string{"phone", "phoneNumber", "fax"} {
+				v, err := New(requestIn(c.code, name, nil))
+				require.NoError(t, err)
+				require.Regexp(t, fmt.Sprintf(`^\+%s\d{%d}$`, c.callingCode, c.nationalPhoneLength), v, c.code)
+			}
+		}
+	})
+
+	t.Run("lone phone picks a country", func(t *testing.T) {
+		r := NewRequest([]string{"phone"}, nil, nil)
+		v, err := New(r)
+		require.NoError(t, err)
+
+		c := existingLocation(r)
+		require.NotNil(t, c)
+		require.Regexp(t, fmt.Sprintf(`^\+%s\d{%d}$`, c.callingCode, c.nationalPhoneLength), v)
+	})
+
+	t.Run("phone in the parent of an address fits the country of the address", func(t *testing.T) {
+		s := schematest.New("object",
+			schematest.WithProperty("phone", nil),
+			schematest.WithProperty("address", schematest.New("object",
+				schematest.WithProperty("country", nil),
+				schematest.WithRequired("country"),
+			)),
+			schematest.WithRequired("phone", "address"),
+		)
+		for seed := int64(1); seed <= 30; seed++ {
+			Seed(seed)
+			v, err := New(NewRequest(nil, s, nil))
+			require.NoError(t, err)
+			m := v.(map[string]any)
+			c := countryByName(t, m["address"].(map[string]any)["country"].(string))
+			require.True(t, strings.HasPrefix(m["phone"].(string), "+"+c.callingCode), "%v", m)
+		}
+	})
+
+	t.Run("contact phone has the calling code of the country", func(t *testing.T) {
+		r := requestIn("CH", "contact", nil)
+		v, err := New(r)
+		require.NoError(t, err)
+		require.Regexp(t, `^\+41\d{9}$`, v.(map[string]any)["phone"])
+	})
+
+	t.Run("maxLength shortens the national number", func(t *testing.T) {
+		v, err := New(requestIn("CH", "phone", schematest.New("string", schematest.WithMaxLength(8))))
+		require.NoError(t, err)
+		require.Regexp(t, `^\+41\d{5}$`, v)
+	})
+
+	t.Run("minLength lengthens the national number", func(t *testing.T) {
+		v, err := New(requestIn("CH", "phone", schematest.New("string", schematest.WithMinLength(15))))
+		require.NoError(t, err)
+		require.Regexp(t, `^\+41\d{12,}$`, v)
+		require.GreaterOrEqual(t, len(v.(string)), 15)
+	})
+
+	t.Run("maxLength too short for the calling code falls back", func(t *testing.T) {
+		v, err := New(requestIn("CH", "phone", schematest.New("string", schematest.WithMaxLength(3))))
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(v.(string)), 3)
+	})
+}
+
+func TestPersonAgeAndBirthDate(t *testing.T) {
+	person := func(props ...string) *schema.Schema {
+		return schematest.New("object", schematest.WithRequired(props...))
+	}
+	generate := func(t *testing.T, s *schema.Schema, seed int64) map[string]any {
+		t.Helper()
+		Seed(seed)
+		v, err := New(NewRequest(nil, s, nil))
+		require.NoError(t, err)
+		return v.(map[string]any)
+	}
+	// birthOf parses a birth date given as date or date-time
+	birthOf := func(t *testing.T, v any) time.Time {
+		t.Helper()
+		s := v.(string)
+		d, err := time.Parse("2006-01-02", s)
+		if err != nil {
+			d, err = time.Parse(time.RFC3339, s)
+		}
+		require.NoError(t, err, s)
+		return d
+	}
+	fits := func(t *testing.T, obj map[string]any, birthName string) {
+		t.Helper()
+		today := time.Now()
+		if time.Now().Day() != today.Day() {
+			t.Skip("midnight")
+		}
+		require.EqualValues(t, ageOn(birthOf(t, obj[birthName]), today), obj["age"], "%v", obj)
+	}
+
+	for _, birthName := range []string{"birthDate", "birthday", "dateOfBirth"} {
+		for _, order := range [][]string{{birthName, "age"}, {"age", birthName}} {
+			t.Run(birthName+" fits the age, order "+strings.Join(order, ","), func(t *testing.T) {
+				s := person(order...)
+				schematest.WithProperty("age", schematest.New("integer"))(s)
+				schematest.WithProperty(birthName, schematest.New("string", schematest.WithFormat("date")))(s)
+
+				for seed := int64(1); seed <= 50; seed++ {
+					fits(t, generate(t, s, seed), birthName)
+				}
+			})
+		}
+	}
+
+	t.Run("format date-time", func(t *testing.T) {
+		s := person("dateOfBirth", "age")
+		schematest.WithProperty("age", schematest.New("integer"))(s)
+		schematest.WithProperty("dateOfBirth", schematest.New("string", schematest.WithFormat("date-time")))(s)
+
+		for seed := int64(1); seed <= 50; seed++ {
+			obj := generate(t, s, seed)
+			_, err := time.Parse(time.RFC3339, obj["dateOfBirth"].(string))
+			require.NoError(t, err, "%v", obj)
+			fits(t, obj, "dateOfBirth")
+		}
+	})
+
+	t.Run("no format gives a date", func(t *testing.T) {
+		s := person("birthDate", "age")
+		schematest.WithProperty("age", schematest.New("integer"))(s)
+		schematest.WithProperty("birthDate", schematest.New("string"))(s)
+
+		obj := generate(t, s, 1)
+		_, err := time.Parse("2006-01-02", obj["birthDate"].(string))
+		require.NoError(t, err, "%v", obj)
+		fits(t, obj, "birthDate")
+	})
+
+	t.Run("age as number", func(t *testing.T) {
+		s := person("birthDate", "age")
+		schematest.WithProperty("age", schematest.New("number"))(s)
+		schematest.WithProperty("birthDate", schematest.New("string", schematest.WithFormat("date")))(s)
+
+		for seed := int64(1); seed <= 20; seed++ {
+			obj := generate(t, s, seed)
+			require.IsType(t, float64(0), obj["age"], "%v", obj)
+			fits(t, obj, "birthDate")
+		}
+	})
+
+	t.Run("limits of the age hold in both orders", func(t *testing.T) {
+		limits := map[string]*schema.Schema{
+			"minimum and maximum": schematest.New("integer", schematest.WithMinimum(18), schematest.WithMaximum(65)),
+			"exclusiveMinimum":    schematest.New("integer", schematest.WithExclusiveMinimum(59), schematest.WithMaximum(61)),
+		}
+		for name, ageSchema := range limits {
+			for _, order := range [][]string{{"birthDate", "age"}, {"age", "birthDate"}} {
+				t.Run(name+" "+strings.Join(order, ","), func(t *testing.T) {
+					s := person(order...)
+					schematest.WithProperty("age", ageSchema)(s)
+					schematest.WithProperty("birthDate", schematest.New("string", schematest.WithFormat("date")))(s)
+
+					for seed := int64(1); seed <= 50; seed++ {
+						obj := generate(t, s, seed)
+						age := obj["age"].(int64)
+						if name == "exclusiveMinimum" {
+							require.Contains(t, []int64{60, 61}, age, "%v", obj)
+						} else {
+							require.GreaterOrEqual(t, age, int64(18), "%v", obj)
+							require.LessOrEqual(t, age, int64(65), "%v", obj)
+						}
+						fits(t, obj, "birthDate")
+					}
+				})
+			}
+		}
+	})
+
+	t.Run("birth date without an age is drawn as before", func(t *testing.T) {
+		s := person("birthDate")
+		schematest.WithProperty("birthDate", schematest.New("string", schematest.WithFormat("date")))(s)
+
+		obj := generate(t, s, 1)
+		d := birthOf(t, obj["birthDate"])
+		require.GreaterOrEqual(t, d.Year(), 1940, "%v", obj)
+	})
+
+	t.Run("age of a person without a birth date is between 1 and 100", func(t *testing.T) {
+		for seed := int64(1); seed <= 300; seed++ {
+			s := person("firstName", "age")
+			schematest.WithProperty("firstName", schematest.New("string"))(s)
+			schematest.WithProperty("age", schematest.New("integer"))(s)
+			age := generate(t, s, seed)["age"].(int64)
+			require.GreaterOrEqual(t, age, int64(1))
+			require.LessOrEqual(t, age, int64(100))
+		}
+	})
+
+	t.Run("a nested birth date does not use the age of the parent", func(t *testing.T) {
+		parent := person("age", "child")
+		schematest.WithProperty("age", schematest.New("integer", schematest.WithMinimum(90), schematest.WithMaximum(100)))(parent)
+		child := person("birthDate")
+		schematest.WithProperty("birthDate", schematest.New("string", schematest.WithFormat("date")))(child)
+		schematest.WithProperty("child", child)(parent)
+
+		young := false
+		for seed := int64(1); seed <= 50; seed++ {
+			obj := generate(t, parent, seed)
+			childBirth := birthOf(t, obj["child"].(map[string]any)["birthDate"])
+			if ageOn(childBirth, time.Now()) < 90 {
+				young = true
+			}
+		}
+		require.True(t, young, "the nested birth date followed the age of the parent")
+	})
+
+	t.Run("a retry draws a new age that fits the birth date", func(t *testing.T) {
+		// fails whenever the age is 50 or less: the condition adds a third property, maxProperties allows two
+		s := person("birthDate", "age")
+		schematest.WithProperty("age", schematest.New("integer"))(s)
+		schematest.WithProperty("birthDate", schematest.New("string", schematest.WithFormat("date")))(s)
+		schematest.WithMaxProperties(2)(s)
+		schematest.WithIf(schematest.NewTypes(nil,
+			schematest.WithProperty("age", schematest.New("integer", schematest.WithMaximum(50))),
+			schematest.WithRequired("age"),
+		))(s)
+		schematest.WithThen(schematest.NewTypes(nil,
+			schematest.WithProperty("extra", schematest.New("string")),
+			schematest.WithRequired("extra"),
+		))(s)
+
+		for seed := int64(1); seed <= 30; seed++ {
+			obj := generate(t, s, seed)
+			require.Greater(t, obj["age"], int64(50), "%v", obj)
+			fits(t, obj, "birthDate")
+		}
+	})
 }

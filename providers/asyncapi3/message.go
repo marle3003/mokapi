@@ -3,6 +3,8 @@ package asyncapi3
 import (
 	"encoding/json"
 	"mokapi/config/dynamic"
+	"mokapi/media"
+	"mokapi/schema/encoding"
 
 	log "github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v3"
@@ -11,6 +13,10 @@ import (
 type MessageRef struct {
 	dynamic.Reference[*MessageRef]
 	Value *Message
+
+	// position of the message in the messages of its channel (merged configs: after the
+	// messages of the files before); maps lose the order, but messages are chosen by it
+	order int
 }
 
 type Message struct {
@@ -165,6 +171,17 @@ func (m *Message) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 		}
 	}
 
+	if m.Bindings != nil {
+		for _, s := range []*SchemaRef{m.Bindings.Mqtt.CorrelationData, m.Bindings.Mqtt.ResponseTopic} {
+			if s == nil {
+				continue
+			}
+			if err := s.Parse(config, reader); err != nil {
+				return err
+			}
+		}
+	}
+
 	for _, doc := range m.ExternalDocs {
 		if err := doc.Parse(config, reader); err != nil {
 			return err
@@ -230,8 +247,14 @@ func (m *Message) applyTrait(trait *MessageTrait) {
 	m.Examples = append(m.Examples, trait.Examples)
 	m.ExternalDocs = append(m.ExternalDocs, trait.ExternalDocs...)
 
-	if m.Bindings != nil && m.Bindings.Kafka.Key == nil {
-		m.Bindings.Kafka.Key = trait.Bindings.Kafka.Key
+	if m.Bindings == nil {
+		// a copy, messages that share a trait must not share its bindings
+		m.Bindings = trait.Bindings.clone(copies{})
+	} else if trait.Bindings != nil {
+		m.Bindings.Mqtt.applyTrait(trait.Bindings.Mqtt)
+		if m.Bindings.Kafka.Key == nil {
+			m.Bindings.Kafka.Key = trait.Bindings.Kafka.Key
+		}
 	}
 }
 
@@ -242,6 +265,12 @@ func (m *Message) ValidatePayload(value any) error {
 
 	p, err := m.Payload.GetParser(m.ContentType)
 	if err != nil {
+		return err
+	}
+
+	if raw, ok := value.([]byte); ok && m.ContentType != "" {
+		// raw bytes are decoded as a client sends them
+		_, err = encoding.Decode(raw, encoding.WithContentType(media.ParseContentType(m.ContentType)), encoding.WithParser(p))
 		return err
 	}
 

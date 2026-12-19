@@ -265,3 +265,49 @@ func TestSchema_UnmarshalJSON(t *testing.T) {
 		})
 	}
 }
+
+// Like encoding/json: an empty JSON array is an empty slice, not nil. AsyncAPI 3.1
+// distinguishes operation.messages: [] from an omitted field.
+func TestUnmarshalJSON_EmptyArrayIsNotNil(t *testing.T) {
+	var s struct {
+		Omitted []string `json:"omitted"`
+		Empty   []string `json:"empty"`
+	}
+	require.NoError(t, UnmarshalJSON([]byte(`{"empty": []}`), &s))
+	require.Nil(t, s.Omitted)
+	require.NotNil(t, s.Empty)
+	require.Empty(t, s.Empty)
+}
+
+func TestUnmarshalJSON_Arrays(t *testing.T) {
+	t.Run("null stays nil", func(t *testing.T) {
+		var s struct {
+			Items []string `json:"items"`
+		}
+		require.NoError(t, UnmarshalJSON([]byte(`{"items": null}`), &s))
+		require.Nil(t, s.Items)
+	})
+	t.Run("nested empty arrays", func(t *testing.T) {
+		var s struct {
+			Items [][]string `json:"items"`
+		}
+		require.NoError(t, UnmarshalJSON([]byte(`{"items": [[]]}`), &s))
+		require.Len(t, s.Items, 1)
+		require.NotNil(t, s.Items[0])
+		require.Empty(t, s.Items[0])
+	})
+	t.Run("non-empty array is unchanged", func(t *testing.T) {
+		var s struct {
+			Items []string `json:"items"`
+		}
+		require.NoError(t, UnmarshalJSON([]byte(`{"items": ["a", "b"]}`), &s))
+		require.Equal(t, []string{"a", "b"}, s.Items)
+	})
+	t.Run("empty array in any stays an empty []any", func(t *testing.T) {
+		var s struct {
+			Items any `json:"items"`
+		}
+		require.NoError(t, UnmarshalJSON([]byte(`{"items": []}`), &s))
+		require.Equal(t, []any{}, s.Items)
+	})
+}

@@ -4,9 +4,10 @@ import { onUnmounted, inject, ref, shallowRef, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { useFileResolver } from '@/composables/file-resolver';
 import type Fuse from 'fuse.js';
-import { loadModal } from '@/composables/bootstrap-modal';
+import { loadCollapse, loadModal } from '@/composables/bootstrap-modal';
 import type { AppInfoResponse } from '@/types/dashboard';
 import { useDashboard } from '@/composables/dashboard';
+import { useTheme } from '@/composables/theme';
 import { usePromo } from '@/composables/promo';
 import NavDocItem from './NavDocItem.vue';
 import { isExternalWebsiteLink, toWebsiteUrl } from '@/composables/website-url';
@@ -18,8 +19,6 @@ const isWebsite = import.meta.env.VITE_WEBSITE === 'true'
 const promo = usePromo()
 let appInfo: AppInfoResponse | null = null
 const query = ref('')
-const tooltipDark = 'Switch to light mode';
-const tooltipLight = 'Switch to dark mode';
 
 if (isDashboard) {
   const { dashboard } = useDashboard()
@@ -32,7 +31,20 @@ if (isDashboard) {
 // The pre-rendered page is the same for every visitor, so the promo banner (depends on the date)
 // is shown after the page is hydrated.
 const isMounted = ref(false)
-onMounted(() => { isMounted.value = true })
+onMounted(() => {
+  isMounted.value = true
+  removeCloseMenuGuard = router.beforeEach(() => {
+    closeMenu()
+  })
+})
+// the theme is only known in the browser, the pre-rendered page uses the neutral text
+const { theme, toggleTheme } = useTheme()
+const themeTooltip = computed(() => {
+  if (!isMounted.value) {
+    return 'Switch theme'
+  }
+  return theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+})
 const nav = inject<DocConfig>('nav')!
 const route = useRoute()
 const { getBreadcrumb } = useFileResolver();
@@ -42,26 +54,42 @@ const navHeaders = computed(() => {
 const breadcrumb = computed(() => {
   return getBreadcrumb(nav, route)
 })
-const visible = ref(false)
-
 const router = useRouter()
 const isPromoEnabled = computed(() => {
   const disabled = ['dashboard', 'dashboard-demo']
   return !route.matched.some(r => disabled.includes(r.name?.toString() ?? ''));
 })
 
-function switchTheme() {
-  let theme = document.documentElement.getAttribute('data-theme');
-  theme = theme == 'dark' ? 'light' : 'dark'
-  localStorage.setItem('theme', theme)
-  router.go(0)
+// Bootstrap ignores toggler clicks while the menu animates, so the menu state is read from the DOM.
+function isMenuOpen() {
+  return document.getElementById('navbar')?.classList.contains('show') ?? false
+}
+async function closeMenu() {
+  if (!isMenuOpen()) {
+    return
+  }
+  const Collapse = await loadCollapse()
+  Collapse.getOrCreateInstance('#navbar', { toggle: false }).hide()
+}
+// registered in the browser only: the guard would also run while the server pre-renders the pages
+let removeCloseMenuGuard = () => {}
+onUnmounted(() => removeCloseMenuGuard())
+
+function closeMenuOnEscape() {
+  if (isMenuOpen()) {
+    closeMenu()
+    const toggler = document.getElementById('navbar-toggler')!
+    if (toggler.offsetParent !== null) {
+      toggler.focus()
+    }
+  }
 }
 
-router.beforeEach(() => {
-  if (visible.value) {
-    document.getElementById('navbar-toggler')!.click();
+function closeMenuOnLinkClick(e: MouseEvent) {
+  if ((e.target as HTMLElement).closest('a')) {
+    closeMenu()
   }
-})
+}
 
 function hasChildren(item: DocEntry) {
   if (item.hideInNavigation) {
@@ -93,6 +121,9 @@ function isExpanded(item: DocEntry | string) {
         return false
     }
     return item.expanded || false
+}
+function isOpen(root: DocEntry) {
+  return isActive(root) || isExpanded(root)
 }
 function rootPath(root: DocEntry) {
   return root.path || '/' + root.label.toLocaleLowerCase()
@@ -226,25 +257,26 @@ const isLiveDashboard = computed(() => route.meta.mode === 'live')
   </span>
   <a href="https://mokapi.myspreadshop.com" class="promo-link ms-1">Visit shop →</a>
 </div>
-    <nav class="navbar navbar-expand-lg" aria-label="Main">
+    <nav class="navbar navbar-expand-lg" aria-label="Main" @keydown.esc="closeMenuOnEscape">
       <div class="container-fluid">
-        <a class="navbar-brand" href="./" title="Mokapi home"><img src="/logo-header.svg" height="30" alt="Mokapi - Open-Source Multi-Protocol Mock API Tool"/></a>
+        <a class="navbar-brand" href="./" title="Mokapi home"><img src="/logo-header.png" width="181" height="30" alt="Mokapi - Open-Source Multi-Protocol Mock API Tool"/></a>
         <div class="d-flex ms-auto align-items-center tools d-none">
             <layout-switch v-if="isLiveDashboard" />
+            <a href="https://github.com/marle3003/mokapi" target="_blank" rel="noopener" class="star-link me-2" title="Star Mokapi on GitHub" aria-label="Star Mokapi on GitHub"><span class="bi bi-github" aria-hidden="true"></span><span class="d-none d-sm-inline ms-1">Star</span></a>
             <a href="https://github.com/marle3003/mokapi" class="version pe-2" v-if="appInfo?.data">v{{appInfo.data.version}}</a>
             <button id="search-button" class="btn icon" aria-label="Search" data-bs-toggle="modal" data-bs-target="#search-docs">
               <span class="bi bi-search pe-2" title="Search"></span>
             </button>
-            <button class="btn icon ms-1">
-              <span class="bi bi-brightness-high-fill pe-2 icon-in-dark-theme" @click="switchTheme" :title="tooltipDark"></span>
-              <span class="bi bi-moon-fill pe-2 icon-in-light-theme" @click="switchTheme" :title="tooltipLight"></span>
+            <button type="button" class="btn icon ms-1" @click="toggleTheme" :aria-label="themeTooltip" :title="themeTooltip">
+              <span class="bi bi-brightness-high-fill pe-2 icon-in-dark-theme" aria-hidden="true"></span>
+              <span class="bi bi-moon-fill pe-2 icon-in-light-theme" aria-hidden="true"></span>
             </button>
           </div>
-        <button id="navbar-toggler" class="navbar-toggler collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation" @click="visible=!visible">
-          <span class="bi bi-list"></span>
-          <span class="bi bi-x"></span>
+        <button id="navbar-toggler" class="navbar-toggler collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
+          <span class="bi bi-list" aria-hidden="true"></span>
+          <span class="bi bi-x" aria-hidden="true"></span>
         </button>
-        <div class="collapse navbar-collapse" id="navbar">
+        <div class="collapse navbar-collapse" id="navbar" @click="closeMenuOnLinkClick">
           <div class="navbar-container">
             <ul class="navbar-nav me-auto mb-2 mb-lg-0">
               <li v-if="isDashboard" class="nav-item">
@@ -280,12 +312,12 @@ const isLiveDashboard = computed(() => route.meta.mode === 'live')
                     <router-link v-else class="nav-link w-100" :to="{ path: rootPath(root) }">
                       {{ root.label }}
                     </router-link>
-                    <button type="button" class="btn btn-link d-md-none" :class="isActive(root) ? 'child-active' : ''" data-bs-toggle="collapse" :data-bs-target="'#'+getId(root)" :aria-expanded="isActive(root)" :aria-controls="getId(root)">
-                      <span class="bi bi-chevron-right"></span>
-                      <span class="bi bi-chevron-down"></span>
+                    <button type="button" class="btn btn-link d-md-none" :class="isActive(root) ? 'child-active' : ''" :aria-label="'Toggle ' + root.label" data-bs-toggle="collapse" :data-bs-target="'#'+getId(root)" :aria-expanded="isOpen(root)" :aria-controls="getId(root)">
+                      <span class="bi bi-chevron-right" aria-hidden="true"></span>
+                      <span class="bi bi-chevron-down" aria-hidden="true"></span>
                     </button>
                   </div>
-                  <section class="collapse d-md-none" :class="isActive(root) || isExpanded(root) ? 'show' : ''" :id="getId(root)" :aria-labelledby="'btn'+getId(root)">
+                  <section class="collapse d-md-none" :class="isOpen(root) ? 'show' : ''" :id="getId(root)">
                     <ul v-if="hasChildren(root)" class="nav nav-pills flex-column mb-auto">
                       <li class="nav-item ps-3" v-for="item of root.items" :key="item.label">
                         <nav-doc-item :current="item" :actives="breadcrumb" />
@@ -300,13 +332,14 @@ const isLiveDashboard = computed(() => route.meta.mode === 'live')
 
           <div class="d-flex ms-auto align-items-center tools">
             <layout-switch v-if="isLiveDashboard" />
+            <a href="https://github.com/marle3003/mokapi" target="_blank" rel="noopener" class="star-link me-2" title="Star Mokapi on GitHub" aria-label="Star Mokapi on GitHub"><span class="bi bi-github" aria-hidden="true"></span><span class="d-none d-sm-inline ms-1">Star</span></a>
             <a href="https://github.com/marle3003/mokapi" class="version me-lg-2" v-if="appInfo?.data">v{{appInfo.data.version}}</a>
             <button class="btn icon" aria-label="Search" data-bs-toggle="modal" data-bs-target="#search-docs">
               <span class="bi bi-search pe-2" title="Search"></span>
             </button>
-            <button class="btn icon ms-1">
-              <span class="bi bi-brightness-high-fill icon-in-dark-theme" @click="switchTheme" :title="tooltipDark"></span>
-              <span class="bi bi-moon-fill icon-in-light-theme" @click="switchTheme" :title="tooltipLight"></span>
+            <button type="button" class="btn icon ms-1" @click="toggleTheme" :aria-label="themeTooltip" :title="themeTooltip">
+              <span class="bi bi-brightness-high-fill icon-in-dark-theme" aria-hidden="true"></span>
+              <span class="bi bi-moon-fill icon-in-light-theme" aria-hidden="true"></span>
             </button>
           </div>
         </div>
@@ -402,6 +435,11 @@ header .container-fluid {
     text-decoration: none;
     font-size: 0.8rem;
 }
+.star-link {
+    text-decoration: none;
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
 .nav-link {
     color: var(--header-link-color);
 }
@@ -479,7 +517,7 @@ header .container-fluid {
   border: 0;
   padding: 0;
 }
-.navbar-toggler:focus {
+.navbar-toggler:focus:not(:focus-visible) {
   box-shadow: none;
 }
 .navbar-toggler:not(.collapsed) .bi-list {
@@ -515,7 +553,7 @@ header .container-fluid {
   border-color: var(--bs-border-color);
   box-shadow: none;
 }
-@media only screen and (max-width: 992px)  {
+@media only screen and (max-width: 991.98px)  {
   .navbar-collapse {
     padding: 2rem;
     padding-top: 1rem;
@@ -523,8 +561,9 @@ header .container-fluid {
     top: 4rem;
     left: 0;
     background-color: var(--color-background);
-    width: 100vw;
-    min-height: calc(100vh - 4rem);
+    right: 0;
+    min-height: calc(100dvh - var(--header-height));
+    overscroll-behavior: contain;
     height: 100%;
     z-index: 100;
     overflow-y: auto;

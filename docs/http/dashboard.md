@@ -15,12 +15,13 @@ API in a tab.
 
 The top card shows the name, version, description and contact of the API. If the specification
 has errors, a second card lists them. **Export** downloads the API as an OpenAPI specification or
-as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has four sub tabs:
+as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has up to five sub tabs:
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
 | Paths    | All paths with their operations, the time of the last request and the number of requests and errors |
-| Requests | The log of the requests for this API, see [Request log](#request-log)            |
+| Webhooks | The webhooks of the specification and the latest calls, see [Webhooks](#webhooks). Only shown if the specification defines webhooks. |
+| Requests | The log of the incoming requests for this API, see [Request log](#request-log)   |
 | Servers  | The server URLs from the specification, where the API is available              |
 | Configs  | The files Mokapi loaded for this API, for example the specification and patches  |
 
@@ -32,8 +33,12 @@ operations, followed by the path and its pin star. A deprecated operation gets a
 its badge, an invalid one a red cross. The last columns show the time of the last request and the
 number of requests and errors.
 
-If all operations of a path are deprecated, the row shows a yellow triangle and `deprecated` in the
-**Warning** column. This column only appears when the API has such a path.
+**Last** shows only the time for a request made today, month, day and time for an earlier
+day this year, and only the date for an earlier year. Hover over the value to see the full
+timestamp, and over the column header to see what it means.
+
+If all operations of a path are deprecated, the path is shown muted and struck through, with the
+tooltip `deprecated`. Each deprecated method badge still has its warning triangle.
 
 <img src="/docs/http/dashboard-mock-rest-api.png" width="700" alt="The Paths tab of the Petstore API with the operations, the last request and the number of requests and errors of each path" />
 
@@ -65,10 +70,43 @@ the schema and validates your own data, see
 [Generate sample data](/docs/get-started/dashboard.md#generate-sample-data-from-the-specification).
 A deprecated operation shows a warning.
 
+## Webhooks
+
+If the OpenAPI specification has a `webhooks` section, the API view gets a **Webhooks** sub tab after
+**Paths**. The first table lists the webhooks with the method badges of their operations, the name
+and the summary. Below it, **Recent Webhook Calls** lists the webhooks your
+[Mokapi Scripts send](/docs/javascript-api/mokapi/webhook.md), newest first, with the webhook, method,
+URL, status code, time and duration. If the receiver didn't answer, for example because it was
+unreachable or the request timed out, the status code column shows `failed`. Hover over it to see the
+error.
+
+<img src="/docs/http/dashboard-webhooks.png" width="700" alt="The Webhooks sub tab of the Petstore API with the webhook newUser and two calls, one successful and one failed" />
+
+Click a webhook or one of its method badges to open the webhook view. Like the endpoint view, it
+shows the parameters, the request body and the responses of the operation, with the
+**Example & Validate** button for the bodies. Below, **Recent Webhook Calls** shows only the calls
+of this webhook and operation. The breadcrumb reads **Webhooks**, the name of the webhook and the
+method.
+
+Click a call to open its details next to the table, or **Open as tab** to show them in the full
+view. They work like the [request details](#request-details), with these differences:
+
+- The card links the **Webhook** instead of an operation and the API.
+- **Script** links the configuration file of the script that sent the webhook.
+- **Error** shows why Mokapi marked the call as failed. This also happens if the receiver answered
+  with a status code the webhook doesn't define or with a body that doesn't match the specification.
+  The response is still shown then.
+- A call without a response shows the status `failed` and "No response was received."
+- There is no client IP, because Mokapi sent the request.
+
+The **Requests** sub tab, the HTTP page and the log of an endpoint show incoming requests only.
+Webhook calls appear in the **Webhooks** sub tab.
+
 ## Request log
 
 The request log lists the requests Mokapi handled for your API, newest first, with method, URL,
 status code, time and duration. The log shows the requests that Mokapi still keeps in memory.
+It contains incoming requests only, webhook calls are listed in [Webhooks](#webhooks).
 
 You find the log in these places:
 

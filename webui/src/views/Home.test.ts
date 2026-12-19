@@ -10,7 +10,8 @@ function mountHome() {
 
 function jsonLdVersion() {
   const tag = document.head.querySelector(jsonLdSelector)
-  return tag && JSON.parse(tag.textContent!).softwareVersion
+  const nodes: { '@type': string, softwareVersion?: string }[] | undefined = tag && JSON.parse(tag.textContent!)['@graph']
+  return nodes?.find((node) => node['@type'] === 'SoftwareApplication')?.softwareVersion
 }
 
 function githubResponse(body: object) {

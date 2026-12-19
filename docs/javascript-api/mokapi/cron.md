@@ -1,6 +1,6 @@
 ---
 title: cron( expression, handler, [args] )
-description: Schedules a new periodic job using cron expression.
+description: Use cron() in a Mokapi script to run a job on a cron expression, for example to publish a Kafka message every minute or refresh mock data on a schedule.
 ---
 # cron( expression, handler, [args] )
 

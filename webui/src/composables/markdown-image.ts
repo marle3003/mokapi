@@ -2,9 +2,9 @@ import type { MarkdownIt, Token } from "markdown-it"
 
 export function imageCaption(md: MarkdownIt) {
 
-    md.renderer.rules.image = function (tokens: Token[], idx) {
+    md.renderer.rules.image = function (tokens: Token[], idx, options, env, slf) {
         const token = tokens[idx]
-        const alt = token.content
+        const alt = slf.renderInlineAsText(token.children!, options, env)
 
         let img = '<img '
         let title = ''
@@ -13,7 +13,7 @@ export function imageCaption(md: MarkdownIt) {
                 if (attr[0] === 'alt' && !attr[1]) {
                     attr[1] = alt
                 }
-                img += ` ${attr[0]}="${attr[1]}"`
+                img += ` ${attr[0]}="${md.utils.escapeHtml(String(attr[1]))}"`
                 if (attr[0] === 'title' && typeof attr[1] === 'string') {
                     title = attr[1]
                 }

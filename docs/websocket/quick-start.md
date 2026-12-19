@@ -1,6 +1,6 @@
 ---
 title: "WebSocket API Mocking: Build a Chat Room Mock with Mokapi"
-description: Learn how to set up Mokapi to mock a WebSocket chat server using an AsyncAPI specification, including message validation, scripted replies, and dashboard monitoring.
+description: Mock a WebSocket chat server with Mokapi and an AsyncAPI specification. Validate messages, script replies and watch the traffic in the dashboard.
 ---
 
 # Mocking a Chat Room with AsyncAPI WebSocket

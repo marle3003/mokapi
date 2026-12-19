@@ -60,6 +60,17 @@ export function httpPathRoute(serviceName: string, path: string): RouteLocationR
   }
 }
 
+export function httpWebhookRoute(serviceName: string, webhook: string, method: string): RouteLocationRaw {
+  return {
+    name: getRouteName('httpWebhook').value,
+    params: { service: serviceName, webhook, method: method.toLowerCase() },
+  }
+}
+
+export function httpWebhooksRoute(serviceName: string): RouteLocationRaw {
+  return { ...serviceRoute('http', serviceName), hash: '#tab-webhooks' }
+}
+
 export function httpOperationRoute(serviceName: string, path: string, method: string): RouteLocationRaw {
   return {
     name: getRouteName('httpEndpoint').value,
@@ -136,11 +147,22 @@ function resourceBreadcrumbs(type: ServiceType, service: string, traits: Traits)
 }
 
 function httpResourceBreadcrumbs(service: string, traits: Traits): BreadcrumbItem[] {
-  const { path, method } = traits
+  const { path, method, webhook } = traits
+  if (webhook) return httpWebhookBreadcrumbs(service, webhook, method)
   if (!path) return []
   const items: BreadcrumbItem[] = [{ text: path, to: httpPathRoute(service, path) }]
   if (method) {
     items.push({ text: method.toUpperCase(), to: httpOperationRoute(service, path, method) })
   }
   return items
+}
+
+function httpWebhookBreadcrumbs(service: string, webhook: string, method: string | undefined): BreadcrumbItem[] {
+  if (!method) return [{ text: 'Webhooks', to: httpWebhooksRoute(service) }, { text: webhook }]
+  const to = httpWebhookRoute(service, webhook, method)
+  return [
+    { text: 'Webhooks', to: httpWebhooksRoute(service) },
+    { text: webhook, to },
+    { text: method.toUpperCase(), to },
+  ]
 }

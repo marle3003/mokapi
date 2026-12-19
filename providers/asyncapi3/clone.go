@@ -291,6 +291,7 @@ func (b *ServerBindings) clone() *ServerBindings {
 	}
 	d := *b
 	d.Kafka.configs = maps.Clone(b.Kafka.configs)
+	d.Mqtt = b.Mqtt.clone()
 	return &d
 }
 
@@ -302,7 +303,7 @@ func (b *ChannelBindings) clone() *ChannelBindings {
 	d.Kafka.configs = maps.Clone(b.Kafka.configs)
 	d.Kafka.ValueSchemaValidation = clonePointer(b.Kafka.ValueSchemaValidation)
 	d.Kafka.KeySchemaValidation = clonePointer(b.Kafka.KeySchemaValidation)
-	d.Mqtt.configs = maps.Clone(b.Mqtt.configs)
+	d.Mqtt = b.Mqtt.clone()
 	d.Websocket.Query = b.Websocket.Query.Clone()
 	d.Websocket.Headers = b.Websocket.Headers.Clone()
 	return &d
@@ -315,7 +316,7 @@ func (b *OperationBindings) clone() *OperationBindings {
 	d := *b
 	d.Kafka.GroupId = b.Kafka.GroupId.Clone()
 	d.Kafka.ClientId = b.Kafka.ClientId.Clone()
-	d.Mqtt.configs = maps.Clone(b.Mqtt.configs)
+	d.Mqtt = b.Mqtt.clone()
 	d.Websocket.configs = maps.Clone(b.Websocket.configs)
 	return &d
 }
@@ -326,7 +327,7 @@ func (b *MessageBinding) clone(c copies) *MessageBinding {
 	}
 	d := *b
 	d.Kafka.Key = b.Kafka.Key.clone(c)
-	d.Mqtt.configs = maps.Clone(b.Mqtt.configs)
+	d.Mqtt = b.Mqtt.clone(c)
 	d.Websocket.configs = maps.Clone(b.Websocket.configs)
 	return &d
 }

@@ -1,11 +1,29 @@
 package mqtt
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mokapi/buffer"
 )
+
+var ErrPacketTooLarge = errors.New("mqtt: packet too large")
+
+// PacketTooLargeError reports a packet that exceeds the limit of ClientContext.MaxPacketSize.
+// Size is the whole packet: fixed header and remaining length included.
+type PacketTooLargeError struct {
+	Size            int
+	Limit           int
+	RemainingLength int
+}
+
+func (e *PacketTooLargeError) Error() string {
+	return fmt.Sprintf("%v: packet size %d exceeds limit %d", ErrPacketTooLarge, e.Size, e.Limit)
+}
+
+func (e *PacketTooLargeError) Unwrap() error { return ErrPacketTooLarge }
 
 type Message struct {
 	Header  *Header
@@ -25,6 +43,9 @@ func (m *Message) WithContext(ctx context.Context) *Message {
 	return m
 }
 
+// Write writes the packet with a single Write call. A connection is used by several
+// goroutines (the answer to a request and messages published to the client), a packet
+// written in pieces could be interleaved with another one.
 func (m *Message) Write(w io.Writer, ctx *ClientContext) error {
 	b := buffer.NewPageBuffer()
 	defer b.Unref()
@@ -36,12 +57,15 @@ func (m *Message) Write(w io.Writer, ctx *ClientContext) error {
 	m.Payload.Write(e, m.Header)
 
 	m.Header.Size = b.Size()
-	err := m.Header.Write(w)
-	if err != nil {
+	var packet bytes.Buffer
+	if err := m.Header.Write(&packet); err != nil {
+		return err
+	}
+	if _, err := b.WriteTo(&packet); err != nil {
 		return err
 	}
 
-	_, err = b.WriteTo(w)
+	_, err := w.Write(packet.Bytes())
 	return err
 }
 
@@ -50,6 +74,13 @@ func (m *Message) Read(reader io.Reader, ctx *ClientContext) error {
 	m.Header = readHeader(d)
 	if d.err != nil {
 		return d.err
+	}
+	if limit := ctx.MaxPacketSize; limit > 0 {
+		// the limit is checked before the body is read so that a client can't make us allocate it
+		size := 1 + remainingLengthBytes(m.Header.Size) + m.Header.Size
+		if size > limit {
+			return &PacketTooLargeError{Size: size, Limit: limit, RemainingLength: m.Header.Size}
+		}
 	}
 	d.leftSize = m.Header.Size
 
@@ -60,7 +91,7 @@ func (m *Message) Read(reader io.Reader, ctx *ClientContext) error {
 		m.Payload = &ConnectResponse{}
 	case PUBLISH:
 		m.Payload = &PublishRequest{}
-	case PUBACK:
+	case PUBACK, PUBREC, PUBREL, PUBCOMP:
 		m.Payload = &PublishResponse{}
 	case SUBSCRIBE:
 		m.Payload = &SubscribeRequest{}

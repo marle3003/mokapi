@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { removeSoftwareApplicationMeta, useMeta, useSoftwareApplicationMeta } from '@/composables/meta'
+import { removeStructuredData, useMeta, useStructuredData } from '@/composables/meta'
+import { graph, organizationNode, softwareApplicationNode, websiteNode } from '@/composables/structured-data'
 import Footer from '@/components/Footer.vue'
 import { ref, onMounted, onUnmounted } from 'vue'
 import ImageDialog from '@/components/ImageDialog.vue'
@@ -10,8 +11,9 @@ const title = 'Mokapi: Open-Source Mock API Tool & API Simulation'
 const description = `Simulate HTTP, Kafka, MQTT, WebSocket, LDAP and mail APIs locally. Open-source mock API tool driven by OpenAPI and AsyncAPI specs.`
 
 useMeta(title, description, 'https://mokapi.io')
+const homeGraph = (version: string) => graph(organizationNode(), websiteNode(), softwareApplicationNode(version))
 // the GitHub release below replaces the version once it is known, the static page has this one
-useSoftwareApplicationMeta(APP_VERSION)
+useStructuredData(homeGraph(APP_VERSION))
 
 const image = ref<HTMLImageElement | undefined>();
 const showImageDialog = ref<boolean>(false)
@@ -21,7 +23,7 @@ const github = ref<{ stars: string | null, release: string | null}>({stars: null
 let unmounted = false
 onUnmounted(() => {
   unmounted = true
-  removeSoftwareApplicationMeta()
+  removeStructuredData()
 })
 
 onMounted(async () => {
@@ -40,7 +42,7 @@ onMounted(async () => {
       github.value.stars = repo.stargazers_count
       github.value.release = release.tag_name
 
-      useSoftwareApplicationMeta(release.tag_name?.substring(1) ?? '0.44.0')
+      useStructuredData(homeGraph(release.tag_name?.substring(1) ?? '0.44.0'))
     } catch (e) {
       console.warn('GitHub API unavailable', e)
     }
@@ -63,24 +65,24 @@ function showImage(evt: MouseEvent) {
           <div class="col-12 col-lg-6 px-0">
             
             <h1>The Open-Source Mock API Tool Across Protocols</h1>
-            <div class="badge-list mb-3" role="list" aria-label="Supported protocols">
+            <div class="badge-list mb-3" role="navigation" aria-label="Supported protocols">
               <router-link :to="{ path: '/http' }">
-                <span class="badge" aria-label="HTTP API Support">HTTP</span>
+                <span class="badge">HTTP</span>
               </router-link>
               <router-link :to="{ path: '/kafka' }">
-                <span class="badge" aria-label="Kafka Support">Kafka</span>
+                <span class="badge">Kafka</span>
               </router-link>
               <router-link :to="{ path: '/mqtt' }">
-                <span class="badge" aria-label="MQTT Support">MQTT</span>
+                <span class="badge">MQTT</span>
               </router-link>
               <router-link :to="{ path: '/websocket' }">
-                <span class="badge" aria-label="WebSocket Support">WebSocket</span>
+                <span class="badge">WebSocket</span>
               </router-link>
               <router-link :to="{ path: '/ldap' }">
-                <span class="badge" aria-label="LDAP Support">LDAP</span>
+                <span class="badge">LDAP</span>
               </router-link>
               <router-link :to="{ path: '/mail' }">
-                <span class="badge" aria-label="Email Support">SMTP / IMAP</span>
+                <span class="badge">SMTP / IMAP</span>
               </router-link>
             </div>            
             <p class="lead description">
@@ -101,7 +103,7 @@ function showImage(evt: MouseEvent) {
           </div>
           <div class="col-12 col-lg-5">
             <img 
-              src="/logo.svg" 
+              src="/logo.png" 
               alt="Mokapi logo - open-source multi-protocol mock API tool" 
               title="Mokapi – Modern API Mocking" 
               class="mx-auto d-block no-dialog"
@@ -601,7 +603,10 @@ function showImage(evt: MouseEvent) {
 
               <!-- accordion content -->
               <div id="collapse-action-init" class="collapse show pt-lg-0 pt-3 position-relative" role="tabpanel" data-bs-parent="#tab-demo" aria-labelledby="heading-action-init">
-                <img class="img-fluid" src="/mokapi-swagger-petstore.gif" alt="Mocking a REST API and Sending HTTP Requests in Action" style="max-width: 100%; border-radius: 12px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);">
+                <video class="img-fluid" autoplay muted loop playsinline aria-label="Mocking a REST API and Sending HTTP Requests in Action" style="max-width: 100%; border-radius: 12px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);">
+                  <source src="/mokapi-swagger-petstore.webm" type="video/webm">
+                  <source src="/mokapi-swagger-petstore.mp4" type="video/mp4">
+                </video>
                 <div class="overlay d-none position-absolute top-0 start-0 w-100 h-100 bg-dark bg-opacity-50"></div>
                 <a class="btn btn-outline-primary position-absolute top-50 start-50 translate-middle opacity-0 hover-visible" href="/resources/tutorials/get-started-with-rest-api">Get Started</a>
               </div>
@@ -617,7 +622,10 @@ function showImage(evt: MouseEvent) {
 
               <!-- accordion content -->
               <div id="collapse-action-mock-data" class="collapse pt-lg-0 pt-3 position-relative" role="tabpanel" data-bs-parent="#tab-demo" aria-labelledby="heading-action-mock-data">
-                <img class="img-fluid" src="/mock-realistic-data.gif" alt="Mokapi uses schema definitions and smart defaults to generate realistic and relevant data." style="max-width: 100%; border-radius: 12px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);">
+                <video class="img-fluid" autoplay muted loop playsinline aria-label="Mokapi uses schema definitions and smart defaults to generate realistic and relevant data." style="max-width: 100%; border-radius: 12px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);">
+                  <source src="/mock-realistic-data.webm" type="video/webm">
+                  <source src="/mock-realistic-data.mp4" type="video/mp4">
+                </video>
                 <div class="overlay d-none position-absolute top-0 start-0 w-100 h-100 bg-dark bg-opacity-50"></div>
                 <a class="btn btn-outline-primary position-absolute top-50 start-50 translate-middle opacity-0 hover-visible" href="/docs/get-started/test-data">Learn more</a>
               </div>

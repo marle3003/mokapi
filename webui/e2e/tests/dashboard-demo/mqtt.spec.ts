@@ -4,6 +4,8 @@ import { layoutLocators } from '../models/layout'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { getCellByColumnName } from '../helpers/table'
 import { useMqttMessages } from '../components/mqtt'
+import { useTable } from '../components/table'
+import { MqttTopicConfigModel, MqttMessageLogModel } from '../models/mqtt'
 
 test('Visit MQTT overview', async ({ page, baseURL }) => {
     if (baseURL === 'http://localhost:8080') {
@@ -46,7 +48,7 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
 
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('Template sensors/{sensorId}/data, 1 topic');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last Message', rows.nth(0))).not.toBeEmpty();
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toBeEmpty();
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('1');
 
         await test.step('Visit sensors/{sensorId}/data', async () => {
@@ -60,7 +62,7 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
             let rows = topics.locator('tbody tr');
             await expect(rows).toHaveCount(1);
             await expect(await getCellByColumnName(topics, 'Topic', rows.nth(0))).toHaveText('sensors/12345/data');
-            await expect(await getCellByColumnName(topics, 'Last Message', rows.nth(0))).not.toBeEmpty();
+            await expect(await getCellByColumnName(topics, 'Last', rows.nth(0))).not.toBeEmpty();
             await expect(await getCellByColumnName(topics, 'Messages', rows.nth(0))).toHaveText('1')
 
             const messages = page.getByRole('table', { name: 'Messages' });
@@ -109,7 +111,7 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
                     await expect(info.getByLabel('Client Id')).toContainText('mqttjs');
                     await expect(info.getByLabel('Address')).not.toBeEmpty();
                     await expect(info.getByLabel('Broker')).toContainText(':1883');
-                    await expect(info.getByLabel('Protocol Version')).toHaveText('4 (v3.1.1)');
+                    await expect(info.getByLabel('Protocol Version')).toHaveText('5 (v5)');
                     await expect(info.getByLabel('Type of API')).toHaveText('MQTT');
 
                     const messages = page.getByRole('table', { name: 'Messages' });
@@ -135,7 +137,7 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
             await expect(rows).toHaveCount(1);
             await expect(await getCellByColumnName(clients, 'Client Id', rows.nth(0))).toContainText('mqttjs');
             await expect(await getCellByColumnName(clients, 'Address', rows.nth(0))).not.toBeEmpty();
-            await expect(await getCellByColumnName(clients, 'Protocol Version', rows.nth(0))).toHaveText('4 (v3.1.1)');
+            await expect(await getCellByColumnName(clients, 'Protocol Version', rows.nth(0))).toHaveText('5 (v5)');
 
         })
 
@@ -162,4 +164,63 @@ test('Metric tiles of the mqtt page', async ({ page, baseURL }) => {
     // the recording is renewed on every build, so only the format of the time is fixed
     await expect(last.value).toHaveText(/ ago$/)
     await expect(last.additional).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+})
+
+test.describe('MQTT bindings of the Smart Home MQTT API', () => {
+    const service = '/mqtt/service/Smart%20Home%20MQTT%20API'
+
+    test('the server lists its mqtt binding', async ({ page, baseURL }) => {
+        await page.goto(`${demoDashboardPath(baseURL)}${service}/servers/production`)
+
+        const bindings = useTable(page.getByRole('table', { name: 'Bindings' }), ['Name', 'Value'])
+        await expect(bindings.getByRole('row')).toHaveCount(3)
+        await expect(bindings.getRow(1).getCellByName('Name')).toHaveText('bindingVersion')
+        await expect(bindings.getRow(1).getCellByName('Value')).toHaveText('0.2.0')
+        await expect(bindings.getRow(2).getCellByName('Name')).toHaveText('keepAlive')
+        await expect(bindings.getRow(2).getCellByName('Value')).toHaveText('60')
+    })
+
+    test('the topic lists the operation and the message bindings', async ({ page, baseURL }) => {
+        await page.goto(`${demoDashboardPath(baseURL)}${service}/topics/sensors%2F%7BsensorId%7D%2Fdata`)
+        const topic = new MqttTopicConfigModel(page)
+        await topic.configTab.click()
+
+        const operations = useTable(topic.operations, ['Name', 'Action', 'Bindings'])
+        await expect(operations.getByRole('row')).toHaveCount(2)
+        await expect(operations.getRow(1).getCellByName('Name')).toHaveText('receiveSensorData')
+        await expect(operations.getRow(1).getCellByName('Action')).toHaveText('receive')
+        await expect(operations.getRow(1).getCellByName('Bindings')).toHaveText('messageExpiryInterval: 60, qos: 1')
+
+        await topic.bindingsTab.click()
+        const bindings = useTable(topic.bindings, ['Name', 'Value'])
+        await expect(bindings.getByRole('row')).toHaveCount(5)
+        await expect(bindings.getRow(1).getCellByName('Name')).toHaveText('bindingVersion')
+        await expect(bindings.getRow(2).getCellByName('Name')).toHaveText('contentType')
+        await expect(bindings.getRow(2).getCellByName('Value')).toHaveText('application/json')
+        await expect(bindings.getRow(3).getCellByName('Name')).toHaveText('correlationData')
+        await expect(bindings.getRow(4).getCellByName('Name')).toHaveText('responseTopic')
+        await expect(bindings.getRow(4).getCellByName('Value')).toHaveText('sensors/12345/ack')
+    })
+
+    test('the message shows its QoS and MQTT 5 properties', async ({ page, baseURL }) => {
+        await page.goto(`${demoDashboardPath(baseURL)}/mqtt/log/Smart%20Home%20MQTT%20API`)
+        const log = new MqttMessageLogModel(page)
+        await log.time(log.rows.first()).click()
+
+        await expect(log.panel.element.getByLabel('QoS', { exact: true })).toHaveText('1')
+
+        await log.panel.tab('Details').click()
+        const properties = useTable(log.panel.content.getByRole('table', { name: 'Properties' }), ['Property', 'Value'])
+        await expect(properties.getByRole('row')).toHaveCount(5)
+        const expected = [
+            ['contentType', 'application/json'],
+            ['correlationData', 'req-1'],
+            ['messageExpiryInterval', '60'],
+            ['responseTopic', 'sensors/12345/ack'],
+        ]
+        for (const [i, [name, value]] of expected.entries()) {
+            await expect(properties.getRow(i + 1).getCellByName('Property')).toHaveText(name)
+            await expect(properties.getRow(i + 1).getCellByName('Value')).toHaveText(value)
+        }
+    })
 })

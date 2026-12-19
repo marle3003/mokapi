@@ -1,6 +1,6 @@
 ---
 title: fake( schema )
-description: Creates a fake based on the given schema.
+description: Use fake() from mokapi/faker in a Mokapi script to generate random test data that is valid against an OpenAPI or JSON Schema, such as names and dates.
 ---
 # fake( schema )
 

@@ -1,5 +1,5 @@
 import { test, expect } from '../models/fixture-dashboard'
-import { formatTimestamp } from '../helpers/format'
+import { formatDate, formatTimestamp } from '../helpers/format'
 
 
 test.describe('Dashboard', () => {
@@ -33,6 +33,7 @@ test.describe('Dashboard', () => {
         })
 
         await test.step("service table HTTP",async () => {
+            await expect(dashboard.http.serviceList.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request')
             const rows = dashboard.http.serviceList.locator('tbody tr')
             let httpCells = rows.nth(0).getByRole('cell')
             await expect(httpCells.nth(0)).toHaveText('Books API')
@@ -41,7 +42,9 @@ test.describe('Dashboard', () => {
             await expect(httpCells.nth(0)).toHaveText('Swagger Petstore')
             await expect(httpCells.nth(1)).toHaveText('This is a sample server Petstore server. You can find out more about at http://swagger.io')
             await expect(httpCells.nth(1).locator('a')).toHaveAttribute('href', 'http://swagger.io')
-            await expect(httpCells.nth(2)).toHaveText(formatTimestamp(1652237690))
+            // the mock request is from an earlier year: date only, the full timestamp as tooltip
+            await expect(httpCells.nth(2)).toHaveText(formatDate(1652237690))
+            await expect(httpCells.nth(2)).toHaveAttribute('title', formatTimestamp(1652237690))
             await expect(httpCells.nth(3)).toHaveText('4 / 1')
             await expect(httpCells.nth(3).locator('.text-danger')).toBeVisible()
         })
@@ -54,10 +57,12 @@ test.describe('Dashboard', () => {
         })
 
         await test.step("service table Kafka",async () => {
+            await expect(dashboard.kafka.serviceList.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message')
             const kafkaCells = dashboard.kafka.serviceList.getByRole('cell')
             await expect(kafkaCells.nth(0)).toHaveText('Kafka World')
             await expect(kafkaCells.nth(1)).not.toHaveText('')
-            await expect(kafkaCells.nth(2)).toHaveText(formatTimestamp(1676278165))
+            await expect(kafkaCells.nth(2)).toHaveText(formatDate(1676278165))
+            await expect(kafkaCells.nth(2)).toHaveAttribute('title', formatTimestamp(1676278165))
             await expect(kafkaCells.nth(3)).toHaveText('12')
         })
 
@@ -70,17 +75,31 @@ test.describe('Dashboard', () => {
 
         await test.step("service table SMTP",async () => {
             // sorted by name: the second service comes first
+            await expect(dashboard.mail.serviceList.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last mail')
             const smtpCells = dashboard.mail.serviceList.getByRole('cell')
             await expect(smtpCells.nth(0)).toHaveText('Mail Second Server')
             await expect(smtpCells.nth(3)).toHaveText('4')
             await expect(smtpCells.nth(4)).toHaveText('Mail Testserver')
             await expect(smtpCells.nth(5)).toHaveText('This is a sample smtp server')
-            await expect(smtpCells.nth(6)).toHaveText(formatTimestamp(1652635690))
+            await expect(smtpCells.nth(6)).toHaveText(formatDate(1652635690))
+            await expect(smtpCells.nth(6)).toHaveAttribute('title', formatTimestamp(1652635690))
             await expect(smtpCells.nth(7)).toHaveText('8')
         })
 
         await test.step('correct header nav is active', async () => {
             await expect(dashboard.header.getActiveNavLink()).toHaveText('Dashboard')    
         })
+    })
+})
+
+test.describe('LDAP server list', () => {
+    test('shows the Last column short, the full timestamp as tooltip', async ({ page }) => {
+        await page.goto('/dashboard/ldap')
+
+        const table = page.getByRole('table', { name: 'LDAP Servers' })
+        await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request')
+        const lastRequest = table.getByRole('cell').nth(2)
+        await expect(lastRequest).toHaveText(formatDate(1652635690))
+        await expect(lastRequest).toHaveAttribute('title', formatTimestamp(1652635690))
     })
 })

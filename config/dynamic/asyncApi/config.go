@@ -13,13 +13,13 @@ import (
 )
 
 var supportedVersions = []version.Version{
-	version.New("2.0.0"),
-	version.New("2.1.0"),
-	version.New("2.2.0"),
-	version.New("2.3.0"),
-	version.New("2.4.0"),
-	version.New("2.5.0"),
-	version.New("2.6.0"),
+	version.New("2.0"),
+	version.New("2.1"),
+	version.New("2.2"),
+	version.New("2.3"),
+	version.New("2.4"),
+	version.New("2.5"),
+	version.New("2.6"),
 }
 
 type Config struct {

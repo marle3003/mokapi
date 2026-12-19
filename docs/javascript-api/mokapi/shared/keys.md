@@ -1,6 +1,6 @@
 ---
 title: shared.keys()
-description: Returns a list of all keys stored in Mokapi's shared storage.
+description: Use shared.keys() in a Mokapi script to list all keys in the shared storage, for example to loop over stored entries or inspect the current state.
 ---
 # shared.keys()
 

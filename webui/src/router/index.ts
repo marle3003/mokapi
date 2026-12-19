@@ -3,7 +3,8 @@ import { getRouteName } from '@/composables/dashboard'
 import { httpOperationRoute, httpPathRoute } from '@/composables/breadcrumb'
 import { siteBasePath } from '@/composables/site-base'
 import { removeHeadTag, setHeadTag } from '@/composables/meta'
-import { createRouter, createWebHistory, createMemoryHistory, useRoute as baseRoute, type RouteLocationRaw, type RouteRecordRaw, type MatcherLocation } from 'vue-router'
+import { findCompareTool } from '@/composables/compare-tools'
+import { createRouter, createWebHistory, createMemoryHistory, useRoute as baseRoute, type RouteLocationRaw, type RouteRecordRaw, type MatcherLocation, type RouteLocationNormalized } from 'vue-router'
 
 const base = siteBasePath()
 
@@ -99,10 +100,23 @@ function createDashboardRoute(mode: 'live' | 'demo'): RouteRecordRaw {
             }
           },
           {
-            path: 'services/:service/:endpoint(.*)*',
+            path: 'services/:service/paths/:endpoint(.*)*',
             name: getRouteName('httpEndpoint'),
             component: dashboardView,
             meta: { service: 'http', title: ({ params }: MatcherLocation) => `Dashboard - HTTP Endpoint – ${params.service}/${params.endpoint}` }
+          },
+          {
+            path: 'services/:service/webhooks/:webhook/:method',
+            name: getRouteName('httpWebhook'),
+            component: dashboardView,
+            meta: { service: 'http', title: ({ params }: MatcherLocation) => `Dashboard - HTTP Webhook – ${params.service}/${params.webhook} ${params.method}` }
+          },
+          {
+            // links from before paths moved below /paths (Storybook addon, docs, bookmarks, pins);
+            // /paths/... and /webhooks/... are static segments and win over this catch-all
+            path: 'services/:service/:endpoint(.*)*',
+            name: getRouteName('httpEndpointLegacy'),
+            redirect: to => ({ name: getRouteName('httpEndpoint'), params: to.params, query: to.query, hash: to.hash })
           }
         ]
       },
@@ -500,6 +514,13 @@ const websitePages: RouteRecordRaw[] = isWebsite ? [
     path: '/compare',
     component: () => import('@/views/Compare.vue')
   },
+  {
+    path: '/compare/:tool',
+    name: 'compare-tool',
+    component: () => import('@/views/CompareTool.vue'),
+    // The tools come from the data files, so there is no second list of valid ids to maintain
+    beforeEnter: (to) => findCompareTool(String(to.params.tool)) ? true : notFoundLocation(to),
+  },
 ] : []
 const websiteResources: RouteRecordRaw[] = isWebsite ? [
   {
@@ -669,6 +690,11 @@ function decodeSegment(segment: string): string {
   }
 }
 
+function notFoundLocation(to: RouteLocationNormalized) {
+  const pathMatch = to.path.slice(1).split('/').map(decodeSegment)
+  return { name: 'not-found', params: { pathMatch }, query: to.query, hash: to.hash }
+}
+
 // 404.html is what the web server answers for every unknown URL, also for /docs/foo, which the router
 // would match to DocsView. Its first navigation goes to the generic not found page instead, so the
 // client keeps the pre-rendered page. A guard runs before the lazy view of the matched route loads.
@@ -676,8 +702,7 @@ if (!import.meta.env.SSR && document.getElementById('app')?.hasAttribute('data-n
   const removeGuard = router.beforeEach((to) => {
     removeGuard()
     if (to.name !== 'not-found') {
-      const pathMatch = to.path.slice(1).split('/').map(decodeSegment)
-      return { name: 'not-found', params: { pathMatch }, query: to.query, hash: to.hash, replace: true }
+      return { ...notFoundLocation(to), replace: true }
     }
   })
 }

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import util from 'node:util';
+import { lastModified } from './sitemap-lastmod.js';
+import { comparePages } from './sitemap-compare.js';
 
 const pages = [
   {
@@ -52,9 +54,8 @@ function writeItem(item) {
   let xml = '';
 
   if (item.path && item.source) {
-    const stats = fs.statSync(path.join(docsPath, item.source));
     const url = `https://mokapi.io${item.path}`;
-    const node = util.format(urlTemplate, url, stats.mtime.toISOString())
+    const node = util.format(urlTemplate, url, lastModified(path.join(docsPath, item.source)))
     xml += node + '\n'
   }
 
@@ -81,9 +82,8 @@ try {
   let content = ''
 
   // write pages
-  for (let page of pages) {
-    const stats = fs.statSync(page.file)
-    content += util.format(urlTemplate, page.url, stats.mtime.toISOString())
+  for (let page of [...pages, ...comparePages()]) {
+    content += util.format(urlTemplate, page.url, lastModified(page.file))
   }
 
   // write docs

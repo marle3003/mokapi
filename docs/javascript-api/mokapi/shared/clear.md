@@ -1,6 +1,6 @@
 ---
 title: shared.clear()
-description: Removes all stored entries from Mokapi's shared storage.
+description: Use shared.clear() in a Mokapi script to remove all entries from the shared storage, for example to reset state between test runs.
 ---
 # shared.clear()
 

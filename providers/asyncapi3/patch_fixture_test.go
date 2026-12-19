@@ -42,14 +42,14 @@ func maximalConfig(key string) *Config {
 		Channels: map[string]*ChannelRef{
 			key: {Reference: reference[*ChannelRef](), Value: channel},
 		},
-		Operations: map[string]*OperationRef{key: {Value: fullOperation(key, "send", channel, message)}},
+		Operations: map[string]*OperationRef{key: {order: 1, Value: fullOperation(key, "send", channel, message)}},
 		Components: &Components{
 			Servers:         map[string]*ServerRef{key: {Value: fullServer(key)}},
 			Tags:            map[string]*TagRef{key: {Value: fullTag(key)}},
 			Channels:        map[string]*ChannelRef{key: {Value: fullChannel(key, server)}},
 			Schemas:         map[string]*SchemaRef{key: {Reference: reference[*SchemaRef](), Value: schematest.New("string")}},
-			Messages:        map[string]*MessageRef{key: {Value: message}},
-			Operations:      map[string]*OperationRef{key: {Value: fullOperation(key, "receive", channel, message)}},
+			Messages:        map[string]*MessageRef{key: {order: 1, Value: message}},
+			Operations:      map[string]*OperationRef{key: {order: 1, Value: fullOperation(key, "receive", channel, message)}},
 			Parameters:      map[string]*ParameterRef{key: {Value: fullParameter()}},
 			CorrelationIds:  map[string]*CorrelationIdRef{key: {Value: &CorrelationId{Description: key, Location: "$message.header#/id"}}},
 			ExternalDocs:    map[string]*ExternalDocRef{key: {Value: fullExternalDoc(key)}},
@@ -87,7 +87,7 @@ func fullServer(key string) *Server {
 			GroupMinSessionTimeoutMs:     8,
 			SchemaRegistryUrl:            "https://registry.io",
 			SchemaRegistryVendor:         "confluent",
-		}},
+		}, Mqtt: fullMqttServerBindings()},
 		ExternalDocs: []ExternalDocRef{{Value: fullExternalDoc(key)}},
 	}
 }
@@ -116,7 +116,7 @@ func fullChannel(key string, server *Server) *Channel {
 		Summary:     key + " summary",
 		Description: key + " description",
 		Servers:     []*ServerRef{{Reference: reference[*ServerRef](), Value: server}},
-		Messages:    map[string]*MessageRef{key: {Reference: reference[*MessageRef](), Value: fullMessage(key)}},
+		Messages:    map[string]*MessageRef{key: {order: 1, Reference: reference[*MessageRef](), Value: fullMessage(key)}},
 		Parameters:  map[string]*ParameterRef{"id": {Value: fullParameter()}},
 		Bindings: &ChannelBindings{
 			Kafka: TopicBindings{
@@ -160,7 +160,7 @@ func fullMessage(key string) *Message {
 				SchemaIdLocation:        "payload",
 				SchemaIdPayloadEncoding: "4",
 			},
-			Mqtt:      MqttMessageBindings{configs: map[string]any{"a": 1}},
+			Mqtt:      fullMqttMessageBindings(),
 			Websocket: WebsocketMessageBindings{configs: map[string]any{"a": 1}},
 		},
 		Traits:       []*MessageTraitRef{{Value: fullMessageTrait(key)}},
@@ -180,7 +180,7 @@ func fullMessageTrait(key string) *MessageTrait {
 		Headers:       &SchemaRef{Value: schematest.New("object")},
 		Bindings: &MessageBinding{
 			Kafka:     KafkaMessageBinding{Key: &SchemaRef{Value: schematest.New("string")}, SchemaIdLocation: "header", SchemaIdPayloadEncoding: "0"},
-			Mqtt:      MqttMessageBindings{configs: map[string]any{"a": 1}},
+			Mqtt:      fullMqttMessageBindings(),
 			Websocket: WebsocketMessageBindings{configs: map[string]any{"a": 1}},
 		},
 		Examples:     []*MessageExample{{Name: key, Summary: "summary", Headers: map[string]any{"a": 1}, Payload: "payload"}},
@@ -197,15 +197,48 @@ func fullOperation(key, action string, channel *Channel, message *Message) *Oper
 		Description:  key + " description",
 		Bindings:     fullOperationBindings(),
 		Traits:       []*OperationTraitRef{{Value: fullOperationTrait(key, channel)}},
-		Messages:     []*MessageRef{{Value: message}},
+		Messages:     []*MessageRef{{order: 1, Value: message}},
 		ExternalDocs: []*ExternalDocRef{{Value: fullExternalDoc(key)}},
 	}
 }
 
+func fullMqttServerBindings() MqttServerBindings {
+	return MqttServerBindings{
+		configs:               map[string]any{"bindingVersion": "0.2.0"},
+		ClientId:              "client",
+		CleanSession:          ptr(true),
+		LastWill:              &MqttLastWill{Topic: "will", Qos: ptr(1), Message: "gone", Retain: ptr(true)},
+		KeepAlive:             ptr(60),
+		SessionExpiryInterval: ptr(30),
+		MaximumPacketSize:     ptr(1200),
+	}
+}
+
+func fullMqttOperationBindings() MqttOperationBindings {
+	return MqttOperationBindings{
+		configs:               map[string]any{"bindingVersion": "0.2.0"},
+		Qos:                   ptr(1),
+		Retain:                ptr(true),
+		MessageExpiryInterval: ptr(60),
+	}
+}
+
+func fullMqttMessageBindings() MqttMessageBindings {
+	return MqttMessageBindings{
+		configs:                map[string]any{"bindingVersion": "0.2.0"},
+		ContentType:            "application/json",
+		PayloadFormatIndicator: ptr(1),
+		CorrelationData:        &SchemaRef{Value: schematest.New("string")},
+		ResponseTopic:          constSchema("reply"),
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
 func fullOperationBindings() *OperationBindings {
 	return &OperationBindings{
 		Kafka:     KafkaOperationBinding{GroupId: schematest.New("string"), ClientId: schematest.New("string")},
-		Mqtt:      MqttOperationBindings{configs: map[string]any{"qos": 1}},
+		Mqtt:      fullMqttOperationBindings(),
 		Websocket: WebsocketOperationBindings{configs: map[string]any{"a": 1}},
 	}
 }

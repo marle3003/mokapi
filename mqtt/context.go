@@ -2,7 +2,6 @@ package mqtt
 
 import (
 	"context"
-	"mokapi/buffer"
 	"net"
 )
 
@@ -13,6 +12,8 @@ type ClientContext struct {
 	ClientId        string
 	ProtocolVersion byte
 	ServerAddress   string
+	// MaxPacketSize is the largest packet the server accepts from this client, 0 means unlimited.
+	MaxPacketSize int
 
 	conn net.Conn
 }
@@ -30,18 +31,11 @@ func NewClientContext(ctx context.Context, conn net.Conn) context.Context {
 }
 
 func (c *ClientContext) Send(r *Message) error {
-	b := buffer.NewPageBuffer()
+	return r.Write(c.conn, c)
+}
 
-	e := NewEncoder(b, c.ProtocolVersion)
-	r.Payload.Write(e, r.Header)
-
-	r.Header.Size = b.Size()
-
-	err := r.Header.Write(c.conn)
-	if err != nil {
-		return err
-	}
-
-	_, err = b.WriteTo(c.conn)
-	return err
+// Close closes the connection of the client. It does not wait for anything, so a handler can call it
+// while it holds locks.
+func (c *ClientContext) Close() {
+	_ = c.conn.Close()
 }

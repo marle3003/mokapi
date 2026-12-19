@@ -505,6 +505,135 @@ func TestHandler_Events(t *testing.T) {
 			},
 		},
 		{
+			name: "filter http without webhook calls",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(5, events.NewTraits().WithNamespace("http"))
+				sm.SetStore(5, events.NewTraits().WithNamespace("http").With("webhook", "newPet"))
+				var incomingIds []string
+				for i := 1; i <= 3; i++ {
+					evt := newHttpEvent(t, httptest.NewRequest(http.MethodGet, fmt.Sprintf("http://localhost/pets%v", i), nil), events.NewTraits().WithNamespace("http").With("path", "/pets"), sm)
+					incomingIds = append(incomingIds, evt.Id)
+					newHttpEvent(t, httptest.NewRequest(http.MethodPost, "http://receiver/hooks", nil), events.NewTraits().WithNamespace("http").With("webhook", "newPet").With("method", "POST"), sm)
+				}
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&http[webhook]=false&page=2&size=2",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Equal(t, 3, data.Total, "webhook calls are not counted")
+						require.Len(t, data.Items, 1)
+						require.Equal(t, incomingIds[0], data.Items[0].Id)
+					}),
+				)
+			},
+		},
+		{
+			name: "filter http webhook calls only",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(5, events.NewTraits().WithNamespace("http"))
+				sm.SetStore(5, events.NewTraits().WithNamespace("http").With("webhook", "newPet"))
+				newHttpEvent(t, httptest.NewRequest(http.MethodGet, "http://localhost/pets", nil), events.NewTraits().WithNamespace("http").With("path", "/pets"), sm)
+				newHttpEvent(t, httptest.NewRequest(http.MethodPost, "http://receiver/a", nil), events.NewTraits().WithNamespace("http").With("webhook", "newPet").With("method", "POST"), sm)
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&http[webhook]=true",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Equal(t, 1, data.Total)
+						require.Equal(t, "http://receiver/a", data.Items[0].Data.(map[string]any)["request"].(map[string]any)["url"])
+					}),
+				)
+			},
+		},
+		{
+			name: "webhook calls only by trait",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(5, events.NewTraits().WithNamespace("http"))
+				newHttpEvent(t, httptest.NewRequest(http.MethodGet, "http://localhost/pets", nil), events.NewTraits().WithNamespace("http").With("path", "/pets"), sm)
+				newHttpEvent(t, httptest.NewRequest(http.MethodPost, "http://receiver/a", nil), events.NewTraits().WithNamespace("http").With("webhook", "a"), sm)
+				newHttpEvent(t, httptest.NewRequest(http.MethodPost, "http://receiver/b", nil), events.NewTraits().WithNamespace("http").With("webhook", "b"), sm)
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&traits[webhook]=a",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Equal(t, 1, data.Total)
+						require.Equal(t, "http://receiver/a", data.Items[0].Data.(map[string]any)["request"].(map[string]any)["url"])
+					}),
+				)
+			},
+		},
+		{
+			name: "filter http without webhook calls combined with other filters",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(5, events.NewTraits().WithNamespace("http"))
+				newHttpEvent(t, httptest.NewRequest(http.MethodGet, "http://localhost/pets", nil), events.NewTraits().WithNamespace("http").With("path", "/pets"), sm)
+				newHttpEvent(t, httptest.NewRequest(http.MethodPost, "http://localhost/pets", nil), events.NewTraits().WithNamespace("http").With("path", "/pets"), sm)
+				newHttpEvent(t, httptest.NewRequest(http.MethodPost, "http://receiver/a", nil), events.NewTraits().WithNamespace("http").With("webhook", "a"), sm)
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&http[webhook]=false&http[method]=POST",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Equal(t, 1, data.Total)
+						require.Equal(t, "http://localhost/pets", data.Items[0].Data.(map[string]any)["request"].(map[string]any)["url"])
+					}),
+				)
+			},
+		},
+		{
+			name: "response filters skip webhook calls without response",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				traits := events.NewTraits().WithNamespace("http").With("webhook", "a")
+				sm.SetStore(5, traits)
+				err := sm.Push(&openapi.HttpLog{
+					Request: &openapi.HttpRequestLog{Method: http.MethodPost, Url: "http://receiver/a"},
+					Error:   "connection refused",
+				}, traits)
+				require.NoError(t, err)
+
+				for _, filter := range []string{"http[statusCode]=200", "http[statusCode]=2xx", "http[responseHeader]=Foo:bar"} {
+					try.Handler(t,
+						http.MethodGet,
+						"http://foo.api/api/events?traits[namespace]=http&traits[webhook]=a&"+filter,
+						nil,
+						"",
+						h,
+						try.HasStatusCode(200),
+						try.AssertBody(func(t *testing.T, body string) {
+							var data api.EventPage
+							require.NoError(t, json.Unmarshal([]byte(body), &data))
+							require.Equal(t, 0, data.Total, filter)
+						}),
+					)
+				}
+			},
+		},
+		{
 			name: "get specific event",
 			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
 				sm.SetStore(1, events.NewTraits().WithNamespace("http"))

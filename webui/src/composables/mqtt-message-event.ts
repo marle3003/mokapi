@@ -2,6 +2,10 @@ import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue
 import { useDashboard } from '@/composables/dashboard'
 import { messageValue } from '@/composables/message-value'
 
+// A rejected message can fail the payload schema of every message of its topic, no configuration
+// belongs to it: its value is shown as it was sent.
+const unmatchedMessage = { contentType: 'text/plain', payload: {} } as BaseMessage
+
 // A recorded MQTT message by id, with the value shown the way its message configuration (content
 // type, Avro) says. Used by the full view of a message and by the detail panel of the message log.
 export function useMqttMessageEvent(id: MaybeRefOrGetter<string>) {
@@ -44,6 +48,9 @@ export function useMqttMessageEvent(id: MaybeRefOrGetter<string>) {
             return undefined
         }
         const messageId = data.value.messageId
+        if (!messageId && data.value.error) {
+            return unmatchedMessage
+        }
         if (!messageId) {
             console.error('missing messageId in MQTT event log')
             return undefined

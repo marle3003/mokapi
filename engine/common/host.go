@@ -79,7 +79,7 @@ type Host interface {
 	OnMail(filter MailFilter, do EventHandlerFunc, args EventArgs)
 	OnLdap(filter LdapFilter, do EventHandlerFunc, args EventArgs)
 
-	Webhook(name string, url string, args WebhookArgs) (*WebhookResponse, error)
+	Webhook(name string, url string, args WebhookArgs, opts HttpClientOptions) (*WebhookResponse, error)
 
 	KafkaClient() KafkaClient
 	MqttClient() MqttClient
@@ -180,11 +180,19 @@ type MqttPublishArgs struct {
 	Data      Optional[any]
 	// Value is the payload as given; an empty, non-nil value is an empty payload.
 	// Without Data and Value (nil), a payload is generated.
-	Value      []byte
-	Retain     bool
-	Retry      RetryArgs
-	ClientId   string
-	ScriptFile string
+	Value []byte
+	// QoS, Retain and MessageExpiryInterval override the operation binding if set.
+	QoS    Optional[byte]
+	Retain Optional[bool]
+	// MessageExpiryInterval is in seconds.
+	MessageExpiryInterval Optional[uint32]
+	// ContentType, ResponseTopic and CorrelationData override the message binding if not empty.
+	ContentType     string
+	ResponseTopic   string
+	CorrelationData string
+	Retry           RetryArgs
+	ClientId        string
+	ScriptFile      string
 }
 
 type MqttPublishResult struct {
@@ -350,13 +358,13 @@ type EventContext struct {
 }
 
 type WebhookArgs struct {
-	Method   string         `json:"method"`
-	Data     any            `json:"data"`
-	Body     string         `json:"body"`
-	Headers  map[string]any `json:"headers"`
-	Api      string         `json:"api"`
-	Timeout  time.Duration  `json:"timeout"`
-	Insecure bool           `json:"insecure"`
+	Method  string         `json:"method"`
+	Data    any            `json:"data"`
+	Body    string         `json:"body"`
+	Headers map[string]any `json:"headers"`
+	Query   map[string]any `json:"query"`
+	Cookies map[string]any `json:"cookies"`
+	Api     string         `json:"api"`
 }
 
 type WebhookResponse struct {

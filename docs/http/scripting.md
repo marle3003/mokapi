@@ -1,6 +1,6 @@
 ---
 title: Scripting HTTP with Mokapi
-description: Use Mokapi Scripts to return a specific response, change a generated response, return errors, delay responses, keep state across requests and add shared logic to your mocked HTTP API.
+description: Use Mokapi Scripts to return a chosen response, change a generated one, return errors, delay responses, keep state across requests and share logic.
 ---
 # Scripting HTTP with Mokapi
 

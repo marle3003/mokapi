@@ -1,4 +1,4 @@
-import { getCellByColumnName } from '../../helpers/table'
+import { badgeLineCount, getCellByColumnName } from '../../helpers/table'
 import { test, expect } from '../../models/fixture-dashboard'
 
 test.describe('Visit Books API', () => {
@@ -59,12 +59,13 @@ test.describe('Visit Books API', () => {
 
             const table = page.getByRole('table', { name: 'Paths' });
             const rows = table.locator('tbody tr');
-            await expect(table.getByRole('columnheader')).toHaveText(['Operations', 'Path', 'Summary', 'Last Request', 'Req / Err']);
+            await expect(table.getByRole('columnheader')).toHaveText(['Operations', 'Path', 'Summary', 'Last', 'Req / Err']);
             await expect(rows).toHaveCount(3);
+            await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request');
             await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('/books');
             await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('');
             await expect(await getCellByColumnName(table, 'Operations', rows.nth(0))).toHaveText('GET POST');
-            await expect(await getCellByColumnName(table, 'Last Request', rows.nth(0))).toHaveText('-');
+            await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).toHaveText('-');
             await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(0))).toHaveText('0 / 0');
 
             await expect(await getCellByColumnName(table, 'Path', rows.nth(1))).toHaveText('/books/{id}');
@@ -75,8 +76,20 @@ test.describe('Visit Books API', () => {
             await expect(await getCellByColumnName(table, 'Operations', rows.nth(2))).toHaveText('GET');
             const operations = await getCellByColumnName(table, 'Operations', rows.nth(2))
             await expect(operations.getByTitle('An example error message for this operation')).toHaveCSS('border-color', 'rgb(220, 53, 69)');
-            await expect(await getCellByColumnName(table, 'Last Request', rows.nth(2))).toHaveText('-');
+            await expect(await getCellByColumnName(table, 'Last', rows.nth(2))).toHaveText('-');
             await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(2))).toHaveText('0 / 0');
+
+            await test.step('Verify the Operations column is col-2', async () => {
+                await expect(table.getByRole('columnheader', { name: 'Operations', exact: true })).toHaveClass(/\bcol-2\b/);
+            });
+
+            await test.step('Verify badges stay compact', async () => {
+                expect(await badgeLineCount(await getCellByColumnName(table, 'Operations', rows.nth(0)))).toBe(1);
+
+                await page.setViewportSize({ width: 1600, height: 900 });
+                const sixMethods = await getCellByColumnName(table, 'Operations', rows.nth(1));
+                expect(await badgeLineCount(sixMethods)).toBeLessThanOrEqual(2);
+            });
 
             await test.step('Verify all paths start at the same position', async () => {
                 const pathLinks = table.locator('tbody tr').getByRole('link', { name: /^\// })
@@ -91,7 +104,7 @@ test.describe('Visit Books API', () => {
             await test.step('Verify path', async () => {
 
                 await page.getByRole('link', { name: '/books', exact: true }).click();
-                await expect(page).toHaveURL(/Books%20API\/books/)
+                await expect(page).toHaveURL(/Books%20API\/paths\/books/)
 
                 await expect(page.getByLabel('Path', { exact: true })).toHaveText('/books');
                 await expect(page.getByLabel('Type of API')).toHaveText('HTTP')
@@ -104,13 +117,13 @@ test.describe('Visit Books API', () => {
                     await expect(await getCellByColumnName(table, 'Method', rows.nth(0))).toHaveText('GET');
                     await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(0))).toHaveText('listBooks');
                     await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Get books from the store');
-                    await expect(await getCellByColumnName(table, 'Last Request', rows.nth(0))).toHaveText('-');
+                    await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).toHaveText('-');
                     await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(0))).toHaveText('0 / 0');
 
                     await expect(await getCellByColumnName(table, 'Method', rows.nth(1))).toHaveText('POST');
                     await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(1))).toHaveText('	addBook');
                     await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('Add a new book');
-                    await expect(await getCellByColumnName(table, 'Last Request', rows.nth(1))).toHaveText('-');
+                    await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).toHaveText('-');
                     await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(1))).toHaveText('0 / 0');
 
                     await test.step('Verify method post', async () => {

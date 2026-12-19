@@ -338,6 +338,39 @@ test.describe('Mail log: detail panel', () => {
         await expect.poll(() => body.getByRole('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
     })
 
+    test.describe('Body theme', () => {
+        const mailBody = (page: Page) => page.locator('#mail-body')
+        const switchDashboardTheme = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Switch/ }).click()
+
+        test('follows the dashboard theme', async ({ page }) => {
+            const { log } = useMailLog(page)
+            await page.goto(serviceLog)
+            await log.time(log.row(testMail.messageId)).click()
+            await expect(mailBody(page)).toHaveAttribute('data-theme', 'dark')
+
+            await switchDashboardTheme(page)
+
+            await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+            await expect(mailBody(page)).toHaveAttribute('data-theme', 'light')
+        })
+
+        test('stays light in the dark theme when the mail was switched to light before', async ({ page }) => {
+            const { log } = useMailLog(page)
+            await page.addInitScript(() => localStorage.setItem('mail-body-theme', 'light'))
+            await page.goto(serviceLog)
+            await log.time(log.row(testMail.messageId)).click()
+            await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+            await expect(mailBody(page)).toHaveAttribute('data-theme', 'light')
+
+            await switchDashboardTheme(page)
+            await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+            await switchDashboardTheme(page)
+
+            await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+            await expect(mailBody(page)).toHaveAttribute('data-theme', 'light')
+        })
+    })
+
     test('Details shows service, Cc, Bcc, content type, encoding, Message-ID, In-Reply-To and duration', async ({ page }) => {
         const { log, view } = useMailLog(page)
         await page.goto(serviceLog)

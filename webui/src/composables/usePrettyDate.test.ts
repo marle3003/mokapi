@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import dayjs from 'dayjs'
+import { usePrettyDates } from './usePrettyDate'
+
+describe('formatShort', () => {
+    const { formatShort } = usePrettyDates()
+
+    beforeEach(() => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date(2026, 11, 15, 14, 30, 0))
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    function unix(year: number, month: number, day: number, h: number, m: number, s: number) {
+        return dayjs(new Date(year, month - 1, day, h, m, s)).unix()
+    }
+
+    it('shows only the time for a request today', () => {
+        expect(formatShort(unix(2026, 12, 15, 9, 5, 7))).toBe('09:05:07')
+    })
+
+    it('shows month, day and time without seconds for an earlier day of this year', () => {
+        expect(formatShort(unix(2026, 11, 30, 22, 7, 6))).toBe('11-30 22:07')
+    })
+
+    it('shows only the date for an earlier year', () => {
+        expect(formatShort(unix(2025, 11, 30, 22, 7, 6))).toBe('2025-11-30')
+    })
+
+    it('treats the last second of yesterday as an earlier day', () => {
+        vi.setSystemTime(new Date(2026, 11, 15, 0, 0, 1))
+        expect(formatShort(unix(2026, 12, 14, 23, 59, 59))).toBe('12-14 23:59')
+        expect(formatShort(unix(2026, 12, 15, 0, 0, 0))).toBe('00:00:00')
+    })
+
+    it('shows the date for the last day of the previous year just after new year', () => {
+        vi.setSystemTime(new Date(2027, 0, 1, 0, 0, 1))
+        expect(formatShort(unix(2026, 12, 31, 23, 59, 59))).toBe('2026-12-31')
+    })
+})
+
+describe('formatLast', () => {
+    const { formatLast, formatLastTitle } = usePrettyDates()
+
+    beforeEach(() => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date(2026, 11, 15, 14, 30, 0))
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    const unix = (year: number, month: number, day: number, h: number, m: number, s: number) =>
+        dayjs(new Date(year, month - 1, day, h, m, s)).unix()
+
+    it('shows a dash when there was no activity yet', () => {
+        expect(formatLast(undefined)).toBe('-')
+        expect(formatLast(0)).toBe('-')
+    })
+
+    it('shows only the time for activity today', () => {
+        expect(formatLast(unix(2026, 12, 15, 9, 5, 7))).toBe('09:05:07')
+    })
+
+    it('shows month, day and time for activity earlier this year', () => {
+        expect(formatLast(unix(2026, 11, 30, 22, 7, 6))).toBe('11-30 22:07')
+    })
+
+    it('shows only the date for activity in an earlier year', () => {
+        expect(formatLast(unix(2025, 11, 30, 22, 7, 6))).toBe('2025-11-30')
+    })
+
+    it('uses the full timestamp as title', () => {
+        expect(formatLastTitle(unix(2025, 11, 30, 22, 7, 6))).toBe('2025-11-30 22:07:06')
+    })
+
+    it('has no title when there was no activity yet', () => {
+        expect(formatLastTitle(undefined)).toBeUndefined()
+        expect(formatLastTitle(0)).toBeUndefined()
+    })
+})

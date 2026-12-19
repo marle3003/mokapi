@@ -1,0 +1,20 @@
+asyncapi: 3.2.0
+info:
+  title: AsyncAPI 3.2.0
+  version: 1.0.0
+servers:
+  mokapi:
+    host: 'localhost:0'
+    protocol: mqtt
+channels:
+  temperature:
+    address: 'sensors/temperature'
+    messages:
+      Temperature:
+        payload:
+          type: string
+operations:
+  receiveTemperature:
+    action: receive
+    channel:
+      $ref: '#/channels/temperature'

@@ -83,6 +83,23 @@ func getHttpItems(cfg *openapi.Config) []serviceItem {
 	return items
 }
 
+func getHttpWebhookItems(cfg *openapi.Config) []serviceItem {
+	var items []serviceItem
+	for name, w := range cfg.Webhooks {
+		if w == nil || w.Value == nil {
+			continue
+		}
+		for method := range w.Value.Operations() {
+			items = append(items, serviceItem{
+				Name:   name,
+				Method: strings.ToLower(method),
+			})
+		}
+	}
+	sortServiceItems(items)
+	return items
+}
+
 func getMailboxItems(s *mail.Store) []serviceItem {
 	mailboxes := s.Mailboxes()
 	items := make([]serviceItem, 0, len(mailboxes))

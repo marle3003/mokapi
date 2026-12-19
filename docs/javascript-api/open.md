@@ -1,6 +1,6 @@
 ---
 title: open( filePath, [args] )
-description: Opens an existing file and reads its entire contents.
+description: Use open() in a Mokapi script to read a file or URL as a string. The script reloads when the file changes, so mock data edits apply right away.
 ---
 # open( filePath, [args] )
 

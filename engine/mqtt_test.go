@@ -22,6 +22,7 @@ import (
 	"github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestMqttClient_Publish(t *testing.T) {
@@ -231,7 +232,7 @@ func TestMqttClient_Publish(t *testing.T) {
 			if args.Topic == "" {
 				args.Topic = "sensors/events"
 			}
-			args.Retain = true
+			args.Retain = common.Optional[bool]{IsSet: true, Value: true}
 			result, err := engine.NewMqttClient(app).Publish(&args)
 
 			retained := ""
@@ -347,4 +348,45 @@ func TestMqttClient_Publish_RetriesTopicNotFound(t *testing.T) {
 
 	require.EqualError(t, err, "mqtt topic 'x' not found")
 	require.Contains(t, getMessages(hook), "mqtt topic 'x' not found. Retry in 1ms")
+}
+
+// Two messages match the data: the first message of the channel in the document is used, every time.
+func TestMqttClient_Publish_DataSelectsFirstMatchingMessageInDocumentOrder(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	var cfg *asyncapi3.Config
+	require.NoError(t, yaml.Unmarshal([]byte(`
+asyncapi: 3.0.0
+info: {title: foo, version: '1.0'}
+channels:
+  readings:
+    address: sensors/readings
+    messages:
+      temperature:
+        contentType: application/json
+        payload: {type: object}
+        bindings:
+          mqtt: {responseTopic: reply/temperature}
+      humidity:
+        contentType: application/json
+        payload: {type: object}
+        bindings:
+          mqtt: {responseTopic: reply/humidity}
+`), &cfg))
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	info, err := app.Mqtt.Add(getConfig(cfg), enginetest.NewEngine())
+	require.NoError(t, err)
+
+	for i := 0; i < 30; i++ {
+		_, err := engine.NewMqttClient(app).Publish(&common.MqttPublishArgs{
+			Topic:  "sensors/readings",
+			Retain: common.Optional[bool]{IsSet: true, Value: true},
+			Data:   common.Optional[any]{IsSet: true, Value: map[string]any{"value": 1}},
+		})
+		require.NoError(t, err)
+
+		topic, ok := info.Topic("sensors/readings")
+		require.True(t, ok)
+		require.Equal(t, "reply/temperature", topic.Retained.Properties.ResponseTopic, "run %d", i)
+	}
 }

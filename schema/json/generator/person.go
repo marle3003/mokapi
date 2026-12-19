@@ -51,11 +51,12 @@ var personal = []*Node{
 				Name:       "age",
 				Attributes: []string{"age"},
 				Weight:     0.5,
-				Fake:       fakePersonAge,
+				Fake:       fakeAgeWithDefaultRange(1, 100),
 			},
 			{
 				Name:       "birthday",
-				Attributes: []string{"birthday", "birth", "birthdayDate", "birthDate"},
+				Attributes: []string{"birthday", "birth", "birthdayDate", "birthDate", "dateOfBirth"},
+				DependsOn:  []string{"age"},
 				Weight:     0.5,
 				Fake:       fakeBirthday,
 			},
@@ -87,17 +88,19 @@ var personal = []*Node{
 	{
 		Name:       "phone",
 		Attributes: []string{"phone", "phoneNumber"},
+		DependsOn:  []string{locationKey},
 		Fake:       fakePhone,
 	},
 	{
 		Name:       "fax",
 		Attributes: []string{"fax", "faxNumber"},
+		DependsOn:  []string{locationKey},
 		Fake:       fakePhone,
 	},
 	{
 		Name:       "contact",
 		Attributes: []string{"contact"},
-		DependsOn:  []string{"firstname", "lastname"},
+		DependsOn:  []string{"firstname", "lastname", locationKey},
 		Children: []*Node{
 			{
 				Name:       "phone",
@@ -108,6 +111,7 @@ var personal = []*Node{
 			{
 				Name:       "email",
 				Attributes: []string{"email", "emailAddress"},
+				DependsOn:  emailDependencies,
 				Weight:     0.5,
 				Fake:       fakeEmail,
 			},
@@ -225,11 +229,6 @@ func fakeGender(r *Request) (any, error) {
 	return v, nil
 }
 
-func fakePersonAge(r *Request) (any, error) {
-	minValue, maxValue := getRangeWithDefault(r.Schema, 1, 100)
-	return gofakeit.Number(int(minValue), int(maxValue)), nil
-}
-
 func fakePerson(r *Request) (any, error) {
 	gender, _ := fakeGender(r)
 	first, _ := fakeFirstname(r)
@@ -244,21 +243,28 @@ func fakePerson(r *Request) (any, error) {
 	}, nil
 }
 
+// minNationalPhoneLength is the shortest national number a phone gets when a maxLength cuts it.
+const minNationalPhoneLength = 4
+
+// fakePhone returns a compact E.164 number with the calling code of the record's country.
+// The national number has the length of the country, minLength and maxLength of the schema
+// shorten or lengthen it.
 func fakePhone(r *Request) (any, error) {
 	s := r.Schema
+	c := locationOf(r)
 
-	countryCode := gofakeit.IntRange(1, 999)
-	countryCodeLen := len(fmt.Sprintf("%v", countryCode))
-	maxValue := 15 - countryCodeLen
-	minValue := 4
+	prefixLen := 1 + len(c.callingCode)
+	nationalLen := c.nationalPhoneLength
 	if s != nil && s.MinLength != nil {
-		minValue = *s.MinLength - countryCodeLen - 1
+		nationalLen = max(nationalLen, *s.MinLength-prefixLen)
 	}
 	if s != nil && s.MaxLength != nil {
-		maxValue = *s.MaxLength - countryCodeLen - 1
+		nationalLen = min(nationalLen, *s.MaxLength-prefixLen)
 	}
-	nationalCodeLen := gofakeit.IntRange(minValue, maxValue)
-	return fmt.Sprintf("+%v%v", countryCode, gofakeit.Numerify(strings.Repeat("#", nationalCodeLen))), nil
+	if nationalLen < minNationalPhoneLength {
+		return nil, NotSupported
+	}
+	return "+" + c.callingCode + gofakeit.Numerify(strings.Repeat("#", nationalLen)), nil
 }
 
 func fakeContact(r *Request) (any, error) {
@@ -276,8 +282,16 @@ func fakeContact(r *Request) (any, error) {
 	}, nil
 }
 
+// fakeBirthday returns the date of birth of the age generated for the same object. Without an
+// age it is a random date since 1940.
 func fakeBirthday(r *Request) (any, error) {
-	return fakeDateInPastWithMinYear(r, 1940)
+	age, ok := storedAge(r)
+	if !ok {
+		return fakeDateInPastWithMinYear(r, 1940)
+	}
+	d := dobForAge(age, time.Now())
+	d = d.Add(time.Duration(gofakeit.Number(0, 24*60*60-1)) * time.Second)
+	return formatDate(r, d), nil
 }
 
 func fakeDateInPastWithMinYear(r *Request, minYear int) (any, error) {
@@ -297,11 +311,15 @@ func fakeDateInPastWithMinYear(r *Request, minYear int) (any, error) {
 	nanosecond := gofakeit.Number(0, 999999999)
 
 	d := time.Date(year, time.Month(month), day, hour, minute, second, nanosecond, time.UTC)
-	if r.Schema != nil && r.Schema.Format == "date-time" {
-		return d.Format(time.RFC3339), nil
-	}
+	return formatDate(r, d), nil
+}
 
-	return d.Format("2006-01-02"), nil
+// formatDate returns d as date-time if the schema says so, otherwise as date.
+func formatDate(r *Request, d time.Time) string {
+	if r.Schema != nil && r.Schema.Format == "date-time" {
+		return d.Format(time.RFC3339)
+	}
+	return d.Format("2006-01-02")
 }
 
 func fakeContactType(_ *Request) (any, error) {

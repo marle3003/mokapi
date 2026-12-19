@@ -46,7 +46,7 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
 
         await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('Template /chats/{roomId}, 1 path');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last Message', rows.nth(0))).not.toBeEmpty();
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toBeEmpty();
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('4');
 
         await test.step('Visit /chats/{roomId}', async () => {
@@ -62,7 +62,7 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
             let rows = topics.locator('tbody tr');
             await expect(rows).toHaveCount(1);
             await expect(await getCellByColumnName(topics, 'Path', rows.nth(0))).toHaveText('/chats/general');
-            await expect(await getCellByColumnName(topics, 'Last Message', rows.nth(0))).not.toBeEmpty();
+            await expect(await getCellByColumnName(topics, 'Last', rows.nth(0))).not.toBeEmpty();
             await expect(await getCellByColumnName(topics, 'Messages', rows.nth(0))).toHaveText('4');
 
             const messages = page.getByRole('table', { name: 'Messages' });
@@ -150,4 +150,24 @@ test('Metric tiles of the websocket page', async ({ page, baseURL }) => {
     // the recording is renewed on every build, so only the format of the time is fixed
     await expect(last.value).toHaveText(/ ago$/)
     await expect(last.additional).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+})
+
+test('Bruno collection of the websocket service', async ({ page, baseURL }) => {
+    await page.goto(`${demoDashboardPath(baseURL)}/websocket/service/WebSocket%20Chat%20API`)
+
+    await page.getByTestId('service-info').getByRole('button', { name: 'Export', exact: true }).click()
+    await page.getByRole('button', { name: 'Bruno collection' }).click()
+
+    const dialog = page.getByRole('dialog', { name: 'Export Bruno Collection' })
+    await expect(dialog).toBeVisible()
+
+    // the live dashboard (baseURL :8080) generates the collection, only the demo downloads the recording
+    if (baseURL === 'http://localhost:8080') {
+        await expect(dialog.getByRole('textbox', { name: 'Base URL' })).toBeEnabled()
+        await expect(dialog.getByRole('link', { name: 'Download' })).toHaveAttribute('href', /\/api\/services\/websocket\/WebSocket%20Chat%20API\/bruno\.yaml\?baseUrl=/)
+    } else {
+        await expect(dialog.getByRole('textbox', { name: 'Base URL' })).toBeDisabled()
+        await expect(dialog.getByRole('textbox', { name: 'Download URL' })).toHaveValue('/demo/bruno-websocket.yaml')
+        await expect(dialog.getByRole('link', { name: 'Download' })).toHaveAttribute('href', '/demo/bruno-websocket.yaml')
+    }
 })

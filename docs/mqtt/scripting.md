@@ -1,6 +1,6 @@
 ---
 title: Scripting MQTT with Mokapi
-description: Use Mokapi Scripts to publish MQTT messages on an HTTP request or on a schedule, change or react to incoming messages, keep a retained status and publish invalid messages to test your clients.
+description: Use Mokapi Scripts to publish MQTT messages on an HTTP request or a schedule, react to incoming messages, keep a retained status and test your clients.
 ---
 # Scripting MQTT with Mokapi
 
@@ -270,8 +270,8 @@ sensors/pressure {"sensorId":"p1","value":1013.3,"unit":"hPa"}
 ```
 
 Mokapi validates the message again after the handler ran. If the handler changes the value so that it no
-longer matches the schema, the publisher with QoS 1 gets the reason code `153` (Payload format invalid) in the
-PUBACK, as in [Publish invalid messages](#publish-invalid-messages).
+longer matches the schema, the publisher with QoS 1 or 2 gets the reason code `153` (Payload format invalid) in the
+PUBACK (QoS 1) or PUBREC (QoS 2), as in [Publish invalid messages](#publish-invalid-messages).
 
 ## React on another topic
 
@@ -368,6 +368,38 @@ curl -X DELETE http://localhost:3000/devices/status
 Subscribers that are still connected receive the empty message, which `mosquitto_sub -v` prints as
 `devices/status (null)`. A subscriber that connects afterwards gets nothing.
 
+## QoS and MQTT 5 properties
+
+`publish()` takes `qos`, `messageExpiryInterval`, `contentType`, `responseTopic` and `correlationData`
+besides `retain`. What you don't set comes from the `mqtt` bindings of the AsyncAPI specification, and
+without a binding Mokapi uses QoS 0 and no properties. See [MQTT bindings](/docs/mqtt/bindings.md) for the
+bindings and the precedence.
+
+A handler can answer a request with MQTT 5 request and response. It reads `responseTopic` and
+`correlationData` from the message and publishes the answer on the response topic. This example needs a
+`devices/request` topic in the specification.
+
+```javascript
+import { app } from 'mokapi'
+
+export default function() {
+    // Answer on the response topic of the request and return its correlation data
+    app.mqtt().topic('devices/request').message((message) => {
+        if (message.responseTopic) {
+            app.mqtt().publish(message.responseTopic, {
+                value: 'pong',
+                qos: 1,
+                correlationData: message.correlationData
+            })
+        }
+    })
+}
+```
+
+An MQTT 3.1.1 client receives the messages without properties. A `qos` other than 0, 1 or 2 throws
+`invalid qos: expected 0, 1 or 2`. The response topic needs a topic in the specification, as every topic that
+you publish to.
+
 ## Publish invalid messages
 
 To test how a client handles a broken message, publish one that violates the schema. `publish()` with
@@ -408,15 +440,17 @@ A client that publishes the same payload doesn't get this far. Mokapi rejects it
 mosquitto_pub -h localhost -p 1883 -V mqttv5 -q 1 -t sensors/battery -m '{"sensorId": "b1", "level": "low"}'
 ```
 
-The PUBACK carries the reason code 153 (Payload format invalid) and a reason string:
+The PUBACK (QoS 1) or PUBREC (QoS 2) carries the reason code 153 (Payload format invalid) and a reason string:
 
 ```
 Warning: Publish 1 failed: Payload format invalid.
-mqtt: topic validation error 'sensors/battery': Validation error count 1: #/level/type: invalid type, expected integer but got string
+Validation error count 1: #/level/type: invalid type, expected integer but got string
 ```
 
-A client sees a rejection only with QoS 1 and MQTT 5. With QoS 0 there is no PUBACK, and MQTT 3.1.1 has no
-reason codes.
+A client sees a rejection only with QoS 1 or 2 and MQTT 5. With QoS 0 there is no acknowledgement, and MQTT 3.1.1 has no
+reason codes. The message log lists the rejected message with the error, see
+[Rejected messages](/docs/mqtt/dashboard.md#rejected-messages). Mokapi also rejects messages that break
+the bindings, see [Checks on client messages](/docs/mqtt/bindings.md#checks-on-client-messages).
 
 ## See it in the dashboard
 
@@ -428,7 +462,7 @@ sets some itself, such as the event type, and you can add your own with the `tag
 `app.mqtt().topic('sensors/pressure').message(handler, { tags: { owner: 'weather' } })`.
 See [EventArgs](/docs/javascript-api/mokapi/eventhandler/eventargs.md).
 
-Messages that your script published have the client `mokapi-script` and link to the script. The retained status
+Select a message to see its QoS, and the MQTT 5 properties that are set, see [Message details](/docs/mqtt/dashboard.md#message-details). Messages that your script published have the client `mokapi-script` and link to the script. The retained status
 shows a **Retained** badge. The broken battery reading is listed like any other message, because Mokapi doesn't
 validate a message published with `value`.
 
@@ -437,6 +471,7 @@ Jobs, such as the one that publishes the humidity, have their own log, see
 
 ## Reference
 
+- [MQTT bindings](/docs/mqtt/bindings.md): defaults for QoS, retain and MQTT 5 properties from the specification
 - [MqttRouter](/docs/javascript-api/mokapi/app/mqtt-router.md): `app.mqtt()` with `topic()`, `message()` and `publish()`
 - [every](/docs/javascript-api/mokapi/every.md): schedule a job
 - [sleep](/docs/javascript-api/mokapi/sleep.md): delay a handler

@@ -1,6 +1,7 @@
 ---
 title: Automation Testing in Agile Development
 description: Automated tests are key for Agile and CI teams. Discover how Mokapi enables faster, high-quality software development with mocking and testing tools.
+date: 2023-09-10
 subtitle: Discover how automated testing with API mocking enables agile teams to iterate faster, maintain quality, and ship confidently, even with 50+ deployments per day.
 tags: [Agile, Testing]
 cards:
@@ -20,6 +21,9 @@ cards:
     - title: Programmable Scenarios
       href: /resources/blogs/bring-your-mock-apis-to-life-with-javascript
       description: Use plain JavaScript to simulate edge cases, errors, and complex workflows your real API can't easily reproduce.
+related:
+  - /docs/get-started/running
+  - /docs/configuration/use-cases/ci-health-check
 ---
 # Automation Testing in Agile: Test Faster, Ship Smarter
 

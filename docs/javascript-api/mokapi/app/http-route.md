@@ -1,6 +1,6 @@
 ---
 title: HttpRoute
-description: Group HTTP method handlers and middleware for a single OpenAPI path.
+description: HttpRoute groups method handlers and middleware for one OpenAPI path in a Mokapi script. Use it to share auth checks across get, post and delete.
 ---
 # HttpRoute
 

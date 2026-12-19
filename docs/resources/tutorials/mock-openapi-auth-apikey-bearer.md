@@ -1,8 +1,12 @@
 ---
 title:  "Mock OpenAPI 3.1 Authentication: API Key & Bearer Token"
 description: "Mock OpenAPI 3.1 authentication with API Key & Bearer Token. Customize authentication using Mokapi Scripts for secure API testing."
+date: 2025-02-18
 icon: bi-key
 tech: http
+related:
+  - /docs/http/security
+  - /docs/http/quick-start
 ---
 
 # OpenAPI 3.1 Authentication: API Key & Bearer Token

@@ -1,0 +1,142 @@
+openapi: 3.0.0
+info:
+  title: Faker person
+  version: 1.0.0
+servers:
+  - url: http://localhost:18113
+paths:
+  /employee:
+    get:
+      responses:
+        '200':
+          description: An employee whose email uses the domain of the company
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [firstName, lastName, company, email]
+                properties:
+                  firstName:
+                    type: string
+                  lastName:
+                    type: string
+                  company:
+                    type: string
+                  email:
+                    type: string
+  /employee-website:
+    get:
+      responses:
+        '200':
+          description: The website wins over the company
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company, website, email]
+                properties:
+                  company:
+                    type: string
+                  website:
+                    type: string
+                  email:
+                    type: string
+  /employee-domain:
+    get:
+      responses:
+        '200':
+          description: The domain wins over the company
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company, domain, email]
+                properties:
+                  company:
+                    type: string
+                  domain:
+                    type: string
+                  email:
+                    type: string
+  /account:
+    get:
+      responses:
+        '200':
+          description: A nested contact uses the company of its parent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company, contact]
+                properties:
+                  company:
+                    type: string
+                  contact:
+                    type: object
+                    required: [email]
+                    properties:
+                      email:
+                        type: string
+  /person:
+    get:
+      responses:
+        '200':
+          description: The age fits the birth date, the birth date is listed first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [birthDate, age]
+                properties:
+                  birthDate:
+                    type: string
+                    format: date
+                  age:
+                    type: integer
+  /person-date-time:
+    get:
+      responses:
+        '200':
+          description: The age fits dateOfBirth given as date-time
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [dateOfBirth, age]
+                properties:
+                  dateOfBirth:
+                    type: string
+                    format: date-time
+                  age:
+                    type: integer
+  /adult:
+    get:
+      responses:
+        '200':
+          description: The age limits hold and the birth date fits
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [birthDate, age]
+                properties:
+                  birthDate:
+                    type: string
+                    format: date
+                  age:
+                    type: integer
+                    minimum: 18
+                    maximum: 65
+  /plain:
+    get:
+      responses:
+        '200':
+          description: An email without any domain source
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email]
+                properties:
+                  email:
+                    type: string

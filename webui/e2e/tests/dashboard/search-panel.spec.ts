@@ -417,7 +417,7 @@ test.describe('Dashboard search panel: results', () => {
         await expect(panel.locator('[aria-current="page"]')).toHaveCount(0)
 
         await results.nth(0).getByRole('link').click()
-        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/pet\/1\/get/)
+        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/1\/get/)
 
         await expect(results.nth(0).getByRole('link')).toHaveAttribute('aria-current', 'page')
         await expect(panel.locator('[aria-current="page"]')).toHaveCount(1)
@@ -429,7 +429,7 @@ test.describe('Dashboard search panel: results', () => {
 
     test('highlights the open result of a deep link', async ({ page }) => {
         const { results, searchIcon } = useSearchPanel(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/1/get')
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/1/get')
         await searchIcon.click()
         await searchFor(page, 'many')
 

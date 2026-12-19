@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { MqttMessageLogModel } from '../../models/mqtt'
+import { useTable } from '../../components/table'
 import { pauseClock } from '../../helpers/clock'
 import { formatDateTime } from '../../helpers/format'
 
@@ -329,6 +330,49 @@ test.describe('MQTT message log: detail panel', () => {
         await log.panel.tab('Details').click()
 
         await expect(log.panel.content.getByText('Event Handlers')).toHaveCount(0)
+    })
+
+    test('shows the QoS of a message in the summary', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+
+        await log.time(log.row(newId(8))).click()
+        await expect(log.panel.element.getByLabel('QoS', { exact: true })).toHaveText('1')
+
+        await log.time(log.row(newId(2))).click()
+        await expect(log.panel.element.getByLabel('QoS', { exact: true })).toHaveText('0')
+    })
+
+    test('Details lists the MQTT 5 properties that are set', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await log.time(log.row(newId(8))).click()
+
+        await log.panel.tab('Details').click()
+
+        const properties = useTable(log.panel.content.getByRole('table', { name: 'Properties' }), ['Property', 'Value'])
+        await expect(properties.getByRole('row')).toHaveCount(6)
+        const expected = [
+            ['contentType', 'application/json'],
+            ['correlationData', 'req-7'],
+            ['messageExpiryInterval', '60'],
+            ['payloadFormatIndicator', '1'],
+            ['responseTopic', 'home/livingroom/temperature/ack'],
+        ]
+        for (const [i, [name, value]] of expected.entries()) {
+            await expect(properties.getRow(i + 1).getCellByName('Property')).toHaveText(name)
+            await expect(properties.getRow(i + 1).getCellByName('Value')).toHaveText(value)
+        }
+    })
+
+    test('Details has no Properties table for a message without', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await log.time(log.row(homeFirst)).click()
+
+        await log.panel.tab('Details').click()
+
+        await expect(log.panel.content.getByRole('table', { name: 'Properties' })).toHaveCount(0)
     })
 
     test('the client of a message from a script links to the script', async ({ page }) => {
@@ -821,6 +865,98 @@ test.describe('MQTT message log: Pause', () => {
         await expect(log.rows).toHaveCount(12)
         await expect(log.paused).toHaveCount(0)
         await expect(log.pause).toBeVisible()
+    })
+})
+
+// Messages Mokapi rejected because of a binding, as the REST API lists them (an error, no delivery).
+// They are served on top of the log by `serveRejectedMessages`, so that the counts of the other
+// tests don't change.
+const rejected = {
+    id: newId(98),
+    traits: { namespace: 'mqtt', name: cluster, type: 'message', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-1' },
+    time: '2026-02-15T09:00:00+01:00',
+    data: {
+        topic: 'home/livingroom/temperature',
+        messageId: 'TemperatureMeasurement',
+        message: { value: JSON.stringify({ sensorId: '12345', temperature: 25 }) },
+        clientId: 'mqtt-client-1',
+        qos: 2,
+        retain: false,
+        error: 'qos 2 exceeds binding qos 1 of operation publishReading',
+    }
+}
+// rejected because the payload matches no message of the topic, the log has no messageId
+const rejectedWithoutMessage = {
+    ...rejected,
+    id: newId(97),
+    time: '2026-02-15T08:59:00+01:00',
+    data: { ...rejected.data, messageId: '', message: { value: 'not json' }, qos: 0, error: 'invalid message: not json' }
+}
+
+async function serveRejectedMessages(page: Page) {
+    const events = [rejected, rejectedWithoutMessage]
+    await page.route('**/api/events?*', async route => {
+        const response = await route.fetch()
+        const body = await response.json()
+        return route.fulfill({ response, json: { ...body, items: [...events, ...body.items], total: body.total + events.length } })
+    })
+    await page.route('**/api/events/*', route => {
+        const event = events.find(e => route.request().url().endsWith(`/api/events/${e.id}`))
+        return event ? route.fulfill({ json: event }) : route.fallback()
+    })
+}
+
+test.describe('MQTT message log: rejected messages', () => {
+    test('a rejected message is marked in the list, an accepted one is not', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await serveRejectedMessages(page)
+        await page.goto(serviceLog)
+
+        await expect(log.rows).toHaveCount(14)
+        await expect(log.row(rejected.id).getByText('Rejected', { exact: true })).toBeVisible()
+        await expect(log.row(homeFirst).getByText('Rejected')).toHaveCount(0)
+        await expect(log.table.getByText('Rejected', { exact: true })).toHaveCount(2)
+    })
+
+    test('the panel shows the error and the value of the rejected message', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await serveRejectedMessages(page)
+        await page.goto(serviceLog)
+
+        await log.time(log.row(rejected.id)).click()
+
+        const panel = log.panel.element
+        await expect(panel.getByRole('region', { name: 'Error' })).toContainText(rejected.data.error)
+        await expect(log.panel.content).toContainText('"sensorId"')
+    })
+
+    test('the panel of a message without configuration shows the value as sent', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await serveRejectedMessages(page)
+        await page.goto(serviceLog)
+
+        await log.time(log.row(rejectedWithoutMessage.id)).click()
+
+        await expect(log.panel.element.getByRole('region', { name: 'Error' })).toContainText('invalid message: not json')
+        await expect(log.panel.content).toContainText('not json')
+    })
+
+    test('the panel of an accepted message has no error', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await serveRejectedMessages(page)
+        await page.goto(serviceLog)
+
+        await log.time(log.row(homeFirst)).click()
+
+        await expect(log.panel.element).toBeVisible()
+        await expect(log.panel.element.getByRole('region', { name: 'Error' })).toHaveCount(0)
+    })
+
+    test('the full view of a rejected message shows the error', async ({ page }) => {
+        await serveRejectedMessages(page)
+        await page.goto(`/dashboard/mqtt/messages/${rejected.id}`)
+
+        await expect(page.getByRole('region', { name: 'Error' })).toContainText(rejected.data.error)
     })
 })
 

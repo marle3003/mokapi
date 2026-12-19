@@ -1,4 +1,5 @@
 import { ref, watch } from 'vue'
+import { saveToStorage } from '@/composables/local-storage'
 
 export function usePageSize(defaultSize = 25) {
   const STORAGE_KEY = 'page_size'
@@ -9,7 +10,7 @@ export function usePageSize(defaultSize = 25) {
 
   // Watch for changes and save them automatically to local storage
   watch(pageSize, (newSize) => {
-    localStorage.setItem(STORAGE_KEY, newSize.toString())
+    saveToStorage(STORAGE_KEY, newSize.toString())
   })
 
   return pageSize

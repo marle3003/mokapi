@@ -1,6 +1,6 @@
 ---
 title: Generate Test Data with mokapi sample-data
-description: Use the mokapi sample-data command to generate random JSON, XML, YAML or Avro data from a JSON Schema, OpenAPI schema or Avro schema, for test fixtures, seed data and CI pipelines.
+description: Use the mokapi sample-data command to generate random JSON, XML, YAML or Avro data from a JSON Schema, OpenAPI schema or Avro schema for fixtures and CI.
 ---
 # Generate Test Data with mokapi sample-data
 

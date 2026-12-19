@@ -365,6 +365,45 @@ func TestClone(t *testing.T) {
 			},
 		},
 		{
+			name: "mqtt bindings are copied deep",
+			test: func(t *testing.T) {
+				sb := fullMqttServerBindings()
+				ob := fullMqttOperationBindings()
+				mb := fullMqttMessageBindings()
+				server := &ServerBindings{Mqtt: sb}
+				op := &OperationBindings{Mqtt: ob}
+				msg := &MessageBinding{Mqtt: mb}
+
+				ds := server.clone()
+				dop := op.clone()
+				dmsg := msg.clone(copies{})
+
+				require.Equal(t, server, ds)
+				require.Equal(t, op, dop)
+				require.Equal(t, msg, dmsg)
+
+				ds.Mqtt.configs["bindingVersion"] = "changed"
+				*ds.Mqtt.CleanSession = false
+				ds.Mqtt.LastWill.Topic = "changed"
+				*ds.Mqtt.LastWill.Qos = 2
+				*ds.Mqtt.LastWill.Retain = false
+				*ds.Mqtt.KeepAlive = 1
+				*ds.Mqtt.SessionExpiryInterval = 1
+				*ds.Mqtt.MaximumPacketSize = 1
+				dop.Mqtt.configs["bindingVersion"] = "changed"
+				*dop.Mqtt.Qos = 2
+				*dop.Mqtt.Retain = false
+				*dop.Mqtt.MessageExpiryInterval = 1
+				dmsg.Mqtt.configs["bindingVersion"] = "changed"
+				*dmsg.Mqtt.PayloadFormatIndicator = 0
+				dmsg.Mqtt.CorrelationData.Value.(*jsonSchema.Schema).Type[0] = "integer"
+
+				require.Equal(t, fullMqttServerBindings(), server.Mqtt)
+				require.Equal(t, fullMqttOperationBindings(), op.Mqtt)
+				require.Equal(t, fullMqttMessageBindings(), msg.Mqtt)
+			},
+		},
+		{
 			name: "components",
 			test: func(t *testing.T) {
 				cmp := &Components{

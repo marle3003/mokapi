@@ -63,3 +63,30 @@ func TestDisconnect_ReadRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestDisconnect_PacketTooLarge(t *testing.T) {
+	t.Run("write", func(t *testing.T) {
+		m := &mqtt.Message{
+			Header:  &mqtt.Header{Type: mqtt.DISCONNECT},
+			Payload: &mqtt.DisconnectRequest{Reason: mqtt.DisconnectPacketTooLarge},
+		}
+		var b bytes.Buffer
+		err := m.Write(&b, &mqtt.ClientContext{ProtocolVersion: 5})
+		require.NoError(t, err)
+		require.Equal(t, []byte{0xE0, 0x01, 0x95}, b.Bytes())
+	})
+
+	t.Run("read MQTT 5 without properties", func(t *testing.T) {
+		m := &mqtt.Message{}
+		err := m.Read(bytes.NewReader([]byte{0xE0, 0x01, 0x95}), &mqtt.ClientContext{ProtocolVersion: 5})
+		require.NoError(t, err)
+		require.Equal(t, mqtt.DisconnectPacketTooLarge, m.Payload.(*mqtt.DisconnectRequest).Reason)
+	})
+
+	t.Run("read MQTT 5 without reason", func(t *testing.T) {
+		m := &mqtt.Message{}
+		err := m.Read(bytes.NewReader([]byte{0xE0, 0x00}), &mqtt.ClientContext{ProtocolVersion: 5})
+		require.NoError(t, err)
+		require.Equal(t, mqtt.DisconnectNormal, m.Payload.(*mqtt.DisconnectRequest).Reason)
+	})
+}

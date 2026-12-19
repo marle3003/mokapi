@@ -1,6 +1,6 @@
 ---
 title: writeString( path, s )
-description: Writes a string to a file at the given path.
+description: Use writeString() from mokapi/file in a Mokapi script to write text to a file, for example to save received requests or generated data for later checks.
 ---
 # writeString( path, s )
 

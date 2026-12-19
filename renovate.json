@@ -1,25 +1,55 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:best-practices"
+    "config:best-practices",
+    ":maintainLockFilesMonthly"
   ],
   "baseBranchPatterns": [
     "develop"
   ],
+  "timezone": "Europe/Zurich",
+  "schedule": ["* 0-5 * * 1"],
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 8,
+  "postUpdateOptions": ["gomodUpdateImportPaths", "gomodTidy"],
   "packageRules": [
     {
-      "matchManagers": ["npm"],
-      "matchFileNames": ["webui/**"]
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "automerge": true
     },
     {
-      "matchUpdateTypes": ["patch", "minor"],
-      "automerge": true,
-      "schedule": ["on friday"]
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "go dependencies (non-major)",
+      "groupSlug": "gomod-non-major"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "npm dependencies (non-major)",
+      "groupSlug": "npm-non-major"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "github actions (non-major)",
+      "groupSlug": "github-actions-non-major"
+    },
+    {
+      "matchManagers": ["dockerfile"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"],
+      "groupName": "docker images (non-major)",
+      "groupSlug": "docker-non-major"
+    },
+    {
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "automerge": true
     },
     {
       "matchUpdateTypes": ["major"],
       "labels": ["dependency-major"],
-      "schedule": ["on friday"]
+      "automerge": false,
+      "rebaseWhen": "conflicted"
     }
   ]
 }

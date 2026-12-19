@@ -156,6 +156,7 @@ function getServices(type: string) {
             return {
                 ...getInfo(x, 'http'),
                 items: getHttpItems(x),
+                ...(x.webhooks ? { webhooks: getHttpWebhookItems(x) } : {}),
                 metrics: {
                     requests_total: sum('http_requests_total', { name: 'service', value: x.name }),
                     requests_errors_total: sum('http_requests_errors_total', { name: 'service', value: x.name }),
@@ -237,6 +238,13 @@ function getHttpItems(service: (typeof httpServices)[number]) {
     })))
 }
 
+function getHttpWebhookItems(service: (typeof httpServices)[number]) {
+    return (service.webhooks ?? []).flatMap(w => w.operations.map(o => ({
+        name: w.name,
+        method: o.method
+    })))
+}
+
 function getChannelItems(channels: { name: string, tags?: { name: string }[] }[]) {
     return channels.map(c => ({
         name: c.name,
@@ -263,6 +271,10 @@ function query(q: Record<string, any>): Query {
             url: q.http.url,
             statusCode: q.http.statusCode,
             clientIP: q.http.clientIP
+        }
+
+        if (q.http.webhook) {
+            result.http.webhook = q.http.webhook === 'true'
         }
 
         if (q.http.method) {

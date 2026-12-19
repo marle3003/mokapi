@@ -1,6 +1,6 @@
 ---
 title: Scripting WebSocket with Mokapi
-description: Use Mokapi Scripts to welcome clients, reply to a sender, broadcast to a room, push messages on a schedule or an HTTP request, and see what happens when a message is invalid.
+description: Use Mokapi Scripts to welcome clients, reply to a sender, broadcast to a room, push messages on a schedule and handle invalid messages in a WebSocket mock.
 ---
 # Scripting WebSocket with Mokapi
 

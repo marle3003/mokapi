@@ -16,6 +16,18 @@ export default function () {
                     ...service.contact ? { contact: service.contact } : {},
                     servers: service.servers,
                     ...('tags' in service ? { tags: service.tags } : {}),
+                    ...(service.webhooks ? { webhooks: service.webhooks.map(w => ({
+                        name: w.name,
+                        ...('summary' in w ? { summary: w.summary } : {}),
+                        ...('description' in w ? { description: w.description } : {}),
+                        operations: w.operations.map(o => ({
+                            method: o.method,
+                            ...('summary' in o ? { summary: o.summary } : {}),
+                            operationId: o.operationId,
+                            deprecated: ('deprecated' in o ? o.deprecated : false),
+                            ...('tags' in o ? { tags: o.tags } : {}),
+                        }))
+                    })) } : {}),
                     paths: service.paths.map(p => {
                         return {
                             path: p.path,
@@ -72,6 +84,27 @@ export default function () {
                     }
                 }
                 res.data = operations
+        })
+        .operation('httpWebhooks', (req, res) => {
+            const name = req.path['name']
+            const service = apps.find(x => x.name === name)
+            if (!service) {
+                res.rebuild(404)
+                return
+            }
+            const webhook = req.query['name']
+            const method = req.query['method']
+            const operations = []
+            for (const w of service.webhooks ?? []) {
+                if (!webhook || w.name === webhook) {
+                    for (const o of w.operations) {
+                        if (!method || o.method.toLowerCase() === method.toLowerCase()) {
+                            operations.push({ deprecated: false, ...o, status: 'valid' })
+                        }
+                    }
+                }
+            }
+            res.data = operations
         })
         .operation('httpOpenApi', (req, res) => {
             const serviceName = req.path['name']
@@ -239,6 +272,105 @@ export const apps = [
             }
         ],
         status: 'valid',
+        // unsorted on purpose: the dashboard sorts webhooks by name and methods in a fixed order
+        webhooks: [
+            {
+                name: "petUpdated",
+                summary: "A pet changed in the store",
+                operations: [
+                    {
+                        method: "put",
+                        summary: "Pet was replaced",
+                        operationId: "petUpdatedPut",
+                        tags: ["pet"],
+                        requestBody: {
+                            description: "The updated pet",
+                            required: true,
+                            contents: [
+                                {
+                                    type: "application/json",
+                                    schema: pet
+                                }
+                            ]
+                        },
+                        responses: [
+                            {
+                                statusCode: 200,
+                                description: "The receiver accepted the update"
+                            }
+                        ],
+                    },
+                    {
+                        method: "post",
+                        summary: "Pet was changed partially",
+                        operationId: "petUpdatedPost",
+                        deprecated: true,
+                        tags: ["pet"],
+                        responses: [
+                            {
+                                statusCode: 200,
+                                description: "The receiver accepted the update"
+                            }
+                        ],
+                    }
+                ]
+            },
+            {
+                name: "newPet",
+                summary: "A new pet is in the store",
+                description: "Sent to the subscriber when a pet was added to the store.",
+                operations: [
+                    {
+                        method: "post",
+                        summary: "Notify about the new pet",
+                        operationId: "newPet",
+                        tags: ["pet"],
+                        parameters: [
+                            {
+                                type: "header",
+                                name: "X-Signature",
+                                schema: { type: "string" },
+                                required: false,
+                                deprecated: false,
+                                explode: false,
+                                allowReserved: false
+                            }
+                        ],
+                        requestBody: {
+                            description: "Information about the new pet",
+                            required: true,
+                            contents: [
+                                {
+                                    type: "application/json",
+                                    schema: pet
+                                }
+                            ]
+                        },
+                        responses: [
+                            {
+                                statusCode: 200,
+                                description: "The receiver accepted the notification"
+                            }
+                        ],
+                    }
+                ]
+            },
+            {
+                name: "inventoryLow",
+                operations: [
+                    {
+                        method: "post",
+                        operationId: "inventoryLow",
+                        responses: [
+                            {
+                                statusCode: 204,
+                                description: "The receiver accepted the notification"
+                            }
+                        ],
+                    }
+                ]
+            }
+        ],
         paths: [
             {
                 path: "/pet",
@@ -559,6 +691,33 @@ export const apps = [
                                         schema: pet
                                     }
                                 ]
+                            }
+                        ]
+                    },
+                    {
+                        method: "delete",
+                        summary: "Deletes a pet",
+                        tags: ["pet"],
+                        status: 'valid',
+                        parameters: [
+                            {
+                                name: "petId",
+                                type: "path",
+                                description: "Pet id to delete",
+                                schema: {
+                                    type: "integer",
+                                    format: "int64"
+                                },
+                                required: false,
+                                deprecated: false,
+                                explode: false,
+                                allowReserved: false
+                            }
+                        ],
+                        responses: [
+                            {
+                                statusCode: 400,
+                                description: "Invalid pet value"
                             }
                         ]
                     }
@@ -1141,7 +1300,80 @@ const booksEvents = [
     booksEvent(1, 'GET', '/users', 200, 11)
 ]
 
+// Calls of the Petstore webhooks, newest first. A webhook call has no path and no client IP.
+// 1: delivered, 2: receiver unreachable (no response), 3: response not matching the spec.
+const webhookScript = 'b6fea8ac-56c7-4e73-a9c0-6887640bdca8'
+const webhookEvents = [
+    {
+        id: 'ee000003-0000-4000-8000-000000000003',
+        traits: { namespace: 'http', name: 'Swagger Petstore', webhook: 'petUpdated', method: 'PUT' },
+        time: '2023-02-14T11:03:00.000000+01:00',
+        data: {
+            request: {
+                method: 'PUT',
+                url: 'http://127.0.0.1:18081/pets/updated',
+                contentType: 'application/json',
+                body: '{"id":3,"name":"Fido"}'
+            },
+            response: {
+                statusCode: 500,
+                headers: { 'Content-Type': 'text/plain' },
+                body: 'internal error',
+                size: 14
+            },
+            duration: 41,
+            script: webhookScript,
+            error: 'response status code 500 is not defined in the webhook petUpdated'
+        }
+    },
+    {
+        id: 'ee000002-0000-4000-8000-000000000002',
+        traits: { namespace: 'http', name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' },
+        time: '2023-02-14T11:02:00.000000+01:00',
+        data: {
+            request: {
+                method: 'POST',
+                url: 'http://127.0.0.1:18082/pets?source=mokapi',
+                contentType: 'application/json',
+                parameters: [
+                    { name: 'source', type: 'query', value: '"mokapi"', raw: 'mokapi' }
+                ],
+                body: '{"id":2,"name":"Rex"}'
+            },
+            duration: 1003,
+            script: webhookScript,
+            error: 'Post "http://127.0.0.1:18082/pets?source=mokapi": dial tcp 127.0.0.1:18082: connect: connection refused'
+        }
+    },
+    {
+        id: 'ee000001-0000-4000-8000-000000000001',
+        traits: { namespace: 'http', name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' },
+        time: '2023-02-14T11:01:00.000000+01:00',
+        data: {
+            request: {
+                method: 'POST',
+                url: 'http://127.0.0.1:18081/pets?source=mokapi',
+                contentType: 'application/json',
+                parameters: [
+                    { name: 'source', type: 'query', value: '"mokapi"', raw: 'mokapi' },
+                    { name: 'X-Signature', type: 'header', value: '"abc"', raw: 'abc' }
+                ],
+                body: '{"id":1,"name":"Bella"}'
+            },
+            response: {
+                statusCode: 200,
+                headers: { 'Content-Type': 'application/json' },
+                body: '{"received":true}',
+                size: 17
+            },
+            duration: 27,
+            script: webhookScript
+        }
+    }
+]
+
 export const events = [
+    ...webhookEvents,
     ...petstoreEvents,
     ...booksEvents
 ]

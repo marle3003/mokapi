@@ -32,6 +32,8 @@ export type Shot = {
 const wide = { width: 1600, height: 900 }
 
 const dashboard = '/dashboard'
+// target of the website shots, relative to docs/
+const website = '../webui/public/website'
 
 // ---- get-started/dashboard.md and running.md ----
 
@@ -182,6 +184,16 @@ const http: Shot[] = [
     url: `${dashboard}/http/log/${petstore}`,
     steps: async (page) => {
       await filterWithChip(page, httpLog, { field: 'URL', text: '/pet' }, 'Status Code')
+    },
+  },
+  {
+    name: 'http-webhooks',
+    file: 'http/dashboard-webhooks.png',
+    url: petstoreUrl,
+    steps: async (page) => {
+      await openTab(page, 'Webhooks')
+      await page.getByRole('table', { name: 'Webhooks' }).locator('tbody tr').first().waitFor()
+      await page.getByRole('table', { name: 'Recent Webhook Calls' }).locator('tbody tr').first().waitFor()
     },
   },
   {
@@ -455,7 +467,7 @@ const faker: Shot[] = [
   },
   {
     name: 'faker-home',
-    file: '../webui/public/website/mock-realistic-test-data.png',
+    file: `${website}/mock-realistic-test-data.png`,
     url: `${dashboard}/faker?node=/sku`,
     // the list scrolls to the selected node at its bottom, which has to lie inside the clip
     viewport: { width: 1600, height: 720 },
@@ -469,4 +481,80 @@ const faker: Shot[] = [
   },
 ]
 
-export const shots: Shot[] = [...getStarted, ...faker, ...http, ...kafka, ...mqtt, ...websocket, ...mail, ...ldap]
+// ---- protocol landing pages of the website (src/views/{Http,Kafka,Ldap,Mail,Mqtt,Websocket}.vue) ----
+// landing-pages.test.ts fails for a dashboard image on these pages without a shot
+
+const landingViewport = { width: 1600, height: 800 }
+
+const landing: Shot[] = [
+  {
+    // shown at half width: without the service sidebar and below 1800 px the Time column wraps
+    name: 'landing-http',
+    file: `${website}/http.png`,
+    url: `${dashboard}/http/log/${petstore}`,
+    viewport: { width: 1800, height: 800 },
+    deviceScaleFactor: 1,
+    website: true,
+    steps: async (page) => {
+      await page.getByRole('navigation', { name: 'Activity bar' }).getByRole('button', { name: 'Services' }).click()
+      await openRow(page, httpLog, (rows) => rows.filter({ hasText: '400 Bad Request' }), 3)
+    },
+  },
+  {
+    name: 'landing-kafka',
+    file: `${website}/kafka-dashboard.png`,
+    url: `${dashboard}/kafka/log/${kafkaService}`,
+    viewport: landingViewport,
+    deviceScaleFactor: 1,
+    website: true,
+    steps: async (page) => {
+      await openRow(page, messageLog, (rows) => rows, -1)
+    },
+  },
+  {
+    name: 'landing-ldap',
+    file: `${website}/dashboard-ldap-mock.png`,
+    url: `${dashboard}/ldap/log/${ldapService}`,
+    viewport: landingViewport,
+    deviceScaleFactor: 1,
+    website: true,
+    steps: async (page) => {
+      await openRow(page, ldapLog, (rows) => rows.filter({ hasText: 'Search' }), 4)
+    },
+  },
+  {
+    name: 'landing-mail',
+    file: `${website}/dashboard-smtp.png`,
+    url: `${dashboard}/mail/log/${mailService}`,
+    viewport: { width: 1600, height: 700 }, // the mail body is a large image
+    deviceScaleFactor: 1,
+    website: true,
+    steps: async (page) => {
+      await openRow(page, mailLog, (rows) => rows.filter({ hasText: 'Check Out Our New Arrivals!' }), 4)
+    },
+  },
+  {
+    name: 'landing-mqtt',
+    file: `${website}/mqtt-dashboard.png`,
+    url: `${dashboard}/mqtt/log/${mqttService}`,
+    viewport: landingViewport,
+    deviceScaleFactor: 1,
+    website: true,
+    steps: async (page) => {
+      await openRow(page, messageLog, (rows) => rows, -1)
+    },
+  },
+  {
+    name: 'landing-websocket',
+    file: `${website}/websocket-dashboard.png`,
+    url: `${dashboard}/websocket/log/${websocketService}`,
+    viewport: landingViewport,
+    deviceScaleFactor: 1,
+    website: true,
+    steps: async (page) => {
+      await openRow(page, messageLog, (rows) => rows.filter({ hasText: 'Hello there!' }), -1)
+    },
+  },
+]
+
+export const shots: Shot[] = [...getStarted, ...faker, ...http, ...kafka, ...mqtt, ...websocket, ...mail, ...ldap, ...landing]

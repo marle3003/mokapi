@@ -175,3 +175,41 @@ func TestUser(t *testing.T) {
 		})
 	}
 }
+
+func TestWebsiteAndDomainWriteContext(t *testing.T) {
+	testcases := []struct {
+		name string
+		path []string
+		key  string
+	}{
+		{name: "website", path: []string{"website"}, key: "website"},
+		{name: "domain", path: []string{"domain"}, key: "domain"},
+		{name: "domainName", path: []string{"domainName"}, key: "domain"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			Seed(1234567)
+			r := &Request{Path: tc.path, Schema: schematest.New("string")}
+
+			v, err := New(r)
+
+			require.NoError(t, err)
+			require.Equal(t, v, r.Context.Value(tc.key))
+			require.Equal(t, hostOf(v.(string)), v, "a bare host")
+		})
+	}
+
+	t.Run("nested write is discarded on Restore", func(t *testing.T) {
+		Seed(1234567)
+		r := &Request{Path: []string{"website"}, Schema: schematest.New("string"), Context: newContext()}
+		r.Context.Snapshot()
+
+		_, err := New(r)
+		require.NoError(t, err)
+		require.True(t, r.Context.Has("website"))
+		r.Context.Restore()
+
+		require.False(t, r.Context.Has("website"))
+	})
+}

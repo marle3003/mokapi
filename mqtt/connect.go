@@ -16,6 +16,9 @@ type ConnectRequest struct {
 	Username     string
 	Password     string
 	Properties   Properties
+
+	// WillProperties are the MQTT 5 properties of the will message
+	WillProperties PublishProperties
 }
 
 func (r *ConnectRequest) Read(d *Decoder, _ *Header) {
@@ -39,6 +42,9 @@ func (r *ConnectRequest) Read(d *Decoder, _ *Header) {
 	r.ClientId = d.ReadString()
 
 	if r.WillFlag {
+		if r.Version == 5 {
+			r.WillProperties.Read(d)
+		}
 		r.Topic = d.ReadString()
 		r.Message = d.ReadBytes()
 	}
@@ -81,6 +87,9 @@ func (r *ConnectRequest) Write(e *Encoder, _ *Header) {
 	e.writeString(r.ClientId)
 
 	if r.WillFlag {
+		if r.Version == 5 {
+			r.WillProperties.Write(e)
+		}
 		e.writeString(r.Topic)
 		e.writeInt16(int16(len(r.Message)))
 		e.Write(r.Message)

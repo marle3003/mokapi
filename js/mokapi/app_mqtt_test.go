@@ -81,8 +81,65 @@ m.app.mqtt().publish('foo', { value: 'val', retain: true })
 				r.Equal(t, common.RetryArgs{MaxRetryTime: 180000000000, InitialRetryTime: 500000000, Factor: 2, Retries: 10}, publishes[0].Retry)
 				r.NotEmpty(t, publishes[0].ScriptFile)
 				r.Equal(t, "val", string(publishes[0].Value))
-				r.True(t, publishes[0].Retain)
+				r.Equal(t, common.Optional[bool]{IsSet: true, Value: true}, publishes[0].Retain)
 
+			},
+		},
+		{
+			name: "publish with qos, expiry and MQTT 5 properties",
+			script: `
+const m = require('mokapi')
+m.app.mqtt().publish('foo', { value: 'val', qos: 1, retain: false, messageExpiryInterval: 30,
+	contentType: 'text/plain', responseTopic: 'reply/1', correlationData: 'id-1' })
+`,
+			test: func(t *testing.T, handlers []handler, publishes []*common.MqttPublishArgs, loop *eventloop.EventLoop, err error) {
+				r.NoError(t, err)
+				r.Len(t, publishes, 1)
+				r.Equal(t, common.Optional[byte]{IsSet: true, Value: 1}, publishes[0].QoS)
+				r.Equal(t, common.Optional[bool]{IsSet: true, Value: false}, publishes[0].Retain)
+				r.Equal(t, common.Optional[uint32]{IsSet: true, Value: 30}, publishes[0].MessageExpiryInterval)
+				r.Equal(t, "text/plain", publishes[0].ContentType)
+				r.Equal(t, "reply/1", publishes[0].ResponseTopic)
+				r.Equal(t, "id-1", publishes[0].CorrelationData)
+			},
+		},
+		{
+			name: "undefined and null options are not set",
+			script: `
+const m = require('mokapi')
+m.app.mqtt().publish('foo', { value: 'val', retain: undefined, qos: null, contentType: undefined })
+m.app.mqtt().publish('foo', { value: 'val', retain: null })
+`,
+			test: func(t *testing.T, handlers []handler, publishes []*common.MqttPublishArgs, loop *eventloop.EventLoop, err error) {
+				r.NoError(t, err)
+				r.Len(t, publishes, 2)
+				for _, p := range publishes {
+					r.False(t, p.Retain.IsSet)
+					r.False(t, p.QoS.IsSet)
+					r.Empty(t, p.ContentType)
+				}
+			},
+		},
+		{
+			name: "retain of wrong type still throws",
+			script: `
+const m = require('mokapi')
+m.app.mqtt().publish('foo', { value: 'val', retain: 1 })
+`,
+			test: func(t *testing.T, handlers []handler, publishes []*common.MqttPublishArgs, loop *eventloop.EventLoop, err error) {
+				r.ErrorContains(t, err, "unexpected type for 'retain': expected boolean, got Integer")
+				r.Empty(t, publishes)
+			},
+		},
+		{
+			name: "invalid qos throws",
+			script: `
+const m = require('mokapi')
+m.app.mqtt().publish('foo', { value: 'val', qos: 3 })
+`,
+			test: func(t *testing.T, handlers []handler, publishes []*common.MqttPublishArgs, loop *eventloop.EventLoop, err error) {
+				r.ErrorContains(t, err, "invalid qos: expected 0, 1 or 2")
+				r.Empty(t, publishes)
 			},
 		},
 		{

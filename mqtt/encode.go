@@ -52,6 +52,19 @@ func (e *Encoder) writeInt32(i int32) {
 	}
 }
 
+func (e *Encoder) writeUInt32(i uint32) {
+	binary.BigEndian.PutUint32(e.buffer[:4], i)
+	_, err := e.writer.Write(e.buffer[:4])
+	if err != nil {
+		panic(err)
+	}
+}
+
+func (e *Encoder) writeBinary(b []byte) {
+	e.writeUInt16(uint16(len(b)))
+	e.Write(b)
+}
+
 func (e *Encoder) Write(b []byte) {
 	_, err := e.writer.Write(b)
 	if err != nil {
@@ -93,6 +106,15 @@ func encodeBool(b bool) byte {
 		return 1
 	}
 	return 0
+}
+
+// remainingLengthBytes returns how many bytes the encoded remaining length occupies.
+func remainingLengthBytes(length int) int {
+	n := 1
+	for ; length >= 128; length /= 128 {
+		n++
+	}
+	return n
 }
 
 func writeRemainingLength(w io.Writer, length int) error {

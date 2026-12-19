@@ -1,6 +1,7 @@
 ---
 title: "Catch Breaking API Changes Before They Reach Production"
 description: Use Mokapi as a validation layer between clients and backends to enforce OpenAPI contracts at runtime. No backend changes needed.
+date: 2025-12-07
 subtitle: API contracts drift silently until something breaks. Use Mokapi as a transparent validation layer to catch violations the moment they happen, in development, CI, or between services.
 image:
     url: /mokapi-using-as-proxy.png
@@ -14,6 +15,9 @@ links:
     - title: Record & Replay API Traffic
       description: Capture real API traffic and replay it in CI or offline development
       href: /resources/blogs/record-and-replay-api-interactions
+related:
+  - /docs/http/dashboard
+  - /docs/get-started/installation
 ---
 
 # Catch Breaking API Changes Before They Reach Production

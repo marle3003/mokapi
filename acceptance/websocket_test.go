@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mokapi/api"
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 type WebsocketSuite struct{ BaseSuite }
@@ -39,6 +42,109 @@ func (suite *WebsocketSuite) TestConnect() {
 
 	err = c.Close(websocket.StatusNormalClosure, "")
 	require.NoError(suite.T(), err)
+}
+
+// TestExportAsyncApi verifies that the dashboard exports the AsyncAPI specification of a websocket
+// service as YAML and JSON.
+func (suite *WebsocketSuite) TestExportAsyncApi() {
+	time.Sleep(2 * time.Second)
+	t := suite.T()
+
+	for _, ext := range []string{"yaml", "json"} {
+		res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/services/websocket/%s/asyncapi.%s",
+			suite.cfg.Api.Port, url.PathEscape("Chat API"), ext))
+		require.NoError(t, err)
+		body, err := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		require.NoError(t, err)
+
+		require.Equal(t, http.StatusOK, res.StatusCode, ext)
+		require.Contains(t, string(body), "Chat API", ext)
+		require.Contains(t, string(body), "ws", ext)
+	}
+}
+
+// brunoCollection is the part of the exported Bruno collection a user needs to connect.
+type brunoCollection struct {
+	Config struct {
+		Environments []struct {
+			Variables []struct {
+				Name  string `yaml:"name"`
+				Value string `yaml:"value"`
+			} `yaml:"variables"`
+		} `yaml:"environments"`
+	} `yaml:"config"`
+	Items []struct {
+		Info struct {
+			Name string `yaml:"name"`
+		} `yaml:"info"`
+		WebSocket struct {
+			Url     string `yaml:"url"`
+			Message []struct {
+				Selected bool `yaml:"selected"`
+				Message  struct {
+					Type string `yaml:"type"`
+					Data string `yaml:"data"`
+				} `yaml:"message"`
+			} `yaml:"message"`
+		} `yaml:"websocket"`
+	} `yaml:"items"`
+}
+
+// TestExportBrunoCollection verifies that a mock developer can download the Bruno collection of a
+// websocket service and connect with the exported URL and message.
+func (suite *WebsocketSuite) TestExportBrunoCollection() {
+	time.Sleep(2 * time.Second)
+	t := suite.T()
+
+	res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/services/websocket/%s/bruno.yaml?baseUrl=localhost",
+		suite.cfg.Api.Port, url.PathEscape("Chat API")))
+	require.NoError(t, err)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	require.Equal(t, "application/yaml", res.Header.Get("Content-Type"))
+
+	var c brunoCollection
+	require.NoError(t, yaml.NewDecoder(res.Body).Decode(&c))
+	require.Len(t, c.Config.Environments, 1)
+	baseUrl := c.Config.Environments[0].Variables[0].Value
+
+	// the channel /dm has no parameters, so the exported URL can be used as it is
+	var dm = -1
+	for i, item := range c.Items {
+		if item.Info.Name == "dm" {
+			dm = i
+		}
+	}
+	require.GreaterOrEqual(t, dm, 0, "request for channel dm not found")
+	item := c.Items[dm].WebSocket
+	require.Len(t, item.Message, 1)
+	require.True(t, item.Message[0].Selected)
+	require.Equal(t, "json", item.Message[0].Message.Type)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	wsUrl := strings.Replace(item.Url, "{{baseUrl}}", baseUrl, 1)
+	conn, _, err := websocket.Dial(ctx, wsUrl, nil)
+	require.NoError(t, err)
+	defer conn.CloseNow()
+
+	require.NoError(t, conn.Write(ctx, websocket.MessageText, []byte(item.Message[0].Message.Data)))
+
+	var ack map[string]any
+	require.NoError(t, wsjson.Read(ctx, conn, &ack))
+	require.Equal(t, "ok", ack["status"])
+}
+
+// TestExportBrunoOfUnknownServiceFails verifies that the dashboard answers 404 for an unknown service.
+func (suite *WebsocketSuite) TestExportBrunoOfUnknownServiceFails() {
+	time.Sleep(2 * time.Second)
+
+	res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/services/websocket/unknown/bruno.yaml", suite.cfg.Api.Port))
+	require.NoError(suite.T(), err)
+	_ = res.Body.Close()
+	require.Equal(suite.T(), http.StatusNotFound, res.StatusCode)
 }
 
 // TestEcho verifies that the sender receives back a message sent to a chat room.

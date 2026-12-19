@@ -1,6 +1,6 @@
 ---
 title: Mocking OpenAPI Security Schemes
-description: Learn how Mokapi handles OpenAPI security schemes (HTTP Basic, Bearer, API keys, OAuth2), how to read credentials in a script and how to return 401 for invalid ones.
+description: Learn how Mokapi handles OpenAPI security schemes (HTTP Basic, Bearer, API keys, OAuth2), reads credentials in a script and returns 401 for invalid ones.
 ---
 
 # Mocking OpenAPI Security Schemes

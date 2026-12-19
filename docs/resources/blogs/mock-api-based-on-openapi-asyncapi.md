@@ -1,6 +1,7 @@
 ---
 title: Mock REST and Kafka APIs Using OpenAPI & AsyncAPI
 description: Mock REST and Kafka APIs with Mokapi using OpenAPI or AsyncAPI. Simulate real world scenario using JavaScript — all in a single tool.
+date: 2025-05-05
 dashboard:
   - title: HTTP Requests
     description: Incoming HTTP requests, including method, URL, headers, query parameters, and body
@@ -12,6 +13,10 @@ dashboard:
     description: A list of all scheduled tasks defined in your scripts, along with their execution history, status, and any output or errors.
     img: /blogs/dashboard-petstore-jobs.png
 tags: ["HTTP", "Kafka"]
+related:
+  - /docs/http/overview
+  - /docs/kafka/overview
+  - /docs/javascript-api/overview
 ---
 
 # Mock REST and Kafka APIs with OpenAPI & AsyncAPI Using Mokapi

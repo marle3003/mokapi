@@ -87,7 +87,7 @@ func TestHandler_Faker(t *testing.T) {
 			}(),
 			test: []try.ResponseCondition{
 				try.HasStatusCode(http.StatusOK),
-				try.HasBody(`8703`),
+				try.HasBody(`9465`),
 			},
 		},
 		{
@@ -206,20 +206,34 @@ func TestHandler_Faker(t *testing.T) {
 			},
 		},
 		{
-			name: "explain schema with nested property",
+			name: "explain schema reports one row per nested property",
 			app: func() *runtime.App {
 				return &runtime.App{}
 			},
+			setup: func(t *testing.T) {
+				addFakerNode(t, &generator.Node{
+					Name:       "frequency",
+					Attributes: []string{"frequency"},
+					Fake:       func(r *generator.Request) (any, error) { return "weekly", nil },
+				})
+			},
 			requestUrl:    "http://foo.api/api/faker/fake",
 			requestMethod: "POST",
-			requestBody:   `{"schema": {"type": "object", "required": ["address"], "properties": {"address": {"type": "object", "required": ["city"], "properties": {"city": {"type": "string"}}}}}}`,
+			requestBody:   `{"schema": {"type": "object", "required": ["frequency", "address"], "properties": {"frequency": {}, "address": {"type": "object", "required": ["city"], "properties": {"city": {"type": "string"}}}}}}`,
 			test: []try.ResponseCondition{
 				try.HasStatusCode(http.StatusOK),
 				try.AssertBody(func(t *testing.T, body string) {
 					var result generator.Result
 					require.NoError(t, json.Unmarshal([]byte(body), &result))
-					require.Len(t, result.Matches, 1)
-					require.Equal(t, "address.city", result.Matches[0].PropertyPath)
+					require.Len(t, result.Matches, 2)
+					frequency, city := result.Matches[0], result.Matches[1]
+					require.Equal(t, "frequency", frequency.PropertyPath)
+					require.Equal(t, "/frequency", frequency.Node)
+					require.Equal(t, "weekly", frequency.Value)
+					require.Equal(t, "address.city", city.PropertyPath)
+					require.NotEmpty(t, city.Node)
+					require.Equal(t, []string{"city"}, city.Tokens)
+					require.Equal(t, result.Value.(map[string]any)["address"].(map[string]any)["city"], city.Value)
 				}),
 			},
 		},

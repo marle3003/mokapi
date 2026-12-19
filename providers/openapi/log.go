@@ -24,6 +24,10 @@ type HttpLog struct {
 	Api        string           `json:"api"`
 	Path       string           `json:"path"`
 	ClientIP   string           `json:"clientIP"`
+	// Script is the script that sent a webhook request
+	Script string `json:"script,omitempty"`
+	// Error is why a webhook request failed after it was sent
+	Error string `json:"error,omitempty"`
 }
 
 type HttpLogInfo struct {

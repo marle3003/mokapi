@@ -1,6 +1,6 @@
 ---
 title: MessageResult
-description: MessageResult represents a (deserialized) Kafka message
+description: MessageResult describes a Kafka message written by produce() in a Mokapi script, with its partition, offset, key, value and headers.
 ---
 # MessageResult
 

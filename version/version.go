@@ -31,12 +31,20 @@ func (v *Version) IsEqual(v2 Version) bool {
 }
 
 func (v *Version) IsLower(v2 Version) bool {
-	return v.Major < v2.Major || v.Minor < v2.Minor || v.Patch < v2.Patch
+	if v.Major != v2.Major {
+		return v.Major < v2.Major
+	}
+	if v.Minor != v2.Minor {
+		return v.Minor < v2.Minor
+	}
+	return v.Patch < v2.Patch
 }
 
+// IsSupported reports whether v has the same major and minor version as one of versions.
+// The patch version is ignored, so a list entry such as New("3.1") accepts every 3.1.x.
 func (v *Version) IsSupported(versions ...Version) bool {
 	for _, supported := range versions {
-		if v.IsEqual(supported) {
+		if v.Major == supported.Major && v.Minor == supported.Minor {
 			return true
 		}
 	}

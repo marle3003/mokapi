@@ -1,7 +1,9 @@
 package bruno
 
 import (
+	"mokapi/media"
 	"mokapi/version"
+	"strings"
 )
 
 type Collection struct {
@@ -105,6 +107,35 @@ type HttpRequestBodyVariant struct {
 	Body     HttpRequestBodyRaw `yaml:"body" json:"body"`
 }
 
+type WebSocketItem struct {
+	Info      *WebSocketInfo   `yaml:"info,omitempty" json:"info,omitempty"`
+	WebSocket *WebSocketDetail `yaml:"websocket,omitempty" json:"websocket,omitempty"`
+}
+
+type WebSocketInfo struct {
+	Name        string `yaml:"name" json:"name"`
+	Description string `yaml:"description,omitempty" json:"description,omitempty"`
+	Type        string `yaml:"type" json:"type"`
+	Sequence    int    `yaml:"seq,omitempty" json:"seq,omitempty"`
+}
+
+type WebSocketDetail struct {
+	Url     string                    `yaml:"url" json:"url"`
+	Headers []HttpRequestHeader       `yaml:"headers,omitempty" json:"headers,omitempty"`
+	Message []WebSocketMessageVariant `yaml:"message,omitempty" json:"message,omitempty"`
+}
+
+type WebSocketMessageVariant struct {
+	Title    string           `yaml:"title" json:"title"`
+	Selected bool             `yaml:"selected" json:"selected"`
+	Message  WebSocketMessage `yaml:"message" json:"message"`
+}
+
+type WebSocketMessage struct {
+	Type string `yaml:"type" json:"type"`
+	Data string `yaml:"data" json:"data"`
+}
+
 type RequestDefault struct {
 	Variables []Variable `yaml:"variables,omitempty" json:"variables,omitempty"`
 }
@@ -114,4 +145,17 @@ func (b *HttpRequestBody) MarshalYAML() (interface{}, error) {
 		return b.Body, nil
 	}
 	return b.Variant, nil
+}
+
+// MessageType returns the Bruno message type for a content type: json, xml or text.
+func MessageType(contentType string) string {
+	subtype := media.ParseContentType(contentType).Subtype
+	switch {
+	case subtype == "json" || strings.HasSuffix(subtype, "+json"):
+		return "json"
+	case subtype == "xml" || strings.HasSuffix(subtype, "+xml"):
+		return "xml"
+	default:
+		return "text"
+	}
 }

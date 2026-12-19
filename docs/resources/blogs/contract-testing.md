@@ -1,6 +1,10 @@
 ---
 title: Enhance Software Quality with Contract Testing
 description: Ensure reliable software with contract testing. Simulate dependencies, improve collaboration, and boost quality assurance for seamless interactions.
+date: 2024-03-08
+related:
+  - /docs/http/overview
+  - /docs/http/dashboard
 ---
 # Enhance Software Quality with Contract Testing
 

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useMeta } from '@/composables/meta'
 import Footer from '@/components/Footer.vue'
+import { compareTools, findCompareTool } from '@/composables/compare-tools'
+import type { ToolCard } from '@/views/compare/types'
+import '@/assets/compare.css'
 
 useMeta(
   'Mokapi vs WireMock, Microcks, Postman, MockServer & More',
@@ -8,52 +11,11 @@ useMeta(
   'https://mokapi.io/compare'
 )
 
-const tools = [
-  {
-    id: 'wiremock',
-    name: 'WireMock',
-    tagline: 'The go-to HTTP mock for Java teams',
-    url: 'https://wiremock.org',
-    theyWin: [
-      'Java ecosystem integration — runs as a library inside JUnit tests',
-      'Large community with years of ecosystem tooling',
-      'Sophisticated HTTP request matching',
-      'Traffic recording and replay for HTTP',
-    ],
-    weWin: [
-      'Multi-protocol out of the box — Kafka, MQTT, WebSocket, LDAP, SMTP alongside HTTP',
-      'Spec-driven — point it at an OpenAPI or AsyncAPI file and it works; no manual stub authoring',
-      'Single Go binary, no JVM required',
-      'Zero telemetry, fully offline',
-    ],
-    chooseThem: "You're in a Java shop and need deep HTTP mocking with complex matchers inside JUnit.",
-    chooseMokapi: "You need to mock more than HTTP, or you want mocks driven directly from your OpenAPI/AsyncAPI specs without writing stubs by hand.",
-  },
-  {
-    id: 'microcks',
-    name: 'Microcks',
-    tagline: 'CNCF-backed spec-driven mocking with broad protocol support',
-    url: 'https://microcks.io',
-    note: `The fundamental architectural difference for async protocols: <strong>Mokapi is the broker</strong> — it implements Kafka, MQTT, and WebSocket natively. <strong>Microcks connects to a broker</strong> — for most async protocols it requires an external Kafka cluster, MQTT broker, or AMQP server to be running. WebSocket is the exception, handled directly by Microcks without an external dependency.`,
-    theyWin: [
-      'CNCF backing — strong governance, growing contributor base',
-      'Native WSDL/SOAP support with dedicated tooling',
-      'Broader spec format support (gRPC, GraphQL, Postman collections)',
-      'Contract conformance testing built in',
-      'CI/CD pipeline integrations (Jenkins, GitHub Actions, Tekton)',
-      'Wider async protocol coverage including NATS, Google PubSub, AWS SQS/SNS, AMQP',
-    ],
-    weWin: [
-      'Zero broker infrastructure — Kafka, MQTT, and WebSocket implemented natively; no cluster or operator to run',
-      'Simpler deployment — single binary or Docker container, no MongoDB or Keycloak required',
-      'SOAP via OpenAPI — SOAP operations can be modelled in an OpenAPI spec, including a path that serves the WSDL, so SOAP clients discover and call the mock without any native WSDL tooling',
-      'LDAP and SMTP support — Microcks doesn\'t cover these',
-      'JavaScript scripting for dynamic mock behavior beyond static examples',
-      'Deployable anywhere as a single container with zero external dependencies',
-    ],
-    chooseThem: "You need native WSDL tooling, gRPC, GraphQL support, contract conformance testing, or already have broker infrastructure running.",
-    chooseMokapi: "You want zero infrastructure overhead, need LDAP/SMTP, or want a complete multi-protocol mock from a single container without managing external brokers.",
-  },
+type Card = ToolCard & { isDisambiguation?: boolean }
+
+// WireMock, Microcks, MockServer, Prism and Mockoon have a page of their own and come from the data
+// files in src/views/compare/. The others only live here.
+const otherTools: Card[] = [
   {
     id: 'postman',
     name: 'Postman',
@@ -74,45 +36,6 @@ const tools = [
     ],
     chooseThem: "You want a collaborative all-in-one API platform and HTTP mocking is enough.",
     chooseMokapi: "You need offline, multi-protocol mocking with no account, no request caps, and full control over your data.",
-  },
-  {
-    id: 'mockserver',
-    name: 'MockServer',
-    tagline: 'Java-based HTTP mock and proxy server',
-    url: 'https://www.mock-server.com',
-    theyWin: [
-      'Powerful HTTP proxy and record/replay capabilities',
-      'HTTP/3 support in recent versions',
-      'Flexible expectation matching',
-    ],
-    weWin: [
-      'Multi-protocol — MockServer is HTTP only',
-      'Spec-driven — Mokapi reads OpenAPI/AsyncAPI directly; MockServer requires hand-written expectations',
-      'JavaScript scripting vs Java-only API',
-      'LDAP, SMTP, MQTT, Kafka, WebSocket support',
-    ],
-    chooseThem: "You need a free, self-hosted HTTP mock with proxy and record/replay in a Java environment.",
-    chooseMokapi: "You need anything beyond HTTP, or want spec-driven mocks without writing expectations by hand.",
-  },
-  {
-    id: 'prism',
-    name: 'Stoplight / Prism',
-    tagline: 'Instant HTTP mocks from OpenAPI with a visual editor',
-    url: 'https://stoplight.io',
-    theyWin: [
-      'Excellent OpenAPI design tooling and visual editor',
-      'Instant HTTP mocks from OpenAPI with zero configuration',
-      'Good for frontend developers prototyping against a spec',
-    ],
-    weWin: [
-      'Multi-protocol — Prism is HTTP only',
-      'AsyncAPI support — Prism has none',
-      'SOAP via OpenAPI — SOAP operations and WSDL endpoints can be modelled in an OpenAPI spec and served by Mokapi',
-      'JavaScript scripting for dynamic behavior beyond static example responses',
-      'Kafka, MQTT, WebSocket, LDAP, SMTP',
-    ],
-    chooseThem: "You want a simple HTTP mock from an OpenAPI file with a visual design tool.",
-    chooseMokapi: "You need AsyncAPI, event-driven protocols, SOAP, or dynamic scripted behavior.",
   },
   {
     id: 'pact',
@@ -162,7 +85,9 @@ A powerful pattern is a <strong>configuration switch</strong> — for example a 
     chooseMokapi: "You need a serious local mock for development, CI/CD, or multi-protocol testing.",
   },
 ]
- 
+
+const tools: Card[] = [...compareTools, ...otherTools]
+
 const summary = [
   { need: 'Multi-protocol mocking with zero broker infrastructure', choice: 'Mokapi', isMokapi: true },
   { need: 'Spec-driven mocks from OpenAPI/AsyncAPI with no stub authoring', choice: 'Mokapi', isMokapi: true },
@@ -212,9 +137,14 @@ const summary = [
             <!-- Tool header -->
             <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
               <h2 class="mb-0">Mokapi vs {{ tool.name }}</h2>
-              <a :href="tool.url" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary">
-                {{ tool.name }} website <span class="bi bi-box-arrow-up-right ms-1"></span>
-              </a>
+              <div class="d-flex gap-2">
+                <router-link v-if="findCompareTool(tool.id)" :to="`/compare/${tool.id}`" class="btn btn-sm btn-outline-primary">
+                  Full comparison
+                </router-link>
+                <a :href="tool.url" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary">
+                  {{ tool.name }} website <span class="bi bi-box-arrow-up-right ms-1"></span>
+                </a>
+              </div>
             </div>
             <p class="text-muted mb-4">{{ tool.tagline }}</p>
 
@@ -332,11 +262,6 @@ const summary = [
 </template>
 
 <style scoped>
-/* Hero */
-.hero-section h1 {
-  font-size: clamp(1.6rem, 4vw, 2.4rem);
-}
-
 /* Disambiguation banner */
 .disambiguation-banner {
   background-color: var(--color-background-soft, #f8f9fa);
@@ -405,40 +330,9 @@ const summary = [
   line-height: 1.5;
 }
 
-/* Choose boxes */
-.choose-box {
-  border-radius: 6px;
-  padding: 1rem 1.25rem;
-  font-size: 0.9rem;
-  line-height: 1.6;
-}
-
-.choose-label {
-  display: block;
-  font-weight: 700;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 0.4rem;
-  opacity: 0.7;
-}
-
-.choose-them {
-  background-color: var(--color-background-soft);
-}
-
-.choose-mokapi {
-  background-color: var(--color-background-soft);
-  border-left: 3px solid var(--dashboard-nav-border-active);
-}
-
 /* Summary table */
 .summary-section {
   background-color: var(--color-background-soft, #f8f9fa);
-}
-
-.text-mokapi {
-  color: var(--link-color);
 }
 
 /* Quick start code block — matches homepage style */

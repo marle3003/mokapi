@@ -1,0 +1,19 @@
+asyncapi: 3.0.0
+info:
+  title: Sensor Bindings
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__MQTT__
+    protocol: mqtt
+channels:
+  readings:
+    address: sensors/{name}
+    parameters:
+      name:
+        description: Name of the sensor, every test uses its own
+    messages:
+      reading:
+        contentType: text/plain
+        payload:
+          type: string

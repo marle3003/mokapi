@@ -24,11 +24,13 @@ interface DocEntry {
 interface DocMeta {
   title: string
   description: string
+  date?: string | Date
   icon?: string
   tech?: string
   image?: { url: string, alt: string }
   subtitle?: string
   tags?: string[]
+  related?: string[]
 }
 
 interface Source {

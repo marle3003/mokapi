@@ -12,19 +12,15 @@ import (
 	"net/http"
 	"strings"
 
+	log "github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v3"
 )
 
 var (
 	supportedVersions = []version.Version{
-		version.New("3.0.0"),
-		version.New("3.0.1"),
-		version.New("3.0.2"),
-		version.New("3.0.3"),
-		version.New("3.0.4"),
-		version.New("3.1.0"),
-		version.New("3.1.1"),
-		version.New("3.2.0"),
+		version.New("3.0"),
+		version.New("3.1"),
+		version.New("3.2"),
 	}
 
 	//go:embed schema.yaml
@@ -119,6 +115,11 @@ func (c *Config) Validate() (err error) {
 
 	if len(c.Info.Name) == 0 {
 		err = errors.Join(err, errors.New("an openapi title is required"))
+	}
+
+	// a warning only: the webhooks stay usable and an error would skip the whole file
+	if len(c.Webhooks) > 0 && c.OpenApi.IsLower(version.New("3.1")) {
+		log.Warnf("webhooks are not supported in OpenAPI 3.0.x, use 3.1 or later: '%s'", c.Info.Name)
 	}
 
 	if c.Paths != nil {

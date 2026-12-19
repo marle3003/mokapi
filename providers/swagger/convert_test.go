@@ -499,7 +499,7 @@ func TestConvert(t *testing.T) {
 			config: `{"swagger": "2.0", "security": [ { "foo": [] } ] }`,
 			test: func(t *testing.T, config *openapi.Config) {
 				require.Len(t, config.Security, 1)
-				require.Equal(t, openapi.SecurityRequirement{"foo": nil}, config.Security[0])
+				require.Equal(t, openapi.SecurityRequirement{"foo": []string{}}, config.Security[0])
 			},
 		},
 		{

@@ -1,6 +1,6 @@
 ---
 title: Scripting Kafka with Mokapi
-description: Use Mokapi Scripts to produce Kafka messages on an HTTP request or on a schedule, change or answer incoming messages and write invalid messages to test your consumers.
+description: Use Mokapi Scripts to produce Kafka messages on an HTTP request or a schedule, change or answer incoming messages and send invalid ones to test consumers.
 ---
 # Scripting Kafka with Mokapi
 

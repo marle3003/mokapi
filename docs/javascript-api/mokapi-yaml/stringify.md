@@ -1,6 +1,6 @@
 ---
 title: stringify( value )
-description: Converts a JavaScript value to a YAML string.
+description: Use stringify() from mokapi/yaml in a Mokapi script to convert a JavaScript object or array into a YAML string for responses, files or logs.
 ---
 # stringify( value )
 

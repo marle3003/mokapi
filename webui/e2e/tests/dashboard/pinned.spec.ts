@@ -66,7 +66,7 @@ test.describe('Dashboard pinned: star in a tab', () => {
 
     test('an endpoint with a method shows the method badge', async ({ page }) => {
         const { entries } = usePinned(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/get')
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get')
 
         await page.getByRole('button', { name: 'Pin /pet/{petId}' }).click()
 
@@ -89,7 +89,8 @@ test.describe('Dashboard pinned: star in a list row', () => {
     test('HTTP endpoint', async ({ page }) => {
         const { entries } = usePinned(page)
         await page.goto('/dashboard/http/services/Swagger%20Petstore')
-        const row = page.getByTestId('endpoints').getByRole('row').filter({ has: page.getByRole('link', { name: '/pet', exact: true }) })
+        // /pet is fully deprecated: its link name ends with the visually hidden word
+        const row = page.getByTestId('endpoints').getByRole('row').filter({ has: page.getByRole('link', { name: '/pet deprecated', exact: true }) })
 
         const star = row.getByRole('button', { name: 'Pin /pet' })
         await star.click()
@@ -258,6 +259,41 @@ test.describe('Dashboard pinned: target is gone', () => {
         await expect(entries.filter({ hasText: /^gone$/ }).getByText('gone', { exact: true })).toHaveAttribute('aria-disabled', 'true')
         await expect(entries.filter({ hasText: 'Configs' }).locator('[aria-disabled]')).toHaveCount(0)
         await expect(entries.filter({ hasText: 'Configs' }).getByRole('link')).toBeVisible()
+    })
+
+    test('a webhook pin is missing when the webhook or its method is gone', async ({ page }) => {
+        const { entries } = usePinned(page)
+        const petstore = '/dashboard/http/services/Swagger%20Petstore/webhooks'
+        await seedPinned(page, [`${petstore}/newPet/post`, `${petstore}/removed/post`, `${petstore}/newPet/delete`])
+        await page.goto('/dashboard')
+
+        await expect(entries).toHaveCount(3)
+        // the badge shows the method in front of the webhook name, also when the pin is missing
+        const existing = entries.filter({ has: page.getByRole('link') })
+        await expect(existing).toHaveCount(1)
+        await expect(existing.getByRole('link')).toHaveAttribute('href', /webhooks\/newPet\/post$/)
+        await expect(existing.locator('.badge')).toHaveText('POST')
+        await expect(existing.locator('[aria-disabled]')).toHaveCount(0)
+        const missing = entries.filter({ has: page.locator('[aria-disabled="true"]') })
+        await expect(missing).toHaveCount(2)
+        await expect(missing.getByRole('link')).toHaveCount(0)
+        await expect(missing.filter({ hasText: /^POSTremoved$/ })).toHaveCount(1)
+        await expect(missing.filter({ hasText: /^DELETEnewPet$/ })).toHaveCount(1)
+        await expect(missing.locator('.badge')).toHaveText(['POST', 'DELETE'])
+        await expect(missing.getByRole('button', { name: 'Remove POST removed from Pinned' })).toHaveCount(1)
+        await expect(missing.getByRole('button', { name: 'Remove DELETE newPet from Pinned' })).toHaveCount(1)
+    })
+
+    test('a path pin with a method shows the badge when the path is gone', async ({ page }) => {
+        const { entries } = usePinned(page)
+        await seedPinned(page, ['/dashboard/http/services/Swagger%20Petstore/paths/gone/get'])
+        await page.goto('/dashboard')
+
+        await expect(entries).toHaveText(['GET/gone'])
+        await expect(entries.locator('.badge')).toHaveText('GET')
+        await expect(entries.locator('[aria-disabled="true"]')).toHaveText('/gone')
+        await expect(entries.getByRole('link')).toHaveCount(0)
+        await expect(entries.getByRole('button', { name: 'Remove GET /gone from Pinned' })).toHaveCount(1)
     })
 
     test('can be removed, also after a reload', async ({ page }) => {

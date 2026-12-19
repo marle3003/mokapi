@@ -2,6 +2,7 @@ package openapi_test
 
 import (
 	"encoding/json"
+	"mokapi/config/dynamic"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
 	"testing"
@@ -56,4 +57,25 @@ func TestConfig_Patch_OperationEmptySecurity(t *testing.T) {
 		o := result.Paths.Lookup("/foo").Value.Get
 		require.NotNil(t, o.Security, "patch with security: [] must keep 'no security'")
 	})
+}
+
+// JSON documents are decoded by dynamic.UnmarshalJSON (not encoding/json). An operation with
+// "security": [] must override the global requirement, like in YAML.
+func TestConfig_SecurityOf_EmptySecurityInJson(t *testing.T) {
+	const doc = `{
+  "openapi": "3.0.0",
+  "security": [{"apiKey": []}],
+  "paths": {
+    "/inherits": {"get": {}},
+    "/open": {"get": {"security": []}}
+  }
+}`
+	var c openapi.Config
+	require.NoError(t, dynamic.UnmarshalJSON([]byte(doc), &c))
+
+	inherits := c.Paths.Lookup("/inherits").Value.Get
+	require.Len(t, c.SecurityOf(inherits), 1)
+
+	open := c.Paths.Lookup("/open").Value.Get
+	require.Empty(t, c.SecurityOf(open))
 }

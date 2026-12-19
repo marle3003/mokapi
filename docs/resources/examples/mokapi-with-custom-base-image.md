@@ -3,6 +3,9 @@ title: Mokapi with custom base image
 description: Build your own Docker image for Mokapi on a base image of your choice, for example Ubuntu with curl for a health check, and verify that it works.
 icon: bi-box-seam-fill
 tech: core
+related:
+  - /docs/configuration/use-cases/docker
+  - /docs/configuration/use-cases/custom-root-ca
 ---
 
 # Use Mokapi with a custom base Docker image
