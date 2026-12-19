@@ -154,3 +154,16 @@ test('the demo dashboard links to GitHub in the header but shows no star hint', 
     await expect(page.getByRole('heading', { name: 'Demo Dashboard' })).toBeVisible()
     await expect(page.getByText('Enjoying Mokapi?')).toHaveCount(0)
 })
+
+test('the theme button switches the demo dashboard without reloading the page', async ({ page, baseURL }) => {
+    await page.goto(baseURL === 'http://localhost:8080' ? '/dashboard' : '/dashboard-demo')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await page.evaluate(() => { (window as unknown as { marker: string }).marker = 'same page' })
+
+    await page.getByRole('banner').getByRole('button', { name: 'Switch to dark mode' }).click()
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('style', /color-scheme:\s*dark/)
+    expect(await page.evaluate(() => (window as unknown as { marker: string }).marker)).toBe('same page')
+})

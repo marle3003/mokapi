@@ -7,7 +7,7 @@ import type Fuse from 'fuse.js';
 import { loadCollapse, loadModal } from '@/composables/bootstrap-modal';
 import type { AppInfoResponse } from '@/types/dashboard';
 import { useDashboard } from '@/composables/dashboard';
-import { saveToStorage } from '@/composables/local-storage';
+import { useTheme } from '@/composables/theme';
 import { usePromo } from '@/composables/promo';
 import NavDocItem from './NavDocItem.vue';
 import { isExternalWebsiteLink, toWebsiteUrl } from '@/composables/website-url';
@@ -19,8 +19,6 @@ const isWebsite = import.meta.env.VITE_WEBSITE === 'true'
 const promo = usePromo()
 let appInfo: AppInfoResponse | null = null
 const query = ref('')
-// the theme is only known in the browser, the pre-rendered page uses the neutral text
-const themeTooltip = ref('Switch theme')
 
 if (isDashboard) {
   const { dashboard } = useDashboard()
@@ -38,7 +36,14 @@ onMounted(() => {
   removeCloseMenuGuard = router.beforeEach(() => {
     closeMenu()
   })
-  themeTooltip.value = document.documentElement.getAttribute('data-theme') === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+})
+// the theme is only known in the browser, the pre-rendered page uses the neutral text
+const { theme, toggleTheme } = useTheme()
+const themeTooltip = computed(() => {
+  if (!isMounted.value) {
+    return 'Switch theme'
+  }
+  return theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
 })
 const nav = inject<DocConfig>('nav')!
 const route = useRoute()
@@ -54,13 +59,6 @@ const isPromoEnabled = computed(() => {
   const disabled = ['dashboard', 'dashboard-demo']
   return !route.matched.some(r => disabled.includes(r.name?.toString() ?? ''));
 })
-
-function switchTheme() {
-  let theme = document.documentElement.getAttribute('data-theme');
-  theme = theme == 'dark' ? 'light' : 'dark'
-  saveToStorage('theme', theme)
-  router.go(0)
-}
 
 // Bootstrap ignores toggler clicks while the menu animates, so the menu state is read from the DOM.
 function isMenuOpen() {
@@ -269,7 +267,7 @@ const isLiveDashboard = computed(() => route.meta.mode === 'live')
             <button id="search-button" class="btn icon" aria-label="Search" data-bs-toggle="modal" data-bs-target="#search-docs">
               <span class="bi bi-search pe-2" title="Search"></span>
             </button>
-            <button type="button" class="btn icon ms-1" @click="switchTheme" :aria-label="themeTooltip" :title="themeTooltip">
+            <button type="button" class="btn icon ms-1" @click="toggleTheme" :aria-label="themeTooltip" :title="themeTooltip">
               <span class="bi bi-brightness-high-fill pe-2 icon-in-dark-theme" aria-hidden="true"></span>
               <span class="bi bi-moon-fill pe-2 icon-in-light-theme" aria-hidden="true"></span>
             </button>
@@ -339,7 +337,7 @@ const isLiveDashboard = computed(() => route.meta.mode === 'live')
             <button class="btn icon" aria-label="Search" data-bs-toggle="modal" data-bs-target="#search-docs">
               <span class="bi bi-search pe-2" title="Search"></span>
             </button>
-            <button type="button" class="btn icon ms-1" @click="switchTheme" :aria-label="themeTooltip" :title="themeTooltip">
+            <button type="button" class="btn icon ms-1" @click="toggleTheme" :aria-label="themeTooltip" :title="themeTooltip">
               <span class="bi bi-brightness-high-fill icon-in-dark-theme" aria-hidden="true"></span>
               <span class="bi bi-moon-fill icon-in-light-theme" aria-hidden="true"></span>
             </button>

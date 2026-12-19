@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useDashboard } from '@/composables/dashboard'
 import { saveToStorage } from '@/composables/local-storage'
-import { onMounted, ref, useTemplateRef, watch } from 'vue'
+import { useTheme } from '@/composables/theme'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 const props = defineProps({
     messageId: { type: String, required: true },
@@ -11,11 +12,11 @@ const props = defineProps({
 )
 
 const { dashboard } = useDashboard()
-const isDark = ref<boolean>( document.documentElement.getAttribute('data-theme') == 'dark')
-const mailBodyTheme = localStorage.getItem('mail-body-theme')
-if (mailBodyTheme === 'light') {
-  isDark.value = false
-}
+const { theme } = useTheme()
+// The mail's own switch, it holds while the dashboard theme changes. Without it (undefined) the mail
+// follows the dashboard. Only a stored `light` counts on load.
+const mailTheme = ref<'light' | 'dark' | undefined>(localStorage.getItem('mail-body-theme') === 'light' ? 'light' : undefined)
+const isDark = computed(() => (mailTheme.value ?? theme.value) === 'dark')
 
 function parseHtmlBody(body: string) {
     body = body.replace(/cid:(?<name>[^"]*)/g, function(_: string, name: string){
@@ -54,10 +55,8 @@ function setBody() {
 }
 
 function switchTheme() {
-  isDark.value = !isDark.value
-  const theme = isDark.value ? 'dark' : 'light'
-  saveToStorage('mail-body-theme', theme)
-  
+  mailTheme.value = isDark.value ? 'light' : 'dark'
+  saveToStorage('mail-body-theme', mailTheme.value)
 }
 </script>
 

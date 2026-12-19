@@ -464,6 +464,53 @@ test.describe('hydration', () => {
         await expect(visibleThemeIcon(page, 'light')).toBeVisible()
     })
 
+    test('the theme switches without a reload and keeps the scroll position', async ({ page }) => {
+        await page.goto('/docs/http/overview')
+        await expectAppMounted(page)
+        await page.evaluate(() => {
+            window.scrollTo({ top: 300, behavior: 'instant' })
+            ;(window as unknown as { marker: string }).marker = 'same page'
+        })
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+        const scrollY = await page.evaluate(() => window.scrollY)
+        const navigations: string[] = []
+        page.on('framenavigated', frame => navigations.push(frame.url()))
+        page.on('load', () => navigations.push('load'))
+
+        await visibleThemeIcon(page, 'dark').click()
+
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+        expect(await page.evaluate(() => (window as unknown as { marker: string }).marker)).toBe('same page')
+        expect(await page.evaluate(() => window.scrollY)).toBe(scrollY)
+        expect(navigations).toEqual([])
+    })
+
+    // Blocked site data makes localStorage.getItem throw a SecurityError, the inline script of the
+    // page then uses the OS preference.
+    test('the page falls back to the OS preference when reading the theme throws', async ({ page }) => {
+        const errors: Error[] = []
+        page.on('pageerror', error => errors.push(error))
+        await page.addInitScript(() => {
+            const getItem = Storage.prototype.getItem
+            Storage.prototype.getItem = function (key: string) {
+                if (key === 'theme') {
+                    throw new DOMException('blocked', 'SecurityError')
+                }
+                return getItem.call(this, key)
+            }
+        })
+        await page.emulateMedia({ colorScheme: 'light' })
+
+        await page.goto('/docs/http/overview')
+        await expectAppMounted(page)
+
+        const html = page.locator('html')
+        await expect(html).toHaveAttribute('data-theme', 'light')
+        await expect(html).toHaveAttribute('data-bs-theme', 'light')
+        await expect(html).toHaveAttribute('style', /color-scheme:\s*light/)
+        expect(errors).toEqual([])
+    })
+
     // The project stores the dark theme in localStorage. The page is pre-rendered once for all
     // visitors, so the icon must follow the theme the inline script of the page sets.
     test('the header shows the icon of the stored theme before and after hydration', async ({ page }) => {

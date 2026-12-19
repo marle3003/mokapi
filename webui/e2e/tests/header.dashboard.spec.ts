@@ -257,6 +257,98 @@ test('theme button can be operated with the keyboard', async ({ dashboard, page 
     await expect(html).toHaveAttribute('data-theme', 'light')
 })
 
+test.describe('theme switch', () => {
+    const themeButton = (page: Page) => page.getByRole('banner').getByRole('button', { name: /^Switch/ })
+
+    test('switches without reloading the page and keeps scroll position and URL', async ({ page }) => {
+        await page.goto('/docs/http/overview')
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+        await page.evaluate(() => {
+            window.scrollTo({ top: 300, behavior: 'instant' })
+            ;(window as unknown as { marker: string }).marker = 'same page'
+        })
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+        const scrollY = await page.evaluate(() => window.scrollY)
+        const navigations: string[] = []
+        page.on('framenavigated', frame => navigations.push(frame.url()))
+        page.on('load', () => navigations.push('load'))
+
+        await themeButton(page).click()
+
+        const html = page.locator('html')
+        await expect(html).toHaveAttribute('data-theme', 'light')
+        await expect(html).toHaveAttribute('data-bs-theme', 'light')
+        await expect(html).toHaveAttribute('style', /color-scheme:\s*light/)
+        expect(await page.evaluate(() => (window as unknown as { marker: string }).marker)).toBe('same page')
+        expect(await page.evaluate(() => window.scrollY)).toBe(scrollY)
+        await expect(page).toHaveURL(/\/docs\/http\/overview$/)
+        expect(navigations).toEqual([])
+    })
+
+    test('the button names the theme it switches to', async ({ dashboard, page }) => {
+        await dashboard.open()
+        await expect(themeButton(page)).toHaveAccessibleName('Switch to light mode')
+        await expect(themeButton(page)).toHaveAttribute('title', 'Switch to light mode')
+
+        await themeButton(page).click()
+
+        await expect(themeButton(page)).toHaveAccessibleName('Switch to dark mode')
+        await expect(themeButton(page)).toHaveAttribute('title', 'Switch to dark mode')
+    })
+
+    test('the theme is stored and used after a reload', async ({ dashboard, page }) => {
+        await dashboard.open()
+
+        await themeButton(page).click()
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+
+        expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('light')
+        await page.reload()
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+        await expect(themeButton(page)).toHaveAccessibleName('Switch to dark mode')
+    })
+
+    test('switches although saving the theme throws', async ({ dashboard, page }) => {
+        const errors: Error[] = []
+        page.on('pageerror', error => errors.push(error))
+        await dashboard.open()
+        await page.evaluate(() => {
+            Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError') }
+        })
+
+        await themeButton(page).click()
+
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+        await expect(themeButton(page)).toHaveAccessibleName('Switch to dark mode')
+        expect(errors).toEqual([])
+    })
+})
+
+// Blocked site data makes localStorage.getItem throw a SecurityError. Only the key `theme` fails,
+// the app reads other keys on its own and is out of scope here.
+test('the page falls back to the OS preference when reading the theme throws', async ({ dashboard, page }) => {
+    const errors: Error[] = []
+    page.on('pageerror', error => errors.push(error))
+    await page.addInitScript(() => {
+        const getItem = Storage.prototype.getItem
+        Storage.prototype.getItem = function (key: string) {
+            if (key === 'theme') {
+                throw new DOMException('blocked', 'SecurityError')
+            }
+            return getItem.call(this, key)
+        }
+    })
+    await page.emulateMedia({ colorScheme: 'light' })
+
+    await dashboard.open()
+
+    const html = page.locator('html')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    await expect(html).toHaveAttribute('data-bs-theme', 'light')
+    await expect(html).toHaveAttribute('style', /color-scheme:\s*light/)
+    expect(errors).toEqual([])
+})
+
 test('navbar is expanded without mobile panel styles at the lg breakpoint (992px)', async ({ dashboard, page }) => {
     await page.setViewportSize({ width: 992, height: 800 })
     await dashboard.open()

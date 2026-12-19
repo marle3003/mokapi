@@ -17,7 +17,13 @@
     <meta property="og:image:alt" content="Mokapi logo">
     <meta property="og:type" content="website">
     <script>
-      let theme = localStorage.getItem('theme')
+      // Keep in sync with toggleTheme() in src/composables/theme.ts, which applies the same attributes.
+      let theme = null
+      try {
+        theme = localStorage.getItem('theme')
+      } catch {
+        // blocked site data (SecurityError): use the OS preference
+      }
       if (!theme) {
         theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       }

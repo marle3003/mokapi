@@ -151,3 +151,19 @@ test('Visit Kafka topic mokapi.shop.userSignedUp', async ({ page, context }) => 
 
 
 
+
+test('the source view follows the theme switch', async ({ page }) => {
+    const { tabs, open } = useDashboard(page)
+    await open()
+    await tabs.kafka.click()
+    await page.getByRole('table', { name: 'Kafka Clusters' }).getByText(cluster.name).click()
+    await page.getByRole('table', { name: 'Topics' }).getByText(cluster.topics[1].name).click()
+    await page.getByRole('region', { name: 'Topic Data' }).getByRole('tab', { name: 'Configs' }).click()
+    const editor = page.getByRole('tabpanel', { name: 'Configs' }).locator('.ace_editor').first()
+    await expect(editor).toHaveClass(/ace-mokapi-dark/)
+
+    await page.getByRole('banner').getByRole('button', { name: 'Switch to light mode' }).click()
+
+    await expect(editor).toHaveClass(/ace-mokapi-light/)
+    await expect(editor).not.toHaveClass(/ace-mokapi-dark/)
+})

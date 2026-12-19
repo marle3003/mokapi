@@ -7,6 +7,7 @@ import '@/plugins/ace-editor/ace-config'
 import HexEditor from '../HexEditor.vue'
 import { Range } from 'ace-builds'
 import { useRoute, useRouter } from '@/router'
+import { useTheme } from '@/composables/theme'
 
 interface AceMouseEvent {
   domEvent: MouseEvent
@@ -95,10 +96,8 @@ const viewHeight = computed(() => {
   return 500
 })
 
-const theme = computed(() => {
-  const theme = document.documentElement.getAttribute('data-theme')
-  return `mokapi-${theme}`
-})
+const { theme: pageTheme } = useTheme()
+const theme = computed(() => `mokapi-${pageTheme.value}`)
 
 function download(event: MouseEvent) {
   const element = document.createElement('a')
