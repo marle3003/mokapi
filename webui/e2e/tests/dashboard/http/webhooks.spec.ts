@@ -1,6 +1,8 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { HttpOperationModel, HttpWebhookCallsModel, HttpWebhooksModel } from '../../models/http'
+import { pauseClock } from '../../helpers/clock'
 
 // The calls of the Petstore webhooks of the mock (e2e/mocks/http.ts), newest first
 const rejected = 'ee000003-0000-4000-8000-000000000003' // PUT petUpdated: 500, not defined in the spec
@@ -8,6 +10,36 @@ const unreachable = 'ee000002-0000-4000-8000-000000000002' // POST newPet: no re
 const delivered = 'ee000001-0000-4000-8000-000000000001' // POST newPet: 200
 
 const petstore = '/dashboard/http/services/Swagger%20Petstore'
+
+// The newest call of the Petstore, served on top of the list once `arrive()` was called.
+const arrivingCall = {
+    id: 'ee000004-0000-4000-8000-000000000004',
+    traits: { namespace: 'http', name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' },
+    time: '2023-02-14T11:05:00.000000+01:00',
+    data: {
+        request: { method: 'POST', url: 'http://127.0.0.1:18081/pets?source=mokapi' },
+        response: { statusCode: 200, headers: {}, size: 0 },
+        duration: 31
+    }
+}
+
+async function serveArrivingCall(page: Page) {
+    let arrived = false
+    let loads = 0
+    await page.route('**/api/events?*', async route => {
+        loads++
+        const response = await route.fetch()
+        if (!arrived) {
+            return route.fulfill({ response })
+        }
+        const body = await response.json()
+        return route.fulfill({ response, json: { ...body, items: [arrivingCall, ...body.items], total: body.total + 1 } })
+    })
+    return {
+        arrive: () => { arrived = true },
+        loads: () => loads,
+    }
+}
 
 test.describe('HTTP webhooks: tab', () => {
     test('an API with webhooks has a Webhooks tab after Paths, one without has none', async ({ page }) => {
@@ -66,6 +98,31 @@ test.describe('HTTP webhooks: tab', () => {
         await expect(page).toHaveURL(new RegExp(`\\?request=${delivered}#tab-webhooks$`))
         await expect(calls.panel.element).toContainText('POST')
         await expect(calls.panel.element).toContainText('http://127.0.0.1:18081/pets?source=mokapi')
+    })
+})
+
+test.describe('HTTP webhooks: Pause', () => {
+    test('Pause stops reloading and shows Paused', async ({ page }) => {
+        const { calls } = new HttpWebhooksModel(page)
+        const events = await serveArrivingCall(page)
+        // The log reloads every second (?refresh=1). The clock stays paused after the page has loaded,
+        // so only runFor() lets a reload happen.
+        await page.clock.install()
+        await page.goto(`${petstore}?refresh=1#tab-webhooks`)
+        await expect(calls.rows).toHaveCount(3)
+        await pauseClock(page)
+        await expect(calls.paused).toHaveCount(0)
+
+        await calls.pause.click()
+
+        await expect(calls.paused).toBeVisible()
+        await expect(calls.resume).toBeVisible()
+        await expect(calls.pause).toHaveCount(0)
+        const before = events.loads()
+        events.arrive()
+        await page.clock.runFor(3000)
+        expect(events.loads()).toBe(before)
+        await expect(calls.rows).toHaveCount(3)
     })
 })
 
