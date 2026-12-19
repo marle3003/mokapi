@@ -446,6 +446,13 @@ func TestConvert(t *testing.T) {
 			},
 		},
 		{
+			name: "contentSchema",
+			s:    schematest.New("string", schematest.WithContentSchema(schematest.New("object"))),
+			test: func(t *testing.T, s *jsonSchema.Schema) {
+				require.Equal(t, "object", s.ContentSchema.Type.String())
+			},
+		},
+		{
 			name: "nullable",
 			s:    schematest.New("string", schematest.IsNullable(true)),
 			test: func(t *testing.T, s *jsonSchema.Schema) {

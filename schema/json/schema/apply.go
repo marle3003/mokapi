@@ -182,6 +182,9 @@ func (s *Schema) apply(ref *Schema) {
 	if !s.isSet("contentEncoding") {
 		s.ContentEncoding = ref.ContentEncoding
 	}
+	if !s.isSet("contentSchema") {
+		s.ContentSchema = ref.ContentSchema
+	}
 }
 
 func (s *Schema) isEmpty() bool {

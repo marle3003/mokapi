@@ -172,3 +172,24 @@ func TestContentType_Match(t *testing.T) {
 
 	}
 }
+
+func TestContentType_IsJson(t *testing.T) {
+	testcases := []struct {
+		contentType string
+		isJson      bool
+	}{
+		{contentType: "application/json", isJson: true},
+		{contentType: "application/json; charset=utf-8", isJson: true},
+		{contentType: "application/vnd.api+json", isJson: true},
+		{contentType: "text/json", isJson: true},
+		{contentType: "text/plain", isJson: false},
+		{contentType: "application/xml", isJson: false},
+		{contentType: "", isJson: false},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.contentType, func(t *testing.T) {
+			require.Equal(t, tc.isJson, ParseContentType(tc.contentType).IsJson())
+		})
+	}
+}

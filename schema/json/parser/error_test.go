@@ -109,3 +109,12 @@ func TestError_Marshal(t *testing.T) {
 		})
 	}
 }
+
+func TestError_Unwrap(t *testing.T) {
+	inner := &ErrorDetail{Field: "maxLength"}
+
+	require.Equal(t, inner, (&Error{err: inner}).Unwrap())
+
+	var nilErr *Error
+	require.NoError(t, nilErr.Unwrap())
+}

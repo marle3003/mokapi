@@ -366,6 +366,39 @@ $ref: "#/$defs/foo"
 				require.False(t, *s.ShuffleItems)
 			},
 		},
+		{
+			name: "contentSchema used from ref",
+			input: `
+$defs:
+  foo:
+    type: string
+    contentMediaType: application/json
+    contentSchema:
+      type: object
+$ref: "#/$defs/foo"
+`,
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "object", s.ContentSchema.Type.String())
+			},
+		},
+		{
+			name: "contentSchema of the referencing schema is not overwritten by ref",
+			input: `
+$defs:
+  foo:
+    type: string
+    contentSchema:
+      type: object
+contentSchema:
+  type: array
+$ref: "#/$defs/foo"
+`,
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "array", s.ContentSchema.Type.String())
+			},
+		},
 	}
 
 	t.Parallel()

@@ -352,6 +352,24 @@ func WithNot(not *schema.Schema) SchemaOptions {
 	}
 }
 
+func WithContentSchema(contentSchema *schema.Schema) SchemaOptions {
+	return func(s *schema.Schema) {
+		s.ContentSchema = contentSchema
+	}
+}
+
+func WithContentMediaType(mediaType string) SchemaOptions {
+	return func(s *schema.Schema) {
+		s.ContentMediaType = mediaType
+	}
+}
+
+func WithContentEncoding(encoding string) SchemaOptions {
+	return func(s *schema.Schema) {
+		s.ContentEncoding = encoding
+	}
+}
+
 func WithDependentRequired(prop string, required ...string) SchemaOptions {
 	return func(s *schema.Schema) {
 		if s.DependentRequired == nil {

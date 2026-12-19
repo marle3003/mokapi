@@ -77,8 +77,9 @@ type Schema struct {
 	Example     *schema.Example  `yaml:"example,omitempty" json:"example,omitempty"`
 
 	// Media
-	ContentMediaType string `yaml:"contentMediaType,omitempty" json:"contentMediaType,omitempty"`
-	ContentEncoding  string `yaml:"contentEncoding,omitempty" json:"contentEncoding,omitempty"`
+	ContentMediaType string  `yaml:"contentMediaType,omitempty" json:"contentMediaType,omitempty"`
+	ContentEncoding  string  `yaml:"contentEncoding,omitempty" json:"contentEncoding,omitempty"`
+	ContentSchema    *Schema `yaml:"contentSchema,omitempty" json:"contentSchema,omitempty"`
 
 	// OpenAPI
 	Xml      *Xml  `yaml:"xml,omitempty" json:"xml,omitempty"`
@@ -172,6 +173,12 @@ func (s *Schema) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 			if err := r.Parse(config, reader); err != nil {
 				return err
 			}
+		}
+	}
+
+	if !s.skipParse("contentSchema") {
+		if err := s.ContentSchema.Parse(config, reader); err != nil {
+			return err
 		}
 	}
 

@@ -20,6 +20,18 @@ func TestSchema_UnmarshalYAML(t *testing.T) {
 				require.Equal(t, "2025-04-22T14:30:00Z", s.Example.Value)
 			},
 		},
+		{
+			name: "contentSchema",
+			data: `
+contentMediaType: application/json
+contentSchema:
+  type: object
+`,
+			test: func(t *testing.T, s *Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "object", s.ContentSchema.Type.String())
+			},
+		},
 	}
 
 	t.Parallel()

@@ -378,6 +378,14 @@ func TestFaker_Schema(t *testing.T) {
 			},
 		},
 		{
+			name:   "contentMediaType and contentSchema",
+			schema: "{ type: 'string', contentMediaType: 'application/json', contentSchema: { type: 'object', properties: { id: { type: 'integer', minimum: 7, maximum: 7 } }, required: ['id'] } }",
+			test: func(t *testing.T, v goja.Value, err error) {
+				r.NoError(t, err)
+				r.Equal(t, `{"id":7}`, v.Export())
+			},
+		},
+		{
 			name:   "invalid properties type",
 			schema: "{ properties: 'foo' }",
 			test: func(t *testing.T, v goja.Value, err error) {

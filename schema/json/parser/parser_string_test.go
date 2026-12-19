@@ -1,6 +1,7 @@
 package parser_test
 
 import (
+	"errors"
 	"mokapi/schema/json/parser"
 	"mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
@@ -311,6 +312,18 @@ func TestParse_String(t *testing.T) {
 			},
 		},
 		{
+			name: "contentSchema is an annotation and does not validate the string",
+			s: schematest.New("string",
+				schematest.WithContentMediaType("application/json"),
+				schematest.WithContentSchema(schematest.New("object", schematest.WithRequired("id"))),
+			),
+			d: "this is not JSON",
+			test: func(t *testing.T, v interface{}, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "this is not JSON", v)
+			},
+		},
+		{
 			name: "const",
 			s:    schematest.New("string", schematest.WithConst("foo")),
 			d:    "foo",
@@ -332,4 +345,14 @@ func TestParse_String(t *testing.T) {
 			tc.test(t, v, err)
 		})
 	}
+}
+
+func TestParse_String_ErrorDetail(t *testing.T) {
+	p := parser.Parser{Schema: schematest.New("string", schematest.WithMaxLength(2))}
+
+	_, err := p.Parse("foo")
+
+	var detail *parser.ErrorDetail
+	require.True(t, errors.As(err, &detail))
+	require.Equal(t, "maxLength", detail.Field)
 }

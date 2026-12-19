@@ -43,6 +43,14 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("Validation error count %d:\n%s", len(items), sb.String())
 }
 
+// Unwrap lets callers find the ErrorDetail of a violated keyword with errors.As.
+func (e *Error) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.err
+}
+
 func (e *ErrorList) Error() string {
 	list := e.toString([]string{"#"}, "")
 	var sb strings.Builder

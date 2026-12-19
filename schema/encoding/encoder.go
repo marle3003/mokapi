@@ -35,7 +35,7 @@ func (e *Encoder) Write(v interface{}, contentType media.ContentType) ([]byte, e
 
 	var b []byte
 	switch {
-	case contentType.Subtype == "json" || strings.HasSuffix(contentType.Subtype, "+json"):
+	case contentType.IsJson():
 		b, err = json.Marshal(i)
 	case contentType.Subtype == "xml" || strings.HasSuffix(contentType.Subtype, "+xml"):
 		b, err = MarshalXml(i, e.r)

@@ -1010,7 +1010,7 @@ func TestSchema_Patch_Keywords(t *testing.T) {
 	t.Run("keywords are taken over", func(t *testing.T) {
 		s := &schema.Schema{}
 		s.Patch(&schema.Schema{
-			Schema: "draft", DynamicAnchor: "a", Not: str(), If: str(), Then: str(), Else: str(),
+			Schema: "draft", DynamicAnchor: "a", Not: str(), ContentSchema: str(), If: str(), Then: str(), Else: str(),
 			UnevaluatedItems: str(), Contains: str(), MaxContains: &two, MinContains: &two,
 			UnevaluatedProperties: str(), PropertyNames: str(),
 			PatternProperties: map[string]*schema.Schema{"^x": str()},
@@ -1021,6 +1021,7 @@ func TestSchema_Patch_Keywords(t *testing.T) {
 		require.Equal(t, "draft", s.Schema)
 		require.Equal(t, "a", s.DynamicAnchor)
 		require.Equal(t, str(), s.Not)
+		require.Equal(t, str(), s.ContentSchema)
 		require.Equal(t, str(), s.If)
 		require.Equal(t, str(), s.Then)
 		require.Equal(t, str(), s.Else)
@@ -1038,18 +1039,21 @@ func TestSchema_Patch_Keywords(t *testing.T) {
 	t.Run("nested keywords are merged", func(t *testing.T) {
 		s := &schema.Schema{
 			Not:               str(),
+			ContentSchema:     str(),
 			PrefixItems:       []*schema.Schema{str()},
 			PatternProperties: map[string]*schema.Schema{"^x": str()},
 			DependentRequired: map[string][]string{"a": {"b"}},
 		}
 		s.Patch(&schema.Schema{
 			Not:               num(),
+			ContentSchema:     num(),
 			PrefixItems:       []*schema.Schema{num(), str()},
 			PatternProperties: map[string]*schema.Schema{"^x": num(), "^y": str()},
 			DependentRequired: map[string][]string{"a": {"c"}},
 		})
 
 		require.Equal(t, jsonSchema.Types{"string", "number"}, s.Not.Type)
+		require.Equal(t, jsonSchema.Types{"string", "number"}, s.ContentSchema.Type)
 		require.Len(t, s.PrefixItems, 2)
 		require.Equal(t, jsonSchema.Types{"string", "number"}, s.PrefixItems[0].Type)
 		require.Equal(t, str(), s.PrefixItems[1])
@@ -1090,6 +1094,7 @@ func TestSchema_Patch_DoesNotShareWithPatch(t *testing.T) {
 			s.Xml = &schema.Xml{Name: "foo"}
 			s.Properties = &schema.Schemas{}
 			s.Properties.Set("id", schematest.New("string"))
+			s.ContentSchema = schematest.New("object")
 			return s
 		}
 		patch := build()
@@ -1101,6 +1106,7 @@ func TestSchema_Patch_DoesNotShareWithPatch(t *testing.T) {
 		*s.MaxLength = 99
 		s.Xml.Name = "changed"
 		s.Properties.Get("id").Type[0] = "changed"
+		s.ContentSchema.Type[0] = "changed"
 
 		require.Equal(t, build(), patch)
 	})
