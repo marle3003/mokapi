@@ -44,7 +44,7 @@ type Host struct {
 	m                 sync.Mutex
 	StoreTest         *engine.Store
 	CwdFunc           func() string
-	WebhookFunc       func(name string, url string, args common.WebhookArgs) (*common.WebhookResponse, error)
+	WebhookFunc       func(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions) (*common.WebhookResponse, error)
 }
 
 type HttpClient struct {
@@ -264,9 +264,9 @@ func (h *Host) Cwd() string {
 	return filepath.Dir(ex)
 }
 
-func (h *Host) Webhook(name string, url string, args common.WebhookArgs) (*common.WebhookResponse, error) {
+func (h *Host) Webhook(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions) (*common.WebhookResponse, error) {
 	if h.WebhookFunc != nil {
-		return h.WebhookFunc(name, url, args)
+		return h.WebhookFunc(name, url, args, opts)
 	}
 	return nil, nil
 }

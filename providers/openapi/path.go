@@ -481,7 +481,7 @@ func (p *Path) patch(patch *Path) {
 	p.bindOperations()
 }
 
-func (p *Path) RunWebhook(urlString string, args common.WebhookArgs) (*common.WebhookResponse, error) {
+func (p *Path) RunWebhook(client common.HttpClient, urlString string, args common.WebhookArgs) (*common.WebhookResponse, error) {
 	method := args.Method
 	ops := p.Operations()
 
@@ -516,16 +516,20 @@ func (p *Path) RunWebhook(urlString string, args common.WebhookArgs) (*common.We
 		return nil, err
 	}
 
-	r.Body, err = parseRequestBody(args, o)
+	var contentType string
+	r.Body, contentType, err = parseRequestBody(args, o)
 	if err != nil {
 		return nil, err
+	}
+	if contentType != "" {
+		r.Header.Set("Content-Type", contentType)
 	}
 
-	c := &http.Client{Timeout: args.Timeout}
-	res, err := c.Do(r)
+	res, err := client.Do(r)
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = res.Body.Close() }()
 
 	resp := o.getResponse(res.StatusCode)
 	if resp == nil {
@@ -538,9 +542,12 @@ func (p *Path) RunWebhook(urlString string, args common.WebhookArgs) (*common.We
 		Headers:    map[string]any{},
 	}
 
-	if res.Body != http.NoBody {
-		defer func() { _ = res.Body.Close() }()
-
+	// the client wraps an empty body when a timeout is set, so http.NoBody can't be compared
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+	if len(b) > 0 {
 		ct := media.ParseContentType(res.Header.Get("Content-Type"))
 		result.Headers["Content-Type"] = ct.String()
 
@@ -549,11 +556,6 @@ func (p *Path) RunWebhook(urlString string, args common.WebhookArgs) (*common.We
 			return nil, fmt.Errorf("content type '%s' for '%v' not specified", ct, res.StatusCode)
 		}
 
-		var b []byte
-		b, err = io.ReadAll(res.Body)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read response body: %w", err)
-		}
 		var body *Body
 		body, err = parseBody(b, ct, mt, false)
 		if err != nil {
@@ -584,11 +586,12 @@ func (p *Path) RunWebhook(urlString string, args common.WebhookArgs) (*common.We
 
 func parseRequestHeader(args common.WebhookArgs, o *Operation) (http.Header, error) {
 	header := http.Header{}
-	params := o.Parameters
-	if o.Path != nil && o.Path.Parameters != nil {
-		params = append(params, o.Path.Parameters...)
+	// path parameters first: header.Set lets the operation win on the same header
+	var pathParams Parameters
+	if o.Path != nil {
+		pathParams = o.Path.Parameters
 	}
-	for _, refParam := range o.Parameters {
+	for _, refParam := range slices.Concat(pathParams, o.Parameters) {
 		param := refParam.Value
 		if param == nil {
 			continue
@@ -616,44 +619,44 @@ func parseRequestHeader(args common.WebhookArgs, o *Operation) (http.Header, err
 	return header, nil
 }
 
-func parseRequestBody(args common.WebhookArgs, o *Operation) (io.ReadCloser, error) {
-	if o.RequestBody != nil && o.RequestBody.Value != nil {
-		rb := o.RequestBody.Value
-		if rb.IsRequired() && args.Body == "" && args.Data == nil {
-			return nil, fmt.Errorf("request body is required")
-		}
-
-		if args.Body != "" {
-			r := io.NopCloser(bytes.NewReader([]byte(args.Body)))
-			return r, nil
-		}
-
-		ct, err := getContentType(args.Headers)
-		if err != nil {
-			return nil, err
-		}
-		if ct == "" {
-			values := slices.Collect(maps.Keys(rb.Content))
-			switch len(values) {
-			case 0:
-				return nil, fmt.Errorf("request body content is not specified")
-			case 1:
-				ct = values[0]
-			default:
-				return nil, fmt.Errorf("multiple request body contents specified: use args.headers to refine")
-			}
-		}
-		contentType := media.ParseContentType(ct)
-		c := rb.Content[ct]
-		if c == nil {
-			return nil, fmt.Errorf("request body not specified for content type %s", contentType)
-		}
-		b, err := c.Schema.Marshal(args.Data, contentType)
-		if err != nil {
-			return nil, err
-		}
-		r := io.NopCloser(bytes.NewReader([]byte(b)))
-		return r, nil
+// parseRequestBody returns the request body and the content type it is sent with.
+func parseRequestBody(args common.WebhookArgs, o *Operation) (io.ReadCloser, string, error) {
+	if o.RequestBody == nil || o.RequestBody.Value == nil {
+		return nil, "", nil
 	}
-	return nil, nil
+	rb := o.RequestBody.Value
+	if rb.IsRequired() && args.Body == "" && args.Data == nil {
+		return nil, "", fmt.Errorf("request body is required")
+	}
+
+	ct, err := getContentType(args.Headers)
+	if err != nil {
+		return nil, "", err
+	}
+
+	if args.Body != "" {
+		return io.NopCloser(bytes.NewReader([]byte(args.Body))), ct, nil
+	}
+
+	if ct == "" {
+		values := slices.Collect(maps.Keys(rb.Content))
+		switch len(values) {
+		case 0:
+			return nil, "", fmt.Errorf("request body content is not specified")
+		case 1:
+			ct = values[0]
+		default:
+			return nil, "", fmt.Errorf("multiple request body contents specified: use args.headers to refine")
+		}
+	}
+	contentType := media.ParseContentType(ct)
+	c := rb.GetMedia(contentType)
+	if c == nil {
+		return nil, "", fmt.Errorf("request body not specified for content type %s", contentType)
+	}
+	b, err := c.Schema.Marshal(args.Data, contentType)
+	if err != nil {
+		return nil, "", err
+	}
+	return io.NopCloser(bytes.NewReader([]byte(b))), ct, nil
 }

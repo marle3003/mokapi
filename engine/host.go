@@ -388,12 +388,12 @@ func (sh *scriptHost) Cwd() string {
 	return filepath.Dir(u.Opaque)
 }
 
-func (sh *scriptHost) Webhook(name string, url string, args common.WebhookArgs) (*common.WebhookResponse, error) {
+func (sh *scriptHost) Webhook(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions) (*common.WebhookResponse, error) {
 	wh, err := sh.engine.app.Http.Webhook(name, args)
 	if err != nil {
 		return nil, err
 	}
-	res, err := wh.RunWebhook(url, args)
+	res, err := wh.RunWebhook(sh.HttpClient(opts), url, args)
 	if err != nil {
 		return nil, fmt.Errorf("webhook %s failed: %w", name, err)
 	}

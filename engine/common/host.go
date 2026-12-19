@@ -79,7 +79,7 @@ type Host interface {
 	OnMail(filter MailFilter, do EventHandlerFunc, args EventArgs)
 	OnLdap(filter LdapFilter, do EventHandlerFunc, args EventArgs)
 
-	Webhook(name string, url string, args WebhookArgs) (*WebhookResponse, error)
+	Webhook(name string, url string, args WebhookArgs, opts HttpClientOptions) (*WebhookResponse, error)
 
 	KafkaClient() KafkaClient
 	MqttClient() MqttClient
@@ -358,13 +358,11 @@ type EventContext struct {
 }
 
 type WebhookArgs struct {
-	Method   string         `json:"method"`
-	Data     any            `json:"data"`
-	Body     string         `json:"body"`
-	Headers  map[string]any `json:"headers"`
-	Api      string         `json:"api"`
-	Timeout  time.Duration  `json:"timeout"`
-	Insecure bool           `json:"insecure"`
+	Method  string         `json:"method"`
+	Data    any            `json:"data"`
+	Body    string         `json:"body"`
+	Headers map[string]any `json:"headers"`
+	Api     string         `json:"api"`
 }
 
 type WebhookResponse struct {
