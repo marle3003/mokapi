@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,19 +39,51 @@ func TestHandler_Webhook(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}
 
-	// withPathHeaderParam defines a header parameter on the PathItem and binds
+	// withPathParam defines a parameter on the PathItem and binds
 	// the operations to it as the parser does.
-	withPathHeaderParam := func(name string, required bool) openapitest.PathOptions {
+	withPathParam := func(in openapi.Location, name string, required bool) openapitest.PathOptions {
 		return func(p *openapi.Path) {
 			p.Parameters = append(p.Parameters, &openapi.ParameterRef{Value: &openapi.Parameter{
 				Name:     name,
-				Type:     openapi.ParameterHeader,
+				Type:     in,
 				Required: &required,
 			}})
 			for _, op := range p.Operations() {
 				op.Path = p
 			}
 		}
+	}
+
+	// postWebhook is a webhook "foo" with one POST operation answering 200.
+	postWebhook := func(opts ...openapitest.OperationOptions) runtimetest.Options {
+		return runtimetest.WithHttp(
+			openapitest.NewConfig("3.1.0",
+				openapitest.WithWebhook("foo",
+					openapitest.WithOperation(http.MethodPost,
+						append(opts, openapitest.WithResponse(http.StatusOK))...),
+				),
+			),
+		)
+	}
+
+	// send calls webhook('foo') with the JavaScript object literal args.
+	send := func(e *engine.Engine, url, args string) error {
+		return addScript(e, `
+			import { webhook } from 'mokapi'
+			export default function() {
+				webhook('foo', '%s', `+"%s"+`)
+			}
+		`, url, args)
+	}
+
+	warnings := func(hook *test.Hook) []string {
+		var messages []string
+		for _, entry := range hook.AllEntries() {
+			if entry.Level == logrus.WarnLevel {
+				messages = append(messages, entry.Message)
+			}
+		}
+		return messages
 	}
 
 	postJson := func(opts ...openapitest.PathOptions) runtimetest.Options {
@@ -356,7 +390,7 @@ func TestHandler_Webhook(t *testing.T) {
 						openapitest.NewConfig("3.1.0",
 							openapitest.WithWebhook("foo",
 								openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusOK)),
-								withPathHeaderParam("X-Foo", true),
+								withPathParam(openapi.ParameterHeader, "X-Foo", true),
 							),
 						),
 					),
@@ -380,7 +414,7 @@ func TestHandler_Webhook(t *testing.T) {
 						openapitest.NewConfig("3.1.0",
 							openapitest.WithWebhook("foo",
 								openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusOK)),
-								withPathHeaderParam("X-Foo", true),
+								withPathParam(openapi.ParameterHeader, "X-Foo", true),
 							),
 						),
 					),
@@ -554,7 +588,7 @@ func TestHandler_Webhook(t *testing.T) {
 									openapitest.WithHeaderParam("X-Foo", false),
 									openapitest.WithResponse(http.StatusOK),
 								),
-								withPathHeaderParam("X-Foo", true),
+								withPathParam(openapi.ParameterHeader, "X-Foo", true),
 							),
 						),
 					),
@@ -633,6 +667,295 @@ func TestHandler_Webhook(t *testing.T) {
 				`, url)
 				require.NoError(t, err)
 				require.Equal(t, "/target", received.URL.Path)
+			},
+		},
+		{
+			name:    "query parameter is sent",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(openapitest.WithQueryParam("event", true,
+					openapitest.WithParamSchema(schematest.New("string", schematest.WithEnumValues("created", "updated"))))))
+
+				err := send(e, url, `{ query: { event: 'created' } }`)
+				require.NoError(t, err)
+				require.Equal(t, "event=created", received.URL.RawQuery)
+			},
+		},
+		{
+			name:    "required query parameter missing",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(openapitest.WithQueryParam("event", true)))
+
+				err := send(e, url, `{}`)
+				require.EqualError(t, err, "webhook foo failed: required query parameter event not found")
+				require.Nil(t, received)
+			},
+		},
+		{
+			name:    "query parameter validation error",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(openapitest.WithQueryParam("event", true,
+					openapitest.WithParamSchema(schematest.New("string", schematest.WithEnumValues("created", "updated"))))))
+
+				err := send(e, url, `{ query: { event: 'deleted' } }`)
+				require.ErrorContains(t, err, "webhook foo failed: failed to parse query parameter event: ")
+				require.Nil(t, received)
+			},
+		},
+		{
+			name:    "query values in the URL are kept in order and the parameter is appended",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(openapitest.WithQueryParam("event", true)))
+
+				err := send(e, url+"?source=mokapi", `{ query: { event: 'created' } }`)
+				require.NoError(t, err)
+				require.Equal(t, "source=mokapi&event=created", received.URL.RawQuery)
+			},
+		},
+		{
+			name:    "query parameter replaces the URL value with the same name",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(openapitest.WithQueryParam("event", true)))
+
+				err := send(e, url+"?event=old&source=mokapi", `{ query: { event: 'created' } }`)
+				require.NoError(t, err)
+				require.Equal(t, "source=mokapi&event=created", received.URL.RawQuery)
+			},
+		},
+		{
+			name:    "query array without explode is sent as one value",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(openapitest.WithQueryParam("ids", false,
+					openapitest.WithParamSchema(schematest.New("array", schematest.WithItems("integer"))),
+					openapitest.WithStyle("form"), openapitest.WithExplode(false))))
+
+				err := send(e, url, `{ query: { ids: [1, 2] } }`)
+				require.NoError(t, err)
+				require.Equal(t, "ids=1%2C2", received.URL.RawQuery)
+			},
+		},
+		{
+			name:    "cookie parameters are sent in one header in declaration order",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(
+					openapitest.WithCookieParam("a", false),
+					openapitest.WithCookieParam("b", false),
+				))
+
+				err := send(e, url, `{ cookies: { b: 2, a: 'x' } }`)
+				require.NoError(t, err)
+				require.Equal(t, []string{"a=x; b=2"}, received.Header.Values("Cookie"))
+			},
+		},
+		{
+			name:    "required cookie parameter missing",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(openapitest.WithCookieParam("session", true)))
+
+				err := send(e, url, `{}`)
+				require.EqualError(t, err, "webhook foo failed: required cookie parameter session not found")
+			},
+		},
+		{
+			name:    "cookie parameter validation error",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(openapitest.WithCookieParam("session", true,
+					openapitest.WithParamSchema(schematest.New("integer")))))
+
+				err := send(e, url, `{ cookies: { session: 'abc' } }`)
+				require.ErrorContains(t, err, "webhook foo failed: failed to parse cookie parameter session: ")
+			},
+		},
+		{
+			name:    "path level query and cookie parameters are sent",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(runtimetest.WithHttp(
+					openapitest.NewConfig("3.1.0",
+						openapitest.WithWebhook("foo",
+							openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusOK)),
+							withPathParam(openapi.ParameterQuery, "event", true),
+							withPathParam(openapi.ParameterCookie, "session", true),
+						),
+					),
+				))
+
+				err := send(e, url, `{ query: { event: 'created' }, cookies: { session: 'abc' } }`)
+				require.NoError(t, err)
+				require.Equal(t, "event=created", received.URL.RawQuery)
+				require.Equal(t, "session=abc", received.Header.Get("Cookie"))
+			},
+		},
+		{
+			name:    "path level query and cookie parameters are required",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				pathLevel := func() runtimetest.Options {
+					return runtimetest.WithHttp(
+						openapitest.NewConfig("3.1.0",
+							openapitest.WithWebhook("foo",
+								openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusOK)),
+								withPathParam(openapi.ParameterQuery, "event", true),
+								withPathParam(openapi.ParameterCookie, "session", true),
+							),
+						),
+					)
+				}
+
+				_, e := setup(pathLevel())
+				err := send(e, url, `{ cookies: { session: 'abc' } }`)
+				require.EqualError(t, err, "webhook foo failed: required query parameter event not found")
+
+				_, e = setup(pathLevel())
+				err = send(e, url, `{ query: { event: 'created' } }`)
+				require.EqualError(t, err, "webhook foo failed: required cookie parameter session not found")
+			},
+		},
+		{
+			name:    "query and cookie declared on path and operation are sent once",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(runtimetest.WithHttp(
+					openapitest.NewConfig("3.1.0",
+						openapitest.WithWebhook("foo",
+							openapitest.WithOperation(http.MethodPost,
+								openapitest.WithQueryParam("event", false),
+								openapitest.WithCookieParam("session", false),
+								openapitest.WithResponse(http.StatusOK),
+							),
+							withPathParam(openapi.ParameterQuery, "event", true),
+							withPathParam(openapi.ParameterCookie, "session", true),
+						),
+					),
+				))
+
+				err := send(e, url, `{ query: { event: 'created' }, cookies: { session: 'abc' } }`)
+				require.NoError(t, err)
+				require.Equal(t, "event=created", received.URL.RawQuery)
+				require.Equal(t, []string{"session=abc"}, received.Header.Values("Cookie"))
+			},
+		},
+		{
+			name:    "path parameter is skipped with a warning and the webhook is sent",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				hook := test.NewGlobal()
+				_, e := setup(postWebhook(openapitest.WithOperationParam("id", true)))
+
+				err := send(e, url, `{}`)
+				require.NoError(t, err)
+				require.NotNil(t, received)
+				require.Equal(t, []string{"webhook parameter 'id' in path is not supported and is ignored"}, warnings(hook))
+			},
+		},
+		{
+			name:    "querystring parameter is skipped with a warning",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				hook := test.NewGlobal()
+				_, e := setup(runtimetest.WithHttp(
+					openapitest.NewConfig("3.2.0",
+						openapitest.WithWebhook("foo",
+							openapitest.WithOperation(http.MethodPost,
+								func(o *openapi.Operation) {
+									o.Parameters = append(o.Parameters, &openapi.ParameterRef{Value: &openapi.Parameter{
+										Name: "all", Type: openapi.ParameterQueryString, Required: new(true),
+									}})
+								},
+								openapitest.WithResponse(http.StatusOK)),
+						),
+					),
+				))
+
+				err := send(e, url, `{}`)
+				require.NoError(t, err)
+				require.NotNil(t, received)
+				require.Equal(t, []string{"webhook parameter 'all' in querystring is not supported and is ignored"}, warnings(hook))
+			},
+		},
+		{
+			name:    "undeclared query, cookie and header keys are not sent and warned once each",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				hook := test.NewGlobal()
+				_, e := setup(postWebhook(openapitest.WithQueryParam("event", false)))
+
+				err := send(e, url, `{
+					query: { event: 'created', evnt: 'typo' },
+					cookies: { session: 'abc' },
+					headers: { 'X-Foo': 'bar' }
+				}`)
+				require.NoError(t, err)
+				require.Equal(t, "event=created", received.URL.RawQuery)
+				require.Empty(t, received.Header.Get("Cookie"))
+				require.Empty(t, received.Header.Get("X-Foo"))
+				require.Equal(t, []string{
+					"webhook query parameter 'evnt' is not defined in the spec and is not sent",
+					"webhook cookie parameter 'session' is not defined in the spec and is not sent",
+					"webhook header parameter 'X-Foo' is not defined in the spec and is not sent",
+				}, warnings(hook))
+			},
+		},
+		{
+			name:    "Content-Type in headers gives no warning",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				hook := test.NewGlobal()
+				_, e := setup(postJson())
+
+				err := send(e, url, `{ data: { foo: 'bar' }, headers: { 'Content-Type': 'application/json' } }`)
+				require.NoError(t, err)
+				require.Empty(t, warnings(hook))
+			},
+		},
+		{
+			name:    "body without Content-Type sends the content type of the only request body content",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postJson())
+
+				err := send(e, url, `{ body: '{"foo":"bar"}' }`)
+				require.NoError(t, err)
+				require.Equal(t, "application/json", received.Header.Get("Content-Type"))
+			},
+		},
+		{
+			name:    "body without Content-Type and several request body contents",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(postWebhook(openapitest.WithRequestBody("", true,
+					openapitest.WithRequestContent("application/json"),
+					openapitest.WithRequestContent("text/plain"),
+				)))
+
+				err := send(e, url, `{ body: 'foo' }`)
+				require.EqualError(t, err, "webhook foo failed: multiple request body contents specified: use args.headers to refine")
+				require.Nil(t, received)
+			},
+		},
+		{
+			name:    "webhook of an OpenAPI 3.0 spec can be sent",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(runtimetest.WithHttp(
+					openapitest.NewConfig("3.0.3",
+						openapitest.WithWebhook("foo",
+							openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusOK)),
+						),
+					),
+				))
+
+				err := send(e, url, `{}`)
+				require.NoError(t, err)
+				require.NotNil(t, received)
 			},
 		},
 	}

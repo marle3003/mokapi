@@ -65,6 +65,11 @@
                 "path": "/docs/http/scripting"
               },
               {
+                "label": "Webhooks",
+                "source": "http/webhooks.md",
+                "path": "/docs/http/webhooks"
+              },
+              {
                 "label": "Dashboard",
                 "source": "http/dashboard.md",
                 "path": "/docs/http/dashboard"
@@ -396,6 +401,11 @@
                 "label": "delay",
                 "source": "javascript-api/mokapi/delay.md",
                 "path": "/docs/javascript-api/mokapi/delay"
+              },
+              {
+                "label": "webhook",
+                "source": "javascript-api/mokapi/webhook.md",
+                "path": "/docs/javascript-api/mokapi/webhook"
               },
               {
                 "label": "marshal",

@@ -119,6 +119,108 @@ export function sleep(time: number | string): void;
 export function delay(time: number | string): Promise<void>;
 
 /**
+ * Sends the request of a webhook defined in the `webhooks` section of an OpenAPI specification
+ * (OpenAPI 3.1 or later) to the given URL, validates it against the specification and returns
+ * the response of the receiver. The call blocks until the receiver has answered.
+ * It throws an error if the webhook is unknown, if the arguments don't match the specification
+ * (e.g. a required parameter is missing) or if the receiver answers with a status code the
+ * specification doesn't define.
+ * https://mokapi.io/docs/javascript-api/mokapi/webhook
+ * @param name Name of the webhook in the `webhooks` section.
+ * @param url URL of the receiver. Query values in the URL are kept.
+ * @param args Method, parameters, body and request options.
+ * @returns The response of the receiver.
+ * @example
+ * export default function() {
+ *   on('http', (request, response) => {
+ *     const result = webhook('newPet', 'http://localhost:3000/hooks', {
+ *       query: { event: 'created' },
+ *       cookies: { session: 'abc' },
+ *       headers: { 'X-Signature': 'sig' },
+ *       data: { id: 1 }
+ *     })
+ *     console.log(result.statusCode)
+ *   })
+ * }
+ */
+export function webhook(name: string, url: string, args?: WebhookArgs): WebhookResponse;
+
+/**
+ * Arguments of {@link webhook}. Values of `headers`, `query` and `cookies` are validated
+ * against the parameters of the webhook and serialized with their `style` and `explode`.
+ * Keys the webhook doesn't define are not sent and logged as a warning.
+ */
+export interface WebhookArgs {
+    /**
+     * HTTP method of the operation. Required if the webhook defines more than one operation.
+     * @example
+     * webhook('newPet', url, { method: 'POST' })
+     */
+    method?: string;
+
+    /**
+     * Request body as an object, serialized according to the content type.
+     * Use either `data` or `body`.
+     */
+    data?: any;
+
+    /**
+     * Request body as a string, sent as is. If `headers` has no Content-Type,
+     * the only request body content of the specification is used.
+     */
+    body?: string;
+
+    /** Header parameters and the Content-Type of the request. */
+    headers?: { [name: string]: any };
+
+    /**
+     * Query parameters. A value replaces the value with the same name in the URL.
+     * @example
+     * webhook('newPet', url, { query: { event: 'created', ids: [1, 2] } })
+     */
+    query?: { [name: string]: any };
+
+    /**
+     * Cookie parameters, sent in a single `Cookie` header.
+     * @example
+     * webhook('newPet', url, { cookies: { session: 'abc' } })
+     */
+    cookies?: { [name: string]: any };
+
+    /**
+     * Name of the API that defines the webhook. Required if several APIs define a webhook
+     * with the same name.
+     */
+    api?: string;
+
+    /**
+     * Maximum time to wait for the request to complete. A number is interpreted as
+     * milliseconds.
+     * @default "60s"
+     * @example
+     * webhook('newPet', url, { timeout: '5s' })
+     */
+    timeout?: number | string;
+
+    /**
+     * If set to true, TLS certificate verification is skipped. Default is false.
+     */
+    insecure?: boolean;
+}
+
+/** Response of the receiver of a {@link webhook}. */
+export interface WebhookResponse {
+    /** HTTP status code. */
+    statusCode: number;
+
+    /** Response headers defined in the specification, plus the Content-Type of a response body. */
+    headers: { [name: string]: any };
+
+    /** Response body parsed according to the specification, empty if the response has no body. */
+    data?: any;
+}
+
+/**
  * Specifies the interval of a periodic job.
  * Interval string is a possibly signed sequence of decimal numbers, each with an optional
  * fraction and a unit suffix, such as "300ms", "-1.5h" or "2h45m".

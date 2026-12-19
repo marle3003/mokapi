@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 
+	log "github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v3"
 )
 
@@ -114,6 +115,11 @@ func (c *Config) Validate() (err error) {
 
 	if len(c.Info.Name) == 0 {
 		err = errors.Join(err, errors.New("an openapi title is required"))
+	}
+
+	// a warning only: the webhooks stay usable and an error would skip the whole file
+	if len(c.Webhooks) > 0 && c.OpenApi.IsLower(version.New("3.1")) {
+		log.Warnf("webhooks are not supported in OpenAPI 3.0.x, use 3.1 or later: '%s'", c.Info.Name)
 	}
 
 	if c.Paths != nil {

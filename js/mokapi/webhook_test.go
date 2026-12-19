@@ -84,6 +84,31 @@ func TestModule_Webhook(t *testing.T) {
 			},
 		},
 		{
+			name: "query and cookies reach the host unchanged",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				var args common.WebhookArgs
+				host.WebhookFunc = func(_ string, _ string, a common.WebhookArgs, _ common.HttpClientOptions) (*common.WebhookResponse, error) {
+					args = a
+					return nil, nil
+				}
+				_, err := vm.RunString(`require('mokapi').webhook('foo', 'http://localhost', {
+					query: { s: 'a', n: 1, b: true, arr: [1, 2], obj: { x: 'y' } },
+					cookies: { s: 'a', n: 1, b: true, arr: ['a', 'b'], obj: { x: 'y' } }
+				})`)
+				r.NoError(t, err)
+				r.Equal(t, map[string]any{
+					"s": "a", "n": int64(1), "b": true,
+					"arr": []any{int64(1), int64(2)},
+					"obj": map[string]any{"x": "y"},
+				}, args.Query)
+				r.Equal(t, map[string]any{
+					"s": "a", "n": int64(1), "b": true,
+					"arr": []any{"a", "b"},
+					"obj": map[string]any{"x": "y"},
+				}, args.Cookies)
+			},
+		},
+		{
 			name: "invalid timeout",
 			test: func(t *testing.T, vm *goja.Runtime, _ *enginetest.Host) {
 				_, err := vm.RunString(`require('mokapi').webhook('foo', 'http://localhost', { timeout: 'soon' })`)

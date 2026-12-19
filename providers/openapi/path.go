@@ -511,10 +511,12 @@ func (p *Path) RunWebhook(client common.HttpClient, urlString string, args commo
 
 	r := &http.Request{Method: method, URL: u}
 
-	r.Header, err = parseRequestHeader(args, o)
+	params, err := parseRequestParameters(args, o)
 	if err != nil {
 		return nil, err
 	}
+	r.Header = params.header
+	params.addTo(r)
 
 	var contentType string
 	r.Body, contentType, err = parseRequestBody(args, o)
@@ -584,39 +586,157 @@ func (p *Path) RunWebhook(client common.HttpClient, urlString string, args commo
 	return result, nil
 }
 
-func parseRequestHeader(args common.WebhookArgs, o *Operation) (http.Header, error) {
-	header := http.Header{}
-	// path parameters first: header.Set lets the operation win on the same header
-	var pathParams Parameters
-	if o.Path != nil {
-		pathParams = o.Path.Parameters
-	}
-	for _, refParam := range slices.Concat(pathParams, o.Parameters) {
-		param := refParam.Value
-		if param == nil {
-			continue
-		}
+// requestParameters are the validated and serialized parameters of a webhook request.
+type requestParameters struct {
+	header  http.Header
+	query   []url.Values
+	cookies []string
+}
 
-		if param.Type != ParameterHeader {
-			continue
-		}
+// parseRequestParameters validates the query, cookies and headers of the webhook arguments
+// against the parameters of the operation and its path item and serializes them.
+func parseRequestParameters(args common.WebhookArgs, o *Operation) (*requestParameters, error) {
+	result := &requestParameters{header: http.Header{}}
+	params := operationParameters(o)
 
-		s, ok := args.Headers[param.Name]
+	for _, param := range params {
+		values, ok := webhookArguments(args, param.Type)
 		if !ok {
-			if param.Required != nil && *param.Required {
-				return nil, fmt.Errorf("required header parameter %s not found", param.Name)
+			log.Warnf("webhook parameter '%s' in %s is not supported and is ignored", param.Name, param.Type)
+			continue
+		}
+
+		arg, ok := values[param.Name]
+		if !ok {
+			if param.IsRequired() {
+				return nil, fmt.Errorf("required %s parameter %s not found", param.Type, param.Name)
 			}
 			continue
 		}
 
 		ps := parser.Parser{Schema: schema.ConvertToJsonSchema(param.Schema)}
-		v, err := ps.Parse(s)
+		v, err := ps.Parse(arg)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse header parameter %s: %w", param.Name, err)
+			return nil, fmt.Errorf("failed to parse %s parameter %s: %w", param.Type, param.Name, err)
 		}
-		header.Set(param.Name, fmt.Sprintf("%v", v))
+
+		if err = result.add(param, v); err != nil {
+			return nil, fmt.Errorf("failed to encode %s parameter %s: %w", param.Type, param.Name, err)
+		}
 	}
-	return header, nil
+
+	warnUndeclaredArguments(args, params)
+	return result, nil
+}
+
+func (rp *requestParameters) add(param *Parameter, value any) error {
+	switch param.Type {
+	case ParameterQuery:
+		q, err := encodeQuery(param, value)
+		if err != nil {
+			return err
+		}
+		rp.query = append(rp.query, q)
+	case ParameterCookie:
+		c, err := encodeCookie(param, value)
+		if err != nil {
+			return err
+		}
+		rp.cookies = append(rp.cookies, (&http.Cookie{Name: param.Name, Value: c}).String())
+	case ParameterHeader:
+		rp.header.Set(param.Name, fmt.Sprintf("%v", value))
+	}
+	return nil
+}
+
+// addTo puts query and cookies into the request. A query value replaces the values with the
+// same name already in the URL, all other values of the URL are kept in their order.
+func (rp *requestParameters) addTo(r *http.Request) {
+	replaced := map[string]bool{}
+	for _, values := range rp.query {
+		for name := range values {
+			replaced[name] = true
+		}
+	}
+
+	var parts []string
+	for _, pair := range strings.Split(r.URL.RawQuery, "&") {
+		name, _, _ := strings.Cut(pair, "=")
+		if unescaped, err := url.QueryUnescape(name); pair == "" || (err == nil && replaced[unescaped]) {
+			continue
+		}
+		parts = append(parts, pair)
+	}
+	for _, values := range rp.query {
+		if encoded := values.Encode(); encoded != "" {
+			parts = append(parts, encoded)
+		}
+	}
+	r.URL.RawQuery = strings.Join(parts, "&")
+
+	if len(rp.cookies) > 0 {
+		r.Header.Set("Cookie", strings.Join(rp.cookies, "; "))
+	}
+}
+
+// operationParameters returns the parameters of the path item and the operation in declaration
+// order, the path item first. The operation wins on the same location and name.
+func operationParameters(o *Operation) []*Parameter {
+	var pathParams Parameters
+	if o.Path != nil {
+		pathParams = o.Path.Parameters
+	}
+
+	var result []*Parameter
+	position := map[string]int{}
+	for _, ref := range slices.Concat(pathParams, o.Parameters) {
+		param := ref.Value
+		if param == nil {
+			continue
+		}
+		// header names are case-insensitive
+		key := fmt.Sprintf("%s:%s", param.Type, strings.ToLower(param.Name))
+		if i, ok := position[key]; ok {
+			result[i] = param
+			continue
+		}
+		position[key] = len(result)
+		result = append(result, param)
+	}
+	return result
+}
+
+// webhookArguments returns the script arguments that carry the values of parameters in the
+// given location. The location is not supported for webhooks if ok is false.
+func webhookArguments(args common.WebhookArgs, in Location) (values map[string]any, ok bool) {
+	switch in {
+	case ParameterQuery:
+		return args.Query, true
+	case ParameterCookie:
+		return args.Cookies, true
+	case ParameterHeader:
+		return args.Headers, true
+	}
+	return nil, false
+}
+
+// warnUndeclaredArguments logs every key of query, cookies and headers that no parameter
+// declares, because it is not sent. Content-Type is handled by the request body.
+func warnUndeclaredArguments(args common.WebhookArgs, params []*Parameter) {
+	for _, in := range []Location{ParameterQuery, ParameterCookie, ParameterHeader} {
+		values, _ := webhookArguments(args, in)
+		for _, name := range slices.Sorted(maps.Keys(values)) {
+			if in == ParameterHeader && strings.EqualFold(name, "Content-Type") {
+				continue
+			}
+			declared := slices.ContainsFunc(params, func(p *Parameter) bool {
+				return p.Type == in && p.Name == name
+			})
+			if !declared {
+				log.Warnf("webhook %s parameter '%s' is not defined in the spec and is not sent", in, name)
+			}
+		}
+	}
 }
 
 // parseRequestBody returns the request body and the content type it is sent with.
@@ -629,7 +749,7 @@ func parseRequestBody(args common.WebhookArgs, o *Operation) (io.ReadCloser, str
 		return nil, "", fmt.Errorf("request body is required")
 	}
 
-	ct, err := getContentType(args.Headers)
+	ct, err := requestContentType(args, rb)
 	if err != nil {
 		return nil, "", err
 	}
@@ -638,17 +758,6 @@ func parseRequestBody(args common.WebhookArgs, o *Operation) (io.ReadCloser, str
 		return io.NopCloser(bytes.NewReader([]byte(args.Body))), ct, nil
 	}
 
-	if ct == "" {
-		values := slices.Collect(maps.Keys(rb.Content))
-		switch len(values) {
-		case 0:
-			return nil, "", fmt.Errorf("request body content is not specified")
-		case 1:
-			ct = values[0]
-		default:
-			return nil, "", fmt.Errorf("multiple request body contents specified: use args.headers to refine")
-		}
-	}
 	contentType := media.ParseContentType(ct)
 	c := rb.GetMedia(contentType)
 	if c == nil {
@@ -659,4 +768,23 @@ func parseRequestBody(args common.WebhookArgs, o *Operation) (io.ReadCloser, str
 		return nil, "", err
 	}
 	return io.NopCloser(bytes.NewReader([]byte(b))), ct, nil
+}
+
+// requestContentType returns the Content-Type of the arguments or, if there is none, the only
+// content of the request body.
+func requestContentType(args common.WebhookArgs, rb *RequestBody) (string, error) {
+	ct, err := getContentType(args.Headers)
+	if err != nil || ct != "" {
+		return ct, err
+	}
+
+	values := slices.Collect(maps.Keys(rb.Content))
+	switch len(values) {
+	case 0:
+		return "", fmt.Errorf("request body content is not specified")
+	case 1:
+		return values[0], nil
+	default:
+		return "", fmt.Errorf("multiple request body contents specified: use args.headers to refine")
+	}
 }

@@ -1,0 +1,50 @@
+openapi: 3.1.0
+info:
+  title: Petstore
+  version: 1.0.0
+servers:
+  - url: http://localhost:__HTTP__
+paths:
+  /pets:
+    post:
+      responses:
+        '200':
+          description: The pet was added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  webhookStatus:
+                    type: integer
+webhooks:
+  newPet:
+    post:
+      parameters:
+        - name: event
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [created, updated]
+        - name: session
+          in: cookie
+          schema:
+            type: string
+        - name: X-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: integer
+      responses:
+        '202':
+          description: received

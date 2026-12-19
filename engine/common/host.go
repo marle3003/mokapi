@@ -362,6 +362,8 @@ type WebhookArgs struct {
 	Data    any            `json:"data"`
 	Body    string         `json:"body"`
 	Headers map[string]any `json:"headers"`
+	Query   map[string]any `json:"query"`
+	Cookies map[string]any `json:"cookies"`
 	Api     string         `json:"api"`
 }
 

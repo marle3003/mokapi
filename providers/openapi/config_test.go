@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
@@ -1338,3 +1340,59 @@ components:
       in: header
 
 `
+
+func TestConfig_Validate_WebhooksVersion(t *testing.T) {
+	testcases := []struct {
+		name     string
+		data     string
+		warnings []string
+	}{
+		{
+			name: "3.0 with webhooks",
+			data: `
+openapi: 3.0.3
+info:
+  title: Petstore
+webhooks:
+  newPet: {}
+`,
+			warnings: []string{"webhooks are not supported in OpenAPI 3.0.x, use 3.1 or later: 'Petstore'"},
+		},
+		{
+			name: "3.1 with webhooks",
+			data: `
+openapi: 3.1.0
+info:
+  title: Petstore
+webhooks:
+  newPet: {}
+`,
+		},
+		{
+			name: "3.0 without webhooks",
+			data: `
+openapi: 3.0.3
+info:
+  title: Petstore
+`,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			hook := test.NewGlobal()
+			c := &openapi.Config{}
+			require.NoError(t, yaml.Unmarshal([]byte(tc.data), c))
+
+			require.NoError(t, c.Validate())
+
+			var warnings []string
+			for _, entry := range hook.AllEntries() {
+				if entry.Level == logrus.WarnLevel {
+					warnings = append(warnings, entry.Message)
+				}
+			}
+			require.Equal(t, tc.warnings, warnings)
+		})
+	}
+}
