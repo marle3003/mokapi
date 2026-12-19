@@ -31,7 +31,13 @@ func (v *Version) IsEqual(v2 Version) bool {
 }
 
 func (v *Version) IsLower(v2 Version) bool {
-	return v.Major < v2.Major || v.Minor < v2.Minor || v.Patch < v2.Patch
+	if v.Major != v2.Major {
+		return v.Major < v2.Major
+	}
+	if v.Minor != v2.Minor {
+		return v.Minor < v2.Minor
+	}
+	return v.Patch < v2.Patch
 }
 
 // IsSupported reports whether v has the same major and minor version as one of versions.

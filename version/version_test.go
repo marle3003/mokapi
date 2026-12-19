@@ -84,6 +84,25 @@ func TestVersion(t *testing.T) {
 			},
 		},
 		{
+			name: "IsLower compares major before minor before patch",
+			s:    "2.0.0",
+			test: func(t *testing.T, v Version) {
+				v150, v119, v120, v110, v111 := New("1.5.0"), New("1.1.9"), New("1.2.0"), New("1.1.0"), New("1.1.1")
+				require.False(t, v.IsLower(v150))
+				require.True(t, v150.IsLower(v))
+				require.False(t, v120.IsLower(v119))
+				require.True(t, v119.IsLower(v120))
+				require.True(t, v110.IsLower(v111))
+			},
+		},
+		{
+			name: "IsLower equal versions are not lower",
+			s:    "2.0.0",
+			test: func(t *testing.T, v Version) {
+				require.False(t, v.IsLower(New("2.0.0")))
+			},
+		},
+		{
 			name: "IsSupported",
 			s:    "1.1.0",
 			test: func(t *testing.T, v Version) {
