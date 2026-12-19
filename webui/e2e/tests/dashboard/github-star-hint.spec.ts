@@ -26,8 +26,27 @@ async function storeHint(page: Page, value: string) {
     }, [storageKey, value])
 }
 
+// Indented, so it differs from what the dashboard writes (compact JSON). That makes the moment visible
+// in which the dashboard has processed the day, even when its content stays the same.
 async function storeDays(page: Page, days: string[], dismissed = false) {
-    await storeHint(page, JSON.stringify({ days, dismissed }))
+    await storeHint(page, JSON.stringify({ days, dismissed }, null, 1))
+}
+
+function storedHint(page: Page) {
+    return page.evaluate(key => localStorage.getItem(key), storageKey)
+}
+
+async function makeStoredHintIndented(page: Page) {
+    await page.evaluate(key => {
+        localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)!), null, 1))
+    }, storageKey)
+}
+
+// The toast is rendered from the stored state. Checking that no toast exists is only meaningful once the
+// dashboard has recorded the day, otherwise a toast that appears a moment later goes unnoticed.
+async function expectDayRecorded(page: Page) {
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+    await expect.poll(() => storedHint(page)).toMatch(/^\{"days":\[[^\]]*\],"dismissed":(true|false)\}$/)
 }
 
 test.describe('GitHub star hint', () => {
@@ -39,16 +58,16 @@ test.describe('GitHub star hint', () => {
     test('is not shown on the first day', async ({ page, dashboard }) => {
         await dashboard.open()
 
-        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expectDayRecorded(page)
         await expect(page.getByText(message)).toHaveCount(0)
-        expect(JSON.parse(await page.evaluate(key => localStorage.getItem(key)!, storageKey)).days).toEqual([today])
+        expect(JSON.parse((await storedHint(page))!).days).toEqual([today])
     })
 
     test('is not shown on the second day', async ({ page, dashboard }) => {
         await storeDays(page, earlierDays.slice(0, 1))
         await dashboard.open()
 
-        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expectDayRecorded(page)
         await expect(page.getByText(message)).toHaveCount(0)
     })
 
@@ -66,7 +85,7 @@ test.describe('GitHub star hint', () => {
         await storeDays(page, [earlierDays[0], today])
         await dashboard.open()
 
-        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expectDayRecorded(page)
         await expect(page.getByText(message)).toHaveCount(0)
     })
 
@@ -87,9 +106,10 @@ test.describe('GitHub star hint', () => {
         await page.getByRole('button', { name: 'Dismiss' }).click()
         await expect(page.getByText(message)).toHaveCount(0)
 
+        await makeStoredHintIndented(page)
         await page.reload()
 
-        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expectDayRecorded(page)
         await expect(page.getByText(message)).toHaveCount(0)
     })
 
@@ -109,9 +129,10 @@ test.describe('GitHub star hint', () => {
         await expect.poll(() => requested).toContain(repository)
         await expect(page.getByText(message)).toHaveCount(0)
 
+        await makeStoredHintIndented(page)
         await page.reload()
 
-        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expectDayRecorded(page)
         await expect(page.getByText(message)).toHaveCount(0)
     })
 
@@ -136,7 +157,7 @@ test.describe('GitHub star hint', () => {
         await storeHint(page, '{not json')
         await dashboard.open()
 
-        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expectDayRecorded(page)
         await expect(page.getByText(message)).toHaveCount(0)
         expect(errors).toEqual([])
     })
