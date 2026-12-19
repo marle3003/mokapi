@@ -68,6 +68,22 @@ export const dashboard: Dashboard = {
         return {operations, isLoading, close: response.close} 
     },
 
+    getHttpWebhooks(serviceName: string, name: string, method?: string) {
+        const params = new URLSearchParams({ name })
+        if (method) {
+            params.append('method', method)
+        }
+        const response = useFetch(`/api/services/http/${serviceName}/webhooks?${params}`)
+        const operations = ref<HttpOperation[] | null>(null)
+        const isLoading = ref<boolean>(true)
+
+        watchEffect(() => {
+            operations.value = response.data ? response.data : null
+            isLoading.value = response.isLoading
+        })
+        return {operations, isLoading, close: response.close}
+    },
+
     getKafkaChannel(serviceName: string, channelName: string) {
         const response = useFetch(`/api/services/kafka/${serviceName}/channels/${channelName}`)
         const channel = ref<KafkaChannel | null>(null)
@@ -144,6 +160,9 @@ export const dashboard: Dashboard = {
                 }
                 if (query.http.clientIP) {
                     params.append('http[clientIP]', query.http.clientIP)
+                }
+                if (query.http.webhook !== undefined) {
+                    params.append('http[webhook]', String(query.http.webhook))
                 }
             }
             if (query.page !== undefined) {

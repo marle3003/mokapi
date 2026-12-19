@@ -14,6 +14,7 @@ export async function collectDashboard() {
     metrics: { path: '/api/metrics?q=app', loader: loadJson },
     'service_Swagger Petstore': { path: '/api/services/http/Swagger%20Petstore', loader: loadJson },
     'service_Swagger Petstore_operations': { path: '/api/services/http/Swagger%20Petstore/operations', loader: loadJson },
+    'service_Swagger Petstore_webhook_newUser': { path: '/api/services/http/Swagger%20Petstore/webhooks?name=newUser', loader: loadJson },
     'service_Swagger Petstore_bruno': { path: '/api/services/http/Swagger%20Petstore/bruno.yaml', loader: load },
     
     'service_Kafka Order Service API': { path: '/api/services/kafka/Kafka%20Order%20Service%20API', loader: loadJson },

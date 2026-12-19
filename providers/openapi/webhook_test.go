@@ -12,6 +12,7 @@ import (
 	"mokapi/runtime/runtimetest"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -991,8 +992,211 @@ func TestPath_RunWebhook_DoesNotModifyOperationParameters(t *testing.T) {
 	p.Parameters = openapi.Parameters{{Value: &openapi.Parameter{Name: "X-Foo", Type: openapi.ParameterHeader}}}
 	op.Path = p
 
-	_, err := p.RunWebhook(&http.Client{}, s.URL, common.WebhookArgs{})
+	_, _, err := p.RunWebhook(&http.Client{}, s.URL, common.WebhookArgs{})
 
 	require.NoError(t, err)
 	require.Nil(t, params[:1][0], "backing array of operation parameters was overwritten")
+}
+
+func TestPath_RunWebhook_Log(t *testing.T) {
+	jsonBody := openapitest.WithRequestBody("", true, openapitest.WithRequestContent("application/json",
+		openapitest.WithSchema(schematest.New("object", schematest.WithProperty("id", schematest.New("integer")))),
+	))
+	respondJson := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Foo", "bar")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}
+
+	testcases := []struct {
+		name    string
+		handler http.HandlerFunc
+		client  *http.Client
+		path    *openapi.Path
+		url     func(serverUrl string) string
+		args    common.WebhookArgs
+		test    func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error)
+	}{
+		{
+			name:    "request and response are logged",
+			handler: respondJson,
+			path: openapitest.NewPath(openapitest.WithOperation(http.MethodPost,
+				openapitest.WithOperationInfo("", "", "", true),
+				openapitest.WithQueryParam("event", true),
+				openapitest.WithCookieParam("session", false),
+				openapitest.WithHeaderParam("X-Signature", true),
+				jsonBody,
+				openapitest.WithResponse(http.StatusAccepted, openapitest.WithContent("application/json",
+					openapitest.WithSchema(schematest.New("object", schematest.WithProperty("ok", schematest.New("boolean")))),
+				)),
+			)),
+			url: func(u string) string { return u + "/hooks?source=mokapi" },
+			args: common.WebhookArgs{
+				Query:   map[string]any{"event": "created"},
+				Cookies: map[string]any{"session": "abc"},
+				Headers: map[string]any{"X-Signature": "sig"},
+				Data:    map[string]any{"id": 1},
+			},
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.NoError(t, err)
+				require.Equal(t, http.StatusAccepted, res.StatusCode)
+				require.NotNil(t, l)
+				require.Equal(t, http.MethodPost, l.Request.Method)
+				require.True(t, strings.HasSuffix(l.Request.Url, "/hooks?source=mokapi&event=created"), l.Request.Url)
+				require.Equal(t, "application/json", l.Request.ContentType)
+				require.JSONEq(t, `{"id":1}`, l.Request.Body)
+				require.True(t, l.Deprecated)
+				require.Len(t, l.Request.Parameters, 3)
+				params := map[string]openapi.HttpParameter{}
+				for _, p := range l.Request.Parameters {
+					params[p.Type+":"+p.Name] = p
+				}
+				require.Equal(t, `"created"`, params["query:event"].Value)
+				require.Equal(t, "event=created", *params["query:event"].Raw)
+				require.Equal(t, `"abc"`, params["cookie:session"].Value)
+				require.Equal(t, "abc", *params["cookie:session"].Raw)
+				require.Equal(t, `"sig"`, params["header:X-Signature"].Value)
+				require.Equal(t, "sig", *params["header:X-Signature"].Raw)
+
+				require.Equal(t, http.StatusAccepted, l.Response.StatusCode)
+				require.Equal(t, `{"ok":true}`, l.Response.Body)
+				require.Equal(t, len(`{"ok":true}`), l.Response.Size)
+				require.Equal(t, "bar", l.Response.Headers["X-Foo"])
+				require.Equal(t, "application/json", l.Response.Headers["Content-Type"])
+				require.GreaterOrEqual(t, l.Duration, int64(0))
+				require.Empty(t, l.Error)
+			},
+		},
+		{
+			name: "receiver not reachable",
+			path: openapitest.NewPath(openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusOK))),
+			url:  func(string) string { return "http://127.0.0.1:1/hooks" },
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.Error(t, err)
+				require.Nil(t, res)
+				require.NotNil(t, l)
+				require.Equal(t, http.MethodPost, l.Request.Method)
+				require.Equal(t, "http://127.0.0.1:1/hooks", l.Request.Url)
+				require.Nil(t, l.Response)
+				require.Contains(t, l.Error, "connection refused")
+			},
+		},
+		{
+			name: "receiver does not answer in time",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				<-r.Context().Done()
+			},
+			client: &http.Client{Timeout: 50 * time.Millisecond},
+			path:   openapitest.NewPath(openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusOK))),
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.Error(t, err)
+				require.NotNil(t, l)
+				require.Nil(t, l.Response)
+				require.Contains(t, l.Error, "Client.Timeout")
+			},
+		},
+		{
+			name: "status without response definition",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusTeapot)
+			},
+			path: openapitest.NewPath(openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusOK))),
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.EqualError(t, err, "no response for '418' specified")
+				require.Nil(t, res)
+				require.NotNil(t, l)
+				require.Equal(t, http.StatusTeapot, l.Response.StatusCode)
+				require.Equal(t, "no response for '418' specified", l.Error)
+			},
+		},
+		{
+			name: "response content does not match the spec",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/plain")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte("hello"))
+			},
+			path: openapitest.NewPath(openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusOK,
+				openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("object")))))),
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.Error(t, err)
+				require.NotNil(t, l)
+				require.Equal(t, http.StatusOK, l.Response.StatusCode)
+				require.Equal(t, "hello", l.Response.Body)
+				require.Equal(t, err.Error(), l.Error)
+				require.Contains(t, l.Error, "text/plain")
+			},
+		},
+		{
+			name: "no operations",
+			path: openapitest.NewPath(),
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.EqualError(t, err, "no operations specified")
+				require.Nil(t, l)
+			},
+		},
+		{
+			name: "ambiguous method",
+			path: openapitest.NewPath(
+				openapitest.WithOperation(http.MethodGet),
+				openapitest.WithOperation(http.MethodPost),
+			),
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.EqualError(t, err, "multiple operations specified: use args.method to refine")
+				require.Nil(t, l)
+			},
+		},
+		{
+			name: "method not found",
+			path: openapitest.NewPath(openapitest.WithOperation(http.MethodPost)),
+			args: common.WebhookArgs{Method: "put"},
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.EqualError(t, err, "method put not found")
+				require.Nil(t, l)
+			},
+		},
+		{
+			name: "required parameter missing",
+			path: openapitest.NewPath(openapitest.WithOperation(http.MethodPost,
+				openapitest.WithQueryParam("event", true))),
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.EqualError(t, err, "required query parameter event not found")
+				require.Nil(t, l)
+			},
+		},
+		{
+			name: "request body does not match the spec",
+			path: openapitest.NewPath(openapitest.WithOperation(http.MethodPost, jsonBody,
+				openapitest.WithResponse(http.StatusOK))),
+			args: common.WebhookArgs{Data: map[string]any{"id": "not a number"}},
+			test: func(t *testing.T, res *common.WebhookResponse, l *openapi.HttpLog, err error) {
+				require.Error(t, err)
+				require.Nil(t, l)
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := tc.handler
+			if handler == nil {
+				handler = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }
+			}
+			s := httptest.NewServer(handler)
+			defer s.Close()
+
+			client := tc.client
+			if client == nil {
+				client = &http.Client{}
+			}
+			urlOf := tc.url
+			if urlOf == nil {
+				urlOf = func(u string) string { return u }
+			}
+
+			res, l, err := tc.path.RunWebhook(client, urlOf(s.URL), tc.args)
+			tc.test(t, res, l, err)
+		})
+	}
 }

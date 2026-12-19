@@ -1,5 +1,20 @@
 import http from 'http-status-codes'
 
+// The order in which methods are listed: reading methods first, the rest as in the OpenAPI spec
+export function operationOrderValue(operation: { method: string }): number {
+    switch (operation.method.toLowerCase()) {
+        case 'get': return 0
+        case 'post': return 1
+        case 'put': return 2
+        case 'patch': return 3
+        case 'delete': return 4
+        case 'head': return 5
+        case 'options': return 6
+        case 'trace': return 7
+        default: return 20
+    }
+}
+
 export function usePrettyHttp() {
     function formatStatusCode(statusCode: string): string {
         if (statusCode === 'default') {

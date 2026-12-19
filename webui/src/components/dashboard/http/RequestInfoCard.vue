@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { type PropType, computed } from 'vue'
+import { type PropType, computed, ref, watch } from 'vue'
 import { usePrettyBytes } from '@/composables/usePrettyBytes'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyHttp } from '@/composables/http'
 import { useRoute } from 'vue-router';
-import { httpOperationRoute, httpServiceRoute } from '@/composables/breadcrumb';
+import { configLabel, httpOperationRoute, httpServiceRoute, httpWebhookRoute } from '@/composables/breadcrumb';
+import { getRouteName, useDashboard } from '@/composables/dashboard'
 
 const prop = defineProps({
     event: { type: Object as PropType<ServiceEvent>, required: true },
@@ -16,6 +17,28 @@ const {formatStatusCode, getClassByStatusCode} = usePrettyHttp()
 const eventData = computed(() => <HttpEventData>prop.event.data)
 const route = useRoute()
 
+const isWebhook = computed(() => !!prop.event.traits.webhook)
+
+// the file name of the script that sent the webhook, the id of its config until it is loaded
+const { dashboard } = useDashboard()
+const scriptLabel = ref<string>()
+watch(() => eventData.value.script, (id, _, onCleanup) => {
+    scriptLabel.value = undefined
+    if (!id) {
+        return
+    }
+    const { config, close } = dashboard.value.getConfig(id)
+    const stop = watch(config, c => { scriptLabel.value = c ? configLabel(c.url) : undefined }, { immediate: true })
+    onCleanup(() => { stop(); close() })
+}, { immediate: true })
+
+const webhookRoute = computed(() => {
+    const { name, webhook, method } = prop.event.traits
+    if (!webhook || !method) {
+        return undefined
+    }
+    return httpWebhookRoute(name, webhook, method)
+})
 const operationRoute = computed(() => {
     const { name, path, method } = prop.event.traits
     if (!path || !method) {
@@ -24,7 +47,7 @@ const operationRoute = computed(() => {
     return httpOperationRoute(name, path, method)
 })
 const apiRoute = computed(() => {
-    if (!prop.event.traits.name) {
+    if (isWebhook.value || !prop.event.traits.name) {
         return undefined
     }
     return { ...httpServiceRoute(prop.event.traits.name), query: { refresh: route.query.refresh } }
@@ -46,6 +69,18 @@ const apiRoute = computed(() => {
                     <p>{{ format(event.time) }}</p>
                 </div>
             </div>
+            <div class="row mb-2" v-if="webhookRoute || eventData.script">
+                <div class="col-8 full-width" v-if="webhookRoute">
+                    <p class="label">Webhook</p>
+                    <router-link :to="webhookRoute">
+                        <span class="badge operation" :class="event.traits.method.toLowerCase()">{{ event.traits.method }}</span> <span class="break-anywhere">{{ event.traits.webhook }}</span>
+                    </router-link>
+                </div>
+                <div class="col" v-if="eventData.script">
+                    <p class="label">Script</p>
+                    <router-link :to="{ name: getRouteName('config').value, params: { id: eventData.script } }" class="text-truncate">{{ scriptLabel ?? eventData.script }}</router-link>
+                </div>
+            </div>
             <div class="row mb-2" v-if="operationRoute || apiRoute">
                 <div class="col-8 full-width" v-if="operationRoute">
                     <p class="label">Operation</p>
@@ -59,7 +94,7 @@ const apiRoute = computed(() => {
                 </div>
             </div>
             <div class="row mb-2">
-                <div class="col-2">
+                <div v-if="eventData.response" class="col-2">
                     <p class="label">Status</p>
                     <p>
                         <span class="badge status-code" :class="getClassByStatusCode(eventData.response.statusCode.toString())">
@@ -67,7 +102,11 @@ const apiRoute = computed(() => {
                         </span>
                     </p>
                 </div>
-                <div class="col-1">
+                <div v-else class="col-2">
+                    <p class="label">Status</p>
+                    <p class="text-danger">failed</p>
+                </div>
+                <div v-if="eventData.response" class="col-1">
                     <p class="label">Size</p>
                     <p>{{ formatBytes(eventData.response.size) }}</p>
                 </div>
@@ -75,9 +114,15 @@ const apiRoute = computed(() => {
                     <p class="label">Duration</p>
                     <p>{{ duration(eventData.duration) }}</p>
                 </div>
-                <div class="col-2">
+                <div class="col-2" v-if="!isWebhook">
                     <p class="label">Client IP</p>
                     <p>{{ eventData.clientIP }}</p>
+                </div>
+            </div>
+            <div class="row mb-2" v-if="eventData.error">
+                <div class="col">
+                    <p class="label">Error</p>
+                    <p class="text-danger break-anywhere" data-testid="error">{{ eventData.error }}</p>
                 </div>
             </div>
             <div class="row" v-if="eventData.deprecated">

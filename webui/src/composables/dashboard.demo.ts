@@ -93,6 +93,22 @@ export function useDemoDashboard() {
             return { operations, isLoading, close: () => {} }
         },
 
+        // like the Kafka channels, every webhook is recorded under its own key
+        getHttpWebhooks(serviceName: string, name: string, method?: string) {
+            const operations = ref<HttpOperation[] | null>(null)
+            const isLoading = ref<boolean>(true)
+
+            watchEffect(() => {
+                if (!db.data) {
+                    return
+                }
+                const result = db.data['service_' + serviceName + '_webhook_' + name]
+                operations.value = result?.filter((op: HttpOperation) => !method || op.method.toLowerCase() === method.toLowerCase()) || []
+                isLoading.value = db.isLoading
+            })
+            return { operations, isLoading, close: () => {} }
+        },
+
         getKafkaChannel(serviceName: string, topicName: string) {
             const channel = ref<KafkaChannel | null>(null)
             const isLoading = ref<boolean>(true)

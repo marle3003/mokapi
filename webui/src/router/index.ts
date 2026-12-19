@@ -100,10 +100,23 @@ function createDashboardRoute(mode: 'live' | 'demo'): RouteRecordRaw {
             }
           },
           {
-            path: 'services/:service/:endpoint(.*)*',
+            path: 'services/:service/paths/:endpoint(.*)*',
             name: getRouteName('httpEndpoint'),
             component: dashboardView,
             meta: { service: 'http', title: ({ params }: MatcherLocation) => `Dashboard - HTTP Endpoint – ${params.service}/${params.endpoint}` }
+          },
+          {
+            path: 'services/:service/webhooks/:webhook/:method',
+            name: getRouteName('httpWebhook'),
+            component: dashboardView,
+            meta: { service: 'http', title: ({ params }: MatcherLocation) => `Dashboard - HTTP Webhook – ${params.service}/${params.webhook} ${params.method}` }
+          },
+          {
+            // links from before paths moved below /paths (Storybook addon, docs, bookmarks, pins);
+            // /paths/... and /webhooks/... are static segments and win over this catch-all
+            path: 'services/:service/:endpoint(.*)*',
+            name: getRouteName('httpEndpointLegacy'),
+            redirect: to => ({ name: getRouteName('httpEndpoint'), params: to.params, query: to.query, hash: to.hash })
           }
         ]
       },

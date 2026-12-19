@@ -2,14 +2,17 @@ package acceptance
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mokapi/config/static"
+	"mokapi/runtime/metrics"
 	"mokapi/try"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -104,4 +107,88 @@ func (suite *WebhookSuite) TestScriptSendsWebhookAfterRequest() {
 	suite.Equal("sig", got.signature)
 	suite.Equal("application/json", got.contentType)
 	suite.JSONEq(`{"id": 1}`, got.body)
+}
+
+// TestWebhookCallIsLoggedAsEvent verifies that a webhook sent by the script is shown in the
+// dashboard: the API lists the webhook and the call is an event with the script that sent it.
+func (suite *WebhookSuite) TestWebhookCallIsLoggedAsEvent() {
+	t := suite.T()
+	eventsUrl := fmt.Sprintf("http://127.0.0.1:%d/api/events?traits[namespace]=http&traits[webhook]=newPet", suite.cfg.Api.Port)
+	before := suite.webhookEvents(eventsUrl).Total
+
+	try.Request(t, http.MethodPost, suite.baseUrl+"/pets", nil, nil, try.HasStatusCode(http.StatusOK))
+	<-suite.received
+
+	var page webhookEventPage
+	try.WaitFor(t, func() bool {
+		page = suite.webhookEvents(eventsUrl)
+		return page.Total == before+1
+	})
+	e := page.Items[0]
+	suite.Equal("Petstore", e.Traits["name"])
+	suite.Equal("newPet", e.Traits["webhook"])
+	suite.Equal("POST", e.Traits["method"])
+	suite.Contains(e.Data.Request.Url, "/hooks?source=mokapi&event=created")
+	suite.Equal(http.StatusAccepted, e.Data.Response.StatusCode)
+	// like the script of a Kafka message, the event refers to the config of the script by its id
+	try.GetRequest(t, fmt.Sprintf("http://127.0.0.1:%d/api/configs/%s", suite.cfg.Api.Port, e.Data.Script), nil,
+		try.HasStatusCode(http.StatusOK),
+		try.AssertBody(func(t *testing.T, body string) {
+			var c struct {
+				Url string `json:"url"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(body), &c))
+			require.True(t, strings.HasSuffix(c.Url, "script.js"), c.Url)
+		}))
+
+	try.GetRequest(t, fmt.Sprintf("http://127.0.0.1:%d/api/services/http/Petstore", suite.cfg.Api.Port), nil,
+		try.HasStatusCode(http.StatusOK),
+		try.AssertBody(func(t *testing.T, body string) {
+			var info struct {
+				Webhooks []struct {
+					Name string `json:"name"`
+				} `json:"webhooks"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(body), &info))
+			require.Len(t, info.Webhooks, 1)
+			require.Equal(t, "newPet", info.Webhooks[0].Name)
+		}))
+}
+
+// TestWebhookCallIsNotCountedAsRequest verifies that the HTTP request metrics count the incoming
+// request to /pets but not the webhook the script sends because of it.
+func (suite *WebhookSuite) TestWebhookCallIsNotCountedAsRequest() {
+	requests := suite.cmd.App.Monitor.Http.RequestCounter
+	before := requests.Sum(metrics.NewQuery())
+
+	try.Request(suite.T(), http.MethodPost, suite.baseUrl+"/pets", nil, nil, try.HasStatusCode(http.StatusOK))
+	<-suite.received
+
+	suite.Equal(before+1, requests.Sum(metrics.NewQuery()))
+}
+
+type webhookEventPage struct {
+	Total int `json:"total"`
+	Items []struct {
+		Traits map[string]string `json:"traits"`
+		Data   struct {
+			Request struct {
+				Url string `json:"url"`
+			} `json:"request"`
+			Response struct {
+				StatusCode int `json:"statusCode"`
+			} `json:"response"`
+			Script string `json:"script"`
+		} `json:"data"`
+	} `json:"items"`
+}
+
+func (suite *WebhookSuite) webhookEvents(url string) webhookEventPage {
+	suite.T().Helper()
+	res, err := http.Get(url)
+	suite.Require().NoError(err)
+	defer func() { _ = res.Body.Close() }()
+	var page webhookEventPage
+	suite.Require().NoError(json.NewDecoder(res.Body).Decode(&page))
+	return page
 }

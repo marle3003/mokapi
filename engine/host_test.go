@@ -2,10 +2,17 @@ package engine
 
 import (
 	"mokapi/config/dynamic"
+	"mokapi/config/dynamic/dynamictest"
+	"mokapi/config/static"
 	"mokapi/engine/common"
+	"mokapi/providers/openapi"
+	"mokapi/providers/openapi/openapitest"
 	mokapiruntime "mokapi/runtime"
 	"mokapi/runtime/events"
+	"mokapi/runtime/metrics"
 	"mokapi/runtime/monitor"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"runtime"
 	"testing"
@@ -388,4 +395,119 @@ func TestScriptHost_JobRunWithoutStoredEvent(t *testing.T) {
 	r.NotNil(t, info[0].LastRun)
 	r.Empty(t, info[0].LastRun.EventId)
 	r.False(t, info[0].LastRun.Time.Before(before), "lastRun.Time must be the time of the run, got %v", info[0].LastRun.Time)
+}
+
+func TestScriptHost_Webhook(t *testing.T) {
+	newApp := func() *mokapiruntime.App {
+		app := mokapiruntime.New(&static.Config{}, &dynamictest.Reader{})
+		app.Http.Add(dynamictest.NewConfig(openapitest.NewConfig("3.1.0",
+			openapitest.WithInfo("Petstore", "", ""),
+			openapitest.WithWebhook("newPet",
+				openapitest.WithOperation(http.MethodPost, openapitest.WithResponse(http.StatusAccepted)),
+			),
+			openapitest.WithWebhook("needsHeader",
+				openapitest.WithOperation(http.MethodPost,
+					openapitest.WithHeaderParam("X-Signature", true),
+					openapitest.WithResponse(http.StatusOK),
+				),
+			),
+		), dynamictest.WithInfo(dynamictest.NewConfigInfo(dynamictest.WithUrl("petstore.yml")))))
+		return app
+	}
+	newHost := func(app *mokapiruntime.App) *scriptHost {
+		sh := newTestHost(nil)
+		sh.engine = &Engine{app: app}
+		sh.sm = app.Events
+		return sh
+	}
+	receiver := func(t *testing.T, status int) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	webhookEvents := func(app *mokapiruntime.App) []events.Event {
+		return app.Events.GetEvents(events.NewTraits().WithNamespace("http").WithName("Petstore"))
+	}
+
+	t.Run("sent webhook is pushed with traits and script", func(t *testing.T) {
+		app := newApp()
+		sh := newHost(app)
+
+		res, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{})
+
+		r.NoError(t, err)
+		r.Equal(t, http.StatusAccepted, res.StatusCode)
+		evts := webhookEvents(app)
+		r.Len(t, evts, 1)
+		r.Equal(t, events.Traits{"namespace": "http", "name": "Petstore", "webhook": "newPet", "method": "POST"}, evts[0].Traits)
+		l := evts[0].Data.(*openapi.HttpLog)
+		r.Equal(t, "Petstore", l.Api)
+		r.Equal(t, sh.file.Info.Key(), l.Script)
+		r.Equal(t, http.StatusAccepted, l.Response.StatusCode)
+		r.Empty(t, l.Error)
+	})
+
+	t.Run("lower case method is a trait in upper case", func(t *testing.T) {
+		app := newApp()
+		sh := newHost(app)
+
+		_, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{Method: "post"}, common.HttpClientOptions{})
+
+		r.NoError(t, err)
+		r.Equal(t, "POST", webhookEvents(app)[0].Traits.Get("method"))
+	})
+
+	t.Run("failure after sending is pushed with error", func(t *testing.T) {
+		app := newApp()
+		sh := newHost(app)
+
+		_, err := sh.Webhook("newPet", "http://127.0.0.1:1/hooks", common.WebhookArgs{}, common.HttpClientOptions{})
+
+		r.Error(t, err)
+		evts := webhookEvents(app)
+		r.Len(t, evts, 1)
+		l := evts[0].Data.(*openapi.HttpLog)
+		r.Nil(t, l.Response)
+		r.Contains(t, l.Error, "connection refused")
+		r.Equal(t, sh.file.Info.Key(), l.Script)
+	})
+
+	t.Run("no event when nothing was sent", func(t *testing.T) {
+		app := newApp()
+		sh := newHost(app)
+
+		_, err := sh.Webhook("unknown", receiver(t, http.StatusOK), common.WebhookArgs{}, common.HttpClientOptions{})
+		r.Error(t, err)
+		_, err = sh.Webhook("needsHeader", receiver(t, http.StatusOK), common.WebhookArgs{}, common.HttpClientOptions{})
+		r.Error(t, err)
+
+		r.Empty(t, webhookEvents(app))
+	})
+
+	t.Run("without event store manager the webhook is still sent", func(t *testing.T) {
+		app := newApp()
+		sh := newHost(app)
+		sh.sm = nil
+
+		var res *common.WebhookResponse
+		var err error
+		r.NotPanics(t, func() {
+			res, err = sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{})
+		})
+
+		r.NoError(t, err)
+		r.Equal(t, http.StatusAccepted, res.StatusCode)
+		r.Empty(t, webhookEvents(app))
+	})
+
+	t.Run("webhook is not an HTTP request in the metrics", func(t *testing.T) {
+		app := newApp()
+		sh := newHost(app)
+
+		_, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{})
+
+		r.NoError(t, err)
+		r.Equal(t, float64(0), app.Monitor.Http.RequestCounter.Sum(metrics.NewQuery()))
+		r.Equal(t, float64(0), app.Monitor.Http.LastRequest.Value(metrics.NewQuery()))
+	})
 }

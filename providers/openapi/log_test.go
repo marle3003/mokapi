@@ -2,6 +2,7 @@ package openapi_test
 
 import (
 	"context"
+	"encoding/json"
 	"mokapi/providers/openapi"
 	"mokapi/runtime/events"
 	"net/http/httptest"
@@ -92,6 +93,23 @@ func TestLog(t *testing.T) {
 				require.Equal(t, "header", log.Request.Parameters[0].Type)
 				require.Equal(t, "bar", *log.Request.Parameters[0].Raw)
 				require.Equal(t, `"bar"`, log.Request.Parameters[0].Value)
+			},
+		},
+		{
+			name: "incoming request has no script and error",
+			test: func(t *testing.T) {
+				r := httptest.NewRequest("get", "http://localhost/foo", nil)
+
+				ctx, err := openapi.NewLogEventContext(r, false, events.NewTraits())
+				require.NoError(t, err)
+				log, _ := openapi.LogEventFromContext(ctx)
+
+				b, err := json.Marshal(log)
+				require.NoError(t, err)
+				var m map[string]any
+				require.NoError(t, json.Unmarshal(b, &m))
+				require.NotContains(t, m, "script")
+				require.NotContains(t, m, "error")
 			},
 		},
 	}

@@ -184,7 +184,7 @@ test.describe('Dashboard layout: breadcrumb', () => {
 
     test('a click on a link replaces the active tab', async ({ page }) => {
         const { breadcrumb, tabs } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Books%20API/books')
+        await page.goto('/dashboard/http/services/Books%20API/paths/books')
         await expect(tabs).toHaveCount(1)
 
         await breadcrumb.getByRole('link', { name: 'Books API' }).click()
@@ -209,7 +209,7 @@ test.describe('Dashboard layout: breadcrumb', () => {
 
     test('Ctrl/Cmd+click on a link opens a new tab', async ({ page }) => {
         const { breadcrumb, tabs, activeTab } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Books%20API/books')
+        await page.goto('/dashboard/http/services/Books%20API/paths/books')
 
         await breadcrumb.getByRole('link', { name: 'Books API' }).click(newTab)
 
@@ -220,7 +220,7 @@ test.describe('Dashboard layout: breadcrumb', () => {
 
     test('a middle click on a link opens a new tab', async ({ page }) => {
         const { breadcrumb, tabs, activeTab } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Books%20API/books')
+        await page.goto('/dashboard/http/services/Books%20API/paths/books')
 
         await breadcrumb.getByRole('link', { name: 'Books API' }).click({ button: 'middle' })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { configLabel, eventBreadcrumb, outsideServiceBreadcrumb, httpOperationRoute, httpPathRoute, httpServiceRoute, logLabel, protocolBreadcrumb, serviceBreadcrumb } from './breadcrumb'
+import { configLabel, eventBreadcrumb, outsideServiceBreadcrumb, httpOperationRoute, httpPathRoute, httpServiceRoute, httpWebhookRoute, httpWebhooksRoute, logLabel, protocolBreadcrumb, serviceBreadcrumb } from './breadcrumb'
 
 const noService = { name: 'x', params: {} }
 const inService = (service: string) => ({ name: 'x', params: { service } })
@@ -74,6 +74,16 @@ describe('route builders', () => {
     expect(httpOperationRoute('Petstore', '/pet/{petId}', 'GET'))
       .toEqual({ name: 'httpEndpoint', params: { service: 'Petstore', endpoint: ['pet', '{petId}', 'get'] } })
   })
+
+  it('builds the webhook route with the lower case method', () => {
+    expect(httpWebhookRoute('Petstore', 'newPet', 'POST'))
+      .toEqual({ name: 'httpWebhook', params: { service: 'Petstore', webhook: 'newPet', method: 'post' } })
+  })
+
+  it('links the webhooks of a service to the Webhooks tab', () => {
+    expect(httpWebhooksRoute('Petstore'))
+      .toEqual({ name: 'httpService', params: { service: 'Petstore' }, hash: '#tab-webhooks' })
+  })
 })
 
 describe('eventBreadcrumb', () => {
@@ -85,6 +95,28 @@ describe('eventBreadcrumb', () => {
         { text: 'GET', to: httpOperationRoute('Petstore', '/pet/{petId}', 'GET') },
         { text: 'Request' },
       ])
+  })
+
+  it('HTTP webhook call: service, Webhooks, webhook, method and type', () => {
+    const detail = httpWebhookRoute('Petstore', 'newPet', 'POST')
+    expect(eventBreadcrumb('http', { name: 'Petstore', webhook: 'newPet', method: 'POST' }, noService, 'Request'))
+      .toEqual([
+        { text: 'Petstore', to: httpServiceRoute('Petstore') },
+        { text: 'Webhooks', to: httpWebhooksRoute('Petstore') },
+        { text: 'newPet', to: detail },
+        { text: 'POST', to: detail },
+        { text: 'Request' },
+      ])
+  })
+
+  it('HTTP webhook call inside a service view: Webhooks, webhook, method and type', () => {
+    expect(eventBreadcrumb('http', { name: 'Petstore', webhook: 'newPet', method: 'POST' }, inService('Petstore'), 'Request').map(i => i.text))
+      .toEqual(['Webhooks', 'newPet', 'POST', 'Request'])
+  })
+
+  it('HTTP webhook call without method leaves out the operation', () => {
+    expect(eventBreadcrumb('http', { name: 'Petstore', webhook: 'newPet' }, noService, 'Request').map(i => i.text))
+      .toEqual(['Petstore', 'Webhooks', 'newPet', 'Request'])
   })
 
   it('HTTP without path and method: service and type', () => {

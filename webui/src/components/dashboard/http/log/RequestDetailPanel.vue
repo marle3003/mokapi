@@ -40,7 +40,8 @@ const requestHeaders = computed(() => Object.fromEntries(
             </div>
             <div class="log-detail-content" role="tabpanel">
                 <template v-if="activeTab === 'Response'">
-                    <http-body :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size" />
+                    <http-body v-if="eventData.response" :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size" />
+                    <p v-else>No response was received.</p>
                 </template>
                 <template v-else-if="activeTab === 'Request'">
                     <http-event-parameters v-if="requestParameters.length > 0" :parameters="requestParameters" :operation="operation" />
@@ -53,8 +54,10 @@ const requestHeaders = computed(() => Object.fromEntries(
                 <template v-else>
                     <p class="label">Request headers</p>
                     <http-event-header :headers="requestHeaders" />
-                    <p class="label mt-3">Response headers</p>
-                    <http-event-header :headers="eventData.response.headers" />
+                    <template v-if="eventData.response">
+                        <p class="label mt-3">Response headers</p>
+                        <http-event-header :headers="eventData.response.headers ?? {}" />
+                    </template>
                 </template>
             </div>
         </template>

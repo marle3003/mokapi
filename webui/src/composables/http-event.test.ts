@@ -9,9 +9,10 @@ const closeEvent = vi.fn()
 const closeOperations = vi.fn()
 const getEvent = vi.fn()
 const getHttpOperations = vi.fn()
+const getHttpWebhooks = vi.fn()
 
 vi.mock('@/composables/dashboard', () => ({
-    useDashboard: () => ({ dashboard: ref({ getEvent, getHttpOperations }) }),
+    useDashboard: () => ({ dashboard: ref({ getEvent, getHttpOperations, getHttpWebhooks }) }),
 }))
 
 import { useHttpEvent } from './http-event'
@@ -41,6 +42,7 @@ describe('useHttpEvent', () => {
         vi.clearAllMocks()
         getEvent.mockImplementation(() => ({ event, isLoading, close: closeEvent }))
         getHttpOperations.mockImplementation(() => ({ operations, close: closeOperations }))
+        getHttpWebhooks.mockImplementation(() => ({ operations, close: closeOperations }))
     })
 
     it('loads the request by id and is loading until it arrives', () => {
@@ -84,6 +86,27 @@ describe('useHttpEvent', () => {
 
         expect(getHttpOperations).toHaveBeenCalledWith('Books API', '/books', 'get')
         expect(result.operation.value).toEqual({ operationId: 'listBooks' })
+    })
+
+    it('looks up the webhook operation of a webhook call instead of a path operation', async () => {
+        const { result } = mountUseHttpEvent(ref('e1'))
+
+        event.value = { id: 'e1', traits: { name: 'Books API', webhook: 'newBook', method: 'POST' }, data: {} }
+        await nextTick()
+        operations.value = [{ operationId: 'newBook' }]
+
+        expect(getHttpWebhooks).toHaveBeenCalledWith('Books API', 'newBook', 'post')
+        expect(getHttpOperations).not.toHaveBeenCalled()
+        expect(result.operation.value).toEqual({ operationId: 'newBook' })
+    })
+
+    it('has no response content type for a webhook call without response', async () => {
+        const { result } = mountUseHttpEvent(ref('e1'))
+
+        event.value = { id: 'e1', traits: { name: 'Books API', webhook: 'newBook', method: 'POST' }, data: { error: 'connection refused' } }
+        await nextTick()
+
+        expect(result.responseContentType.value).toBe('')
     })
 
     it('has no operation for a request that is not known', () => {

@@ -142,3 +142,47 @@ export class HttpRequestLogModel extends LogModel<'API Name' | 'Method' | 'URL' 
         return row.getByRole('cell').nth(index)
     }
 }
+
+type WebhookCallColumn = 'Webhook' | 'Method' | 'URL' | 'Status Code' | 'Time' | 'Duration'
+
+// The webhook calls of an API (with a Webhook column) or of one webhook operation (without it):
+// region "Recent Webhook Calls", panel "Request details".
+export class HttpWebhookCallsModel extends LogModel {
+    private columns: WebhookCallColumn[]
+
+    constructor(page: Page, options: { webhookColumn: boolean }) {
+        super(page, { log: 'Recent Webhook Calls', panel: 'Request details' })
+        this.columns = options.webhookColumn
+            ? ['Webhook', 'Method', 'URL', 'Status Code', 'Time', 'Duration']
+            : ['Method', 'URL', 'Status Code', 'Time', 'Duration']
+    }
+
+    // The row of a call, found by the link to its full view.
+    row(id: string): Locator {
+        return this.rows.filter({ has: this.page.locator(`a[href$="/requests/${id}"]`) })
+    }
+
+    cell(row: Locator, column: WebhookCallColumn): Locator {
+        return row.getByRole('cell').nth(this.columns.indexOf(column))
+    }
+}
+
+// The Webhooks tab of an API: the table of its webhooks and the latest calls below it.
+export class HttpWebhooksModel {
+    readonly tab: Locator
+    readonly table: Locator
+    readonly rows: Locator
+    readonly calls: HttpWebhookCallsModel
+
+    constructor(page: Page) {
+        this.tab = page.getByRole('tab', { name: 'Webhooks', exact: true })
+        this.table = page.getByRole('table', { name: 'Webhooks', exact: true })
+        this.rows = this.table.locator('tbody tr')
+        this.calls = new HttpWebhookCallsModel(page, { webhookColumn: true })
+    }
+
+    // The cell of a webhook row: its method badges, name link or summary.
+    cell(row: Locator, column: 'Operations' | 'Webhook' | 'Summary'): Locator {
+        return row.getByRole('cell').nth(['Operations', 'Webhook', 'Summary'].indexOf(column))
+    }
+}

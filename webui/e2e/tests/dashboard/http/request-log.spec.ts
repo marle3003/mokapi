@@ -150,6 +150,15 @@ test.describe('HTTP request log: Requests sub tab', () => {
         await expect(link).toHaveAttribute('href', /\/dashboard\/http\/log\/Books%20API$/)
     })
 
+    test('does not show the webhook calls of the API', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto('/dashboard/http/services/Swagger%20Petstore#tab-requests')
+
+        await expect(log.rows.first()).toBeVisible()
+        // the webhook calls of the Petstore go to 127.0.0.1:18081 and :18082 (e2e/mocks/http.ts)
+        await expect(log.rows.filter({ hasText: /:1808[12]\// })).toHaveCount(0)
+    })
+
     test('Open as tab replaces the tab with a plain click', async ({ page }) => {
         const { tabs, log } = useRequestLog(page)
         await page.goto('/dashboard/http/services/Books%20API#tab-requests')
@@ -196,8 +205,8 @@ test.describe('HTTP request log: Requests sub tab', () => {
 
 test.describe('HTTP request log: embedded logs keep the panel', () => {
     const views = {
-        'endpoint view': '/dashboard/http/services/Books%20API/books/get',
-        'path view': '/dashboard/http/services/Books%20API/books',
+        'endpoint view': '/dashboard/http/services/Books%20API/paths/books/get',
+        'path view': '/dashboard/http/services/Books%20API/paths/books',
         'HTTP page': '/dashboard/http',
     }
     for (const [name, path] of Object.entries(views)) {
@@ -274,7 +283,7 @@ test.describe('HTTP request log: detail panel', () => {
 
         await expect(log.panel.element.getByText('Specification')).toHaveCount(0)
         const operation = log.panel.element.getByRole('link', { name: 'POST /books' })
-        await expect(operation).toHaveAttribute('href', '/dashboard/http/services/Books%20API/books/post')
+        await expect(operation).toHaveAttribute('href', '/dashboard/http/services/Books%20API/paths/books/post')
         await expect(log.panel.element.getByRole('link', { name: 'Books API', exact: true }))
             .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
     })
@@ -362,7 +371,7 @@ test.describe('HTTP request log: detail panel', () => {
         // the breadcrumb above the card has the same links
         const infoCard = page.locator('.card').first()
         await expect(infoCard.getByRole('link', { name: 'POST /books' }))
-            .toHaveAttribute('href', '/dashboard/http/services/Books%20API/books/post')
+            .toHaveAttribute('href', '/dashboard/http/services/Books%20API/paths/books/post')
         await expect(infoCard.getByRole('link', { name: 'Books API', exact: true }))
             .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
         await expect(page.getByText('Specification')).toHaveCount(0)

@@ -166,7 +166,7 @@ test.describe('Dashboard sidebar filter: tabs', () => {
 
         await group('Swagger Petstore').getByRole('link', { name: /findByStatus/ }).click()
 
-        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/pet\/findByStatus\/get$/)
+        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/findByStatus\/get$/)
         await expect(tabs).toHaveCount(1)
         await expect(tabs.first().locator('.badge')).toHaveText('GET')
     })
@@ -187,7 +187,7 @@ test.describe('Dashboard sidebar filter: tabs', () => {
 
     test('a click on a result whose tab is open activates that tab', async ({ page }) => {
         const { input, group, tabs } = useFilter(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/findByStatus/get')
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/findByStatus/get')
         await layoutLocators(page).activityBar.getByRole('link', { name: 'Configs' }).click({ modifiers: ['ControlOrMeta'] })
         await expect(tabs).toHaveCount(2)
         // the view of the new tab replaces the page, typing earlier could hit the old sidebar

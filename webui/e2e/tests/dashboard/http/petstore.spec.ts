@@ -131,13 +131,35 @@ test.describe('Visit Swagger Petstore', () => {
 
         test('the Methods table shows the short format as well', async ({ page }) => {
             await page.clock.setFixedTime(dayjs.unix(lastPetRequest).endOf('day').toDate())
-            await page.goto('/dashboard/http/services/Swagger%20Petstore/pet')
+            await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet')
 
             const methods = useTable(page.getByRole('table', { name: 'Methods' }), ['Method', 'Operation ID', 'Summary', 'Last'])
             await expect(methods.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request')
             const cell = methods.getRow(1).getCellByName('Last')
             await expect(cell).toHaveText(dayjs.unix(lastPetRequest).format('HH:mm:ss'))
             await expect(cell).toHaveAttribute('title', formatTimestamp(lastPetRequest))
+        })
+    })
+
+    test.describe('URLs from before paths moved below /paths', () => {
+        test('a path redirects to /paths/', async ({ page }) => {
+            await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D')
+
+            await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/%7BpetId%7D$/)
+            await expect(page.getByRole('table', { name: 'Methods' })).toBeVisible()
+        })
+
+        test('an operation redirects to /paths/', async ({ page }) => {
+            await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/post')
+
+            await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/%7BpetId%7D\/post$/)
+            await expect(page.getByRole('table', { name: 'Parameters' })).toBeVisible()
+        })
+
+        test('keeps the query and the hash', async ({ page }) => {
+            await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/get?foo=bar#baz')
+
+            await expect(page).toHaveURL(/\/paths\/pet\/%7BpetId%7D\/get\?foo=bar#baz$/)
         })
     })
 

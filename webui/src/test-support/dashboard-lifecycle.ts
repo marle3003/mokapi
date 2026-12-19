@@ -33,3 +33,7 @@ export function loadLdapDashboard() {
 export function loadKafkaDashboard() {
   return loadDashboard(() => import('./kafka-dashboard-api'))
 }
+
+export function loadHttpDashboard() {
+  return loadDashboard(() => import('./http-dashboard-api'))
+}

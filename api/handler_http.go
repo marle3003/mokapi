@@ -22,14 +22,31 @@ import (
 )
 
 type httpInfo struct {
-	Name        string     `json:"name"`
-	Description string     `json:"description,omitempty"`
-	Version     string     `json:"version,omitempty"`
-	Contact     *contact   `json:"contact,omitempty"`
-	Servers     []server   `json:"servers,omitempty"`
-	Paths       []pathItem `json:"paths,omitempty"`
-	Tags        []tag      `json:"tags,omitempty"`
-	Configs     []config   `json:"configs,omitempty"`
+	Name        string        `json:"name"`
+	Description string        `json:"description,omitempty"`
+	Version     string        `json:"version,omitempty"`
+	Contact     *contact      `json:"contact,omitempty"`
+	Servers     []server      `json:"servers,omitempty"`
+	Paths       []pathItem    `json:"paths,omitempty"`
+	Webhooks    []webhookItem `json:"webhooks,omitempty"`
+	Tags        []tag         `json:"tags,omitempty"`
+	Configs     []config      `json:"configs,omitempty"`
+}
+
+type webhookItem struct {
+	Name        string                 `json:"name"`
+	Summary     string                 `json:"summary,omitempty"`
+	Description string                 `json:"description,omitempty"`
+	Operations  []webhookOperationInfo `json:"operations,omitempty"`
+}
+
+type webhookOperationInfo struct {
+	Method      string   `json:"method"`
+	Summary     string   `json:"summary,omitempty"`
+	Description string   `json:"description,omitempty"`
+	OperationId string   `json:"operationId,omitempty"`
+	Deprecated  bool     `json:"deprecated"`
+	Tags        []string `json:"tags,omitempty"`
 }
 
 type pathItem struct {
@@ -55,7 +72,7 @@ type operationInfo struct {
 
 type operation struct {
 	Method      string                `json:"method"`
-	Path        string                `json:"path"`
+	Path        string                `json:"path,omitempty"`
 	Summary     string                `json:"summary,omitempty"`
 	Description string                `json:"description,omitempty"`
 	OperationId string                `json:"operationId,omitempty"`
@@ -67,7 +84,7 @@ type operation struct {
 	Tags        []string              `json:"tags,omitempty"`
 	Status      string                `json:"status"`
 	Errors      []errorData           `json:"errors,omitempty"`
-	Metrics     httpMetrics           `json:"metrics"`
+	Metrics     *httpMetrics          `json:"metrics,omitempty"`
 }
 
 type errorData struct {
@@ -189,6 +206,7 @@ func (h *handler) setupHttp() {
 	r.HandleFunc("/{api}/openapi.{ext}", h.exportHttp).Methods(http.MethodGet)
 	r.HandleFunc("/{api}/bruno.{format}", h.exportHttpBruno).Methods(http.MethodGet)
 	r.HandleFunc("/{api}/operations", h.getHttpOperations).Methods(http.MethodGet)
+	r.HandleFunc("/{api}/webhooks", h.getHttpWebhooks).Methods(http.MethodGet)
 }
 
 func (h *handler) getHttpServices(w http.ResponseWriter, _ *http.Request) {
@@ -214,16 +232,8 @@ func (h *handler) getHttpApi(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) getHttpOperations(w http.ResponseWriter, r *http.Request) {
-	vars := mux.Vars(r)
-
-	info := h.app.Http.Get(vars["api"])
-	if info == nil {
-		w.WriteHeader(404)
-		return
-	}
-	cfg := info.Config()
+	cfg := h.httpConfigOrNotFound(w, r)
 	if cfg == nil {
-		w.WriteHeader(404)
 		return
 	}
 
@@ -231,6 +241,31 @@ func (h *handler) getHttpOperations(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Query().Get("path")
 	result := getOperations(cfg, p, method, h.app.Monitor.Http)
 	write(w, result)
+}
+
+func (h *handler) getHttpWebhooks(w http.ResponseWriter, r *http.Request) {
+	cfg := h.httpConfigOrNotFound(w, r)
+	if cfg == nil {
+		return
+	}
+
+	write(w, getWebhookOperations(cfg, r.URL.Query().Get("name"), r.URL.Query().Get("method")))
+}
+
+// httpConfigOrNotFound returns the config of the API in the request. It answers 404 and returns
+// nil if the API or its config does not exist.
+func (h *handler) httpConfigOrNotFound(w http.ResponseWriter, r *http.Request) *openapi.Config {
+	info := h.app.Http.Get(mux.Vars(r)["api"])
+	if info == nil {
+		w.WriteHeader(404)
+		return nil
+	}
+	cfg := info.Config()
+	if cfg == nil {
+		w.WriteHeader(404)
+		return nil
+	}
+	return cfg
 }
 
 func (h *handler) getHttpService(s *openapi.Config, configs []*dynamic.Config) httpInfo {
@@ -324,9 +359,50 @@ func (h *handler) getHttpService(s *openapi.Config, configs []*dynamic.Config) h
 		}
 	}
 
+	for _, name := range slices.Sorted(maps.Keys(s.Webhooks)) {
+		if w := s.Webhooks[name]; w != nil && w.Value != nil {
+			result.Webhooks = append(result.Webhooks, newWebhookItem(name, w))
+		}
+	}
+
 	result.Configs = getConfigs(configs)
 
 	return result
+}
+
+// newWebhookItem converts a webhook to its dashboard representation.
+func newWebhookItem(name string, w *openapi.PathRef) webhookItem {
+	wi := webhookItem{
+		Name:        name,
+		Summary:     w.Value.Summary,
+		Description: w.Value.Description,
+	}
+	if len(w.Summary) > 0 {
+		wi.Summary = w.Summary
+	}
+	if len(w.Description) > 0 {
+		wi.Description = w.Description
+	}
+	for _, method := range slices.Sorted(maps.Keys(w.Value.Operations())) {
+		o := w.Value.Operation(method)
+		wi.Operations = append(wi.Operations, webhookOperationInfo{
+			Method:      strings.ToLower(method),
+			Summary:     o.Summary,
+			Description: o.Description,
+			OperationId: o.OperationId,
+			Deprecated:  o.IsDeprecated(),
+			Tags:        o.Tags,
+		})
+	}
+	return wi
+}
+
+// operationMethods returns the given method, or all methods of the path sorted if none is given.
+func operationMethods(p *openapi.Path, method string) []string {
+	if method != "" {
+		return []string{method}
+	}
+	return slices.Sorted(maps.Keys(p.Operations()))
 }
 
 func getOperations(s *openapi.Config, path, method string, monitor *monitor.Http) []operation {
@@ -345,110 +421,16 @@ func getOperations(s *openapi.Config, path, method string, monitor *monitor.Http
 			continue
 		}
 
-		var methods []string
-		if method != "" {
-			methods = append(methods, method)
-		} else {
-			keys := maps.Keys(p.Value.Operations())
-			methods = slices.Sorted(keys)
-		}
-
-		for _, m := range methods {
+		for _, m := range operationMethods(p.Value, method) {
 			o := p.Value.Operation(m)
 			if o == nil {
 				continue
 			}
 
-			op := operation{
-				Method:      strings.ToLower(m),
-				Path:        ps,
-				Summary:     o.Summary,
-				Description: o.Description,
-				OperationId: o.OperationId,
-				Deprecated:  o.IsDeprecated(),
-				Tags:        o.Tags,
-				Status:      o.Status.String(),
-			}
-			if o.RequestBody != nil && o.RequestBody.Value != nil {
-				op.RequestBody = &requestBody{
-					Description: o.RequestBody.Value.Description,
-					Required:    o.RequestBody.Value.IsRequired(),
-				}
-				if len(o.RequestBody.Summary) > 0 {
-					op.Summary = o.RequestBody.Summary
-				}
+			op := newOperation(s, p.Value, m, o)
+			op.Path = ps
 
-				for ct, rb := range o.RequestBody.Value.Content {
-					op.RequestBody.Contents = append(op.RequestBody.Contents, mediaType{
-						Type:   ct,
-						Schema: toOpenApiSchema(rb.Schema),
-					})
-				}
-			}
-			op.Parameters = getParameters(p.Value.Parameters)
-			op.Parameters = append(op.Parameters, getParameters(o.Parameters)...)
-
-			if o.Responses != nil {
-				for it := o.Responses.Iter(); it.Next(); {
-					statusCode := it.Key()
-					r := it.Value()
-					if r.Value == nil {
-						continue
-					}
-					res := response{
-						StatusCode:  statusCode,
-						Description: r.Value.Description,
-					}
-					if len(r.Description) > 0 {
-						res.Description = r.Description
-					}
-
-					for ct, r := range r.Value.Content {
-						res.Contents = append(res.Contents, mediaType{
-							Type:   ct,
-							Schema: toOpenApiSchema(r.Schema),
-						})
-					}
-					for name, h := range r.Value.Headers {
-						if h.Value == nil {
-							continue
-						}
-
-						hi := header{
-							Name:        name,
-							Description: h.Value.Description,
-							Schema:      toOpenApiSchema(h.Value.Schema),
-						}
-						if len(h.Description) > 0 {
-							hi.Description = h.Description
-						}
-
-						res.Headers = append(res.Headers, hi)
-					}
-
-					op.Responses = append(op.Responses, res)
-				}
-			}
-
-			for _, sec := range s.SecurityOf(o) {
-				req := securityRequirement{}
-				for n, scopes := range sec {
-					secConfig := s.Components.SecuritySchemes[n]
-					scheme := securityScheme{
-						Scopes:  scopes,
-						Configs: secConfig,
-					}
-					req[n] = scheme
-				}
-				op.Security = append(op.Security, req)
-			}
-			if o.Errors != nil {
-				for _, err := range o.Errors {
-					op.Errors = append(op.Errors, errorData{Message: err.Message})
-				}
-			}
-
-			op.Metrics = httpMetrics{
+			op.Metrics = &httpMetrics{
 				Requests: monitor.RequestCounter.Sum(metrics.NewQuery(
 					metrics.ByLabel("service", s.Info.Name),
 					metrics.ByLabel("endpoint", p.Value.Path),
@@ -467,6 +449,127 @@ func getOperations(s *openapi.Config, path, method string, monitor *monitor.Http
 			}
 
 			operations = append(operations, op)
+		}
+	}
+	return operations
+}
+
+// newOperation converts an operation of a path item, a path or a webhook, to its dashboard
+// representation without path and metrics.
+func newOperation(s *openapi.Config, p *openapi.Path, method string, o *openapi.Operation) operation {
+	op := operation{
+		Method:      strings.ToLower(method),
+		Summary:     o.Summary,
+		Description: o.Description,
+		OperationId: o.OperationId,
+		Deprecated:  o.IsDeprecated(),
+		Tags:        o.Tags,
+		Status:      o.Status.String(),
+	}
+	if o.RequestBody != nil && o.RequestBody.Value != nil {
+		op.RequestBody = &requestBody{
+			Description: o.RequestBody.Value.Description,
+			Required:    o.RequestBody.Value.IsRequired(),
+		}
+		if len(o.RequestBody.Summary) > 0 {
+			op.Summary = o.RequestBody.Summary
+		}
+
+		for ct, rb := range o.RequestBody.Value.Content {
+			op.RequestBody.Contents = append(op.RequestBody.Contents, mediaType{
+				Type:   ct,
+				Schema: toOpenApiSchema(rb.Schema),
+			})
+		}
+	}
+	op.Parameters = getParameters(p.Parameters)
+	op.Parameters = append(op.Parameters, getParameters(o.Parameters)...)
+
+	if o.Responses != nil {
+		for it := o.Responses.Iter(); it.Next(); {
+			statusCode := it.Key()
+			r := it.Value()
+			if r.Value == nil {
+				continue
+			}
+			res := response{
+				StatusCode:  statusCode,
+				Description: r.Value.Description,
+			}
+			if len(r.Description) > 0 {
+				res.Description = r.Description
+			}
+
+			for ct, r := range r.Value.Content {
+				res.Contents = append(res.Contents, mediaType{
+					Type:   ct,
+					Schema: toOpenApiSchema(r.Schema),
+				})
+			}
+			for name, h := range r.Value.Headers {
+				if h.Value == nil {
+					continue
+				}
+
+				hi := header{
+					Name:        name,
+					Description: h.Value.Description,
+					Schema:      toOpenApiSchema(h.Value.Schema),
+				}
+				if len(h.Description) > 0 {
+					hi.Description = h.Description
+				}
+
+				res.Headers = append(res.Headers, hi)
+			}
+
+			op.Responses = append(op.Responses, res)
+		}
+	}
+
+	for _, sec := range s.SecurityOf(o) {
+		req := securityRequirement{}
+		for n, scopes := range sec {
+			secConfig := s.Components.SecuritySchemes[n]
+			scheme := securityScheme{
+				Scopes:  scopes,
+				Configs: secConfig,
+			}
+			req[n] = scheme
+		}
+		op.Security = append(op.Security, req)
+	}
+	if o.Errors != nil {
+		for _, err := range o.Errors {
+			op.Errors = append(op.Errors, errorData{Message: err.Message})
+		}
+	}
+	return op
+}
+
+// getWebhookOperations returns the operations of the webhook name, or of all webhooks sorted by
+// name, filtered by method.
+func getWebhookOperations(s *openapi.Config, name, method string) []operation {
+	var names []string
+	if name != "" {
+		names = append(names, name)
+	} else {
+		names = slices.Sorted(maps.Keys(s.Webhooks))
+	}
+
+	operations := make([]operation, 0, len(names))
+	for _, n := range names {
+		w, ok := s.Webhooks[n]
+		if !ok || w == nil || w.Value == nil {
+			continue
+		}
+
+		for _, m := range operationMethods(w.Value, method) {
+			o := w.Value.Operation(m)
+			if o == nil {
+				continue
+			}
+			operations = append(operations, newOperation(s, w.Value, m, o))
 		}
 	}
 	return operations

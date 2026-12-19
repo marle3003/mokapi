@@ -6,6 +6,9 @@ import ServiceStatus from '../ServiceStatus.vue'
 import EndpointsCard from './EndpointsCard.vue'
 import HttpPath from './HttpPath.vue'
 import HttpOperation from './HttpOperation.vue'
+import HttpWebhookOperation from './HttpWebhookOperation.vue'
+import WebhooksCard from './WebhooksCard.vue'
+import WebhookCalls from './WebhookCalls.vue'
 import Requests from './Requests.vue'
 import Request from './Request.vue'
 import Servers from './Servers.vue'
@@ -55,6 +58,21 @@ const endpoint = computed(() => {
     }
 
     return { error: `Path '${endpoint}' not found`}
+})
+
+const webhook = computed(() => {
+    const { webhook: name, method } = route.params
+    if (!service.value || route.name !== getRouteName('httpWebhook').value) {
+        return null
+    }
+    const found = service.value.webhooks?.find(w => w.name === name)
+    if (!found) {
+        return { error: `Webhook '${name}' not found` }
+    }
+    if (!found.operations.some(o => o.method === method)) {
+        return { error: `Webhook '${String(method).toUpperCase()} ${name}' not found` }
+    }
+    return { name: found.name, method: String(method) }
 })
 
 const activeTab = ref('tab-paths');
@@ -160,6 +178,10 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
                             aria-controls="paths-pane" @click="setTab('tab-paths')">
                             Paths
                         </button>
+                        <button v-if="service.webhooks?.length" :class="{ active: activeTab === 'tab-webhooks' }" id="tab-webhooks" type="button" role="tab"
+                            aria-controls="webhooks-pane" @click="setTab('tab-webhooks')">
+                            Webhooks
+                        </button>
                         <button :class="{ active: activeTab === 'tab-requests' }" id="tab-requests" type="button" role="tab"
                             aria-controls="requests-pane" @click="setTab('tab-requests')">
                             Requests
@@ -181,6 +203,15 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
                             </div>
                         </div>
                         <!-- v-if: the log reloads while it is mounted, so a hidden one would poll -->
+                        <div v-if="service.webhooks?.length && activeTab === 'tab-webhooks'" class="tab-pane fade show active" id="webhooks-pane"
+                            role="tabpanel" aria-labelledby="tab-webhooks">
+                            <div class="card-group">
+                                <webhooks-card :service="service" />
+                            </div>
+                            <div class="card-group">
+                                <webhook-calls :service-name="service.name" />
+                            </div>
+                        </div>
                         <div v-if="activeTab === 'tab-requests'" class="tab-pane fade show active" id="requests-pane"
                             role="tabpanel" aria-labelledby="tab-requests">
                             <div class="d-flex justify-content-end mb-2">
@@ -212,6 +243,8 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
     <request v-if="$route.name == getRouteName('httpRequest').value"></request>
     <http-path v-if="service && endpoint && endpoint.path && !endpoint.operation && !endpoint.error" :service="service" :path="endpoint.path" />
     <http-operation v-if="service && endpoint && endpoint.operation" :service="service" :path="endpoint.path" :method="endpoint.operation.method" />
+    <http-webhook-operation v-if="service && webhook && !webhook.error" :service="service" :webhook="webhook.name!" :method="webhook.method!" />
+    <message v-if="webhook?.error" :message="webhook.error"></message>
     <div v-if="$route.name == getRouteName('httpEndpoint').value && endpoint && endpoint.error">
         <message :message="endpointNotFoundMessage(endpoint?.error)"></message>
     </div>

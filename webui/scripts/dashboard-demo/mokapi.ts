@@ -23,7 +23,8 @@ export async function startMokapi({ bin = 'mokapi', quiet = false, warmUpMs = 0 
   proc = spawn(bin, ['./'], { cwd: demoConfigsDir, stdio: quiet ? 'ignore' : 'inherit', env })
 
   await waitForMokapi()
-  await sleep(warmUpMs)
+  // the scripts run a moment after their config is listed, and a request before that isn't handled by them
+  await sleep(SCRIPT_START_MS + warmUpMs)
 }
 
 // Polls instead of sleeping a fixed time.
@@ -46,9 +47,13 @@ export const waitForUrl = (url: string) => waitUntil(url, async () => (await fet
 // Keep the number in sync with the services defined in demo-configs/ (Petstore, Kafka orders,
 // MQTT, WebSocket chat, mail, LDAP).
 const DEMO_SERVICE_COUNT = 6
+const SCRIPT_START_MS = 1000
 const waitForMokapi = () => waitUntil('Mokapi demo services', async () => {
   const services = await (await fetch('http://localhost:8080/api/services')).json()
-  return services.length >= DEMO_SERVICE_COUNT
+  if (services.length < DEMO_SERVICE_COUNT) return false
+  // webhook.ts sends the webhooks of drive-http.ts, a request before it ran sends none
+  const configs: { url: string }[] = await (await fetch('http://localhost:8080/api/configs')).json()
+  return configs.some((c) => c.url.endsWith('/webhook.ts'))
 })
 
 // Safe to call when Mokapi was never started or is already stopped.

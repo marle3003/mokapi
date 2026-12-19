@@ -4,6 +4,7 @@ import { usePrettyDates } from '@/composables/usePrettyDate';
 import { type PropType, computed } from 'vue';
 import { useRouter, useRoute } from '@/router';
 import { useLocalStorage } from '@/composables/local-storage';
+import { operationOrderValue } from '@/composables/http'
 import { groupRows, selectedTags, type TagGrouping } from '@/composables/tag-group'
 import TagToolbar from '@/components/dashboard/TagToolbar.vue'
 import TagGroupHeading from '@/components/dashboard/TagGroupHeading.vue'
@@ -142,19 +143,6 @@ function operations(path: HttpPath) {
     })
 }
 
-function operationOrderValue(operation: HttpOperationInfo): number {
-    switch (operation.method.toLowerCase()) {
-        case 'get': return 0
-        case 'post': return 1
-        case 'put': return 2
-        case 'patch': return 3
-        case 'delete': return 4
-        case 'head': return 5
-        case 'options': return 6
-        case 'trace': return 7
-        default: return 20
-    }
-}
 function operationTitle(operation: HttpOperationInfo): string {
     if (operation.errors && operation.errors.length > 0) {
         return `${operation.errors.map(x => x.message).join(' ')}`

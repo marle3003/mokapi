@@ -217,20 +217,33 @@ describe('pinned entries', () => {
 
     describe('HTTP endpoint', () => {
       it.each([
-        ['/dashboard/http/services/Swagger%20Petstore/pet', true],
-        ['/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D', true],
-        ['/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/get', true],
-        ['/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/delete', true],
-        ['/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/put', false],
-        ['/dashboard/http/services/Swagger%20Petstore/pet/get', false],
-        ['/dashboard/http/services/Swagger%20Petstore/store', false],
-        ['/dashboard/http/services/Gone/pet', false],
+        ['/dashboard/http/services/Swagger%20Petstore/paths/pet', true],
+        ['/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D', true],
+        ['/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get', true],
+        ['/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/delete', true],
+        ['/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/put', false],
+        ['/dashboard/http/services/Swagger%20Petstore/paths/pet/get', false],
+        ['/dashboard/http/services/Swagger%20Petstore/paths/store', false],
+        ['/dashboard/http/services/Gone/paths/pet', false],
       ])('%s', (path, expected) => {
         expect(available(path)).toBe(expected)
       })
 
       it('is not available when the service has no items', () => {
-        expect(available('/dashboard/http/services/Bare/pet', [{ name: 'Bare', type: 'http' }])).toBe(false)
+        expect(available('/dashboard/http/services/Bare/paths/pet', [{ name: 'Bare', type: 'http' }])).toBe(false)
+      })
+
+      it.each([
+        ['/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/get', true],
+        ['/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/put', false],
+        ['/dashboard/http/services/Swagger%20Petstore/store', false],
+      ])('still reads the form from before paths moved below /paths: %s', (path, expected) => {
+        expect(available(path)).toBe(expected)
+      })
+
+      it('counts a webhook as available, services list no webhooks', () => {
+        expect(available('/dashboard/http/services/Swagger%20Petstore/webhooks/newPet/post')).toBe(true)
+        expect(available('/dashboard/http/services/Gone/webhooks/newPet/post')).toBe(false)
       })
     })
 

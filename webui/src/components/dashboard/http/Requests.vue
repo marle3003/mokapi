@@ -41,7 +41,7 @@ const editingFilter = ref<FilterField>()
 
 const { paging, result, isLoading, events, paused, canPause, togglePause } = useEventLog(() => ({
     labels: [...labels.value, ...(filters.value.labels ?? [])],
-    http: filters.value,
+    http: { ...filters.value, webhook: false },
 }))
 
 const { format, duration } = usePrettyDates()
@@ -81,6 +81,10 @@ watch(filter, () => saveFilter(storageKey, filter))
 
 function eventData(event: ServiceEvent): HttpEventData{
     return <HttpEventData>event.data
+}
+
+function statusText(data: HttpEventData): string {
+    return data.response ? formatStatusCode(data.response.statusCode.toString()) : ''
 }
 
 const hasDeprecatedRequests = computed(() => {
@@ -143,7 +147,7 @@ const { selectedId, select, onRowClick, onLinkClick } = useLogSelection('request
                                         </a>
                                     </router-link>
                                 </td>
-                                <td class="text-center">{{ formatStatusCode(eventData(event).response.statusCode.toString()) }}</td>
+                                <td class="text-center">{{ statusText(eventData(event)) }}</td>
                                 <td class="text-center">{{ format(event.time) }}</td>
                                 <td class="text-center">{{ duration(eventData(event).duration) }}</td>
                             </tr>

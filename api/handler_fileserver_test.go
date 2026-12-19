@@ -306,6 +306,106 @@ func TestOpenGraphInDashboard(t *testing.T) {
 	}
 }
 
+func TestOpenGraphInDashboard_PathsAndWebhooks(t *testing.T) {
+	cfg := &static.Config{}
+	app := runtime.New(cfg, &dynamictest.Reader{})
+	app.Http.Add(dynamictest.NewConfig(openapitest.NewConfig("3.1",
+		openapitest.WithInfo("Swagger Petstore", "1.0", "This is a sample server Petstore server."),
+		openapitest.WithPath("/pet/{petId}",
+			openapitest.WithPathInfo("pet summary", ""),
+			openapitest.WithOperation("GET", openapitest.WithOperationSummary("get a pet")),
+		),
+		openapitest.WithWebhook("newPet",
+			openapitest.WithPathInfo("", "webhook description"),
+			openapitest.WithOperation("POST", openapitest.WithOperationSummary("a pet was created")),
+			openapitest.WithOperation("PUT"),
+		),
+	), dynamictest.WithInfo(dynamic.ConfigInfo{Url: mustParse("https://foo.bar")})))
+	h := api.New(app, static.Api{Path: "/mokapi", Dashboard: true})
+
+	testcases := []struct {
+		name        string
+		path        string
+		title       string
+		description string
+	}{
+		{
+			name:        "path in new route",
+			path:        "paths/pet%2F%7BpetId%7D",
+			title:       "/pet/{petId} - Swagger Petstore",
+			description: "pet summary",
+		},
+		{
+			name:        "operation of a path in new route",
+			path:        "paths/pet%2F%7BpetId%7D/get",
+			title:       "GET /pet/{petId} - Swagger Petstore",
+			description: "get a pet",
+		},
+		{
+			name:        "operation of a path in old route",
+			path:        "pet%2F%7BpetId%7D/get",
+			title:       "GET /pet/{petId} - Swagger Petstore",
+			description: "get a pet",
+		},
+		{
+			name:        "paths without path is the api",
+			path:        "paths",
+			title:       "Swagger Petstore",
+			description: "This is a sample server Petstore server.",
+		},
+		{
+			name:        "webhooks without webhook is the api",
+			path:        "webhooks",
+			title:       "Swagger Petstore",
+			description: "This is a sample server Petstore server.",
+		},
+		{
+			name:        "webhook",
+			path:        "webhooks/newPet",
+			title:       "newPet - Swagger Petstore",
+			description: "webhook description",
+		},
+		{
+			name:        "operation of a webhook",
+			path:        "webhooks/newPet/post",
+			title:       "POST newPet - Swagger Petstore",
+			description: "a pet was created",
+		},
+		{
+			name:        "operation of a webhook without summary and description",
+			path:        "webhooks/newPet/put",
+			title:       "PUT newPet - Swagger Petstore",
+			description: "webhook description",
+		},
+		{
+			name:        "operation of a webhook not found",
+			path:        "webhooks/newPet/get",
+			title:       "GET newPet - Swagger Petstore",
+			description: "Operation not found",
+		},
+		{
+			name:        "webhook not found",
+			path:        "webhooks/unknown/post",
+			title:       "unknown - Swagger Petstore",
+			description: "Webhook not found",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			try.Handler(t,
+				http.MethodGet,
+				"http://foo.api/mokapi/dashboard/http/services/Swagger%20Petstore/"+tc.path+"?refresh=20",
+				nil,
+				"",
+				h,
+				try.HasStatusCode(200),
+				try.BodyContains(fmt.Sprintf(`<title>%s | mokapi.io</title>`, tc.title)),
+				try.BodyContains(fmt.Sprintf(`<meta name="description" content="%s" />`, tc.description)))
+		})
+	}
+}
+
 func mustParse(s string) *url.URL {
 	u, err := url.Parse(s)
 	if err != nil {

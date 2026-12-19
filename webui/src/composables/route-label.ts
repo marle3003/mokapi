@@ -38,6 +38,7 @@ const pageLabels: Record<string, string> = {
 // Pages that are named after one of their route params.
 const nameParams: Record<string, string> = {
     httpService: 'service',
+    httpWebhook: 'webhook',
     kafkaService: 'service',
     kafkaServer: 'server',
     kafkaTopic: 'topic',

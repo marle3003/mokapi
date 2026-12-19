@@ -187,6 +187,16 @@ const http: Shot[] = [
     },
   },
   {
+    name: 'http-webhooks',
+    file: 'http/dashboard-webhooks.png',
+    url: petstoreUrl,
+    steps: async (page) => {
+      await openTab(page, 'Webhooks')
+      await page.getByRole('table', { name: 'Webhooks' }).locator('tbody tr').first().waitFor()
+      await page.getByRole('table', { name: 'Recent Webhook Calls' }).locator('tbody tr').first().waitFor()
+    },
+  },
+  {
     name: 'http-endpoint-pinned',
     file: 'http/dashboard-endpoint-pinned.png',
     url: `${petstoreUrl}/pet/%7BpetId%7D/get`,

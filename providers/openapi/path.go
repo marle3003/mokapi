@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v3"
@@ -481,12 +482,15 @@ func (p *Path) patch(patch *Path) {
 	p.bindOperations()
 }
 
-func (p *Path) RunWebhook(client common.HttpClient, urlString string, args common.WebhookArgs) (*common.WebhookResponse, error) {
+// RunWebhook sends the webhook request and validates the response against the operation. The
+// returned log describes what was sent and received. It is nil as long as nothing was sent,
+// otherwise it is also returned together with an error, so a failed call can be logged.
+func (p *Path) RunWebhook(client common.HttpClient, urlString string, args common.WebhookArgs) (*common.WebhookResponse, *HttpLog, error) {
 	method := args.Method
 	ops := p.Operations()
 
 	if len(ops) == 0 {
-		return nil, fmt.Errorf("no operations specified")
+		return nil, nil, fmt.Errorf("no operations specified")
 	}
 
 	if method == "" {
@@ -495,44 +499,98 @@ func (p *Path) RunWebhook(client common.HttpClient, urlString string, args commo
 		case 1:
 			method = methods[0]
 		default:
-			return nil, fmt.Errorf("multiple operations specified: use args.method to refine")
+			return nil, nil, fmt.Errorf("multiple operations specified: use args.method to refine")
 		}
 	}
 
 	o, ok := ops[strings.ToUpper(method)]
 	if !ok {
-		return nil, fmt.Errorf("method %s not found", method)
+		return nil, nil, fmt.Errorf("method %s not found", method)
 	}
 
 	u, err := url.Parse(urlString)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse url '%v': %w", urlString, err)
+		return nil, nil, fmt.Errorf("failed to parse url '%v': %w", urlString, err)
 	}
 
 	r := &http.Request{Method: method, URL: u}
 
 	params, err := parseRequestParameters(args, o)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	r.Header = params.header
 	params.addTo(r)
 
-	var contentType string
-	r.Body, contentType, err = parseRequestBody(args, o)
+	body, contentType, err := parseRequestBody(args, o)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if body != nil {
+		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	if contentType != "" {
 		r.Header.Set("Content-Type", contentType)
 	}
 
+	l := &HttpLog{
+		Request: &HttpRequestLog{
+			Method:      r.Method,
+			Url:         u.String(),
+			Parameters:  params.logged,
+			ContentType: contentType,
+			Body:        string(body),
+		},
+		Deprecated: o.IsDeprecated(),
+	}
+
+	result, err := sendWebhook(client, r, o, l)
+	return result, l, err
+}
+
+// sendWebhook sends the request and records the response, the duration and a failure in the log.
+func sendWebhook(client common.HttpClient, r *http.Request, o *Operation, l *HttpLog) (result *common.WebhookResponse, err error) {
+	defer func() {
+		if err != nil {
+			l.Error = err.Error()
+		}
+	}()
+
+	start := time.Now()
 	res, err := client.Do(r)
 	if err != nil {
+		l.Duration = time.Since(start).Milliseconds()
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
 
+	// the client wraps an empty body when a timeout is set, so http.NoBody can't be compared
+	b, err := io.ReadAll(res.Body)
+	l.Duration = time.Since(start).Milliseconds()
+	l.Response = newWebhookResponseLog(res, b)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	return parseWebhookResponse(o, res, b)
+}
+
+func newWebhookResponseLog(res *http.Response, body []byte) *HttpResponseLog {
+	headers := make(map[string]string, len(res.Header))
+	for k, v := range res.Header {
+		headers[k] = strings.Join(v, ",")
+	}
+	return &HttpResponseLog{
+		StatusCode: res.StatusCode,
+		Headers:    headers,
+		Body:       string(body),
+		Size:       len(body),
+	}
+}
+
+// parseWebhookResponse validates the response of the receiver against the responses of the
+// operation and returns what the script gets.
+func parseWebhookResponse(o *Operation, res *http.Response, b []byte) (*common.WebhookResponse, error) {
 	resp := o.getResponse(res.StatusCode)
 	if resp == nil {
 		return nil, fmt.Errorf("no response for '%v' specified", res.StatusCode)
@@ -544,11 +602,6 @@ func (p *Path) RunWebhook(client common.HttpClient, urlString string, args commo
 		Headers:    map[string]any{},
 	}
 
-	// the client wraps an empty body when a timeout is set, so http.NoBody can't be compared
-	b, err := io.ReadAll(res.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %w", err)
-	}
 	if len(b) > 0 {
 		ct := media.ParseContentType(res.Header.Get("Content-Type"))
 		result.Headers["Content-Type"] = ct.String()
@@ -558,8 +611,7 @@ func (p *Path) RunWebhook(client common.HttpClient, urlString string, args commo
 			return nil, fmt.Errorf("content type '%s' for '%v' not specified", ct, res.StatusCode)
 		}
 
-		var body *Body
-		body, err = parseBody(b, ct, mt, false)
+		body, err := parseBody(b, ct, mt, false)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse response body: %w", err)
 		}
@@ -591,6 +643,8 @@ type requestParameters struct {
 	header  http.Header
 	query   []url.Values
 	cookies []string
+	// logged are the parameters as the request log shows them
+	logged []HttpParameter
 }
 
 // parseRequestParameters validates the query, cookies and headers of the webhook arguments
@@ -630,6 +684,7 @@ func parseRequestParameters(args common.WebhookArgs, o *Operation) (*requestPara
 }
 
 func (rp *requestParameters) add(param *Parameter, value any) error {
+	var raw string
 	switch param.Type {
 	case ParameterQuery:
 		q, err := encodeQuery(param, value)
@@ -637,15 +692,20 @@ func (rp *requestParameters) add(param *Parameter, value any) error {
 			return err
 		}
 		rp.query = append(rp.query, q)
+		raw = q.Encode()
 	case ParameterCookie:
 		c, err := encodeCookie(param, value)
 		if err != nil {
 			return err
 		}
 		rp.cookies = append(rp.cookies, (&http.Cookie{Name: param.Name, Value: c}).String())
+		raw = c
 	case ParameterHeader:
-		rp.header.Set(param.Name, fmt.Sprintf("%v", value))
+		raw = fmt.Sprintf("%v", value)
+		rp.header.Set(param.Name, raw)
 	}
+	encoded, _ := json.Marshal(value)
+	rp.logged = append(rp.logged, HttpParameter{Name: param.Name, Type: string(param.Type), Value: string(encoded), Raw: &raw})
 	return nil
 }
 
@@ -740,7 +800,7 @@ func warnUndeclaredArguments(args common.WebhookArgs, params []*Parameter) {
 }
 
 // parseRequestBody returns the request body and the content type it is sent with.
-func parseRequestBody(args common.WebhookArgs, o *Operation) (io.ReadCloser, string, error) {
+func parseRequestBody(args common.WebhookArgs, o *Operation) ([]byte, string, error) {
 	if o.RequestBody == nil || o.RequestBody.Value == nil {
 		return nil, "", nil
 	}
@@ -755,7 +815,7 @@ func parseRequestBody(args common.WebhookArgs, o *Operation) (io.ReadCloser, str
 	}
 
 	if args.Body != "" {
-		return io.NopCloser(bytes.NewReader([]byte(args.Body))), ct, nil
+		return []byte(args.Body), ct, nil
 	}
 
 	contentType := media.ParseContentType(ct)
@@ -767,7 +827,7 @@ func parseRequestBody(args common.WebhookArgs, o *Operation) (io.ReadCloser, str
 	if err != nil {
 		return nil, "", err
 	}
-	return io.NopCloser(bytes.NewReader([]byte(b))), ct, nil
+	return b, ct, nil
 }
 
 // requestContentType returns the Content-Type of the arguments or, if there is none, the only

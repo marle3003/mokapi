@@ -23,6 +23,8 @@ export interface HttpEventFilter {
     statusCode?: string
     responseHeaders?: { name: string, value: string }[]
     clientIP?: string
+    // false leaves out webhook calls, so the log shows incoming requests only
+    webhook?: boolean
 }
 
 export function match(e: Event, q?: Query): boolean {
@@ -34,6 +36,12 @@ export function match(e: Event, q?: Query): boolean {
         return false
     }
     if (q.http && e.traits.namespace === 'http') {
+        if (q.http.webhook === false && e.traits.webhook) {
+            return false
+        }
+        if (q.http.webhook === true && !e.traits.webhook) {
+            return false
+        }
         if (q.http.methods) {
             if (!q.http.methods.includes(e.data.request.method)) {
                 return false
@@ -60,7 +68,7 @@ export function match(e: Event, q?: Query): boolean {
             }
         }
         if (q.http.responseHeaders) {
-            if (!e.data.response.headers) {
+            if (!e.data.response?.headers) {
                 return false
             }
             for (const h of q.http.responseHeaders) {
@@ -74,6 +82,10 @@ export function match(e: Event, q?: Query): boolean {
             }
         }
         if (q.http.statusCode) {
+            // a webhook call without a response matches no status code
+            if (!e.data.response) {
+                return false
+            }
             const values = q.http.statusCode.split(',').map((x: string) => x.trim()) as string[]
             const statusCode = e.data.response.statusCode
             for (let val of values) {

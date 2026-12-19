@@ -66,7 +66,7 @@ test.describe('Dashboard pinned: star in a tab', () => {
 
     test('an endpoint with a method shows the method badge', async ({ page }) => {
         const { entries } = usePinned(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/get')
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get')
 
         await page.getByRole('button', { name: 'Pin /pet/{petId}' }).click()
 

@@ -1,7 +1,7 @@
 import { test, expect } from '../models/fixture-website'
 import { DashboardModel } from '../models/dashboard'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
-import { HttpRequestLogModel } from '../models/http'
+import { HttpRequestLogModel, HttpWebhooksModel } from '../models/http'
 import { badgeLineCount, getCellByColumnName } from '../helpers/table'
 
 test.use({ colorScheme: 'light' })
@@ -109,14 +109,14 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         const table = page.getByRole('table', { name: 'Recent Requests' });
         const rows = table.locator('tbody tr');
 
-        await expect(rows).toHaveCount(13);
-        await expect(await getCellByColumnName(table, 'Method', rows.nth(11))).toHaveText('POST');
-        await expect(await getCellByColumnName(table, 'URL', rows.nth(11))).toHaveText('http://localhost/v2/pet');
-        await expect(await getCellByColumnName(table, 'Status Code', rows.nth(11))).toHaveText('200 OK');
+        await expect(rows).toHaveCount(15);
+        await expect(await getCellByColumnName(table, 'Method', rows.nth(13))).toHaveText('POST');
+        await expect(await getCellByColumnName(table, 'URL', rows.nth(13))).toHaveText('http://localhost/v2/pet');
+        await expect(await getCellByColumnName(table, 'Status Code', rows.nth(13))).toHaveText('200 OK');
 
-        await expect(await getCellByColumnName(table, 'Method', rows.nth(12))).toHaveText('GET');
-        await expect(await getCellByColumnName(table, 'URL', rows.nth(12))).toHaveText('http://localhost/v2/pet/10');
-        await expect(await getCellByColumnName(table, 'Status Code', rows.nth(12))).toHaveText('200 OK');
+        await expect(await getCellByColumnName(table, 'Method', rows.nth(14))).toHaveText('GET');
+        await expect(await getCellByColumnName(table, 'URL', rows.nth(14))).toHaveText('http://localhost/v2/pet/10');
+        await expect(await getCellByColumnName(table, 'Status Code', rows.nth(14))).toHaveText('200 OK');
 
         const log = new HttpRequestLogModel(page)
         let popover = await log.openAddFilter('Method')
@@ -130,7 +130,7 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await page.keyboard.press('Escape');
         await log.chips.getByRole('button', { name: /^Remove Method/ }).click();
         await expect(log.chips).toHaveCount(0);
-        await expect(rows).toHaveCount(13);
+        await expect(rows).toHaveCount(15);
 
         popover = await log.openAddFilter('URL');
         await popover.getByRole('textbox', { name: 'URL filter'}).fill('/pet/10');
@@ -249,13 +249,44 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
     });
 });
 
+test('Webhooks of the Petstore demo', async ({ page, baseURL }) => {
+    await page.goto(`${demoDashboardPath(baseURL)}/http/services/Swagger%20Petstore`)
+
+    const webhooks = new HttpWebhooksModel(page)
+    await webhooks.tab.click()
+
+    await test.step('lists the webhook', async () => {
+        await expect(webhooks.rows).toHaveCount(1)
+        await expect(webhooks.cell(webhooks.rows.nth(0), 'Webhook')).toHaveText('newUser')
+        await expect(webhooks.cell(webhooks.rows.nth(0), 'Operations')).toHaveText('POST')
+        await expect(webhooks.cell(webhooks.rows.nth(0), 'Summary')).toHaveText('A user was created')
+    })
+
+    await test.step('lists one successful and one failed call, newest first', async () => {
+        const { calls } = webhooks
+        await expect(calls.rows).toHaveCount(2)
+        await expect(calls.cell(calls.rows.nth(0), 'Webhook')).toHaveText('newUser')
+        await expect(calls.cell(calls.rows.nth(0), 'URL')).toHaveText('http://localhost:1/hooks')
+        await expect(calls.cell(calls.rows.nth(0), 'Status Code')).toHaveText('failed')
+        await expect(calls.cell(calls.rows.nth(1), 'URL')).toHaveText('http://localhost/v2/user')
+        await expect(calls.cell(calls.rows.nth(1), 'Status Code')).toHaveText('200 OK')
+    })
+
+    await test.step('shows the error of the failed call', async () => {
+        const { calls } = webhooks
+        await calls.cell(calls.rows.nth(0), 'Time').click()
+        await expect(calls.panel.element).toContainText('Error')
+        await expect(calls.panel.element).toContainText('connection refused')
+    })
+})
+
 test('Metric tiles of the http page', async ({ page, baseURL }) => {
     await page.goto(`${demoDashboardPath(baseURL)}/http`)
     const { count, second, last } = new ProtocolMetricsModel(page, 'http')
 
-    await expect(count.value).toHaveText('12')
+    await expect(count.value).toHaveText('14')
     await expect(second.value).toHaveText('1')
-    await expect(second.additional).toHaveText('8.3 %')
+    await expect(second.additional).toHaveText('7.1 %')
     // the recording is renewed on every build, so only the format of the time is fixed
     await expect(last.value).toHaveText(/ ago$/)
     await expect(last.additional).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)

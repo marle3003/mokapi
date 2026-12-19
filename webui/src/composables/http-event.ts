@@ -1,8 +1,8 @@
 import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useDashboard } from '@/composables/dashboard'
 
-// A recorded HTTP request by id, with the OpenAPI operation that handled it (when it is still
-// known). Used by the full view of a request and by the detail panel of the request log.
+// A recorded HTTP request by id, with the OpenAPI operation that handled it or, for a webhook call,
+// the webhook operation (when it is still known). Used by the full view of a request and by the detail panel of the request log.
 export function useHttpEvent(id: MaybeRefOrGetter<string>) {
     const { dashboard } = useDashboard()
 
@@ -28,14 +28,16 @@ export function useHttpEvent(id: MaybeRefOrGetter<string>) {
     watch(
         () => {
             const t = event.value?.traits
-            return [t?.name, t?.path, t?.method?.toLowerCase()] as const
+            return [t?.name, t?.path, t?.method?.toLowerCase(), t?.webhook] as const
         },
-        ([name, path, method], _, onCleanup) => {
+        ([name, path, method, webhook], _, onCleanup) => {
             if (!name) {
                 opsRes.value = undefined
                 return
             }
-            const r = dashboard.value.getHttpOperations(name, path, method)
+            const r = webhook
+                ? dashboard.value.getHttpWebhooks(name, webhook, method)
+                : dashboard.value.getHttpOperations(name, path, method)
             opsRes.value = r
             onCleanup(() => r.close?.())
         },

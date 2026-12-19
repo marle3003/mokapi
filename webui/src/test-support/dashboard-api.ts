@@ -33,7 +33,9 @@ export function stubFetch(events: MockEvent[], extra: (url: URL) => Promise<Resp
         .map(([key, value]) => ({ name: key.slice('traits['.length, -1), value }))
       const page = Number(url.searchParams.get('page') ?? 1)
       const size = Number(url.searchParams.get('size') ?? 25)
-      const items = events.filter(e => match(e, { labels }))
+      const webhook = url.searchParams.get('http[webhook]')
+      const http = webhook ? { webhook: webhook === 'true' } : undefined
+      const items = events.filter(e => match(e, { labels, http }))
       return json({ items: items.slice((page - 1) * size, page * size), page, size, total: items.length })
     }
 

@@ -14,6 +14,10 @@ describe('routeLabel', () => {
     expect(routeLabel('httpEndpoint', { service: 'Api', endpoint: ['get'] })).toBe('/get')
   })
 
+  it('names an HTTP webhook after the webhook', () => {
+    expect(routeLabel('httpWebhook', { service: 'Swagger Petstore', webhook: 'newPet', method: 'post' })).toBe('newPet')
+  })
+
   it('names the request log of one service after the service', () => {
     expect(routeLabel('httpServiceLog', { service: 'Books API' })).toBe('Books API requests')
   })

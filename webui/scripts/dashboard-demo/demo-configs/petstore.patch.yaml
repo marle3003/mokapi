@@ -5,3 +5,23 @@ info:
 servers:
 - url: http://localhost/petstore
   name: mock server
+webhooks:
+  newUser:
+    post:
+      summary: A user was created
+      description: The Petstore notifies another system after it created users.
+      operationId: userCreated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                email:
+                  type: string
+      responses:
+        '200':
+          description: The receiver accepted the notification

@@ -8,6 +8,7 @@ export interface Dashboard {
     getService(name: string, type: ServiceType): ServiceResult
 
     getHttpOperations(serviceName: string, path?: string, method?: string): HttpOperationsResult
+    getHttpWebhooks(serviceName: string, name: string, method?: string): HttpOperationsResult
     getKafkaChannel(serviceName: string, topicName: string): KafkaChannelResult
     getKafkaTopic(serviceName: string, topicName: string): KafkaTopicResult
     getKafkaGroup(serviceName: string, groupName: string): KafkaGroupResult
@@ -173,4 +174,6 @@ export interface HttpEventFilter {
     statusCode?: string
     responseHeaders?: { name: string, value: string }[]
     clientIP?: string
+    // false leaves out webhook calls (incoming requests only), true keeps only webhook calls
+    webhook?: boolean
 }

@@ -53,9 +53,12 @@ const hasActions = computed(() => {
             <section class="card" aria-labelledby="response">
                 <div class="card-body">
                     <h2 id="response" class="card-title text-center">Response</h2>
-                    <http-header :headers="eventData.response.headers"></http-header>
-                    <p class="label">Body</p>
-                    <http-body :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size"></http-body>
+                    <template v-if="eventData.response">
+                        <http-header :headers="eventData.response.headers ?? {}"></http-header>
+                        <p class="label">Body</p>
+                        <http-body :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size"></http-body>
+                    </template>
+                    <p v-else>No response was received.</p>
                 </div>
             </section>
         </div>

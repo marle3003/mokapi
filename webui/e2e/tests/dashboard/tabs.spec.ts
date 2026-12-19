@@ -567,7 +567,7 @@ test.describe('Dashboard tabs: title', () => {
 
     test('an HTTP endpoint shows the method badge', async ({ page }) => {
         const { tab } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/get')
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get')
 
         const endpoint = tab('/pet/{petId}')
         await expect(endpoint.locator('.badge')).toHaveText('GET')
@@ -576,14 +576,14 @@ test.describe('Dashboard tabs: title', () => {
 
     test('the tooltip shows the full title with the service', async ({ page }) => {
         const { tab } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore/pet')
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet')
 
         await expect(tab('/pet').getByRole('link')).toHaveAttribute('title', 'HTTP Endpoint – Swagger Petstore/pet')
     })
 
     test('a path without operation has no method badge', async ({ page }) => {
         const { tab } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D')
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D')
 
         await expect(tab('/pet/{petId}')).toBeVisible()
         await expect(tab('/pet/{petId}').locator('.badge')).toHaveCount(0)
@@ -598,7 +598,7 @@ test.describe('Dashboard tabs: links inside a view', () => {
 
         await page.getByRole('link', { name: '/pet/{petId}', exact: true }).click()
 
-        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/pet\/%7BpetId%7D/)
+        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/%7BpetId%7D/)
         await expect(tabs).toHaveCount(1)
         await expect(tabs).toHaveText(['/pet/{petId}'])
     })
@@ -613,7 +613,7 @@ test.describe('Dashboard tabs: links inside a view', () => {
         await expect(tabs).toHaveCount(2)
         await expect(tabs.nth(0)).toHaveText('Swagger Petstore')
         await expect(activeTab).toHaveText('/pet/{petId}')
-        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/pet\/%7BpetId%7D/)
+        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/%7BpetId%7D/)
     })
 
     test('the tab does not change with a sub tab of the view', async ({ page }) => {
@@ -713,7 +713,7 @@ test.describe('Dashboard tabs: several browser windows', () => {
 
 // The rows of the lists navigate with their own mouse handlers, not only with the link in them
 const rowLists = [
-    { name: 'HTTP endpoints', path: '/dashboard/http/services/Books%20API', table: 'Paths', link: '/books', target: /\/dashboard\/http\/services\/Books%20API\/books$/ },
+    { name: 'HTTP endpoints', path: '/dashboard/http/services/Books%20API', table: 'Paths', link: '/books', target: /\/dashboard\/http\/services\/Books%20API\/paths\/books$/ },
     { name: 'Kafka topics', path: '/dashboard/kafka/service/Kafka%20World', table: 'Topics', link: 'mokapi.shop.products', target: /\/topics\/mokapi\.shop\.products/ },
 ]
 

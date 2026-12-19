@@ -62,6 +62,15 @@ request body. If the specification defines several contents, set the `Content-Ty
 The call blocks until the receiver has answered or the timeout is reached. Other handlers of the script wait
 meanwhile, so the receiver should answer fast.
 
+## Dashboard
+
+Mokapi logs every request it sends as an event, also if the call fails. You find the calls in the
+**Webhooks** tab of the API, see [Webhooks in the dashboard](/docs/http/dashboard.md#webhooks). The
+event contains the request, the response, the duration and the script. If the receiver is unreachable,
+the call times out, or the response doesn't match the specification, the event has an `error`. Mokapi
+logs nothing if the call fails before it sends the request, for example because the webhook isn't
+found or the parameters are invalid.
+
 ## Errors
 
 The function throws an error if the webhook can't be sent or the response doesn't match the specification. The

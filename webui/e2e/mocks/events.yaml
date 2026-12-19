@@ -125,6 +125,10 @@ components:
             description: |
               Format Name:ValueRegex. Without :, only checks that the header exists; :Regex matches against all headers. Repeat the parameter to combine filters with AND.
             example: 'Content-Type:application/json'
+        webhook:
+          type: string
+          enum: ['true', 'false']
+          description: false leaves out webhook calls, so only incoming requests remain. true keeps only webhook calls.
         clientIP:
           type: string
           examples:

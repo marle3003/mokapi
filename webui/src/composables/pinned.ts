@@ -79,9 +79,19 @@ export function isPinTargetAvailable(fullPath: string, services: PinService[]): 
         return false
     }
     if (type === 'http') {
-        return isHttpEndpointAvailable(service, rest)
+        return isHttpPageAvailable(service, rest)
     }
     return route.item === undefined || rest[0] !== route.item || (service.items ?? []).some(i => i.name === rest[1])
+}
+
+// Webhooks are no items of a service, so they count as available. A path that doesn't start with
+// `paths` is the form from before paths moved below /paths, the router redirects it.
+function isHttpPageAvailable(service: PinService, rest: string[]): boolean {
+    const [kind, ...tail] = rest
+    if (kind === 'webhooks') {
+        return true
+    }
+    return isHttpEndpointAvailable(service, kind === 'paths' ? tail : rest)
 }
 
 function isHttpEndpointAvailable(service: PinService, endpoint: string[]): boolean {

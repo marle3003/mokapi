@@ -265,6 +265,10 @@ function query(q: Record<string, any>): Query {
             clientIP: q.http.clientIP
         }
 
+        if (q.http.webhook) {
+            result.http.webhook = q.http.webhook === 'true'
+        }
+
         if (q.http.method) {
             result.http.methods = q.http.method.split(',')
         }

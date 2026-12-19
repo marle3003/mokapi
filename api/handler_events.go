@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -101,9 +102,17 @@ func filterEvents(data []events.Event, q eventQuery) ([]events.Event, error) {
 		return nil, err
 	}
 
+	// webhook calls are HTTP events with a webhook trait and without a path
+	withoutWebhooks := slices.Contains(q.http["webhook"], "false")
+	onlyWebhooks := slices.Contains(q.http["webhook"], "true")
+
 	for _, e := range data {
 		switch d := e.Data.(type) {
 		case *openapi.HttpLog:
+			isWebhook := e.Traits.Get("webhook") != ""
+			if (withoutWebhooks && isWebhook) || (onlyWebhooks && !isWebhook) {
+				continue
+			}
 			if filterHttp == nil || filterHttp(d) {
 				result = append(result, e)
 			}
@@ -168,6 +177,9 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 			}, nil
 		case "responseHeader":
 			return func(d *openapi.HttpLog) bool {
+				if d.Response == nil {
+					return false
+				}
 				for _, val := range v {
 					kv := strings.SplitN(val, ":", 2)
 					hv, ok := d.Response.Headers[kv[0]]
@@ -231,6 +243,9 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 			}
 
 			return func(d *openapi.HttpLog) bool {
+				if d.Response == nil {
+					return false
+				}
 				for _, check := range checks {
 					if !check(d) {
 						return false

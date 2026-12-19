@@ -44,6 +44,36 @@ components:
                 type: string
               kind:
                 type: string
+        webhooks:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              summary:
+                type: string
+              description:
+                type: string
+              operations:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    method:
+                      type: string
+                    summary:
+                      type: string
+                    description:
+                      type: string
+                    operationId:
+                      type: string
+                    deprecated:
+                      type: boolean
+                    tags:
+                      type: array
+                      items:
+                        type: string
         paths:
           type: array
           items:

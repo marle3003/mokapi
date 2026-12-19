@@ -48,4 +48,11 @@ export async function driveHttp() {
   await fetch('http://localhost/v2/store/order/2', {
     method: 'DELETE',
   })
+
+  // sends the webhook newUser: once to the Petstore itself, once to a closed port (fails)
+  await fetch('http://localhost/v2/user/createWithArray', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([{ username: 'cdavis', email: 'chris.davis@example.com' }])
+  })
 }

@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestHandler_Http(t *testing.T) {
@@ -159,6 +161,102 @@ func TestHandler_Http(t *testing.T) {
 			},
 			requestUrl:   "http://foo.api/api/services/http/foo",
 			responseBody: `{"name":"foo","servers":[{"url":"/","description":""}],"paths":[{"path":"/foo/{bar}","status":"invalid","errors":[{"message":"error"}]}]`,
+		},
+		{
+			name: "webhooks are sorted by name and list their operations",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(
+					openapitest.NewConfig("3.1.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithWebhook("petDeleted", openapitest.WithOperation("post")),
+						openapitest.WithWebhook("newPet",
+							openapitest.WithPathInfo("path summary", "path description"),
+							openapitest.WithOperation("put", openapitest.WithOperationInfo("replaced", "", "petReplaced", true), openapitest.WithOperationTags("pets")),
+							openapitest.WithOperation("post", openapitest.WithOperationInfo("created", "a pet was created", "petCreated", false)),
+						),
+					),
+				)
+			},
+			requestUrl: "http://foo.api/api/services/http/foo",
+			responseBody: `"webhooks":[` +
+				`{"name":"newPet","summary":"path summary","description":"path description","operations":[` +
+				`{"method":"post","summary":"created","description":"a pet was created","operationId":"petCreated","deprecated":false},` +
+				`{"method":"put","summary":"replaced","operationId":"petReplaced","deprecated":true,"tags":["pets"]}]},` +
+				`{"name":"petDeleted","operations":[{"method":"post","deprecated":false}]}]`,
+		},
+		{
+			name: "get webhook operations sorted by name and method",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(
+					openapitest.NewConfig("3.1.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithWebhook("petDeleted", openapitest.WithOperation("post")),
+						openapitest.WithWebhook("newPet",
+							openapitest.WithOperation("put"),
+							openapitest.WithOperation("post",
+								openapitest.WithOperationInfo("created", "a pet was created", "petCreated", false),
+								openapitest.WithQueryParam("event", true),
+								openapitest.WithResponse(http.StatusAccepted, openapitest.WithResponseDescription("received")),
+							),
+						),
+					),
+				)
+			},
+			requestUrl: "http://foo.api/api/services/http/foo/webhooks",
+			responseBody: `[` +
+				`{"method":"post","summary":"created","description":"a pet was created","operationId":"petCreated","deprecated":false,` +
+				`"parameters":[{"name":"event","type":"query","required":true,"deprecated":false,"explode":false,"allowReserved":false,"schema":null}],` +
+				`"responses":[{"statusCode":"202","description":"received"}],"status":"valid"},` +
+				`{"method":"put","deprecated":false,"status":"valid"},` +
+				`{"method":"post","deprecated":false,"status":"valid"}]`,
+		},
+		{
+			name: "get webhook operations of one webhook",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(
+					openapitest.NewConfig("3.1.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithWebhook("petDeleted", openapitest.WithOperation("post")),
+						openapitest.WithWebhook("newPet", openapitest.WithOperation("put"), openapitest.WithOperation("post")),
+					),
+				)
+			},
+			requestUrl:   "http://foo.api/api/services/http/foo/webhooks?name=newPet&method=put",
+			responseBody: `[{"method":"put","deprecated":false,"status":"valid"}]`,
+		},
+		{
+			name: "webhook does not exist",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(
+					openapitest.NewConfig("3.1.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithWebhook("newPet", openapitest.WithOperation("post")),
+					),
+				)
+			},
+			requestUrl:   "http://foo.api/api/services/http/foo/webhooks?name=unknown",
+			responseBody: `[]`,
+		},
+		{
+			name: "webhook operation does not exist",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(
+					openapitest.NewConfig("3.1.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithWebhook("newPet", openapitest.WithOperation("post")),
+					),
+				)
+			},
+			requestUrl:   "http://foo.api/api/services/http/foo/webhooks?name=newPet&method=get",
+			responseBody: `[]`,
+		},
+		{
+			name: "api without webhooks has no webhook operations",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(openapitest.NewConfig("3.1.0", openapitest.WithInfo("foo", "", "")))
+			},
+			requestUrl:   "http://foo.api/api/services/http/foo/webhooks",
+			responseBody: `[]`,
 		},
 		{
 			name: "path does not exist",
@@ -706,9 +804,8 @@ bundled: true
 	}
 }
 
-func TestHandler_Http_NotFound(t *testing.T) {
-	cfg := &static.Config{}
-	h := New(runtime.New(cfg, &dynamictest.Reader{}), static.Api{})
+func TestHandler_Http_WithoutWebhooks(t *testing.T) {
+	h := New(runtimetest.NewHttpApp(openapitest.NewConfig("3.1.0", openapitest.WithInfo("foo", "", ""))), static.Api{})
 
 	try.Handler(t,
 		http.MethodGet,
@@ -716,7 +813,25 @@ func TestHandler_Http_NotFound(t *testing.T) {
 		nil,
 		"",
 		h,
-		try.HasStatusCode(404))
+		try.HasStatusCode(200),
+		try.AssertBody(func(t *testing.T, body string) {
+			require.NotContains(t, body, "webhooks")
+		}))
+}
+
+func TestHandler_Http_NotFound(t *testing.T) {
+	cfg := &static.Config{}
+	h := New(runtime.New(cfg, &dynamictest.Reader{}), static.Api{})
+
+	for _, path := range []string{"", "/operations", "/webhooks"} {
+		try.Handler(t,
+			http.MethodGet,
+			"http://foo.api/api/services/http/foo"+path,
+			nil,
+			"",
+			h,
+			try.HasStatusCode(404))
+	}
 }
 
 func TestHandler_Http_Metrics(t *testing.T) {

@@ -1,9 +1,17 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { ref } from 'vue'
 import { field, hasElementWithText, text } from '@/test-support/dom-queries'
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
-vi.mock('@/composables/dashboard', () => ({ getRouteName: (name: string) => ({ value: name }) }))
+const getConfig = vi.fn()
+vi.mock('@/composables/dashboard', async () => {
+    const { ref } = await import('vue')
+    return {
+        getRouteName: (name: string) => ({ value: name }),
+        useDashboard: () => ({ dashboard: ref({ getConfig }) }),
+    }
+})
 
 import RequestInfoCard from './RequestInfoCard.vue'
 
@@ -65,5 +73,80 @@ describe('RequestInfoCard', () => {
 
         expect(field(card, 'Operation')).toBeUndefined()
         expect(text(field(card, 'API'))).toBe('Swagger Petstore')
+    })
+
+    describe('webhook call', () => {
+        const script = 'b6fea8ac-56c7-4e73-a9c0-6887640bdca8'
+
+        function webhookEvent(data: Partial<HttpEventData> = {}): ServiceEvent {
+            return {
+                id: 'w1',
+                traits: { namespace: 'http', name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' },
+                time: '2023-02-14T11:01:00.000000+01:00',
+                data: {
+                    request: { method: 'POST', url: 'http://127.0.0.1:18081/pets' },
+                    response: { statusCode: 200, headers: {}, size: 17 },
+                    duration: 27,
+                    script,
+                    ...data,
+                },
+            } as unknown as ServiceEvent
+        }
+
+        beforeEach(() => {
+            getConfig.mockReset()
+            getConfig.mockReturnValue({ config: ref({ id: script, url: 'file:///mocks/script.js' }), close: vi.fn() })
+        })
+
+        it('links the webhook instead of path and API', () => {
+            const card = mountCard(webhookEvent()).element
+
+            const link = field(card, 'Webhook')!
+            expect(text(link)).toBe('POST newPet')
+            expect(JSON.parse(link.getAttribute('href')!)).toEqual({
+                name: 'httpWebhook',
+                params: { service: 'Swagger Petstore', webhook: 'newPet', method: 'post' },
+            })
+            expect(field(card, 'Operation')).toBeUndefined()
+            expect(field(card, 'API')).toBeUndefined()
+        })
+
+        it('links the script config by its file name', () => {
+            const card = mountCard(webhookEvent()).element
+
+            const link = field(card, 'Script')!
+            expect(text(link)).toBe('script.js')
+            expect(JSON.parse(link.getAttribute('href')!)).toEqual({ name: 'config', params: { id: script } })
+            expect(getConfig).toHaveBeenCalledWith(script)
+        })
+
+        it('has no Client IP', () => {
+            const card = mountCard(webhookEvent()).element
+
+            expect(hasElementWithText(card, 'Client IP')).toBe(false)
+        })
+
+        it('shows the error of a call that got no response as failed', () => {
+            const card = mountCard(webhookEvent({ response: undefined, error: 'connection refused' })).element
+
+            expect(text(field(card, 'Status'))).toBe('failed')
+            expect(text(field(card, 'Error'))).toBe('connection refused')
+            expect(hasElementWithText(card, 'Size')).toBe(false)
+        })
+
+        it('shows the error next to the response of a call that did not match the spec', () => {
+            const card = mountCard(webhookEvent({ error: 'status 500 is not defined' })).element
+
+            expect(text(field(card, 'Status'))).toContain('200')
+            expect(text(field(card, 'Error'))).toBe('status 500 is not defined')
+        })
+    })
+
+    it('shows no Script and no Error for an incoming request', () => {
+        const card = mountCard(petstoreEvent()).element
+
+        expect(field(card, 'Script')).toBeUndefined()
+        expect(field(card, 'Error')).toBeUndefined()
+        expect(text(field(card, 'Client IP'))).toBe('10.0.0.5')
     })
 })
