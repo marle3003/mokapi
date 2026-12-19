@@ -86,7 +86,8 @@ Some elements have their own merge rules:
 - [Patching OpenAPI Specifications](/docs/http/patching.md): boolean flags such as `deprecated` and `security` requirements
 - [Kafka Configuration](/docs/kafka/config.md#schema-validation): the schema validation flags of Kafka channel bindings
 
-## Benefits
+## Why use patches
 
-- <p><strong>Update Without Disruption:</strong><br />Easily upgrade to new versions of configurations while preserving your custom changes.</p>
-- <p><strong>Version Control Friendly:</strong><br />Simplifies collaboration by allowing multiple users to apply patches without conflicts.
+When a new version of the original specification comes out, you replace the file and keep your patch files
+as they are, so your changes survive the update. Patch files are small and separate from the original, which
+keeps diffs in version control readable and lets several people keep their own patches without conflicts.
