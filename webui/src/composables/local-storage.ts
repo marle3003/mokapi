@@ -28,7 +28,11 @@ export function useLocalStorage<T>(key: string, defaultValue: T, { sync = true }
     effectScope(true).run(() => watch(
         state,
         value => {
-            localStorage.setItem(key, JSON.stringify(value));
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+            } catch {
+                // Full or blocked storage: the value stays in memory for this session.
+            }
         },
         { deep: true }
     ));
