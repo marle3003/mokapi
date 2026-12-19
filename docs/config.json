@@ -55,6 +55,11 @@
                 "path": "/docs/http/security"
               },
               {
+                "label": "Patching",
+                "source": "http/patching.md",
+                "path": "/docs/http/patching"
+              },
+              {
                 "label": "Scripting",
                 "source": "http/scripting.md",
                 "path": "/docs/http/scripting"

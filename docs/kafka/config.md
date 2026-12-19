@@ -173,6 +173,9 @@ channels:
         confluent.key.schema.validation: false
 ```
 
+In a [patch file](/docs/configuration/patching.md), a validation key that is missing keeps its value
+from the base file. Only an explicit `false` or `true` in the patch changes it.
+
 Header validation is not affected by these keys. If a message defines `headers`, Mokapi always
 validates them.
 
