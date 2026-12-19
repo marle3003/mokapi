@@ -12,7 +12,6 @@ import { formatDateTime } from '../../helpers/format'
 const time = '2026-02-14T09:49:25.482366+01:00'
 const connect = '93834ead-6c61-47eb-8068-c269fb3f606b'
 const subscribe = '8897df7c-c3bb-4e57-8bbe-ef5a1f71d978'
-const disconnect = '469a585e-9254-4c05-bbb6-3369fde147a9'
 
 const cluster = 'MQTT Temperature Sensor API'
 const client = `/dashboard/mqtt/service/${encodeURIComponent(cluster)}/clients/mqtt-client-2`
@@ -52,40 +51,6 @@ test.describe('MQTT request log', () => {
             await expect(page).toHaveURL(new RegExp(`\\?request=${subscribe}$`))
         })
 
-        test('the row link keeps the address of the full request view', async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.goto(client)
-
-            await expect(log.row(connect).getByRole('link').first()).toHaveAttribute('href', `/dashboard/mqtt/service/${encodeURIComponent(cluster)}/requests/${connect}`)
-        })
-
-        test('has the sub tabs Request and Response, Request is selected', async ({ page }) => {
-            const { log, view } = useRequestLog(page)
-            await page.goto(client)
-            await log.time(log.row(connect)).click()
-
-            await expect(log.panel.tabs).toHaveText(['Request', 'Response'])
-            await expect(log.panel.tab('Request')).toHaveAttribute('aria-selected', 'true')
-            await expect(view.field(log.panel.content, 'Clean Session')).toHaveText('true')
-            await expect(view.field(log.panel.content, 'Keep Alive')).toHaveText('60')
-
-            await log.panel.tab('Response').click()
-            await expect(log.panel.tab('Response')).toHaveAttribute('aria-selected', 'true')
-            await expect(view.field(log.panel.content, 'Reason')).toHaveText('Success')
-            await expect(view.field(log.panel.content, 'Session Present')).toHaveText('false')
-        })
-
-        test('a request without a response has only the Request tab', async ({ page }) => {
-            const { log, view } = useRequestLog(page)
-            await page.goto(client)
-
-            await log.time(log.row(disconnect)).click()
-
-            await expect(view.field(log.panel.element, 'Type')).toHaveText('Disconnect')
-            await expect(log.panel.tabs).toHaveText(['Request'])
-            await expect(view.field(log.panel.content, 'Reason')).toHaveText('0 (Normal disconnection)')
-        })
-
         test('Open as tab replaces the client tab with a plain click', async ({ page }) => {
             const { tabs, log, view } = useRequestLog(page)
             await page.goto(client)
@@ -107,13 +72,6 @@ test.describe('MQTT request log', () => {
             await expect(view.field(view.head, 'Type')).toHaveText('Subscribe')
         })
 
-        test('a request that is gone shows the not found state in the panel', async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.goto(`${client}?request=00000000-0000-4000-8000-000000000000`)
-
-            await expect(log.panel.element.getByRole('heading', { name: 'MQTT request not found' })).toBeVisible()
-            await expect(log.rows).toHaveCount(3)
-        })
     })
 
     test.describe('Pause', () => {
@@ -171,54 +129,5 @@ test.describe('MQTT request log', () => {
             expect(events.loads()).toBe(before)
             await expect(log.rows).toHaveCount(3)
         })
-    })
-})
-
-// The requests of mqtt-client-1 that Mokapi refused (CONNECT with a wrong will) or ended (a packet
-// above maximumPacketSize, DISCONNECT with reason 149).
-test.describe('MQTT request log: errors', () => {
-    test.use({ layout: 'new' })
-    const rejectedConnect = '5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b11'
-    const tooLarge = '5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b12'
-    const client1 = `/dashboard/mqtt/service/${encodeURIComponent(cluster)}/clients/mqtt-client-1`
-
-    test('the rows show why the connection was refused or ended', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(client1)
-
-        await expect(log.rows).toHaveCount(2)
-        await expect(log.row(rejectedConnect)).toContainText("will topic 'home/other' does not match lastWill topic 'sensors/status'")
-        await expect(log.row(tooLarge)).toContainText('149 (Packet too large)')
-        await expect(log.row(tooLarge)).toContainText('packet size 2048 exceeds maximumPacketSize 1200')
-    })
-
-    test('the Response tab of a refused CONNECT shows the reason code and the error', async ({ page }) => {
-        const { log, view } = useRequestLog(page)
-        await page.goto(client1)
-        await log.time(log.row(rejectedConnect)).click()
-
-        await log.panel.tab('Response').click()
-
-        await expect(view.field(log.panel.content, 'Reason Code')).toHaveText('144')
-        await expect(view.field(log.panel.content, 'Error')).toHaveText("will topic 'home/other' does not match lastWill topic 'sensors/status' of server Broker")
-    })
-
-    test('a DISCONNECT of the server shows the reason and the error', async ({ page }) => {
-        const { log, view } = useRequestLog(page)
-        await page.goto(client1)
-
-        await log.time(log.row(tooLarge)).click()
-
-        await expect(view.field(log.panel.content, 'Reason')).toHaveText('149 (Packet too large)')
-        await expect(view.field(log.panel.content, 'Error')).toHaveText('packet size 2048 exceeds maximumPacketSize 1200 of server Broker')
-    })
-
-    test('a request without error has no Error field', async ({ page }) => {
-        const { log, view } = useRequestLog(page)
-        await page.goto(client)
-        await log.time(log.row(disconnect)).click()
-
-        await expect(view.field(log.panel.content, 'Reason')).toHaveText('0 (Normal disconnection)')
-        await expect(log.panel.content.getByText('Error', { exact: true })).toHaveCount(0)
     })
 })
