@@ -161,4 +161,41 @@ test.describe('GitHub star hint', () => {
         await expect(page.getByText(message)).toHaveCount(0)
         expect(errors).toEqual([])
     })
+
+    // The border must set the toast apart from its own surface, a shadow alone doesn't. A visible border in the
+    // dashboard reaches about 1.2 (datatable border on its background in the light theme: 1.22); a white
+    // border on the toast in the light theme only reaches 1.09.
+    const minBorderContrast = 1.15
+
+    for (const theme of ['light', 'dark']) {
+        test(`${theme} theme: border of the toast contrasts with the toast`, async ({ page, dashboard }) => {
+            await page.addInitScript(t => localStorage.setItem('theme', t), theme)
+            await storeDays(page, earlierDays)
+            await dashboard.open()
+            await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+            const toast = page.locator('.github-star-toast')
+            await expect(toast).toBeVisible()
+
+            const { border, background } = await toast.evaluate(el => {
+                const style = getComputedStyle(el)
+                return { border: style.borderTopColor, background: style.backgroundColor }
+            })
+
+            expect(contrastRatio(border, background), `border ${border} on ${background}`).toBeGreaterThanOrEqual(minBorderContrast)
+        })
+    }
 })
+
+// WCAG relative luminance of a computed "rgb(r, g, b)" color
+function luminance(color: string) {
+    const [r, g, b] = color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number).map(v => {
+        const c = v / 255
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function contrastRatio(a: string, b: string) {
+    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (light + 0.05) / (dark + 0.05)
+}

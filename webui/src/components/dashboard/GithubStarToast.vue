@@ -34,7 +34,7 @@ const { visible, dismiss } = useGithubStarHint()
     max-width: 100%;
     padding: 0.75rem 1rem;
     font-size: 0.875rem;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--bs-border-color);
     border-radius: 0.5rem;
     background-color: var(--color-background-soft);
     color: var(--color-text);
