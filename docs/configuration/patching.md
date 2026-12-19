@@ -175,6 +175,8 @@ The global `security` stays, but `GET /pets` no longer requires a scheme. See
 
 For AsyncAPI, Mokapi merges servers, channels, operations and components by key, so a patch file can add
 operations as well. Values such as the `asyncapi` version, `id` and `defaultContentType` come from the first file.
+The `messages` list of an operation in a patch file replaces the existing list, and `messages: []` leaves the
+operation without messages. A patch without `messages` keeps the existing list.
 
 ## Benefits
 

@@ -55,7 +55,7 @@ func TestPatch_NilPatchKeepsValue(t *testing.T) {
 			name: "operation",
 			test: func(t *testing.T) {
 				o := &Operation{Title: "foo"}
-				o.patch(nil)
+				o.patch(nil, copies{})
 				require.Equal(t, "foo", o.Title)
 			},
 		},

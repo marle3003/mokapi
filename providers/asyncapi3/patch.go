@@ -200,11 +200,11 @@ func (r *OperationRef) patch(patch *OperationRef, cp copies) {
 	if r.Value == nil {
 		r.Value = patch.Value.clone(cp)
 	} else {
-		r.Value.patch(patch.Value)
+		r.Value.patch(patch.Value, cp)
 	}
 }
 
-func (o *Operation) patch(patch *Operation) {
+func (o *Operation) patch(patch *Operation, cp copies) {
 	if patch == nil {
 		return
 	}
@@ -221,6 +221,10 @@ func (o *Operation) patch(patch *Operation) {
 		o.Bindings.patch(patch.Bindings)
 	} else {
 		o.Bindings = patch.Bindings.clone()
+	}
+	// nil: the patch leaves "messages" out and keeps the list; messages: [] replaces it
+	if patch.Messages != nil {
+		o.Messages = cloneSlice(patch.Messages, cp, (*MessageRef).clone)
 	}
 }
 

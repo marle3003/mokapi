@@ -971,6 +971,85 @@ func TestConfig_Patch_Operations(t *testing.T) {
 	}
 }
 
+// An operation lists its messages by reference to the messages of its channel. A patch
+// replaces that list (messages: [] means no messages), a patch without messages keeps it.
+func TestConfig_Patch_OperationMessages(t *testing.T) {
+	// newConfig has the channel "ch" with the messages "a" and "b" and the operation "op" on it.
+	// messages nil leaves "messages" out, an empty list is "messages: []".
+	newConfig := func(messages []string) *asyncapi3.Config {
+		ch := asyncapi3test.NewChannel(asyncapi3test.WithMessage("a"), asyncapi3test.WithMessage("b"))
+		c := asyncapi3test.NewConfig(
+			asyncapi3test.AddChannel("ch", ch),
+			asyncapi3test.WithOperation("op", asyncapi3test.WithOperationAction("send"), asyncapi3test.WithOperationChannel(ch)),
+		)
+		if messages != nil {
+			op := c.Operations["op"].Value
+			op.Messages = []*asyncapi3.MessageRef{}
+			for _, name := range messages {
+				op.Messages = append(op.Messages, &asyncapi3.MessageRef{Value: ch.Messages[name].Value})
+			}
+		}
+		return c
+	}
+
+	testcases := []struct {
+		name     string
+		first    []string
+		patch    []string
+		expected []string
+	}{
+		{name: "patch sets a subset of the channel messages", first: nil, patch: []string{"b"}, expected: []string{"b"}},
+		{name: "patch replaces the messages", first: []string{"a"}, patch: []string{"b"}, expected: []string{"b"}},
+		{name: "patch sets no messages", first: nil, patch: []string{}, expected: []string{}},
+		{name: "patch sets no messages to operation with messages", first: []string{"a"}, patch: []string{}, expected: []string{}},
+		{name: "patch without messages keeps messages", first: []string{"a"}, patch: nil, expected: []string{"a"}},
+		{name: "patch without messages keeps no messages", first: []string{}, patch: nil, expected: []string{}},
+		{name: "patch without messages keeps all messages", first: nil, patch: nil, expected: nil},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newConfig(tc.first)
+			c.Patch(newConfig(tc.patch))
+
+			op := c.Operations["op"].Value
+			if tc.expected == nil {
+				require.Nil(t, op.Messages)
+				return
+			}
+			require.NotNil(t, op.Messages)
+			require.Len(t, op.Messages, len(tc.expected))
+			for i, name := range tc.expected {
+				// the refs point to the messages of c, not to the ones of the patch
+				require.Same(t, c.Channels["ch"].Value.Messages[name].Value, op.Messages[i].Value)
+			}
+		})
+	}
+}
+
+// A message that only the patch's channel has ends up in the channel of c, and the
+// operation refers to that very message.
+func TestConfig_Patch_OperationMessageOnlyInPatchChannel(t *testing.T) {
+	newConfig := func(opts ...asyncapi3test.ChannelOptions) (*asyncapi3.Config, *asyncapi3.Channel) {
+		ch := asyncapi3test.NewChannel(opts...)
+		c := asyncapi3test.NewConfig(
+			asyncapi3test.AddChannel("ch", ch),
+			asyncapi3test.WithOperation("op", asyncapi3test.WithOperationAction("send"), asyncapi3test.WithOperationChannel(ch)),
+		)
+		return c, ch
+	}
+	c, _ := newConfig(asyncapi3test.WithMessage("a"))
+	patch, patchCh := newConfig(asyncapi3test.WithMessage("b"))
+	patch.Operations["op"].Value.Messages = []*asyncapi3.MessageRef{{Value: patchCh.Messages["b"].Value}}
+
+	c.Patch(patch)
+
+	op := c.Operations["op"].Value
+	require.Len(t, op.Messages, 1)
+	require.Same(t, c.Channels["ch"].Value.Messages["b"].Value, op.Messages[0].Value)
+	require.NotSame(t, patchCh.Messages["b"].Value, op.Messages[0].Value)
+}
+
 // Patch adds the entries of every Components map, not only servers, schemas and messages.
 func TestConfig_Patch_ComponentsOfAllKinds(t *testing.T) {
 	newConfig := func(key string) *asyncapi3.Config {
