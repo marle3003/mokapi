@@ -3,10 +3,10 @@ import type { RouteLocationNormalized } from 'vue-router'
 import { useRouter } from '@/router'
 import { getRouteName, useDashboard } from '@/composables/dashboard'
 import { routeTitle } from '@/composables/route-title'
-import { routeLabel } from '@/composables/route-label'
+import { routeLabel, routeMethod } from '@/composables/route-label'
 import { useLocalStorage } from '@/composables/local-storage'
 import {
-    activateTab, closeTab, emptyTabs, endpointMethod, maxTabs, openTab, restoreTabs, showPath, tabIdentity, tabTitle, type Tab, type TabsState,
+    activateTab, closeTab, emptyTabs, maxTabs, openTab, restoreTabs, showPath, tabIdentity, tabTitle, type Tab, type TabsState,
 } from '@/composables/dashboard-tabs'
 import { maxTabsThatFit } from '@/composables/tabs-fit'
 
@@ -94,7 +94,7 @@ function createTabs() {
         return {
             label: routeLabel(route.name, route.params) ?? title,
             title,
-            method: endpointMethod(route.params.endpoint as string[] | undefined),
+            method: routeMethod(route.name, route.params),
         }
     }
 

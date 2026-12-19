@@ -58,13 +58,18 @@ const nameParams: Record<string, string> = {
     websocketClient: 'id',
 }
 
+// The website demo dashboard has the same routes with a `-demo` suffix.
+function liveRouteName(routeName: string | symbol | undefined | null): string | undefined {
+    return typeof routeName === 'string' ? routeName.replace(/-demo$/, '') : undefined
+}
+
 // Short name of a dashboard page for tabs and pinned entries; the full title is their tooltip.
 // Undefined when the route is not a dashboard page.
 export function routeLabel(routeName: string | symbol | undefined | null, params: Params): string | undefined {
-    if (typeof routeName !== 'string') {
+    const name = liveRouteName(routeName)
+    if (name === undefined) {
         return undefined
     }
-    const name = routeName.replace(/-demo$/, '')
     if (name === 'httpEndpoint') {
         return endpointPath(params.endpoint as string[] | undefined)
     }
@@ -79,6 +84,18 @@ export function routeLabel(routeName: string | symbol | undefined | null, params
     }
     const nameParam = nameParams[name]
     return nameParam ? (params[nameParam] as string | undefined) : pageLabels[name]
+}
+
+// Method of the operation a page shows, for the badge next to the label. Undefined for every other page.
+export function routeMethod(routeName: string | symbol | undefined | null, params: Params): string | undefined {
+    switch (liveRouteName(routeName)) {
+        case 'httpEndpoint':
+            return endpointMethod(params.endpoint as string[] | undefined)
+        case 'httpWebhook':
+            return params.method as string | undefined
+        default:
+            return undefined
+    }
 }
 
 // The operation's method is shown as a badge next to the label, not in it.

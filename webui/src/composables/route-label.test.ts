@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { routeLabel } from './route-label'
+import { routeLabel, routeMethod } from './route-label'
 
 describe('routeLabel', () => {
   it('shows the path of an HTTP endpoint', () => {
@@ -146,5 +146,34 @@ describe('routeLabel', () => {
   it('returns undefined for a route it does not know', () => {
     expect(routeLabel('docs', {})).toBeUndefined()
     expect(routeLabel(undefined, {})).toBeUndefined()
+  })
+})
+
+describe('routeMethod', () => {
+  it('is the method of an HTTP webhook', () => {
+    expect(routeMethod('httpWebhook', { service: 'Swagger Petstore', webhook: 'newPet', method: 'post' })).toBe('post')
+  })
+
+  it('treats a demo webhook like the live one', () => {
+    expect(routeMethod('httpWebhook-demo', { service: 'Swagger Petstore', webhook: 'newPet', method: 'delete' })).toBe('delete')
+  })
+
+  it('is the method at the end of an HTTP endpoint path', () => {
+    expect(routeMethod('httpEndpoint', { service: 'Swagger Petstore', endpoint: ['pet', '{petId}', 'get'] })).toBe('get')
+    expect(routeMethod('httpEndpoint-demo', { service: 'Swagger Petstore', endpoint: ['pet', 'put'] })).toBe('put')
+  })
+
+  it('is undefined for an HTTP endpoint without a method', () => {
+    expect(routeMethod('httpEndpoint', { service: 'Swagger Petstore', endpoint: ['pet', '{petId}'] })).toBeUndefined()
+  })
+
+  it('is undefined for pages that are no operation', () => {
+    expect(routeMethod('kafkaTopic', { topic: 'orders' })).toBeUndefined()
+    expect(routeMethod('httpService', { service: 'Swagger Petstore', method: 'post' })).toBeUndefined()
+  })
+
+  it('is undefined for a route without a name', () => {
+    expect(routeMethod(undefined, {})).toBeUndefined()
+    expect(routeMethod(Symbol('route'), {})).toBeUndefined()
   })
 })

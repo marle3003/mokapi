@@ -574,6 +574,15 @@ test.describe('Dashboard tabs: title', () => {
         await expect(endpoint.locator('.tab-title')).toHaveText('/pet/{petId}')
     })
 
+    test('a webhook shows the method badge', async ({ page }) => {
+        const { tab } = layoutLocators(page)
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/webhooks/newPet/post')
+
+        const webhook = tab('newPet')
+        await expect(webhook.locator('.badge')).toHaveText('POST')
+        await expect(webhook.locator('.tab-title')).toHaveText('newPet')
+    })
+
     test('the tooltip shows the full title with the service', async ({ page }) => {
         const { tab } = layoutLocators(page)
         await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet')
