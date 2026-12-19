@@ -141,3 +141,16 @@ test.describe('Demo dashboard layout', () => {
         await expect(page).toHaveURL(/\/dashboard-demo\/configs$/)
     })
 })
+
+test('the demo dashboard links to GitHub in the header but shows no star hint', async ({ page, baseURL }) => {
+    test.skip(baseURL === 'http://localhost:8080', 'the live dashboard shows the hint from the 3rd day')
+    await page.addInitScript(() => {
+        localStorage.setItem('dashboard-github-star-hint', JSON.stringify({ days: ['2020-01-01', '2020-01-02', '2020-01-03'], dismissed: false }))
+    })
+
+    await page.goto('/dashboard-demo')
+
+    await expect(page.getByRole('banner').locator('.star-link:visible')).toHaveAccessibleName('Star Mokapi on GitHub')
+    await expect(page.getByRole('heading', { name: 'Demo Dashboard' })).toBeVisible()
+    await expect(page.getByText('Enjoying Mokapi?')).toHaveCount(0)
+})

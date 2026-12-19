@@ -1,0 +1,143 @@
+import { test, expect } from '../models/fixture-dashboard'
+import type { Page } from '@playwright/test'
+
+const storageKey = 'dashboard-github-star-hint'
+const repository = 'https://github.com/marle3003/mokapi'
+const title = 'Enjoying Mokapi?'
+const message = 'Give me a star on GitHub to let me know!'
+
+// The browser runs on this machine, so its local day is the one of this process.
+function localDay(date: Date) {
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${date.getFullYear()}-${month}-${day}`
+}
+
+const today = localDay(new Date())
+const earlierDays = ['2020-01-01', '2020-01-02']
+
+// Only on the first load of the tab, so a reload shows what the dashboard saved itself.
+async function storeHint(page: Page, value: string) {
+    await page.addInitScript(([key, stored]) => {
+        if (!sessionStorage.getItem('github-star-hint-initialized')) {
+            sessionStorage.setItem('github-star-hint-initialized', 'true')
+            localStorage.setItem(key, stored)
+        }
+    }, [storageKey, value])
+}
+
+async function storeDays(page: Page, days: string[], dismissed = false) {
+    await storeHint(page, JSON.stringify({ days, dismissed }))
+}
+
+test.describe('GitHub star hint', () => {
+    test.beforeEach(async ({ page }) => {
+        // the test must not depend on a connection to GitHub
+        await page.context().route('https://github.com/**', route => route.abort())
+    })
+
+    test('is not shown on the first day', async ({ page, dashboard }) => {
+        await dashboard.open()
+
+        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expect(page.getByText(message)).toHaveCount(0)
+        expect(JSON.parse(await page.evaluate(key => localStorage.getItem(key)!, storageKey)).days).toEqual([today])
+    })
+
+    test('is not shown on the second day', async ({ page, dashboard }) => {
+        await storeDays(page, earlierDays.slice(0, 1))
+        await dashboard.open()
+
+        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expect(page.getByText(message)).toHaveCount(0)
+    })
+
+    test('is shown on the third day', async ({ page, dashboard }) => {
+        await storeDays(page, earlierDays)
+        await dashboard.open()
+
+        await expect(page.getByText(title, { exact: true })).toBeVisible()
+        await expect(page.getByText(message)).toBeVisible()
+        await expect(page.getByRole('link', { name: 'Star on GitHub' })).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Dismiss' })).toBeVisible()
+    })
+
+    test('does not count a reload on the same day', async ({ page, dashboard }) => {
+        await storeDays(page, [earlierDays[0], today])
+        await dashboard.open()
+
+        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expect(page.getByText(message)).toHaveCount(0)
+    })
+
+    test('shows again after a reload without a click', async ({ page, dashboard }) => {
+        await storeDays(page, earlierDays)
+        await dashboard.open()
+        await expect(page.getByText(message)).toBeVisible()
+
+        await page.reload()
+
+        await expect(page.getByText(message)).toBeVisible()
+    })
+
+    test('Dismiss hides it for good', async ({ page, dashboard }) => {
+        await storeDays(page, earlierDays)
+        await dashboard.open()
+
+        await page.getByRole('button', { name: 'Dismiss' }).click()
+        await expect(page.getByText(message)).toHaveCount(0)
+
+        await page.reload()
+
+        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expect(page.getByText(message)).toHaveCount(0)
+    })
+
+    test('Star on GitHub opens the repository and hides it for good', async ({ page, dashboard }) => {
+        const requested: string[] = []
+        await page.context().route('https://github.com/**', route => {
+            requested.push(route.request().url())
+            return route.abort()
+        })
+        await storeDays(page, earlierDays)
+        await dashboard.open()
+
+        const popup = page.context().waitForEvent('page')
+        await page.getByRole('link', { name: 'Star on GitHub' }).click()
+        await popup
+
+        await expect.poll(() => requested).toContain(repository)
+        await expect(page.getByText(message)).toHaveCount(0)
+
+        await page.reload()
+
+        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expect(page.getByText(message)).toHaveCount(0)
+    })
+
+    test('makes no request to GitHub while it is shown', async ({ page, dashboard }) => {
+        const requested: string[] = []
+        page.on('request', request => {
+            if (new URL(request.url()).hostname.endsWith('github.com')) {
+                requested.push(request.url())
+            }
+        })
+        await storeDays(page, earlierDays)
+        await dashboard.open()
+
+        await expect(page.getByText(message)).toBeVisible()
+        expect(requested).toEqual([])
+    })
+
+    test('is not shown for invalid stored data', async ({ page, dashboard }) => {
+        const errors: string[] = []
+        page.on('pageerror', error => errors.push(error.message))
+        page.on('console', msg => msg.type() === 'error' && errors.push(msg.text()))
+        await storeHint(page, '{not json')
+        await dashboard.open()
+
+        await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+        await expect(page.getByText(message)).toHaveCount(0)
+        expect(errors).toEqual([])
+    })
+})

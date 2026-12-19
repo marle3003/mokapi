@@ -11,10 +11,13 @@ export class MokapiModel {
 export class Header {
     readonly nav: Locator
     readonly version: Locator
+    readonly starLink: Locator
 
     constructor(element: Locator){
         this.nav = element.locator('.navbar-nav')
         this.version = element.locator('.version:visible')
+        // both tools blocks are in the DOM, only one is visible
+        this.starLink = element.locator('.star-link:visible')
     }
 
     getNavLinks() {

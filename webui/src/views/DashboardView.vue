@@ -9,6 +9,8 @@ import { useRefreshManager } from '@/composables/refresh-manager'
 import { useDashboard, getRouteName } from '@/composables/dashboard'
 import { useRouter } from '@/router'
 import ConnectionLostBanner from '@/components/dashboard/ConnectionLostBanner.vue'
+import GithubStarToast from '@/components/dashboard/GithubStarToast.vue'
+import { useGithubStarHint } from '@/composables/github-star-hint'
 import { useConnection } from '@/composables/connection'
 import Loading from '@/components/Loading.vue'
 import Message from '@/components/Message.vue'
@@ -33,6 +35,7 @@ if (route.meta.mode) {
 
 const { layout, openSearch } = useDashboardLayout()
 const isNarrow = useNarrowWindow()
+const githubStarHint = useGithubStarHint()
 
 const appInfo = computed(() => {
     return dashboard.value.getAppInfo()
@@ -58,6 +61,7 @@ onMounted(() => {
     if (route.meta.mode === 'live') {
         start();
         connection.start()
+        githubStarHint.record()
     }
     window.addEventListener('keydown', shortcutHandler)
 })
@@ -109,6 +113,7 @@ watch(() => route.fullPath, () => {
             <message :message="appInfo.error" v-if="!appInfo?.data && !appInfo?.isLoading && appInfo?.error"></message>
             <loading v-if="isInitLoading()"></loading>
         </section>
+        <github-star-toast v-if="getMode() === 'live'" />
     </main>
 </template>
 

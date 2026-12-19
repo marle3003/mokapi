@@ -21,6 +21,45 @@ test('header in dashboard', async ({ dashboard }) => {
     })
 })
 
+test('header has a link to star Mokapi on GitHub', async ({ dashboard }) => {
+    await dashboard.open()
+
+    const link = dashboard.header.starLink
+    await expect(link).toHaveText('Star')
+    await expect(link.locator('.bi-github')).toBeVisible()
+    await expect(link).toHaveAttribute('href', 'https://github.com/marle3003/mokapi')
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', /noopener/)
+    await expect(link).toHaveAttribute('title', 'Star Mokapi on GitHub')
+    await expect(link).toHaveAccessibleName('Star Mokapi on GitHub')
+    await expect(dashboard.header.version).toHaveText('v0.11.0')
+})
+
+test.describe('header link to GitHub on small screens', () => {
+    // 390px: the tools move into the menu (max-width 400px), 576px and 992px are the breakpoints
+    for (const width of [390, 576, 768, 992]) {
+        test(`fits at ${width}px`, async ({ dashboard, page }) => {
+            await page.setViewportSize({ width, height: 844 })
+            await dashboard.open()
+            if (width <= 400) {
+                await page.locator('#navbar-toggler').click()
+                await expect(page.locator('#navbar')).toHaveClass(/show/)
+            }
+
+            const link = dashboard.header.starLink
+            await expect(link).toBeVisible()
+            await expect(link.locator('.bi-github')).toBeVisible()
+            await expect(link.getByText('Star')).toBeVisible({ visible: width >= 576 })
+            // the dashboard content behind the open menu can be wider than the window, the header must not be
+            const header = page.locator('header')
+            expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth), 'header overflows').toBe(true)
+            const box = (await link.boundingBox())!
+            expect(box.x).toBeGreaterThanOrEqual(0)
+            expect(box.x + box.width).toBeLessThanOrEqual(width)
+        })
+    }
+})
+
 test.describe('mobile menu', () => {
     test.use({ viewport: { width: 390, height: 844 } })
 

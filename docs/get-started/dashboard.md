@@ -18,8 +18,8 @@ To change the port, see [Dashboard Configuration](/docs/configuration/dashboard.
 The dashboard has four areas: the header, the activity bar on the left, the sidebar next to it
 and the tab bar with the open view.
 
-The header contains the Mokapi logo, the links to the dashboard and the documentation, the
-version, the documentation search and the theme switch.
+The header contains the Mokapi logo, the links to the dashboard and the documentation, a link
+to star Mokapi on GitHub, the version, the documentation search and the theme switch.
 
 ### Activity bar
 

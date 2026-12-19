@@ -263,6 +263,7 @@ const isLiveDashboard = computed(() => route.meta.mode === 'live')
         <a class="navbar-brand" href="./" title="Mokapi home"><img src="/logo-header.png" width="181" height="30" alt="Mokapi - Open-Source Multi-Protocol Mock API Tool"/></a>
         <div class="d-flex ms-auto align-items-center tools d-none">
             <layout-switch v-if="isLiveDashboard" />
+            <a href="https://github.com/marle3003/mokapi" target="_blank" rel="noopener" class="star-link me-2" title="Star Mokapi on GitHub" aria-label="Star Mokapi on GitHub"><span class="bi bi-github" aria-hidden="true"></span><span class="d-none d-sm-inline ms-1">Star</span></a>
             <a href="https://github.com/marle3003/mokapi" class="version pe-2" v-if="appInfo?.data">v{{appInfo.data.version}}</a>
             <button id="search-button" class="btn icon" aria-label="Search" data-bs-toggle="modal" data-bs-target="#search-docs">
               <span class="bi bi-search pe-2" title="Search"></span>
@@ -332,6 +333,7 @@ const isLiveDashboard = computed(() => route.meta.mode === 'live')
 
           <div class="d-flex ms-auto align-items-center tools">
             <layout-switch v-if="isLiveDashboard" />
+            <a href="https://github.com/marle3003/mokapi" target="_blank" rel="noopener" class="star-link me-2" title="Star Mokapi on GitHub" aria-label="Star Mokapi on GitHub"><span class="bi bi-github" aria-hidden="true"></span><span class="d-none d-sm-inline ms-1">Star</span></a>
             <a href="https://github.com/marle3003/mokapi" class="version me-lg-2" v-if="appInfo?.data">v{{appInfo.data.version}}</a>
             <button class="btn icon" aria-label="Search" data-bs-toggle="modal" data-bs-target="#search-docs">
               <span class="bi bi-search pe-2" title="Search"></span>
@@ -433,6 +435,11 @@ header .container-fluid {
 .version{
     text-decoration: none;
     font-size: 0.8rem;
+}
+.star-link {
+    text-decoration: none;
+    font-size: 0.8rem;
+    white-space: nowrap;
 }
 .nav-link {
     color: var(--header-link-color);
