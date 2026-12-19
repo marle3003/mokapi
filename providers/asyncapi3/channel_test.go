@@ -717,3 +717,175 @@ func TestChannel_MessageId(t *testing.T) {
 	require.Equal(t, "", ch.MessageId(&asyncapi3.Message{}))
 	require.Equal(t, "", ch.MessageId(nil))
 }
+
+// AsyncAPI 3.1.0: an omitted operation.messages means all messages of the channel,
+// an explicit empty list means the operation has no messages.
+func TestChannel_OperationFor_EmptyMessages(t *testing.T) {
+	const header = `
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      created:
+        payload: {type: string}
+operations:
+`
+	testcases := []struct {
+		name       string
+		operations string
+		expected   string // key of the operation, empty if none
+	}{
+		{
+			name: "messages omitted covers all channel messages",
+			operations: `
+  omitted:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+`,
+			expected: "omitted",
+		},
+		{
+			name: "messages empty list covers no message",
+			operations: `
+  empty:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: []
+`,
+			expected: "",
+		},
+		{
+			name: "messages empty list is skipped in favor of an operation that covers the message",
+			operations: `
+  a-empty:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: []
+  b-listed:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: [{$ref: '#/channels/orders/messages/created'}]
+`,
+			expected: "b-listed",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			for format, cfg := range loadAsYamlAndJson(t, header+tc.operations) {
+				t.Run(format, func(t *testing.T) {
+					ch := cfg.Channels["orders"].Value
+					op := ch.OperationFor(ch.Messages["created"].Value)
+					if tc.expected == "" {
+						require.Nil(t, op)
+					} else {
+						require.Same(t, cfg.Operations[tc.expected].Value, op)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestChannel_GetMessageByPayload_EmptyOperationMessages(t *testing.T) {
+	const header = `
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      number:
+        payload: {type: integer}
+      text:
+        payload: {type: string}
+operations:
+`
+	testcases := []struct {
+		name       string
+		operations string
+		value      any
+		expectedId string
+	}{
+		{
+			name: "empty list adds no channel messages: only the listed message is a candidate",
+			operations: `
+  a-none:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: []
+  b-number:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: [{$ref: '#/channels/orders/messages/number'}]
+`,
+			value:      "foo", // would match "text" if the empty list were treated as all messages
+			expectedId: "",
+		},
+		{
+			name: "omitted list adds all channel messages",
+			operations: `
+  a-all:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+  b-number:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: [{$ref: '#/channels/orders/messages/number'}]
+`,
+			value:      "foo",
+			expectedId: "text",
+		},
+		{
+			name: "only empty lists: falls back to the channel messages",
+			operations: `
+  none:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: []
+`,
+			value:      "foo",
+			expectedId: "text",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			for format, cfg := range loadAsYamlAndJson(t, header+tc.operations) {
+				t.Run(format, func(t *testing.T) {
+					ch := cfg.Channels["orders"].Value
+					msg, err := ch.GetMessageByPayload(tc.value)
+					if tc.expectedId == "" {
+						require.Error(t, err)
+						require.Nil(t, msg)
+						return
+					}
+					require.NoError(t, err)
+					require.Equal(t, tc.expectedId, ch.MessageId(msg))
+				})
+			}
+		})
+	}
+}
+
+// An unknown message (nil) matches every operation of the channel, so bindings of an
+// operation with messages: [] still apply (MQTT qos/retain for unknown messages).
+func TestChannel_OperationFor_UnknownMessageMatchesEmptyMessagesOperation(t *testing.T) {
+	const doc = `
+asyncapi: "3.0.0"
+channels:
+  orders:
+    messages:
+      created:
+        payload: {type: string}
+operations:
+  empty:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: []
+`
+	for format, cfg := range loadAsYamlAndJson(t, doc) {
+		t.Run(format, func(t *testing.T) {
+			ch := cfg.Channels["orders"].Value
+			require.Same(t, cfg.Operations["empty"].Value, ch.OperationFor(nil))
+		})
+	}
+}

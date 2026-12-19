@@ -170,8 +170,12 @@ func array(d *decoder, v reflect.Value) error {
 	isAny := false
 	// check type
 	switch v.Kind() {
-	case reflect.Array, reflect.Slice:
-		break
+	case reflect.Array:
+	case reflect.Slice:
+		// like encoding/json: [] is an empty slice, only null is nil
+		if v.IsNil() {
+			v.Set(reflect.MakeSlice(v.Type(), 0, 0))
+		}
 	case reflect.Interface:
 		v.Set(reflect.ValueOf([]any{}))
 		isAny = true

@@ -470,6 +470,33 @@ operations:
 			expected: []string{"A:true:json:\"one\"", "nameB:false:json:\"two\"", "c:false:json:\"three\""},
 		},
 		{
+			name: "operation with empty messages list contributes no message",
+			operations: `
+operations:
+  op:
+    action: receive
+    channel: { $ref: '#/channels/chat' }
+    messages: []
+`,
+			expected: nil,
+		},
+		{
+			name: "operation with empty messages list next to one with omitted messages",
+			operations: `
+operations:
+  a-none:
+    action: receive
+    channel: { $ref: '#/channels/chat' }
+    messages: []
+  b-listed:
+    action: receive
+    channel: { $ref: '#/channels/chat' }
+    messages:
+      - $ref: '#/channels/chat/messages/c'
+`,
+			expected: []string{"c:true:json:\"three\""},
+		},
+		{
 			name: "two receive operations sorted by key, message used twice appears once",
 			operations: `
 operations:

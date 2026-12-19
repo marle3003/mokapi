@@ -141,10 +141,10 @@ all options, see [MqttPublishMessage](/docs/javascript-api/mokapi/app/mqtt-route
 ## Which operation applies
 
 Mokapi looks for the operations that reference the channel of the topic and include the message that it
-publishes. An operation without `messages` includes all messages of its channel. If several operations
-match, the first `send` operation wins, then the first `receive` operation. Within the same action, the
-operation that comes first in the specification wins. With several files, Mokapi takes the order of the
-files first and the order within a file second.
+publishes. An operation without `messages` includes all messages of its channel, while `messages: []`
+includes none. If several operations match, the first `send` operation wins, then the first `receive`
+operation. Within the same action, the operation that comes first in the specification wins. With
+several files, Mokapi takes the order of the files first and the order within a file second.
 
 Mokapi knows the message if you set `messageId`, or if it picked the message to generate or validate the
 payload. If you publish a raw `value` without `messageId`, Mokapi doesn't guess:
@@ -283,9 +283,11 @@ MQTT 3.1.1 has no reason codes for these cases, so the behavior differs:
 
 Mokapi picks the message by the payload: it takes the first message of the channel whose payload schema
 matches. It tries the messages of `send` operations before those of `receive` operations. Within the same
-action, the operation and then the message that comes first in the specification wins. A message
-without a payload schema matches every payload. The operation of the chosen message supplies `qos` and
-`retain`, as described in [Which operation applies](#which-operation-applies). This also applies to
+action, the operation and then the message that comes first in the specification wins. Operations with
+`messages: []` contribute no message. If every operation of the channel has `messages: []`, Mokapi
+uses the messages of the channel instead. A message without a payload schema matches every payload. The
+operation of the chosen message supplies `qos` and `retain`, as described in
+[Which operation applies](#which-operation-applies). This also applies to
 `data` in `publish()` and `produce()` of scripts, so the same payload always selects the same message.
 
 ### Which server applies

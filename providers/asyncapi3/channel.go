@@ -239,7 +239,7 @@ func (c *Channel) GetMessageByPayload(value any) (*Message, error) {
 func (c *Channel) candidateMessages() []*Message {
 	var result []*Message
 	for _, op := range c.sortedOperations() {
-		if len(op.Messages) == 0 {
+		if op.CoversAllChannelMessages() {
 			result = append(result, c.orderedMessages()...)
 			continue
 		}

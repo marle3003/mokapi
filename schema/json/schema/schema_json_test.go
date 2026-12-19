@@ -528,3 +528,14 @@ func TestJson_Structuring(t *testing.T) {
 		})
 	}
 }
+
+// JSON documents are decoded by dynamic.UnmarshalJSON. Empty arrays stay empty slices,
+// like in YAML, so a patch can overwrite a list with an empty one.
+func TestSchemaJson_EmptyArraysAreNotNil(t *testing.T) {
+	var s schema.Schema
+	require.NoError(t, dynamic.UnmarshalJSON([]byte(`{"required": [], "enum": []}`), &s))
+	require.NotNil(t, s.Required)
+	require.Empty(t, s.Required)
+	require.NotNil(t, s.Enum)
+	require.Empty(t, s.Enum)
+}

@@ -289,8 +289,15 @@ func (o *Operation) refersTo(c *Channel) bool {
 	return o.Channel != nil && o.Channel.Value == c
 }
 
+// CoversAllChannelMessages reports whether the operation leaves out "messages" and so
+// applies to every message of its channel. AsyncAPI 3.1.0: an explicit empty list
+// (messages: []) means the operation has no messages.
+func (o *Operation) CoversAllChannelMessages() bool {
+	return o.Messages == nil
+}
+
 func (o *Operation) includes(msg *Message) bool {
-	if msg == nil || len(o.Messages) == 0 {
+	if msg == nil || o.CoversAllChannelMessages() {
 		return true
 	}
 	for _, m := range o.Messages {

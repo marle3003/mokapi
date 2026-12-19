@@ -261,6 +261,40 @@ func TestService_Run_Kafka(t *testing.T) {
 			},
 		},
 		{
+			name: "get topic operation with empty messages list has no message",
+			app: func() *runtime.App {
+				msg := asyncapi3test.NewMessage(asyncapi3test.WithMessageName("msg-name-1"))
+				ch := asyncapi3test.NewChannel(
+					asyncapi3test.UseMessage("foo", &asyncapi3.MessageRef{Value: msg}),
+				)
+
+				return runtimetest.NewKafkaApp(
+					asyncapi3test.NewConfig(
+						asyncapi3test.WithInfo("foo", "", ""),
+						asyncapi3test.AddChannel("channel-1", ch),
+						asyncapi3test.WithOperation("publish",
+							asyncapi3test.WithOperationAction("send"),
+							asyncapi3test.WithOperationChannel(ch),
+							// AsyncAPI 3.1.0: an explicit empty list is not the same as an omitted one
+							func(o *asyncapi3.Operation) { o.Messages = []*asyncapi3.MessageRef{} },
+						),
+					),
+				)
+			}(),
+			test: func(t *testing.T, s *mcp.Service) {
+				r, err := s.GetRunResponse(
+					context.Background(),
+					mcp.RunInput{
+						Code: `mokapi.getApi('foo').getTopic('channel-1')`,
+					},
+				)
+				require.NoError(t, err)
+				topic := r.Result.(mcp.Topic)
+				require.Len(t, topic.Operations, 1)
+				require.Empty(t, topic.Operations[0].Messages)
+			},
+		},
+		{
 			name: "get topic ignores operation without channel",
 			app: func() *runtime.App {
 				ch := asyncapi3test.NewChannel()

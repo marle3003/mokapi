@@ -92,6 +92,9 @@ A request offers the messages a client can send to the channel, because that is 
 - the messages of the `receive` operations of the channel (Mokapi receives, the client sends)
 - all messages of the channel if the specification defines no operation for it
 
+A `receive` operation without `messages` offers all messages of its channel. With `messages: []` it
+offers none.
+
 A channel that is only used by Mokapi to send messages (`send` operations only) has no message.
 
 Each message becomes a variant named after its `title`, then its `name`, then its key. The first variant is

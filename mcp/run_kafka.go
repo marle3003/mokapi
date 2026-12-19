@@ -181,7 +181,7 @@ func (k *Kafka) GetTopic(name string) (Topic, error) {
 			Description: op.Value.Description,
 		}
 
-		if len(op.Value.Messages) > 0 {
+		if !op.Value.CoversAllChannelMessages() {
 			for _, msg := range op.Value.Messages {
 				if msg.Value == nil {
 					continue

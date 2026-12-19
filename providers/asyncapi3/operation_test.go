@@ -148,3 +148,65 @@ func TestOperationTrait_Marshal(t *testing.T) {
 		})
 	}
 }
+
+func TestOperation_Messages_NilVersusEmpty(t *testing.T) {
+	const doc = `
+asyncapi: "3.1.0"
+channels:
+  orders:
+    messages:
+      created: {payload: {type: string}}
+operations:
+  omitted:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+  empty:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: []
+`
+	var n yaml.Node
+	require.NoError(t, yaml.Unmarshal([]byte(doc), &n))
+	formats := map[string]func(t *testing.T) *asyncapi3.Config{
+		"yaml": func(t *testing.T) *asyncapi3.Config {
+			return parseOperationsConfig(t, doc, func(b []byte, v any) error { return yaml.Unmarshal(b, v) })
+		},
+		"json": func(t *testing.T) *asyncapi3.Config {
+			return parseOperationsConfig(t, nodeToJson(t, &n), func(b []byte, v any) error { return json.Unmarshal(b, v) })
+		},
+	}
+
+	for format, load := range formats {
+		t.Run(format, func(t *testing.T) {
+			cfg := load(t)
+			require.Nil(t, cfg.Operations["omitted"].Value.Messages, "omitted stays nil after parse")
+			require.NotNil(t, cfg.Operations["empty"].Value.Messages, "explicit [] must stay a non-nil empty slice after parse")
+			require.Empty(t, cfg.Operations["empty"].Value.Messages)
+
+			// patching clones operations that are new to the base config
+			base := parseOperationsConfig(t, "asyncapi: 3.1.0\nchannels:\n  orders: {}\n", func(b []byte, v any) error { return yaml.Unmarshal(b, v) })
+			base.Patch(cfg)
+			require.Nil(t, base.Operations["omitted"].Value.Messages)
+			require.NotNil(t, base.Operations["empty"].Value.Messages)
+		})
+	}
+}
+
+// messages: [null] has no entries after parse, but is not an omitted field either.
+func TestOperation_Messages_OnlyNull(t *testing.T) {
+	cfg := parseOperationsConfig(t, `
+asyncapi: "3.1.0"
+channels:
+  orders:
+    messages:
+      created: {payload: {type: string}}
+operations:
+  nulls:
+    action: send
+    channel: {$ref: '#/channels/orders'}
+    messages: [null]
+`, func(b []byte, v any) error { return yaml.Unmarshal(b, v) })
+	op := cfg.Operations["nulls"].Value
+	require.NotNil(t, op.Messages)
+	require.Empty(t, op.Messages)
+}

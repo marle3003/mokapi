@@ -217,7 +217,7 @@ func (c *Config) clientMessages(ch *Channel) []*MessageRef {
 		if op.Action != "receive" {
 			continue
 		}
-		if len(op.Messages) == 0 {
+		if op.CoversAllChannelMessages() {
 			messages = append(messages, channelMessages(ch)...)
 		} else {
 			messages = append(messages, op.Messages...)
