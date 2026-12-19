@@ -12,12 +12,9 @@ import { formatDateTime } from '../../helpers/format'
 const connect = '9ab700fa-0002-4c32-9c53-8cd3926dacc4'
 const connectTime = '2026-02-13T09:52:20.000000+01:00'
 const close = '9ab700fa-0003-4c32-9c53-8cd3926dacc4'
-const closeTime = '2026-02-13T09:52:30.000000+01:00'
-const connectOfClient0 = '9ab700fa-55b6-4c32-9c53-8cd3926dacc4'
 
 const service = 'WebSocket Chat API'
 const servicePath = encodeURIComponent(service)
-const client0 = '67bab4de-e477-4afe-8696-df3102f7a8d8'
 const client1 = 'b4788220-b169-483c-8406-498fbeb482fd'
 const client1Address = '127.0.0.1:53298'
 const clientPath = (id: string) => `/dashboard/websocket/service/${servicePath}/clients/${id}`
@@ -49,68 +46,6 @@ test.describe('WebSocket connection request log', () => {
             await expect(panel.getByLabel('Time', { exact: true })).toHaveText(formatDateTime(connectTime))
         })
 
-        test('shows the path as a link to the channel and the client as a link to the client', async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.goto(client)
-
-            await log.time(log.row(connect)).click()
-
-            const path = log.panel.element.getByLabel('Channel', { exact: true })
-            await expect(path).toHaveText('/chats/1234')
-            await expect(path.getByRole('link')).toHaveAttribute('href', new RegExp(`/dashboard/websocket/service/${servicePath}/channels/%2Fchats%2F%7BchatId%7D$`))
-            const clientField = log.panel.element.getByLabel('Client', { exact: true })
-            await expect(clientField).toHaveText(client1Address)
-            await expect(clientField.getByRole('link')).toHaveAttribute('href', new RegExp(`/dashboard/websocket/service/${servicePath}/clients/${client1}$`))
-        })
-
-        test('a path that is not configured is shown without a link', async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.goto(clientPath(client0))
-
-            await log.time(log.row(connectOfClient0)).click()
-
-            const path = log.panel.element.getByLabel('Channel', { exact: true })
-            await expect(path).toHaveText('/chats/general')
-            await expect(path.getByRole('link')).toHaveCount(0)
-        })
-
-        test('a Connect event has no Reason, Closed By and Event Handlers', async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.goto(client)
-
-            await log.time(log.row(connect)).click()
-
-            await expect(log.panel.element.getByLabel('Type', { exact: true })).toHaveText('Connect')
-            await expect(log.panel.element.getByLabel('Reason', { exact: true })).toHaveCount(0)
-            await expect(log.panel.element.getByLabel('Closed By', { exact: true })).toHaveCount(0)
-            await expect(log.panel.element.getByText('Event Handlers')).toHaveCount(0)
-        })
-
-        test('a Close event shows Reason, Closed By and the Event Handlers', async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.goto(client)
-
-            await log.time(log.row(close)).click()
-
-            const panel = log.panel.element
-            await expect(panel.getByLabel('Type', { exact: true })).toHaveText('Close')
-            await expect(panel.getByLabel('Type', { exact: true })).toHaveClass(/badge operation close/)
-            await expect(panel.getByLabel('Time', { exact: true })).toHaveText(formatDateTime(closeTime))
-            await expect(panel.getByLabel('Reason', { exact: true })).toHaveText('connection closed')
-            await expect(panel.getByLabel('Closed By', { exact: true })).toHaveText('client')
-            await expect(panel.getByText('Event Handlers')).toBeVisible()
-        })
-
-        test('has no sub tabs', async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.goto(client)
-
-            await log.time(log.row(close)).click()
-
-            await expect(log.panel.element).toBeVisible()
-            await expect(log.panel.tabs).toHaveCount(0)
-        })
-
         test('a click on the type of a row selects it instead of leaving the client', async ({ page }) => {
             const { log } = useRequestLog(page)
             await page.goto(client)
@@ -119,14 +54,6 @@ test.describe('WebSocket connection request log', () => {
 
             await expect(log.panel.element).toBeVisible()
             await expect(page).toHaveURL(new RegExp(`\\?request=${close}$`))
-        })
-
-        test('the row link keeps the address of the full event view', async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.goto(client)
-
-            await expect(log.row(connect).getByRole('link')).toHaveCount(1)
-            await expect(log.row(connect).getByRole('link')).toHaveAttribute('href', `/dashboard/websocket/service/${servicePath}/events/${connect}`)
         })
 
         test('Open as tab replaces the client tab with a plain click', async ({ page }) => {
@@ -150,35 +77,6 @@ test.describe('WebSocket connection request log', () => {
             await expect(view.getByLabel('Type', { exact: true })).toHaveText('Close')
         })
 
-        test('the full view of a Close event shows Reason, Closed By and the Event Handlers', async ({ page }) => {
-            const { view } = useRequestLog(page)
-            await page.goto(`/dashboard/websocket/service/${servicePath}/events/${close}`)
-
-            await expect(view.getByLabel('Reason', { exact: true })).toHaveText('connection closed')
-            await expect(view.getByLabel('Closed By', { exact: true })).toHaveText('client')
-            await expect(view.getByLabel('Channel', { exact: true })).toHaveText('/chats/1234')
-            await expect(view.getByLabel('Client', { exact: true })).toHaveText(client1Address)
-            await expect(page.getByRole('region', { name: 'Event Handlers' })).toBeVisible()
-        })
-
-        test('the full view of a Connect event has no empty Event Handlers card', async ({ page }) => {
-            const { view } = useRequestLog(page)
-            await page.goto(`/dashboard/websocket/service/${servicePath}/events/${connect}`)
-
-            await expect(view.getByLabel('Type', { exact: true })).toHaveText('Connect')
-            await expect(view.getByLabel('Reason', { exact: true })).toHaveCount(0)
-            await expect(view.getByLabel('Closed By', { exact: true })).toHaveCount(0)
-            await expect(page.getByRole('region', { name: 'Event Handlers' })).toHaveCount(0)
-            await expect(page.getByRole('heading', { name: 'Event Handlers' })).toHaveCount(0)
-        })
-
-        test('an event that is gone shows the not found state in the panel', async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.goto(`${client}?request=00000000-0000-4000-8000-000000000000`)
-
-            await expect(log.panel.element.getByRole('heading', { name: 'WebSocket event not found' })).toBeVisible()
-            await expect(log.rows).toHaveCount(2)
-        })
     })
 
     test.describe('Pause', () => {

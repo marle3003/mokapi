@@ -117,7 +117,7 @@ export default async function () {
               ...('tags' in x ? { tags: x.tags } : {}),
               messages: x.messages,
               ...('parameters' in x ? { parameters: x.parameters} : {}), 
-              ...('instances' in x ? { instances: x.instances.map((i) => (
+              ...('instances' in x ? { instances: x.instances?.map((i) => (
                 {
                   ...i,
                   metrics: {
@@ -222,7 +222,9 @@ function connectionEvent(seed: { id: string, time: string, type: 'connect' | 'cl
   }
 }
 
-export const events = [
+// event data differs per type (message, connection), handlers read the fields of the type they filter for
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const events: { id: string, traits: Record<string, string>, time: string, data: any }[] = [
   {
     id: 'a1b2c3d4-0001-4d2d-a1b4-f022aeddeaf8',
     traits: {

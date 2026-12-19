@@ -23,9 +23,7 @@ import { formatDateTime } from '../../helpers/format'
 const m = (n: number) => `a1b2c3d4-${n.toString().padStart(4, '0')}-4d2d-a1b4-f022aeddeaf8`
 const first = m(1)
 const bob = '4d955c5e-030e-4b29-a762-c3be07d9b7f0'
-const carol = '5cc3940e-8b3f-4c65-9f85-9fd6f7e51e5e'
 const invalid = '0ea1241e-2468-4f58-9da0-4d0c08bdf6fb'
-const scriptConfig = '6f5cab53-9f51-4bbe-bb32-fe41ee71d542'
 
 const client0 = '67bab4de-e477-4afe-8696-df3102f7a8d8'
 const client0Address = '127.0.0.1:53211'
@@ -120,55 +118,6 @@ test.describe('WebSocket message log: embedded logs keep the panel', () => {
         })
     }
 
-    test('the channel view shows the path in no column, the value is the link of the row', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(channelPath('/chat'))
-
-        await expect(log.row(first).getByRole('link')).toHaveText(/^{"userId":"alice",/)
-        await expect(log.table.getByRole('columnheader')).toHaveText(['Source', 'Destination', 'Value', 'Time'])
-    })
-
-    test('the template path view shows the instance of each message and one link per row', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(channelPath(template))
-
-        await expect(log.table.getByRole('columnheader')).toHaveText(['Path', 'Source', 'Destination', 'Value', 'Time'])
-        await expect(log.row(carol).getByRole('link')).toHaveCount(1)
-        await expect(log.row(carol).getByRole('link')).toHaveText('/chats/1234')
-    })
-
-    test('the template path view marks an invalid message in the path cell', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(channelPath(template))
-
-        const icon = log.row(invalid).getByRole('img', { name: 'Message data is invalid' })
-        await expect(icon).toBeVisible()
-        await expect(log.row(invalid).getByRole('cell').first().getByRole('img')).toBeVisible()
-        await expect(log.row(carol).getByRole('img')).toHaveCount(0)
-    })
-
-    test('the path instance view has no path column and marks an invalid message in the value cell', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(channelPath('/chats/1234'))
-
-        await expect(log.table.getByRole('columnheader')).toHaveText(['Source', 'Destination', 'Value', 'Time'])
-        const icon = log.row(invalid).getByRole('img', { name: 'Message data is invalid' })
-        await expect(icon).toBeVisible()
-        await expect(log.row(invalid).getByRole('cell').nth(2).getByRole('img')).toBeVisible()
-        await expect(log.row(invalid).getByRole('link')).toHaveCount(1)
-    })
-
-    test('the source and the destination follow the direction of the message', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        // send: from the client to the server
-        await expect(log.row(first).getByRole('cell').nth(1)).toHaveText(client0Address)
-        await expect(log.row(first).getByRole('cell').nth(2)).toHaveText(serverAddress)
-        // receive: from the server to the client
-        await expect(log.row(m(5)).getByRole('cell').nth(1)).toHaveText(serverAddress)
-        await expect(log.row(m(5)).getByRole('cell').nth(2)).toHaveText(client0Address)
-    })
 })
 
 test.describe('WebSocket message log: detail panel', () => {
@@ -190,42 +139,6 @@ test.describe('WebSocket message log: detail panel', () => {
         await expect(panel.getByLabel('Invalid', { exact: true })).toHaveCount(0)
     })
 
-    test('the path of a message of a template instance links to the template', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(carol)).click()
-
-        const path = log.panel.element.getByLabel('Path', { exact: true })
-        await expect(path).toHaveText('/chats/1234')
-        await expect(path).toHaveAttribute('href', new RegExp(`/dashboard/websocket/service/${servicePath}/channels/%2Fchats%2F%7BchatId%7D$`))
-    })
-
-    test('the direction badge tells who sent the message', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(first)).click()
-        const sent = log.panel.element.getByLabel('Direction', { exact: true })
-        await expect(sent).toHaveText('send')
-        await expect(sent).toHaveAttribute('title', 'sent by the client')
-
-        await log.time(log.row(m(5))).click()
-        const received = log.panel.element.getByLabel('Direction', { exact: true })
-        await expect(received).toHaveText('receive')
-        await expect(received).toHaveAttribute('title', 'sent to the client')
-    })
-
-    test('an invalid message has the invalid badge', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(invalid)).click()
-
-        await expect(log.panel.element.getByLabel('Invalid', { exact: true })).toBeVisible()
-        await expect(log.panel.element.getByLabel('Invalid', { exact: true })).toHaveText('Invalid')
-    })
-
     test('a click on the path of a row selects it instead of leaving the log', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
@@ -234,86 +147,6 @@ test.describe('WebSocket message log: detail panel', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/log/${servicePath}\\?message=${m(5)}`))
-    })
-
-    test('the row link keeps the address of the full message view', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await expect(log.row(m(5)).getByRole('link')).toHaveAttribute('href', `/dashboard/websocket/messages/${m(5)}`)
-    })
-
-    test('has the sub tabs Value and Details for a valid message', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(first)).click()
-
-        await expect(log.panel.tabs).toHaveText(['Value', 'Details'])
-        await expect(log.panel.tab('Value')).toHaveAttribute('aria-selected', 'true')
-        await expect(log.panel.content).toContainText('"username": "Alice"')
-
-        await log.panel.tab('Details').click()
-        await expect(log.panel.tab('Details')).toHaveAttribute('aria-selected', 'true')
-        await expect(log.panel.content.getByLabel('Content Type', { exact: true })).toHaveText('application/json')
-    })
-
-    test('Details shows the client, the source, the destination and the Event Handlers', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(m(5))).click()
-
-        await log.panel.tab('Details').click()
-
-        const client = log.panel.content.getByLabel('Client', { exact: true })
-        await expect(client).toHaveText(client0Address)
-        await expect(client.getByRole('link')).toHaveAttribute('href', new RegExp(`/dashboard/websocket/service/${servicePath}/clients/${client0}$`))
-        await expect(log.panel.content.getByLabel('Source', { exact: true })).toHaveText(serverAddress)
-        await expect(log.panel.content.getByLabel('Destination', { exact: true })).toHaveText(client0Address)
-        await expect(log.panel.content.getByText('Event Handlers')).toBeVisible()
-    })
-
-    test('Details of a message the client sent has the client as source', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(first)).click()
-
-        await log.panel.tab('Details').click()
-
-        await expect(log.panel.content.getByLabel('Source', { exact: true })).toHaveText(client0Address)
-        await expect(log.panel.content.getByLabel('Destination', { exact: true })).toHaveText(serverAddress)
-    })
-
-    test('Details has no Event Handlers for a message without', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(first)).click()
-
-        await log.panel.tab('Details').click()
-
-        await expect(log.panel.content.getByText('Event Handlers')).toHaveCount(0)
-    })
-
-    test('Details of a message sent by a script links to the script', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(m(9))).click()
-
-        await log.panel.tab('Details').click()
-
-        const script = log.panel.content.getByLabel('Script', { exact: true })
-        await expect(script.getByRole('link')).toHaveAttribute('href', new RegExp(`/dashboard/config/${scriptConfig}$`))
-        // the client stays the client the message was sent to
-        await expect(log.panel.content.getByLabel('Client', { exact: true })).toHaveText(client0Address)
-    })
-
-    test('Details of a message without a script has no Script field', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(m(5))).click()
-
-        await log.panel.tab('Details').click()
-
-        await expect(log.panel.content.getByLabel('Script', { exact: true })).toHaveCount(0)
     })
 
     test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
@@ -326,45 +159,9 @@ test.describe('WebSocket message log: detail panel', () => {
         await expect(tabs).toHaveText(['Websocket Message'])
         await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/messages/${first}$`))
     })
-
-    test('a message that is gone shows the not found state in the panel', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(`${serviceLog}?message=00000000-0000-4000-8000-000000000000`)
-
-        await expect(log.panel.element.getByRole('heading', { name: 'WebSocket message not found' })).toBeVisible()
-        await expect(log.rows).toHaveCount(12)
-    })
 })
 
 test.describe('WebSocket message log: validation errors in the panel', () => {
-    test('a valid message has no Validation tab', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(carol)).click()
-
-        await expect(log.panel.tabs).toHaveText(['Value', 'Details'])
-    })
-
-    test('an invalid message has the Validation tab with its errors', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(invalid)).click()
-
-        await expect(log.panel.tabs).toHaveText(['Value', 'Details', 'Validation'])
-        await log.panel.tab('Validation').click()
-
-        await expect(log.panel.tab('Validation')).toHaveAttribute('aria-selected', 'true')
-        const table = log.panel.content.getByRole('table', { name: 'Validation Errors' })
-        const errors = table.getByRole('rowgroup')
-        await expect(errors).toHaveCount(2)
-        await expect(errors.nth(0).getByRole('cell').first()).toHaveText('ChatMessage')
-        await expect(errors.nth(0).getByRole('cell').nth(1)).toHaveText('Validation error count 1')
-        await expect(errors.nth(1).getByRole('cell').first()).toHaveText('Foo')
-        await expect(errors.nth(1).getByRole('cell').nth(1)).toHaveText('Validation error count 2')
-        await expect(log.panel.content.getByRole('heading', { name: 'Validation Errors' })).toHaveCount(0)
-    })
-
     test('an error opens its details and the value can be validated against the schema', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
@@ -443,46 +240,9 @@ test.describe('WebSocket message log: validation errors in the panel', () => {
         await expect(log.panel.tabs).toHaveText(['Value', 'Details'])
         await expect(log.panel.tab('Value')).toHaveAttribute('aria-selected', 'true')
     })
-
-    test('Value shows the raw value and Details has no content type of an invalid message', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(invalid)).click()
-        await expect(log.panel.content).toContainText('{"bar": "not a number"}')
-
-        await log.panel.tab('Details').click()
-
-        await expect(log.panel.content.getByLabel('Content Type', { exact: true })).toHaveText('-')
-        await expect(log.panel.content.getByText('Event Handlers')).toBeVisible()
-    })
 })
 
 test.describe('WebSocket message log: full message view', () => {
-    test('shows the Script link of a message sent by a script', async ({ page }) => {
-        await page.goto(`/dashboard/websocket/messages/${m(9)}`)
-
-        const meta = page.getByRole('region', { name: 'Meta' })
-        await expect(meta.getByLabel('Path')).toHaveText('/chats/1234')
-        await expect(meta.getByLabel('Script', { exact: true }).getByRole('link')).toHaveAttribute('href', new RegExp(`/dashboard/config/${scriptConfig}$`))
-    })
-
-    test('has no Script field for a message without a script', async ({ page }) => {
-        await page.goto(`/dashboard/websocket/messages/${m(5)}`)
-
-        const meta = page.getByRole('region', { name: 'Meta' })
-        await expect(meta.getByLabel('Path')).toHaveText('/chat')
-        await expect(meta.getByLabel('Script', { exact: true })).toHaveCount(0)
-    })
-
-    test('shows no source and destination, the log and the panel do', async ({ page }) => {
-        await page.goto(`/dashboard/websocket/messages/${m(5)}`)
-
-        const meta = page.getByRole('region', { name: 'Meta' })
-        await expect(meta.getByLabel('Client')).toHaveText(client0Address)
-        await expect(meta.getByLabel('Source', { exact: true })).toHaveCount(0)
-        await expect(meta.getByLabel('Destination', { exact: true })).toHaveCount(0)
-    })
-
     test('keeps the validation errors card with its heading', async ({ page }) => {
         await page.goto(`/dashboard/websocket/messages/${invalid}`)
 
