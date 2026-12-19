@@ -53,7 +53,7 @@ with `passthrough()`, that no handler matches or that you answer with
 
 ## Requirements
 
-- [Mokapi](/docs/get-started/installation.md) 0.58.0 or newer (0.60.0 for [partial responses](/docs/integrations/storybook/usage.md#partial-responses))
+- [Mokapi](/docs/get-started/installation.md) 0.58.0 or newer (0.60.0 for [partial responses](/docs/integrations/storybook/usage.md#partial-responses), 0.62.0 for [WebSocket messages](/docs/integrations/storybook/usage.md#websocket-messages))
 - Storybook 10.6.7 or newer with the Vite builder and CSF3 stories
 - MSW 2.15.0 or newer
 - Node.js 22.12.0 or newer

@@ -889,3 +889,189 @@ operations:
 		})
 	}
 }
+
+func TestConfig_MatchChannel(t *testing.T) {
+	const doc = `
+asyncapi: "3.0.0"
+servers:
+  ws:
+    host: localhost:8080
+    protocol: ws
+  broker:
+    host: localhost:9092
+    protocol: kafka
+channels:
+  zRoom:
+    address: /rooms/{room}
+    parameters:
+      room: {}
+  aRoom:
+    address: /rooms/{name}
+    parameters:
+      name: {}
+  lobby:
+    address: /rooms/lobby
+  keyOnly: {}
+  orders:
+    address: /orders
+    servers:
+      - $ref: '#/servers/broker'
+`
+	cfg := loadAsYamlAndJson(t, doc)["yaml"]
+
+	testcases := []struct {
+		name     string
+		path     string
+		protocol string
+		channel  string // key of the expected channel, empty if none
+		params   map[string]string
+	}{
+		{name: "literal wins over parameterized", path: "/rooms/lobby", protocol: "ws", channel: "lobby"},
+		{name: "parameters are extracted", path: "/rooms/room1", protocol: "ws", channel: "aRoom", params: map[string]string{"name": "room1"}},
+		{name: "channel without address is served at its key", path: "keyOnly", protocol: "ws", channel: "keyOnly"},
+		{name: "no match", path: "/unknown", protocol: "ws"},
+		{name: "channel of another protocol is not available", path: "/orders", protocol: "ws"},
+		{name: "channel is available for its protocol", path: "/orders", protocol: "kafka", channel: "orders"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			// parameterized channels are matched in a fixed order, not in map order
+			for i := 0; i < 20; i++ {
+				ch, params, ok := cfg.MatchChannel(tc.path, tc.protocol)
+				if tc.channel == "" {
+					require.False(t, ok)
+					require.Nil(t, ch)
+					return
+				}
+				require.True(t, ok)
+				require.Same(t, cfg.Channels[tc.channel].Value, ch)
+				require.Equal(t, tc.params, params)
+			}
+		})
+	}
+}
+
+func TestChannel_MessageCandidates(t *testing.T) {
+	const header = `
+asyncapi: "3.0.0"
+channels:
+  room:
+    messages:
+      zeta:
+        payload: {type: string}
+      alpha:
+        payload: {type: integer}
+      beta:
+        payload: {type: boolean}
+`
+
+	type candidate struct{ operation, message string }
+
+	testcases := []struct {
+		name       string
+		operations string
+		action     string
+		expected   []candidate
+	}{
+		{
+			name: "operation lists its messages",
+			operations: `
+operations:
+  onSay:
+    action: receive
+    channel: {$ref: '#/channels/room'}
+    messages: [{$ref: '#/channels/room/messages/alpha'}]
+`,
+			action:   "receive",
+			expected: []candidate{{"onSay", "alpha"}},
+		},
+		{
+			name: "only operations with the action count",
+			operations: `
+operations:
+  sendIt:
+    action: send
+    channel: {$ref: '#/channels/room'}
+    messages: [{$ref: '#/channels/room/messages/zeta'}]
+  onSay:
+    action: receive
+    channel: {$ref: '#/channels/room'}
+    messages: [{$ref: '#/channels/room/messages/alpha'}]
+`,
+			action:   "send",
+			expected: []candidate{{"sendIt", "zeta"}},
+		},
+		{
+			name: "operations and messages in document order",
+			operations: `
+operations:
+  second:
+    action: send
+    channel: {$ref: '#/channels/room'}
+    messages: [{$ref: '#/channels/room/messages/zeta'}, {$ref: '#/channels/room/messages/alpha'}]
+  first:
+    action: send
+    channel: {$ref: '#/channels/room'}
+    messages: [{$ref: '#/channels/room/messages/beta'}]
+`,
+			action:   "send",
+			expected: []candidate{{"second", "zeta"}, {"second", "alpha"}, {"first", "beta"}},
+		},
+		{
+			name: "operation without messages covers all channel messages",
+			operations: `
+operations:
+  sendAll:
+    action: send
+    channel: {$ref: '#/channels/room'}
+`,
+			action:   "send",
+			expected: []candidate{{"sendAll", "zeta"}, {"sendAll", "alpha"}, {"sendAll", "beta"}},
+		},
+		{
+			name: "operation with an empty message list has no candidates",
+			operations: `
+operations:
+  sendNone:
+    action: send
+    channel: {$ref: '#/channels/room'}
+    messages: []
+`,
+			action:   "send",
+			expected: nil,
+		},
+		{
+			name: "no operation for the action",
+			operations: `
+operations:
+  onSay:
+    action: receive
+    channel: {$ref: '#/channels/room'}
+`,
+			action:   "send",
+			expected: nil,
+		},
+		{
+			name:     "channel without operations falls back to all messages",
+			action:   "receive",
+			expected: []candidate{{"", "zeta"}, {"", "alpha"}, {"", "beta"}},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			for format, cfg := range loadAsYamlAndJson(t, header+tc.operations) {
+				t.Run(format, func(t *testing.T) {
+					ch := cfg.Channels["room"].Value
+					var actual []candidate
+					for _, c := range ch.MessageCandidates(tc.action) {
+						require.Same(t, ch.Messages[c.MessageId].Value, c.Message)
+						actual = append(actual, candidate{c.Operation, c.MessageId})
+					}
+					require.Equal(t, tc.expected, actual)
+				})
+			}
+		})
+	}
+}

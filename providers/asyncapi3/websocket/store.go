@@ -98,7 +98,7 @@ func (s *Store) updateLocked(cfg *asyncapi3.Config) (afterUnlock []func()) {
 		if !c.IsChannelAvailable("ws") {
 			continue
 		}
-		path := staticPath(key, c)
+		path := asyncapi3.StaticPath(key, c)
 
 		if c.Bindings != nil && c.Bindings.Websocket.Method != "" {
 			if strings.ToUpper(c.Bindings.Websocket.Method) != "GET" {
@@ -118,35 +118,9 @@ func (s *Store) updateLocked(cfg *asyncapi3.Config) (afterUnlock []func()) {
 	return afterUnlock
 }
 
-// staticPath returns the path a channel without parameters is served at.
-func staticPath(key string, c *asyncapi3.Channel) string {
-	if c.Address != "" {
-		return c.Address
-	}
-	return key
-}
-
-// matchLocked finds the channel definition that serves the path in the current specification:
-// a channel without parameters by its path, otherwise a parameterized channel whose address
-// pattern matches.
+// matchLocked finds the channel definition that serves the path in the current specification.
 func (s *Store) matchLocked(path string) (*asyncapi3.Channel, map[string]string, bool) {
-	var parameterized []*asyncapi3.Channel
-	for key, ref := range s.cfg.Channels {
-		if ref == nil || ref.Value == nil || !ref.Value.IsChannelAvailable("ws") {
-			continue
-		}
-		if len(ref.Value.Parameters) > 0 {
-			parameterized = append(parameterized, ref.Value)
-		} else if staticPath(key, ref.Value) == path {
-			return ref.Value, nil, true
-		}
-	}
-	for _, c := range parameterized {
-		if params, err := c.ExtractParams(path); err == nil {
-			return c, params, true
-		}
-	}
-	return nil, nil, false
+	return s.cfg.MatchChannel(path, "ws")
 }
 
 func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {

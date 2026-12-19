@@ -69,6 +69,11 @@ test.describe('On this page', () => {
                 'What is checked',
                 'Status codes',
                 'CORS',
+                'Validate a WebSocket message',
+                'Message result',
+                'Finding the channel',
+                'Choosing the message',
+                'Message status codes',
             ])
         })
 
@@ -123,10 +128,10 @@ test.describe('On this page', () => {
             await page.goto(dashboardApi)
             const { entry, current } = useToc(page)
 
-            await entry('CORS').click()
-            await expect(page).toHaveURL(/#cors$/)
+            await entry('Message status codes').click()
+            await expect(page).toHaveURL(/#message-status-codes$/)
             await expect(current).toHaveCount(1)
-            await expect(entry('CORS')).toHaveAttribute('aria-current', 'location')
+            await expect(entry('Message status codes')).toHaveAttribute('aria-current', 'location')
         })
 
         test('the entry of a link with a hash is marked, until the reader scrolls', async ({ page }) => {

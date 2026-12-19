@@ -38,6 +38,7 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(FakerCommonFieldsSuite))
 	suite.Run(t, new(FakerContextSuite))
 	suite.Run(t, new(HttpValidateSuite))
+	suite.Run(t, new(WebsocketValidateSuite))
 	suite.Run(t, new(HttpPatchSuite))
 	suite.Run(t, new(SecurityUnknownSchemeSuite))
 	suite.Run(t, new(SecurityEmptyOperationSuite))

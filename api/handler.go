@@ -178,6 +178,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.validate(w, r)
 	case p == "/api/services/http/validate":
 		h.validateHttpExchange(w, r)
+	case p == "/api/services/websocket/validate":
+		h.validateWebsocketMessage(w, r)
 	case strings.HasPrefix(p, "/api/system/"):
 		h.serveSystem(w, r)
 	case strings.HasPrefix(p, "/api/configs"):

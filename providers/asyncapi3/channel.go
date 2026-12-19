@@ -239,15 +239,7 @@ func (c *Channel) GetMessageByPayload(value any) (*Message, error) {
 func (c *Channel) candidateMessages() []*Message {
 	var result []*Message
 	for _, op := range c.sortedOperations() {
-		if op.CoversAllChannelMessages() {
-			result = append(result, c.orderedMessages()...)
-			continue
-		}
-		for _, ref := range op.Messages {
-			if ref != nil && ref.Value != nil {
-				result = append(result, ref.Value)
-			}
-		}
+		result = append(result, op.messagesOf(c)...)
 	}
 	if len(result) == 0 {
 		return c.orderedMessages()
@@ -259,6 +251,16 @@ func (c *Channel) candidateMessages() []*Message {
 // then in document order. Operations created without a document have no order, the name
 // decides then so the result never depends on map iteration.
 func (c *Channel) sortedOperations() []*Operation {
+	names := c.sortedOperationNames()
+	result := make([]*Operation, len(names))
+	for i, name := range names {
+		result[i] = c.Config.Operations[name].Value
+	}
+	return result
+}
+
+// sortedOperationNames returns the keys of sortedOperations.
+func (c *Channel) sortedOperationNames() []string {
 	if c.Config == nil {
 		return nil
 	}
@@ -281,12 +283,7 @@ func (c *Channel) sortedOperations() []*Operation {
 		}
 		return names[i] < names[j]
 	})
-
-	result := make([]*Operation, len(names))
-	for i, name := range names {
-		result[i] = ops[name].Value
-	}
-	return result
+	return names
 }
 
 func (c *Channel) orderedMessages() []*Message {

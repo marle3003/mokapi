@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"mokapi/providers/openapi"
 	"net/http"
@@ -48,8 +47,7 @@ type httpOperationMatch struct {
 // validateHttpExchange checks a request/response pair against the OpenAPI contracts without
 // serving it: no event, no metric and no script.
 func (h *handler) validateHttpExchange(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, fmt.Errorf("method %s is not allowed", r.Method), http.StatusMethodNotAllowed)
+	if !requirePost(w, r) {
 		return
 	}
 
@@ -97,8 +95,8 @@ func (h *handler) validateHttpExchange(w http.ResponseWriter, r *http.Request) {
 
 func parseHttpValidateRequest(r *http.Request) (*httpValidateRequest, error) {
 	var payload httpValidateRequest
-	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-		return nil, fmt.Errorf("invalid JSON: %w", err)
+	if err := decodeValidateRequest(r, &payload); err != nil {
+		return nil, err
 	}
 
 	switch {
