@@ -10,6 +10,12 @@ const services: PinService[] = [
       { name: '/pet/{petId}', method: 'get' },
       { name: '/pet/{petId}', method: 'delete' },
     ],
+    webhooks: [
+      { name: 'newPet', method: 'post' },
+      { name: 'petUpdated', method: 'post' },
+      { name: 'petUpdated', method: 'put' },
+      { name: 'a/b', method: 'post' },
+    ],
   },
   { name: 'Kafka World', type: 'kafka', items: [{ name: 'mokapi.shop.products' }] },
   { name: 'MQTT Sensors', type: 'mqtt', items: [{ name: 'sensors/{sensorId}/data' }] },
@@ -241,9 +247,32 @@ describe('pinned entries', () => {
         expect(available(path)).toBe(expected)
       })
 
-      it('counts a webhook as available, services list no webhooks', () => {
-        expect(available('/dashboard/http/services/Swagger%20Petstore/webhooks/newPet/post')).toBe(true)
-        expect(available('/dashboard/http/services/Gone/webhooks/newPet/post')).toBe(false)
+      describe('webhooks', () => {
+        const base = '/dashboard/http/services/Swagger%20Petstore/webhooks'
+
+        it.each([
+          [`${base}/newPet/post`, true],
+          [`${base}/petUpdated/put`, true],
+          [`${base}/removed/post`, false],
+          [`${base}/newPet/delete`, false],
+          [`${base}/petUpdated/get`, false],
+          [`${base}/newPet`, false],
+          [`${base}`, false],
+          [`${base}/newPet/post/extra`, false],
+          [`${base}/a%2Fb/post`, true],
+          [`${base}/a%2Fc/post`, false],
+        ])('%s', (path, expected) => {
+          expect(available(path)).toBe(expected)
+        })
+
+        it('counts every webhook of a service without webhooks as missing', () => {
+          const list: PinService[] = [{ name: 'Swagger Petstore', type: 'http', items: [] }]
+          expect(available(`${base}/newPet/post`, list)).toBe(false)
+        })
+
+        it('counts a webhook of a missing service as missing', () => {
+          expect(available('/dashboard/http/services/Gone/webhooks/newPet/post')).toBe(false)
+        })
       })
     })
 

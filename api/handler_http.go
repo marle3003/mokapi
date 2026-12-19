@@ -172,6 +172,7 @@ func getHttpServices(s *runtime.HttpStore, m *monitor.Monitor) []service {
 			Type:        ServiceHttp,
 			Status:      cfg.GetStatus().String(),
 			Items:       getHttpItems(cfg),
+			Webhooks:    getHttpWebhookItems(cfg),
 		}
 
 		if cfg.Info.Summary != "" {

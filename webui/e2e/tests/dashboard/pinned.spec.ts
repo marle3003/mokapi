@@ -261,6 +261,25 @@ test.describe('Dashboard pinned: target is gone', () => {
         await expect(entries.filter({ hasText: 'Configs' }).getByRole('link')).toBeVisible()
     })
 
+    test('a webhook pin is missing when the webhook or its method is gone', async ({ page }) => {
+        const { entries } = usePinned(page)
+        const petstore = '/dashboard/http/services/Swagger%20Petstore/webhooks'
+        await seedPinned(page, [`${petstore}/newPet/post`, `${petstore}/removed/post`, `${petstore}/newPet/delete`])
+        await page.goto('/dashboard')
+
+        await expect(entries).toHaveCount(3)
+        // a webhook pin is labelled with the webhook name only
+        const existing = entries.filter({ has: page.getByRole('link') })
+        await expect(existing).toHaveCount(1)
+        await expect(existing.getByRole('link')).toHaveAttribute('href', /webhooks\/newPet\/post$/)
+        await expect(existing.locator('[aria-disabled]')).toHaveCount(0)
+        const missing = entries.filter({ has: page.locator('[aria-disabled="true"]') })
+        await expect(missing).toHaveCount(2)
+        await expect(missing.getByRole('link')).toHaveCount(0)
+        await expect(missing.filter({ hasText: /^removed$/ })).toHaveCount(1)
+        await expect(missing.filter({ hasText: /^newPet$/ })).toHaveCount(1)
+    })
+
     test('can be removed, also after a reload', async ({ page }) => {
         const { entries } = usePinned(page)
         await seedPinned(page, gone)

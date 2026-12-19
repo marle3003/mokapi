@@ -72,6 +72,7 @@ type service struct {
 	Status      string        `json:"status,omitempty"`
 	Metrics     any           `json:"metrics,omitempty"`
 	Items       []serviceItem `json:"items,omitempty"`
+	Webhooks    []serviceItem `json:"webhooks,omitempty"`
 }
 
 type contact struct {

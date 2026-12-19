@@ -958,6 +958,96 @@ func TestHandler_Http_ServiceItems(t *testing.T) {
 	}
 }
 
+func TestHandler_Http_ServiceWebhooks(t *testing.T) {
+	testcases := []struct {
+		name   string
+		config *openapi.Config
+		fields string
+	}{
+		{
+			name: "no webhooks omits the field",
+			config: openapitest.NewConfig("3.1.0",
+				openapitest.WithInfo("foo", "1.0", "bar"),
+			),
+			fields: ``,
+		},
+		{
+			name: "one webhook with one method",
+			config: openapitest.NewConfig("3.1.0",
+				openapitest.WithInfo("foo", "1.0", "bar"),
+				openapitest.WithWebhook("newPet", openapitest.WithOperation("POST")),
+			),
+			fields: `,"webhooks":[{"name":"newPet","method":"post"}]`,
+		},
+		{
+			name: "webhooks and methods sorted by name and method order",
+			config: openapitest.NewConfig("3.1.0",
+				openapitest.WithInfo("foo", "1.0", "bar"),
+				openapitest.WithWebhook("petUpdated",
+					openapitest.WithOperation("PUT"),
+					openapitest.WithOperation("DELETE"),
+					openapitest.WithOperation("POST"),
+				),
+				openapitest.WithWebhook("newPet", openapitest.WithOperation("POST")),
+			),
+			fields: `,"webhooks":[{"name":"newPet","method":"post"},{"name":"petUpdated","method":"post"},{"name":"petUpdated","method":"put"},{"name":"petUpdated","method":"delete"}]`,
+		},
+		{
+			name: "webhook without operations has no entry",
+			config: openapitest.NewConfig("3.1.0",
+				openapitest.WithInfo("foo", "1.0", "bar"),
+				openapitest.WithWebhook("empty"),
+				openapitest.WithWebhook("newPet", openapitest.WithOperation("POST")),
+			),
+			fields: `,"webhooks":[{"name":"newPet","method":"post"}]`,
+		},
+		{
+			name: "only webhooks without operations omits the field",
+			config: openapitest.NewConfig("3.1.0",
+				openapitest.WithInfo("foo", "1.0", "bar"),
+				openapitest.WithWebhook("empty"),
+			),
+			fields: ``,
+		},
+		{
+			name: "webhook with unresolved reference is skipped",
+			config: func() *openapi.Config {
+				c := openapitest.NewConfig("3.1.0",
+					openapitest.WithInfo("foo", "1.0", "bar"),
+					openapitest.WithWebhook("newPet", openapitest.WithOperation("POST")),
+				)
+				c.Webhooks["broken"] = &openapi.PathRef{}
+				return c
+			}(),
+			fields: `,"webhooks":[{"name":"newPet","method":"post"}]`,
+		},
+		{
+			name: "items and webhooks together",
+			config: openapitest.NewConfig("3.1.0",
+				openapitest.WithInfo("foo", "1.0", "bar"),
+				openapitest.WithPath("/pet", openapitest.WithOperation("GET")),
+				openapitest.WithWebhook("newPet", openapitest.WithOperation("POST")),
+			),
+			fields: `,"items":[{"name":"/pet","method":"get"}],"webhooks":[{"name":"newPet","method":"post"}]`,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := New(runtimetest.NewHttpApp(tc.config), static.Api{})
+
+			try.Handler(t,
+				http.MethodGet,
+				"http://foo.api/api/services",
+				nil,
+				"",
+				h,
+				try.HasStatusCode(200),
+				try.HasBody(`[{"name":"foo","description":"bar","version":"1.0","type":"http","status":"valid","metrics":{"requests_total":0,"requests_errors_total":0,"request_timestamp":0}`+tc.fields+`}]`))
+		})
+	}
+}
+
 func TestHandler_Http_List_ExcludesOtherServiceTypes(t *testing.T) {
 	kafkaConfig := asyncapi3test.NewConfig(asyncapi3test.WithInfo("kafka-api", "bar", "1.0"))
 
