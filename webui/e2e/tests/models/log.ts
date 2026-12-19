@@ -15,7 +15,6 @@ export class LogModel<Field extends string = string> {
     readonly table: Locator
     readonly rows: Locator
     readonly selectedRow: Locator
-    readonly pageSize: Locator
     readonly panel: LogPanelModel
     readonly chips: Locator
     readonly addFilter: Locator
@@ -29,7 +28,6 @@ export class LogModel<Field extends string = string> {
         this.table = this.log.getByRole('table', { name: names.log })
         this.rows = this.table.locator('tbody tr')
         this.selectedRow = this.table.getByRole('row', { selected: true })
-        this.pageSize = this.log.getByRole('combobox').filter({ has: page.getByRole('option', { name: '10', exact: true }) })
         this.panel = new LogPanelModel(page.getByRole('region', { name: names.panel }))
         this.chips = this.log.getByRole('list', { name: 'Active filters' }).getByRole('listitem')
         this.addFilter = this.log.getByRole('button', { name: 'Add filter' })

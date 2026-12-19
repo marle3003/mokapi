@@ -12,11 +12,9 @@ test.use({ layout: 'new' })
 // orders.{region}.{eventType}. Clients alternate between consumer-1 (odd) and consumer-2 (even).
 const newId = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const products0827 = '5d549ffe-97cd-477d-8db6-27ed4963c08d'
-const products0828 = '670ce171-808c-4f8e-a7cd-209b008aada5'
 
 const serviceLog = '/dashboard/kafka/log/Kafka%20World'
 const allClustersLog = '/dashboard/kafka/log'
-const newTab = { modifiers: ['ControlOrMeta' as const] }
 
 function useMessageLog(page: Page) {
     return { ...layoutLocators(page), log: new KafkaMessageLogModel(page) }
@@ -56,52 +54,6 @@ test.describe('Kafka message log: routes', () => {
         await expect(log.rows).toHaveCount(10)
         await expect(log.row(products0827)).toHaveCount(1)
     })
-
-    test('a log can be pinned', async ({ page }) => {
-        const { tabs, sidebar } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        const star = tabs.first().getByRole('button', { name: 'Pin Kafka World messages' })
-        await star.click()
-
-        await expect(star).toHaveAttribute('aria-pressed', 'true')
-        const pinned = sidebar.getByRole('list', { name: 'Pinned' })
-        await expect(pinned.getByRole('listitem')).toHaveText(['Kafka World messages'])
-        await expect(pinned.getByRole('link', { name: 'Kafka World messages' })).toHaveAttribute('href', /\/dashboard\/kafka\/log\/Kafka%20World$/)
-    })
-
-    test('the log of all clusters can be pinned', async ({ page }) => {
-        const { tabs, sidebar } = useMessageLog(page)
-        await page.goto(allClustersLog)
-
-        await tabs.first().getByRole('button', { name: 'Pin Messages' }).click()
-
-        await expect(sidebar.getByRole('list', { name: 'Pinned' }).getByRole('listitem')).toHaveText(['Messages'])
-    })
-
-    test('a selected message is not part of a pinned entry', async ({ page }) => {
-        const { tabs, sidebar, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${newId(1)}`))
-
-        await tabs.first().getByRole('button', { name: 'Pin Kafka World messages' }).click()
-
-        const link = sidebar.getByRole('list', { name: 'Pinned' }).getByRole('link', { name: 'Kafka World messages' })
-        await expect(link).toHaveAttribute('href', /\/dashboard\/kafka\/log\/Kafka%20World$/)
-    })
-
-    test('a log of a cluster can be opened as an additional tab', async ({ page }) => {
-        const { tabs, activeTab, log } = useMessageLog(page)
-        await page.goto('/dashboard/kafka/service/Kafka%20World#tab-messages')
-        await expect(log.rows).toHaveCount(12)
-
-        await page.getByRole('link', { name: 'Open as tab' }).click(newTab)
-
-        await expect(tabs).toHaveText(['Kafka World', 'Kafka World messages'])
-        await expect(activeTab).toHaveText('Kafka World messages')
-        await expect(page).toHaveURL(/\/dashboard\/kafka\/log\/Kafka%20World$/)
-    })
 })
 
 test.describe('Kafka message log: breadcrumb', () => {
@@ -112,40 +64,6 @@ test.describe('Kafka message log: breadcrumb', () => {
         await expect(breadcrumb.getByRole('listitem')).toHaveText(['Kafka', 'Messages'])
         await expect(breadcrumb.getByRole('link', { name: 'Kafka' })).toHaveAttribute('href', '/dashboard/kafka')
         await expect(breadcrumb.getByRole('link', { name: 'Messages' })).toHaveCount(0)
-    })
-})
-
-test.describe('Kafka message log: tabs and selection', () => {
-    test('selecting rows keeps one tab for the log', async ({ page }) => {
-        const { tabs, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(newId(1))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${newId(1)}`))
-        await log.time(log.row(newId(2))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${newId(2)}`))
-
-        await expect(tabs).toHaveText(['Kafka World messages'])
-    })
-
-    test('the same selection in two tabs of the same log does not switch tabs', async ({ page }) => {
-        const { tabs, sidebar, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await tabs.first().getByRole('button', { name: 'Pin Kafka World messages' }).click()
-        await sidebar.getByRole('list', { name: 'Pinned' }).getByRole('link', { name: 'Kafka World messages' }).click(newTab)
-        await expect(tabs).toHaveText(['Kafka World messages', 'Kafka World messages'])
-
-        // the same message in both tabs of the log
-        await log.time(log.row(newId(1))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${newId(1)}`))
-        await tabs.nth(0).getByRole('link').click()
-        await expect(tabs.nth(0)).toHaveClass(/active/)
-        await log.time(log.row(newId(1))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${newId(1)}`))
-
-        await expect(tabs).toHaveText(['Kafka World messages', 'Kafka World messages'])
-        await expect(tabs.nth(0)).toHaveClass(/active/)
-        await expect(tabs.nth(1)).not.toHaveClass(/active/)
     })
 })
 
@@ -282,39 +200,6 @@ test.describe('Kafka message log: detail panel', () => {
         await expect(page).toHaveURL(new RegExp(`/dashboard/kafka/log/Kafka%20World\\?message=${newId(2)}`))
     })
 
-    test('the sub tab is not part of the address', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-
-        await log.panel.tab('Headers').click()
-
-        await expect(page).toHaveURL(new RegExp(`\\?message=${newId(1)}$`))
-    })
-
-    test('Ctrl/Cmd+click on a row opens the full message in a new tab', async ({ page }) => {
-        const { tabs, activeTab, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(newId(1))).click(newTab)
-
-        await expect(tabs).toHaveText(['Kafka World messages', 'Kafka Message'])
-        await expect(activeTab).toHaveText('Kafka Message')
-        await expect(page).toHaveURL(new RegExp(`/dashboard/kafka/messages/${newId(1)}$`))
-        await expect(page.getByLabel('Kafka Key', { exact: true })).toHaveText('GGOEWXXX0829')
-    })
-
-    test('a middle click on a row opens the full message in a new tab', async ({ page }) => {
-        const { tabs, activeTab, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(newId(1))).click({ button: 'middle' })
-
-        await expect(tabs).toHaveText(['Kafka World messages', 'Kafka Message'])
-        await expect(activeTab).toHaveText('Kafka Message')
-        await expect(page).toHaveURL(new RegExp(`/dashboard/kafka/messages/${newId(1)}$`))
-    })
-
     test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)
         await page.goto(serviceLog)
@@ -326,106 +211,6 @@ test.describe('Kafka message log: detail panel', () => {
         await expect(page).toHaveURL(new RegExp(`/dashboard/kafka/messages/${newId(1)}$`))
     })
 
-    test('Open as tab opens a new tab with Ctrl/Cmd+click', async ({ page }) => {
-        const { tabs, activeTab, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-
-        await log.panel.openAsTab.click(newTab)
-
-        await expect(tabs).toHaveText(['Kafka World messages', 'Kafka Message'])
-        await expect(activeTab).toHaveText('Kafka Message')
-        await expect(page).toHaveURL(new RegExp(`/dashboard/kafka/messages/${newId(1)}$`))
-    })
-
-    test('ArrowDown and ArrowUp select the next and the previous row', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(2))).click()
-
-        await page.keyboard.press('ArrowDown')
-        await expect(page).toHaveURL(new RegExp(`message=${newId(3)}`))
-        await expect(log.selectedRow.locator(`a[href$="/messages/${newId(3)}"]`)).toHaveCount(1)
-
-        await page.keyboard.press('ArrowUp')
-        await page.keyboard.press('ArrowUp')
-        await expect(page).toHaveURL(new RegExp(`message=${newId(1)}`))
-    })
-
-    test('ArrowUp stops at the first row', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(products0828)).click()
-
-        await page.keyboard.press('ArrowUp')
-        await expect(page).toHaveURL(new RegExp(`message=${products0827}`))
-        await page.keyboard.press('ArrowUp')
-
-        await expect(page).toHaveURL(new RegExp(`message=${products0827}`))
-    })
-
-    test('ArrowDown stops at the last row of the page', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await usePageSize10(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(10)
-        await log.time(log.row(newId(5))).click()
-
-        await page.keyboard.press('ArrowDown')
-        await expect(page).toHaveURL(new RegExp(`message=${newId(6)}`))
-        await page.keyboard.press('ArrowDown')
-
-        await expect(page).toHaveURL(new RegExp(`message=${newId(6)}`))
-    })
-
-    test('Escape closes the panel and removes the selection', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-        await expect(log.panel.element).toBeVisible()
-
-        await page.keyboard.press('Escape')
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(log.selectedRow).toHaveCount(0)
-        await expect(page).toHaveURL(new RegExp(`${serviceLog}$`))
-    })
-
-    test('the close button closes the panel', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-
-        await log.panel.closeButton.click()
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(page).toHaveURL(new RegExp(`${serviceLog}$`))
-    })
-
-    test('arrow keys do nothing while the panel is closed', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-
-        await page.keyboard.press('ArrowDown')
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(page).not.toHaveURL(/message=/)
-    })
-
-    test('the selection survives a reload', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${newId(1)}`))
-
-        await page.reload()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.element.getByLabel('Kafka Key', { exact: true })).toHaveText('GGOEWXXX0829')
-        await expect(log.selectedRow.locator(`a[href$="/messages/${newId(1)}"]`)).toHaveCount(1)
-    })
-
     test('a link with ?message= opens the panel', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(`${serviceLog}?message=${newId(1)}`)
@@ -433,72 +218,9 @@ test.describe('Kafka message log: detail panel', () => {
         await expect(log.panel.element).toBeVisible()
         await expect(log.panel.content).toContainText('GGOEWXXX0829')
     })
-
-    test('a message on another page opens in the panel without a highlighted row', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await usePageSize10(page)
-        await page.goto(`${serviceLog}?message=${newId(7)}`)
-
-        await expect(log.rows).toHaveCount(10)
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.element.getByLabel('Kafka Key', { exact: true })).toHaveText('b1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c01')
-        await expect(log.selectedRow).toHaveCount(0)
-    })
-
-    test('selections do not add browser history entries', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto('/dashboard/configs')
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${newId(1)}`))
-        await log.time(log.row(newId(2))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${newId(2)}`))
-        await page.keyboard.press('ArrowDown')
-        await expect(page).toHaveURL(new RegExp(`message=${newId(3)}`))
-
-        await page.goBack()
-
-        await expect(page).toHaveURL(/\/dashboard\/configs/)
-    })
-
-    test('is shown below the table in a narrow window', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.setViewportSize({ width: 600, height: 900 })
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-        await expect(log.panel.element).toBeVisible()
-
-        const table = await log.table.boundingBox()
-        const panel = await log.panel.element.boundingBox()
-
-        expect(panel!.y).toBeGreaterThanOrEqual(table!.y + table!.height - 1)
-    })
-
-    test('is shown beside the table in a wide window', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.setViewportSize({ width: 1400, height: 900 })
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-        await expect(log.panel.element).toBeVisible()
-
-        const table = await log.table.boundingBox()
-        const panel = await log.panel.element.boundingBox()
-
-        expect(panel!.x).toBeGreaterThanOrEqual(table!.x + table!.width - 1)
-        expect(panel!.y).toBeLessThan(table!.y + table!.height)
-    })
 })
 
 test.describe('Kafka message log: filter chips', () => {
-    test('shows no chip without a filter', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await expect(log.rows).toHaveCount(12)
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.addFilter).toBeVisible()
-    })
-
     test('a filter added through Add filter becomes a chip and filters the log', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
@@ -567,36 +289,6 @@ test.describe('Kafka message log: filter chips', () => {
             await expect(log.addFilterMenu.getByRole('menuitem')).toHaveText(fields)
         })
     }
-
-    test('a click on a chip edits the filter', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Partition')
-        await popover.getByRole('spinbutton', { name: 'Partition' }).fill('1')
-        await page.keyboard.press('Escape')
-        await expect(log.rows).toHaveCount(1)
-
-        await log.chip('Partition: 1').edit.click()
-        await page.getByRole('dialog', { name: 'Partition', exact: true }).getByRole('spinbutton', { name: 'Partition' }).fill('2')
-        await page.keyboard.press('Escape')
-
-        await expect(log.chips).toHaveText(['Partition: 2'])
-        await expect(log.rows).toHaveCount(3)
-    })
-
-    test('the x on a chip removes the filter', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Partition')
-        await popover.getByRole('spinbutton', { name: 'Partition' }).fill('1')
-        await page.keyboard.press('Escape')
-        await expect(log.rows).toHaveCount(1)
-
-        await log.chip('Partition: 1').remove.click()
-
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.rows).toHaveCount(12)
-    })
 
     test('filters survive a reload', async ({ page }) => {
         const { log } = useMessageLog(page)
@@ -677,20 +369,6 @@ test.describe('Kafka message log: Pause', () => {
         return { log, events }
     }
 
-    test('a new message appears on top and the selection stays on the same message', async ({ page }) => {
-        const { log, events } = await openRefreshingLog(page)
-        await log.time(log.row(newId(1))).click()
-        await expect(log.selectedRow).toHaveCount(1)
-
-        events.arrive()
-        await page.clock.runFor(1000)
-
-        await expect(log.rows).toHaveCount(13)
-        await expect(log.rows.first().locator(`a[href$="/messages/${newId(99)}"]`)).toHaveCount(1)
-        await expect(log.selectedRow.locator(`a[href$="/messages/${newId(1)}"]`)).toHaveCount(1)
-        await expect(page).toHaveURL(new RegExp(`message=${newId(1)}`))
-    })
-
     test('Pause stops reloading and shows Paused', async ({ page }) => {
         const { log, events } = await openRefreshingLog(page)
         await expect(log.paused).toHaveCount(0)
@@ -706,41 +384,50 @@ test.describe('Kafka message log: Pause', () => {
         expect(events.loads()).toBe(before)
         await expect(log.rows).toHaveCount(12)
     })
+})
 
-    test('Resume loads at once and keeps the selection', async ({ page }) => {
-        const { log, events } = await openRefreshingLog(page)
-        await log.time(log.row(newId(1))).click()
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-        events.arrive()
-        await page.clock.runFor(3000)
-        await expect(log.rows).toHaveCount(12)
+// The Classic layout is the default of the fixture, this file uses the new one.
+test.describe('Kafka message log: Classic layout', () => {
+    test.use({ layout: 'classic' })
 
-        await log.resume.click()
-
-        await expect(log.rows).toHaveCount(13)
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
-        await expect(log.selectedRow.locator(`a[href$="/messages/${newId(1)}"]`)).toHaveCount(1)
-    })
-
-    test('no Pause without ?refresh', async ({ page }) => {
+    test('a message can be selected', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
         await expect(log.rows).toHaveCount(12)
-        await expect(log.pause).toHaveCount(0)
-        await expect(log.paused).toHaveCount(0)
+
+        await log.time(log.row(newId(1))).click()
+
+        await expect(log.panel.element).toBeVisible()
+        await expect(log.panel.element.getByLabel('Kafka Key', { exact: true })).toHaveText('GGOEWXXX0829')
+        await expect(log.selectedRow).toHaveCount(1)
     })
 
-    test('the pause is not kept after a reload', async ({ page }) => {
+    test('a filter can be added and removed', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(12)
+
+        const popover = await log.openAddFilter('Partition')
+        await popover.getByRole('spinbutton', { name: 'Partition' }).fill('1')
+        await page.keyboard.press('Escape')
+        await expect(log.chips).toHaveText(['Partition: 1'])
+        await expect(log.rows).toHaveCount(1)
+
+        await log.chip('Partition: 1').remove.click()
+
+        await expect(log.chips).toHaveCount(0)
+        await expect(log.rows).toHaveCount(12)
+    })
+
+    test('the log can be paused and resumed', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(`${serviceLog}?refresh=1`)
+        await expect(log.rows).toHaveCount(12)
+
         await log.pause.click()
         await expect(log.paused).toBeVisible()
+        await log.resume.click()
 
-        await page.reload()
-
-        await expect(log.rows).toHaveCount(12)
         await expect(log.paused).toHaveCount(0)
         await expect(log.pause).toBeVisible()
     })

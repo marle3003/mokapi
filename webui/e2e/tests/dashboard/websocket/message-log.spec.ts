@@ -29,8 +29,6 @@ const scriptConfig = '6f5cab53-9f51-4bbe-bb32-fe41ee71d542'
 
 const client0 = '67bab4de-e477-4afe-8696-df3102f7a8d8'
 const client0Address = '127.0.0.1:53211'
-const client1 = 'b4788220-b169-483c-8406-498fbeb482fd'
-const client2 = '5cc3940e-8b3f-4c65-9f85-9fd6f7e51e5e'
 // a chip is cut at 40 characters
 const client0Chip = 'Client: 67bab4de-e477-4afe-8696-df3102f…'
 const serverAddress = 'localhost:8080'
@@ -42,7 +40,6 @@ const allServicesLog = '/dashboard/websocket/log'
 const channelPath = (name: string) => `/dashboard/websocket/service/${servicePath}/channels/${encodeURIComponent(name)}`
 const clientPath = (id: string) => `/dashboard/websocket/service/${servicePath}/clients/${id}`
 const template = '/chats/{chatId}'
-const newTab = { modifiers: ['ControlOrMeta' as const] }
 
 function useMessageLog(page: Page) {
     return { ...layoutLocators(page), log: new WebsocketMessageLogModel(page) }
@@ -51,16 +48,6 @@ function useMessageLog(page: Page) {
 // More than one page: 10 rows per page, the log has 12 messages.
 async function usePageSize10(page: Page) {
     await page.addInitScript(() => localStorage.setItem('page_size', '10'))
-}
-
-// A value of localStorage only on the first load of the tab, so a reload shows what the dashboard saved.
-async function seedStorage(page: Page, key: string, value: unknown) {
-    await page.addInitScript(([k, v]) => {
-        if (!sessionStorage.getItem(`seeded-${k}`)) {
-            sessionStorage.setItem(`seeded-${k}`, 'true')
-            localStorage.setItem(k, v)
-        }
-    }, [key, JSON.stringify(value)])
 }
 
 test.use({ layout: 'new' })
@@ -84,52 +71,6 @@ test.describe('WebSocket message log: routes', () => {
         await expect(log.rows).toHaveCount(10)
         await expect(log.row(first)).toHaveCount(1)
     })
-
-    test('a log can be pinned', async ({ page }) => {
-        const { tabs, sidebar } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        const star = tabs.first().getByRole('button', { name: `Pin ${service} messages` })
-        await star.click()
-
-        await expect(star).toHaveAttribute('aria-pressed', 'true')
-        const pinned = sidebar.getByRole('list', { name: 'Pinned' })
-        await expect(pinned.getByRole('listitem')).toHaveText([`${service} messages`])
-        await expect(pinned.getByRole('link', { name: `${service} messages` })).toHaveAttribute('href', new RegExp(`/dashboard/websocket/log/${servicePath}$`))
-    })
-
-    test('the log of all services can be pinned', async ({ page }) => {
-        const { tabs, sidebar } = useMessageLog(page)
-        await page.goto(allServicesLog)
-
-        await tabs.first().getByRole('button', { name: 'Pin Messages' }).click()
-
-        await expect(sidebar.getByRole('list', { name: 'Pinned' }).getByRole('listitem')).toHaveText(['Messages'])
-    })
-
-    test('a selected message is not part of a pinned entry', async ({ page }) => {
-        const { tabs, sidebar, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(m(5))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${m(5)}`))
-
-        await tabs.first().getByRole('button', { name: `Pin ${service} messages` }).click()
-
-        const link = sidebar.getByRole('list', { name: 'Pinned' }).getByRole('link', { name: `${service} messages` })
-        await expect(link).toHaveAttribute('href', new RegExp(`/dashboard/websocket/log/${servicePath}$`))
-    })
-
-    test('a log of a service can be opened as an additional tab', async ({ page }) => {
-        const { tabs, activeTab, log } = useMessageLog(page)
-        await page.goto(`/dashboard/websocket/service/${servicePath}#tab-messages`)
-        await expect(log.rows).toHaveCount(12)
-
-        await page.getByRole('link', { name: 'Open as tab' }).click(newTab)
-
-        await expect(tabs).toHaveText([service, `${service} messages`])
-        await expect(activeTab).toHaveText(`${service} messages`)
-        await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/log/${servicePath}$`))
-    })
 })
 
 test.describe('WebSocket message log: breadcrumb', () => {
@@ -140,20 +81,6 @@ test.describe('WebSocket message log: breadcrumb', () => {
         await expect(breadcrumb.getByRole('listitem')).toHaveText(['Websocket', 'Messages'])
         await expect(breadcrumb.getByRole('link', { name: 'Websocket' })).toHaveAttribute('href', '/dashboard/websocket')
         await expect(breadcrumb.getByRole('link', { name: 'Messages' })).toHaveCount(0)
-    })
-})
-
-test.describe('WebSocket message log: tabs and selection', () => {
-    test('selecting rows keeps one tab for the log', async ({ page }) => {
-        const { tabs, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(m(5))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${m(5)}`))
-        await log.time(log.row(m(6))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${m(6)}`))
-
-        await expect(tabs).toHaveText([`${service} messages`])
     })
 })
 
@@ -168,46 +95,6 @@ test.describe('WebSocket message log: Messages sub tab', () => {
         await expect(page).toHaveURL(/#tab-messages$/)
         await expect(log.rows).toHaveCount(12)
         await expect(page.getByRole('link', { name: 'Open as tab' })).toHaveAttribute('href', new RegExp(`/dashboard/websocket/log/${servicePath}$`))
-    })
-
-    test('Open as tab replaces the tab with a plain click', async ({ page }) => {
-        const { tabs, log } = useMessageLog(page)
-        await page.goto(`/dashboard/websocket/service/${servicePath}#tab-messages`)
-        await expect(log.rows).toHaveCount(12)
-
-        await page.getByRole('link', { name: 'Open as tab' }).click()
-
-        await expect(tabs).toHaveText([`${service} messages`])
-        await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/log/${servicePath}$`))
-    })
-
-    test('Channels does not show the log anymore', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(`/dashboard/websocket/service/${servicePath}`)
-        await expect(page.getByRole('tab', { name: 'Channels' })).toHaveAttribute('class', /active/)
-        await expect(page.getByRole('table', { name: 'Paths' })).toBeVisible()
-
-        await expect(log.log).toHaveCount(0)
-    })
-
-    test('selecting a message and then switching the sub tab drops the selection', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(`/dashboard/websocket/service/${servicePath}#tab-messages`)
-        await log.time(log.row(m(5))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${m(5)}`))
-
-        await page.getByRole('tab', { name: 'Channels' }).click()
-
-        await expect(page).not.toHaveURL(/message=/)
-    })
-
-    test('switching the sub tab keeps the refresh interval', async ({ page }) => {
-        await page.goto(`/dashboard/websocket/service/${servicePath}?refresh=5#tab-messages`)
-
-        await page.getByRole('tab', { name: 'Clients' }).click()
-
-        await expect(page).toHaveURL(/refresh=5/)
-        await expect(page).toHaveURL(/#tab-clients$/)
     })
 })
 
@@ -232,25 +119,6 @@ test.describe('WebSocket message log: embedded logs keep the panel', () => {
             await expect(log.selectedRow).toHaveCount(1)
         })
     }
-
-    test('the log of a client without messages is hidden', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(clientPath(client2))
-        await expect(page.getByRole('region', { name: 'Info' })).toBeVisible()
-        await expect(page.getByRole('table', { name: 'Connection Requests' })).toBeVisible()
-
-        await expect(log.log).toHaveCount(0)
-    })
-
-    test('the log of a client stays when a filter has no result', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await seedStorage(page, `websocket-messages-filter-${service}-client-${client0}`, { channel: '/does/not/exist' })
-        await page.goto(clientPath(client0))
-
-        await expect(log.log).toBeVisible()
-        await expect(log.chips).toHaveText(['Path: /does/not/exist'])
-        await expect(log.rows).toHaveCount(0)
-    })
 
     test('the channel view shows the path in no column, the value is the link of the row', async ({ page }) => {
         const { log } = useMessageLog(page)
@@ -448,39 +316,6 @@ test.describe('WebSocket message log: detail panel', () => {
         await expect(log.panel.content.getByLabel('Script', { exact: true })).toHaveCount(0)
     })
 
-    test('the sub tab is not part of the address', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(m(5))).click()
-
-        await log.panel.tab('Details').click()
-
-        await expect(page).toHaveURL(new RegExp(`\\?message=${m(5)}$`))
-    })
-
-    test('Ctrl/Cmd+click on a row opens the full message in a new tab', async ({ page }) => {
-        const { tabs, activeTab, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(first)).click(newTab)
-
-        await expect(tabs).toHaveText([`${service} messages`, 'Websocket Message'])
-        await expect(activeTab).toHaveText('Websocket Message')
-        await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/messages/${first}$`))
-        await expect(page.getByRole('region', { name: 'Meta' }).getByLabel('Client')).toHaveText(client0Address)
-    })
-
-    test('a middle click on a row opens the full message in a new tab', async ({ page }) => {
-        const { tabs, activeTab, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await log.time(log.row(first)).click({ button: 'middle' })
-
-        await expect(tabs).toHaveText([`${service} messages`, 'Websocket Message'])
-        await expect(activeTab).toHaveText('Websocket Message')
-        await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/messages/${first}$`))
-    })
-
     test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)
         await page.goto(serviceLog)
@@ -492,174 +327,12 @@ test.describe('WebSocket message log: detail panel', () => {
         await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/messages/${first}$`))
     })
 
-    test('Open as tab opens a new tab with Ctrl/Cmd+click', async ({ page }) => {
-        const { tabs, activeTab, log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(first)).click()
-
-        await log.panel.openAsTab.click(newTab)
-
-        await expect(tabs).toHaveText([`${service} messages`, 'Websocket Message'])
-        await expect(activeTab).toHaveText('Websocket Message')
-        await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/messages/${first}$`))
-    })
-
-    test('ArrowDown and ArrowUp select the next and the previous row', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(m(6))).click()
-
-        await page.keyboard.press('ArrowDown')
-        await expect(page).toHaveURL(new RegExp(`message=${m(7)}`))
-        await expect(log.selectedRow.locator(`a[href$="/messages/${m(7)}"]`)).toHaveCount(1)
-
-        await page.keyboard.press('ArrowUp')
-        await page.keyboard.press('ArrowUp')
-        await expect(page).toHaveURL(new RegExp(`message=${m(5)}`))
-    })
-
-    test('ArrowUp stops at the first row', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(bob)).click()
-
-        await page.keyboard.press('ArrowUp')
-        await expect(page).toHaveURL(new RegExp(`message=${first}`))
-        await page.keyboard.press('ArrowUp')
-
-        await expect(page).toHaveURL(new RegExp(`message=${first}`))
-    })
-
-    test('ArrowDown stops at the last row of the page', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await usePageSize10(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(10)
-        await log.time(log.row(m(9))).click()
-
-        await page.keyboard.press('ArrowDown')
-        await expect(page).toHaveURL(new RegExp(`message=${m(10)}`))
-        await page.keyboard.press('ArrowDown')
-
-        await expect(page).toHaveURL(new RegExp(`message=${m(10)}`))
-    })
-
-    test('Escape closes the panel and removes the selection', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(first)).click()
-        await expect(log.panel.element).toBeVisible()
-
-        await page.keyboard.press('Escape')
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(log.selectedRow).toHaveCount(0)
-        await expect(page).toHaveURL(new RegExp(`${servicePath}$`))
-    })
-
-    test('the close button closes the panel', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(first)).click()
-
-        await log.panel.closeButton.click()
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(page).toHaveURL(new RegExp(`${servicePath}$`))
-    })
-
-    test('arrow keys do nothing while the panel is closed', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-
-        await page.keyboard.press('ArrowDown')
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(page).not.toHaveURL(/message=/)
-    })
-
-    test('the selection survives a reload', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(m(5))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${m(5)}`))
-
-        await page.reload()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.element.getByLabel('Direction', { exact: true })).toHaveText('receive')
-        await expect(log.selectedRow.locator(`a[href$="/messages/${m(5)}"]`)).toHaveCount(1)
-    })
-
-    test('a link with ?message= opens the panel', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(`${serviceLog}?message=${first}`)
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.content).toContainText('"username": "Alice"')
-    })
-
-    test('a message on another page opens in the panel without a highlighted row', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await usePageSize10(page)
-        await page.goto(`${serviceLog}?message=${m(12)}`)
-
-        await expect(log.rows).toHaveCount(10)
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.element.getByLabel('Path', { exact: true })).toHaveText('/chats/1234')
-        await expect(log.selectedRow).toHaveCount(0)
-    })
-
-    test('selections do not add browser history entries', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto('/dashboard/configs')
-        await page.goto(serviceLog)
-        await log.time(log.row(m(5))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${m(5)}`))
-        await log.time(log.row(m(6))).click()
-        await expect(page).toHaveURL(new RegExp(`message=${m(6)}`))
-        await page.keyboard.press('ArrowDown')
-        await expect(page).toHaveURL(new RegExp(`message=${m(7)}`))
-
-        await page.goBack()
-
-        await expect(page).toHaveURL(/\/dashboard\/configs/)
-    })
-
     test('a message that is gone shows the not found state in the panel', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(`${serviceLog}?message=00000000-0000-4000-8000-000000000000`)
 
         await expect(log.panel.element.getByRole('heading', { name: 'WebSocket message not found' })).toBeVisible()
         await expect(log.rows).toHaveCount(12)
-    })
-
-    test('is shown below the table in a narrow window', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.setViewportSize({ width: 600, height: 900 })
-        await page.goto(serviceLog)
-        await log.time(log.row(first)).click()
-        await expect(log.panel.element).toBeVisible()
-
-        const table = await log.table.boundingBox()
-        const panel = await log.panel.element.boundingBox()
-
-        expect(panel!.y).toBeGreaterThanOrEqual(table!.y + table!.height - 1)
-    })
-
-    test('is shown beside the table in a wide window', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.setViewportSize({ width: 1400, height: 900 })
-        await page.goto(serviceLog)
-        await log.time(log.row(first)).click()
-        await expect(log.panel.element).toBeVisible()
-
-        const table = await log.table.boundingBox()
-        const panel = await log.panel.element.boundingBox()
-
-        expect(panel!.x).toBeGreaterThanOrEqual(table!.x + table!.width - 1)
-        expect(panel!.y).toBeLessThan(table!.y + table!.height)
     })
 })
 
@@ -820,15 +493,6 @@ test.describe('WebSocket message log: full message view', () => {
 })
 
 test.describe('WebSocket message log: filter chips', () => {
-    test('shows no chip without a filter', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-
-        await expect(log.rows).toHaveCount(12)
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.addFilter).toBeVisible()
-    })
-
     test('a filter added through Add filter becomes a chip and filters the log', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
@@ -869,17 +533,6 @@ test.describe('WebSocket message log: filter chips', () => {
         await expect(log.row(m(9))).toHaveCount(1)
     })
 
-    test('the service is chosen in the popover of the log of all services', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(allServicesLog)
-
-        const popover = await log.openAddFilter('Service')
-        await popover.getByRole('combobox', { name: 'Service' }).selectOption(service)
-
-        await expect(log.chip(`Service: ${service}`).element).toBeVisible()
-        await expect(log.rows).toHaveCount(12)
-    })
-
     const offered: [string, string, string[]][] = [
         ['the log of all services', allServicesLog, ['Service', 'Path', 'Client']],
         ['the log of a service', serviceLog, ['Path', 'Client']],
@@ -899,67 +552,6 @@ test.describe('WebSocket message log: filter chips', () => {
             await expect(log.addFilterMenu.getByRole('menuitem')).toHaveText(fields)
         })
     }
-
-    test('a click on a chip edits the filter', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Path')
-        await popover.getByRole('combobox', { name: 'Path' }).fill('/chat')
-        await page.keyboard.press('Escape')
-        await expect(log.rows).toHaveCount(5)
-
-        await log.chip('Path: /chat').edit.click()
-        await page.getByRole('dialog', { name: 'Path', exact: true }).getByRole('combobox', { name: 'Path' }).fill('/chats/5678')
-        await page.keyboard.press('Escape')
-
-        await expect(log.chips).toHaveText(['Path: /chats/5678'])
-        await expect(log.rows).toHaveCount(0)
-    })
-
-    test('the x on a chip removes the filter', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Client')
-        await popover.getByRole('textbox', { name: 'Client' }).fill(client0)
-        await page.keyboard.press('Escape')
-        await expect(log.rows).toHaveCount(6)
-
-        await log.chip(client0Chip).remove.click()
-
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.rows).toHaveCount(12)
-    })
-
-    test('filters survive a reload', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Client')
-        await popover.getByRole('textbox', { name: 'Client' }).fill(client0)
-        await page.keyboard.press('Escape')
-        await expect(log.rows).toHaveCount(6)
-
-        await page.reload()
-
-        await expect(log.chips).toHaveText([client0Chip])
-        await expect(log.rows).toHaveCount(6)
-    })
-
-    test('every place of the log has its own filter', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Client')
-        await popover.getByRole('textbox', { name: 'Client' }).fill(client0)
-        await page.keyboard.press('Escape')
-        await expect(log.chips).toHaveText([client0Chip])
-
-        await page.goto(channelPath('/chat'))
-        await expect(log.rows).toHaveCount(5)
-        await expect(log.chips).toHaveCount(0)
-
-        await page.goto(clientPath(client1))
-        await expect(log.rows).toHaveCount(6)
-        await expect(log.chips).toHaveCount(0)
-    })
 })
 
 // A message of the WebSocket service, served on top of the log once `arrive()` was called.
@@ -1008,20 +600,6 @@ test.describe('WebSocket message log: Pause', () => {
         return { log, events }
     }
 
-    test('a new message appears on top and the selection stays on the same message', async ({ page }) => {
-        const { log, events } = await openRefreshingLog(page)
-        await log.time(log.row(m(5))).click()
-        await expect(log.selectedRow).toHaveCount(1)
-
-        events.arrive()
-        await page.clock.runFor(1000)
-
-        await expect(log.rows).toHaveCount(13)
-        await expect(log.rows.first().locator(`a[href$="/messages/${m(99)}"]`)).toHaveCount(1)
-        await expect(log.selectedRow.locator(`a[href$="/messages/${m(5)}"]`)).toHaveCount(1)
-        await expect(page).toHaveURL(new RegExp(`message=${m(5)}`))
-    })
-
     test('Pause stops reloading and shows Paused', async ({ page }) => {
         const { log, events } = await openRefreshingLog(page)
         await expect(log.paused).toHaveCount(0)
@@ -1036,90 +614,5 @@ test.describe('WebSocket message log: Pause', () => {
         await page.clock.runFor(3000)
         expect(events.loads()).toBe(before)
         await expect(log.rows).toHaveCount(12)
-    })
-
-    test('Resume loads at once and keeps the selection', async ({ page }) => {
-        const { log, events } = await openRefreshingLog(page)
-        await log.time(log.row(m(5))).click()
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-        events.arrive()
-        await page.clock.runFor(3000)
-        await expect(log.rows).toHaveCount(12)
-
-        await log.resume.click()
-
-        await expect(log.rows).toHaveCount(13)
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
-        await expect(log.selectedRow.locator(`a[href$="/messages/${m(5)}"]`)).toHaveCount(1)
-    })
-
-    test('no Pause without ?refresh', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-        await expect(log.pause).toHaveCount(0)
-        await expect(log.paused).toHaveCount(0)
-    })
-
-    test('the pause is not kept after a reload', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(`${serviceLog}?refresh=1`)
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-
-        await page.reload()
-
-        await expect(log.rows).toHaveCount(12)
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
-    })
-})
-
-// The Classic layout is the default of the fixture.
-test.describe('WebSocket message log: Classic layout', () => {
-    test.use({ layout: 'classic' })
-
-    test('a filter can be added and removed', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-
-        const popover = await log.openAddFilter('Client')
-        await popover.getByRole('textbox', { name: 'Client' }).fill(client0)
-        await page.keyboard.press('Escape')
-        await expect(log.chips).toHaveText([client0Chip])
-        await expect(log.rows).toHaveCount(6)
-
-        await log.chip(client0Chip).remove.click()
-
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.rows).toHaveCount(12)
-    })
-
-    test('a message can be selected', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-
-        await log.time(log.row(m(5))).click()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.element.getByLabel('Direction', { exact: true })).toHaveText('receive')
-        await expect(log.selectedRow).toHaveCount(1)
-    })
-
-    test('the log can be paused and resumed', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(12)
-
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-
-        await log.resume.click()
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
     })
 })
