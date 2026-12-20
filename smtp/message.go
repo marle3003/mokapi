@@ -346,11 +346,9 @@ func (m *Message) WriteTo(w io.WriteCloser) error {
 			return err
 		}
 	} else {
-		for _, att := range m.Attachments {
-			err = att.WriteTo(text, m)
-			if err != nil {
-				return err
-			}
+		err = m.writeMultipart(text)
+		if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -454,7 +452,8 @@ func (a *Address) String() string {
 	return fmt.Sprintf("%s %s", mime.QEncoding.Encode("utf-8", a.Name), s)
 }
 
-func (a *Attachment) WriteTo(w *textproto.Writer, m *Message) error {
+// writeMultipart writes the body and all attachments of m as one multipart/mixed document.
+func (m *Message) writeMultipart(w *textproto.Writer) error {
 	boundary := fmt.Sprintf("boundary_%v", uuid.New().String())
 	err := w.PrintfLine("Content-Type: multipart/mixed; boundary=%v", boundary)
 	if err != nil {
