@@ -273,52 +273,27 @@ func (m *Message) WriteTo(w io.WriteCloser) error {
 			return err
 		}
 	}
-	if len(m.Sender.Address) > 0 {
+	if m.Sender != nil && len(m.Sender.Address) > 0 {
 		err = text.PrintfLine("Sender: %s", m.Sender.Address)
 		if err != nil {
 			return err
 		}
 	}
 
-	var to []string
-	for _, addr := range m.To {
-		to = append(to, addr.String())
-	}
-	if len(to) > 0 {
-		err = text.PrintfLine("From: %s", strings.Join(to, ","))
-		if err != nil {
-			return err
+	for _, h := range []struct {
+		name      string
+		addresses []Address
+	}{
+		{"From", m.From},
+		{"To", m.To},
+		{"Cc", m.Cc},
+		{"Bcc", m.Bcc},
+		{"Reply-To", m.ReplyTo},
+	} {
+		if len(h.addresses) == 0 {
+			continue
 		}
-	}
-
-	var cc []string
-	for _, addr := range m.Cc {
-		cc = append(cc, addr.String())
-	}
-	if len(cc) > 0 {
-		err = text.PrintfLine("From: %s", strings.Join(cc, ","))
-		if err != nil {
-			return err
-		}
-	}
-
-	var bcc []string
-	for _, addr := range m.Bcc {
-		bcc = append(bcc, addr.String())
-	}
-	if len(bcc) > 0 {
-		err = text.PrintfLine("From: %s", strings.Join(bcc, ","))
-		if err != nil {
-			return err
-		}
-	}
-
-	var replyTo []string
-	for _, addr := range m.ReplyTo {
-		replyTo = append(replyTo, addr.String())
-	}
-	if len(replyTo) > 0 {
-		err = text.PrintfLine("From: %s", strings.Join(replyTo, ","))
+		err = text.PrintfLine("%s: %s", h.name, joinAddresses(h.addresses))
 		if err != nil {
 			return err
 		}

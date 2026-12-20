@@ -33,7 +33,7 @@ func TestClient(t *testing.T) {
 						require.NoError(t, err)
 					case *DataRequest:
 						msg := req.Message
-						require.Equal(t, "Carol <carol@mokapi.io>", msg.Headers["From"])
+						require.Equal(t, "Carol <carol@mokapi.io>", msg.Headers["To"])
 						require.Equal(t, "text/plain; charset=UTF-8", msg.ContentType)
 						require.Equal(t, "Test Mail", msg.Subject)
 						require.Equal(t, "Hello Carol", msg.Body)
