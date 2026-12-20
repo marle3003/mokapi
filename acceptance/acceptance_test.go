@@ -4,6 +4,7 @@ import (
 	"io"
 	"mokapi/config/static"
 	"mokapi/try"
+	"net"
 	"net/http"
 	"testing"
 
@@ -71,6 +72,20 @@ func waitForScript(t *testing.T, baseUrl string) {
 		defer res.Body.Close()
 		b, _ := io.ReadAll(res.Body)
 		return string(b) == "ready"
+	})
+}
+
+// waitForPort waits until address accepts TCP connections. Mokapi binds a server port only
+// after the config watcher has delivered the OpenAPI spec, so right after Start it is closed.
+func waitForPort(t *testing.T, address string) {
+	t.Helper()
+	try.WaitFor(t, func() bool {
+		conn, err := net.Dial("tcp", address)
+		if err != nil {
+			return false
+		}
+		_ = conn.Close()
+		return true
 	})
 }
 
