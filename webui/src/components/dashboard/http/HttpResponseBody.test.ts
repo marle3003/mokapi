@@ -18,7 +18,7 @@ function mountStream(id: string) {
   const event = api.events.find(e => e.id === id)!
   const response = (event.data as { response: HttpEventResponse }).response
   const wrapper = mount(HttpResponseBody, {
-    props: { contentType: response.headers['Content-Type'], body: response.body, size: response.size, events: response.events },
+    props: { contentType: response.headers['Content-Type'], response },
   })
   return { wrapper, response }
 }
@@ -111,12 +111,20 @@ describe('HttpResponseBody', () => {
 
   it('looks like HttpBody for a response without events', () => {
     const props = { contentType: 'application/json', body: '{"id":42}', size: 9 }
+    const response: HttpEventResponse = { statusCode: 200, headers: {}, body: props.body, size: props.size }
 
-    const wrapper = mount(HttpResponseBody, { props })
+    const wrapper = mount(HttpResponseBody, { props: { contentType: props.contentType, response } })
 
     expect(wrapper.find('[role="tab"]').exists()).toBe(false)
     // scoped style ids differ between the two components
     const markup = (html: string) => html.replace(/ data-v-[0-9a-f]+=""/g, '')
     expect(markup(wrapper.html())).toBe(markup(mount(HttpBody, { props }).html()))
+  })
+
+  it('says so if no response was received', () => {
+    const wrapper = mount(HttpResponseBody, { props: { contentType: '' } })
+
+    expect(wrapper.text()).toBe('No response was received.')
+    expect(wrapper.find('[role="tab"]').exists()).toBe(false)
   })
 })

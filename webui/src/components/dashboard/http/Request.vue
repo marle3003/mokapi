@@ -57,9 +57,8 @@ const hasActions = computed(() => {
                     <template v-if="eventData.response">
                         <http-header :headers="eventData.response.headers ?? {}"></http-header>
                         <p class="label">Body</p>
-                        <http-response-body :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size" :events="eventData.response.events"></http-response-body>
                     </template>
-                    <p v-else>No response was received.</p>
+                    <http-response-body :content-type="responseContentType" :response="eventData.response"></http-response-body>
                 </div>
             </section>
         </div>
