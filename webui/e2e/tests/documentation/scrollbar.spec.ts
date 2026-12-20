@@ -53,8 +53,8 @@ test.describe('Scrollbars', () => {
 
             await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
             const codeBlock = page.locator('pre').first()
-            expect(await codeBlock.evaluate(cssColor, scrollbarThumb)).toBe(dark.thumb)
-            expect(await codeBlock.evaluate(cssColor, scrollbarThumbHover)).toBe(dark.thumbHover)
+            await expect.poll(() => codeBlock.evaluate(cssColor, scrollbarThumb)).toBe(dark.thumb)
+            await expect.poll(() => codeBlock.evaluate(cssColor, scrollbarThumbHover)).toBe(dark.thumbHover)
         })
     })
 
