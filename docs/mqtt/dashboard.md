@@ -155,7 +155,7 @@ Two cases to keep in mind:
 - For a topic with a template name such as `sensors/{sensorId}/data`, the Topic filter takes the
   template name and matches the messages of all its instances. A concrete name like
   `sensors/12345/data` matches nothing.
-- Messages that a script published, for example with `publish()` from `mokapi/mqtt`, have the
+- Messages that a script published, for example with [`publish()` from `mokapi/mqtt`](/docs/javascript-api/mokapi-mqtt/publish.md), have the
   client `mokapi-script`. Use it as the value of the Client filter to find them.
 
 Mokapi saves the filters in the browser, separately for the log of all clusters, for each
