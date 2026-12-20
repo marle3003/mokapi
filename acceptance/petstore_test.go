@@ -24,6 +24,9 @@ func (suite *PetStoreSuite) SetupSuite() {
 	cfg.Api.Search.InMemory = true
 	cfg.Api.Search.NumIndexWorker = 1
 	suite.initCmd(cfg)
+
+	waitForPort(suite.T(), "127.0.0.1:18080")
+	waitForPort(suite.T(), "localhost:18443")
 }
 
 func (suite *PetStoreSuite) TestApi() {
