@@ -4,6 +4,6 @@
 .operation.connect {
     background-color: var(--color-green);
 }
-.operation.disconnect {
+.operation.disconnect, .operation.close {
     background-color: var(--color-red);
 }

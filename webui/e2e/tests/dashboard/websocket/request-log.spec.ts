@@ -79,6 +79,44 @@ test.describe('WebSocket connection request log', () => {
 
     })
 
+    // The badge has white text, so without a background of its own it disappears on the light page.
+    test.describe('light theme', () => {
+        const transparent = 'rgba(0, 0, 0, 0)'
+
+        test.beforeEach(async ({ page }) => {
+            await page.addInitScript(() => localStorage.setItem('theme', 'light'))
+        })
+
+        test('the Close badge of a row has a background that differs from the row', async ({ page }) => {
+            const { log } = useRequestLog(page)
+            await page.goto(client)
+            await expect(log.rows).toHaveCount(2)
+
+            const badge = log.row(close).locator('.badge.operation')
+            const rowBackground = await log.row(close).evaluate(e => getComputedStyle(e).backgroundColor)
+            await expect(badge).toHaveText('Close')
+            await expect(badge).not.toHaveCSS('background-color', transparent)
+            await expect(badge).not.toHaveCSS('background-color', rowBackground)
+        })
+
+        test('the Close badge of the detail panel has a background', async ({ page }) => {
+            const { log } = useRequestLog(page)
+            await page.goto(client)
+            await log.time(log.row(close)).click()
+
+            const badge = log.panel.element.getByLabel('Type', { exact: true })
+            await expect(badge).toHaveText('Close')
+            await expect(badge).not.toHaveCSS('background-color', transparent)
+        })
+
+        test('the Connect badge has a background', async ({ page }) => {
+            const { log } = useRequestLog(page)
+            await page.goto(client)
+
+            await expect(log.row(connect).locator('.badge.operation')).not.toHaveCSS('background-color', transparent)
+        })
+    })
+
     test.describe('Pause', () => {
         // A connection event of client b4788220, served on top of the request log once `arrive()` was called.
         const arrivingRequest = {
