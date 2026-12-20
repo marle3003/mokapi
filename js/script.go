@@ -32,6 +32,7 @@ import (
 
 var (
 	NoDefaultFunction = errors.New("js: no default function found")
+	errClosing        = errors.New("closing")
 
 	singletonRegistry *require.Registry
 	registryOne       sync.Once
@@ -39,6 +40,10 @@ var (
 )
 
 type Script struct {
+	// mu guards runtime, loop and closed. It is never held while script code runs,
+	// so Close does not wait for long-running top-level code.
+	mu       sync.Mutex
+	closed   bool
 	runtime  *goja.Runtime
 	host     engine.Host
 	file     *dynamic.Config
@@ -98,9 +103,12 @@ func (s *Script) RunDefault() (goja.Value, error) {
 		return nil, err
 	}
 
-	s.loop.StartLoop()
+	loop, err := s.startLoop()
+	if err != nil {
+		return nil, err
+	}
 
-	result, err := s.loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
+	result, err := loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
 		v := vm.Get("module")
 		if v == goja.Null() {
 			return nil, NoDefaultFunction
@@ -123,7 +131,7 @@ func (s *Script) RunDefault() (goja.Value, error) {
 	}
 
 	// the result may be an object that is only safe to read on the loop
-	_, err = s.loop.RunSync(func(*goja.Runtime) (goja.Value, error) {
+	_, err = loop.RunSync(func(*goja.Runtime) (goja.Value, error) {
 		s.processObject(result)
 		return nil, nil
 	})
@@ -138,62 +146,92 @@ func (s *Script) RunFunc(fn func(vm *goja.Runtime)) error {
 		return err
 	}
 
-	s.loop.Run(fn)
+	s.mu.Lock()
+	loop := s.loop
+	s.mu.Unlock()
+	loop.Run(fn)
 	return nil
 }
 
 func (s *Script) Close() {
-	if s.loop != nil {
-		s.loop.Stop()
+	s.mu.Lock()
+	s.closed = true
+	loop, runtime := s.loop, s.runtime
+	s.mu.Unlock()
+
+	if loop != nil {
+		loop.Stop()
 	}
-	if s.runtime != nil {
-		s.runtime.Interrupt(fmt.Errorf("closing"))
-		s.runtime = nil
+	if runtime != nil {
+		runtime.Interrupt(errClosing)
 	}
 }
 
 func (s *Script) CanClose() bool {
-	return !s.loop.HasJobs()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loop == nil || !s.loop.HasJobs()
+}
+
+// startLoop starts the event loop unless the script was closed in the meantime.
+// A loop started after Close would never be stopped.
+func (s *Script) startLoop() (*eventloop.EventLoop, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errClosing
+	}
+	s.loop.StartLoop()
+	return s.loop, nil
+}
+
+// newRuntime creates runtime and loop once. It returns nil for both if they already exist.
+func (s *Script) newRuntime() (*goja.Runtime, *eventloop.EventLoop, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, nil, errClosing
+	}
+	if s.runtime != nil {
+		return nil, nil, nil
+	}
+	s.runtime = goja.New()
+	s.loop = eventloop.New(s.runtime, s.host)
+	return s.runtime, s.loop, nil
 }
 
 func (s *Script) ensureRuntime() error {
-	if s.runtime != nil {
-		return nil
+	vm, loop, err := s.newRuntime()
+	if err != nil || vm == nil {
+		return err
 	}
 
 	defer func() {
-		r := recover()
-		if r != nil {
-			// Closing the script may cause errors. runtime = nil => closing
-			if s.runtime != nil {
-				log.Debugf("js: recovered from panic %v: %v", s.file.Info.Path(), string(debug.Stack()))
-				log.Errorf("js: recovered from panic %v: %v", s.file.Info.Path(), r)
-			}
+		if r := recover(); r != nil {
+			log.Debugf("js: recovered from panic %v: %v", s.file.Info.Path(), string(debug.Stack()))
+			log.Errorf("js: recovered from panic %v: %v", s.file.Info.Path(), r)
 		}
 	}()
 
-	s.runtime = goja.New()
-	s.loop = eventloop.New(s.runtime, s.host)
-
-	s.runtime.SetFieldNameMapper(&customFieldNameMapper{})
+	vm.SetFieldNameMapper(&customFieldNameMapper{})
 	registry, err := s.getRegistry(s.cfg.Modules.Aliases)
 	if err != nil {
 		return err
 	}
 
-	EnableInternal(s.runtime, s.host, s.loop, s.file)
+	EnableInternal(vm, s.host, loop, s.file)
 
-	registry.Enable(s.runtime)
-	console.Enable(s.runtime)
-	file.Enable(s.runtime, s.host, s.file)
-	process.Enable(s.runtime)
+	registry.Enable(vm)
+	console.Enable(vm)
+	file.Enable(vm, s.host, s.file)
+	process.Enable(vm)
 
 	prg, err := registry.GetProgram(s.file)
 	if err != nil {
 		return err
 	}
 
-	s.loop.Run(func(vm *goja.Runtime) {
+	loop.Run(func(vm *goja.Runtime) {
 		mod := vm.NewObject()
 		_ = mod.Set("exports", vm.NewObject())
 		_ = vm.Set("module", mod)
@@ -298,11 +336,5 @@ func RegisterNativeModules(registry *require.Registry) {
 }
 
 func isClosingError(err error) bool {
-	var ie *goja.InterruptedError
-	if errors.As(err, &ie) {
-		if strings.HasSuffix(ie.String(), "closing") {
-			return true
-		}
-	}
-	return false
+	return errors.Is(err, errClosing)
 }
