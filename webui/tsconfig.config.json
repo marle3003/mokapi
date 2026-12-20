@@ -1,8 +1,10 @@
 {
   "extends": "@vue/tsconfig/tsconfig.dom.json",
-  "include": ["vite.config.*", "vite-plugin-*.ts", "src/types/index.d.ts", "src/test-support/dependency-scan.test.ts", "src/composables/docs-descriptions.test.ts", "src/composables/docs-dates.test.ts", "vitest.config.*", "cypress.config.*", "playwright.config.*"],
+  "include": ["vite.config.*", "vite-plugin-*.ts", "src/types/index.d.ts", "src/test-support/dependency-scan.test.ts", "src/composables/docs-descriptions.test.ts", "src/composables/docs-dates.test.ts", "src/composables/description-length.ts", "src/composables/landing-pages.ts", "src/composables/file-resolver.ts", "src/composables/markdown-text.ts", "src/composables/related-links.ts", "src/composables/structured-data.ts", "sitemap-lastmod.d.ts", "vitest.config.*", "cypress.config.*", "playwright.config.*"],
   "compilerOptions": {
     "composite": true,
+    "outDir": "./node_modules/.tmp/tsconfig.config",
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.config.tsbuildinfo",
     "types": ["node"],
     "noEmit": false,
     "emitDeclarationOnly": true
