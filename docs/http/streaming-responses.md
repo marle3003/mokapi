@@ -330,6 +330,119 @@ as `stream.send()` and no feed receives the item.
 `no HTTP route matches /evnts in API 'Shop API'`) and, without an API scope, if routes of more than one API
 match. Use `app.api('Shop API').http()` to avoid the second case.
 
+### Send to one client
+
+`send( path, item )` addresses feeds by path only. That is enough if the user is part of the path, as in
+`/users/{userId}/events`. Many APIs identify the client differently: `GET /notifications` knows the user from the
+`Authorization` header, `GET /events?topic=orders` from the query. All clients of such a feed share one path, so
+`send()` can't pick one of them.
+
+Within one script, you keep the stream objects yourself. The feed handler stores the stream in a `Map` under a key
+from the request, and another handler sends to it:
+
+```javascript tab=script.js
+import { app } from 'mokapi'
+
+export default function() {
+    const http = app.api('Shop API').http()
+    const feeds = new Map()
+
+    http.get('/notifications', (req, res) => {
+        const key = req.header['Authorization']
+        if (!key) {
+            res.statusCode = 401
+            return
+        }
+        feeds.set(key, res.stream({ keepOpen: true }))
+    })
+
+    http.post('/orders', (req, res) => {
+        const key = req.header['Authorization']
+        try {
+            feeds.get(key)?.send({ event: 'order.created', data: { id: 42 } })
+        } catch (e) {
+            feeds.delete(key) // client closed the stream
+        }
+        res.data = { id: 42 }
+    })
+}
+```
+
+`feeds.get(key)` is `undefined` if the user has no open feed, so `?.` skips the send. If the client has
+disconnected, `send()` throws `client closed the stream`. The `catch` removes the entry. For a query like
+`?topic=orders`, use `req.query['topic']` as the key. If one key can have several clients, store an array or a
+`Set` of streams per key.
+
+If the same key connects again, the new stream replaces the old one in the `Map`. The old feed stays open until its
+client disconnects, but your script no longer sends to it.
+
+#### Headers in the specification
+
+`req.header` only contains headers that the specification defines. Mokapi doesn't pass other headers to the script.
+`Authorization` comes from a security scheme of type `http` (`bearer` or `basic`) that the operation requires,
+either in its own `security` or inherited from the top-level `security`. Any other header needs a header parameter,
+and the key is the name as written in the specification. Mokapi doesn't reject a request without the
+`Authorization` header, it only logs the missing credentials. `req.header['Authorization']` is then `undefined`,
+so the feed handler above answers `401` instead of opening a feed.
+
+```yaml tab=openapi.yml
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+paths:
+  /notifications:
+    get:
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Notifications of the signed-in user
+          content:
+            text/event-stream:
+              itemSchema:
+                type: object
+                required: [data]
+                properties:
+                  event: { type: string }
+                  data: { type: object }
+        '401':
+          description: Missing credentials
+  /orders:
+    post:
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Order created
+          content:
+            application/json:
+              schema:
+                type: object
+```
+
+For a custom header such as `X-Client-Id`, add it to the operation instead:
+
+```yaml
+parameters:
+  - name: X-Client-Id
+    in: header
+    required: true
+    schema:
+      type: string
+```
+
+Then read it with `req.header['X-Client-Id']`.
+
+#### Limits
+
+- It works only within one script. Another script can't reach your `Map`.
+- After a script reload, the `Map` is empty. The feeds stay open, and you can still reach them with
+  `send( path, item )`, but not one client at a time until it connects again.
+- Don't put stream objects into [`mokapi.shared`](/docs/javascript-api/mokapi/shared/overview.md). The `send()` of a stream
+  belongs to the script that opened the feed and doesn't work when another script calls it.
+
 ### When a feed closes
 
 A feed closes when:
