@@ -7,6 +7,7 @@ import (
 	"mokapi/config/static"
 	"mokapi/mqtt"
 	"mokapi/mqtt/mqtttest"
+	"mokapi/providers/asyncapi3/mqtt/store"
 	"mokapi/try"
 	"net/http"
 	"net/url"
@@ -37,6 +38,11 @@ func (suite *MqttSuite) SetupSuite() {
 	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	cfg.Api.Search.Enabled = true
 	suite.initCmd(cfg)
+
+	for _, ready := range []string{"/sim/ready", "/sim/ready-forward", "/sim/ready-rewrite"} {
+		waitForReadyRoute(suite.T(), suite.simUrl(), ready)
+	}
+	waitForPort(suite.T(), suite.brokerAddr())
 }
 
 func (suite *MqttSuite) brokerAddr() string {
@@ -68,12 +74,14 @@ func (suite *MqttSuite) TestExportAsyncApi() {
 }
 
 func (suite *MqttSuite) TestScriptPublish() {
-	time.Sleep(2 * time.Second)
 	t := suite.T()
 
 	m := suite.cmd.App.Mqtt.Get("Sensor Service")
-	topic, _ := m.Topic("sensors/temperature")
-	require.NotNil(t, topic.Retained)
+	var topic *store.Topic
+	try.WaitFor(t, func() bool {
+		topic, _ = m.Topic("sensors/temperature")
+		return topic != nil && topic.Retained != nil
+	})
 	require.Equal(t, `{"sensorId":"s123","value":12.3}`, string(topic.Retained.Data))
 }
 
@@ -119,7 +127,6 @@ func (suite *MqttSuite) TestPublish() {
 }
 
 func (suite *MqttSuite) TestHandlerCanPublishToAnotherTopic() {
-	time.Sleep(2 * time.Second)
 	t := suite.T()
 
 	c := mqtttest.NewClient(suite.brokerAddr())
@@ -168,7 +175,6 @@ func (suite *MqttSuite) TestHandlerCanPublishToAnotherTopic() {
 // TestHandlerCanChangeMessageValue verifies that a value changed by a message handler is what
 // subscribers and the retained message get.
 func (suite *MqttSuite) TestHandlerCanChangeMessageValue() {
-	time.Sleep(2 * time.Second)
 	t := suite.T()
 
 	subscriber := mqtttest.NewClient(suite.brokerAddr())

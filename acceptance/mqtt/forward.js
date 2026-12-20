@@ -1,4 +1,4 @@
-import { on } from 'mokapi';
+import { app, on } from 'mokapi';
 import { publish } from 'mokapi/mqtt';
 
 export default function() {
@@ -22,5 +22,10 @@ export default function() {
             retain: true,
             value: event.value,
         });
+    });
+
+    // registered last: it answers 'ready' once the handler is registered
+    app.http().get('/sim/ready-forward', (req, res) => {
+        res.body = 'ready'
     });
 }
