@@ -85,7 +85,7 @@ The `required` field ensures every message includes a `userId` and `text`. Mokap
 automatically once the server is running.
 
 The `{roomId}` parameter in the channel address means `/chat/room-1` and `/chat/room-2` are
-separate rooms — clients in different rooms are isolated from each other.
+separate rooms. Clients in different rooms are isolated from each other.
 
 ## Start Mokapi
 
@@ -101,7 +101,7 @@ connections.
 ``` box=warning title="Avoid port 8080 for WebSocket servers"
 Mokapi uses port `8080` by default for its dashboard, health checks, and MCP server. If your
 AsyncAPI spec sets the WebSocket host to `localhost:8080`, it will conflict with these built-in
-services. Use a different port in your spec — this guide uses `8765` — or move Mokapi's built-in
+services. Use a different port in your spec (this guide uses `8765`) or move Mokapi's built-in
 services away from `8080` using all three flags:
 
 ```bash
@@ -119,18 +119,17 @@ server that broadcasts each message to everyone in the room, add a Mokapi Script
 Create a file called `chat.js`:
 
 ```javascript
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('websocket', function(event) {
-    if (event.type === 'message') {
+  app.websocket().channel('/chat/{roomId}')
+    .message((event) => {
       // Broadcast the message to all clients in the same room
       event.broadcast({
         userId: event.message.userId,
         text: event.message.text
       })
-    }
-  })
+    })
 }
 ```
 
@@ -152,7 +151,7 @@ import WebSocket from 'ws'
 
 // Connect Alice and Bob to the same room
 const alice = new WebSocket('ws://localhost:8765/chat/room-1')
-const bob   = new WebSocket('ws://localhost:8765/chat/room-2') // different room — won't receive Alice's messages
+const bob   = new WebSocket('ws://localhost:8765/chat/room-2') // different room, won't receive Alice's messages
 const carol = new WebSocket('ws://localhost:8765/chat/room-1') // same room as Alice
 
 carol.on('message', (data) => {
@@ -169,7 +168,7 @@ alice.on('open', () => {
 ```
 
 Mokapi receives Alice's message, validates it against the `ChatMessage` schema, and broadcasts it to
-all clients in `room-1` — Alice and Carol. Bob, who is in `room-2`, receives nothing.
+all clients in `room-1`: Alice and Carol. Bob, who is in `room-2`, receives nothing.
 
 ## Monitor Messages in the Dashboard
 
@@ -221,45 +220,44 @@ Validation error: #/required: required properties are missing: userId
 
 ## Send a Welcome Message on Connect
 
-Use the `connect` event to send a message to a client as soon as they connect, before they send
+Use `connect()` to send a message to a client as soon as they connect, before they send
 anything:
 
 ```javascript
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('websocket', function(event) {
-    if (event.type === 'connect') {
-      event.client.send({ userId: 'server', text: 'welcome to the chat!' })
-      event.broadcast({ userId: 'server', text: `${event.client.query['userId']} joined` })
-    }
-    if (event.type === 'message') {
+  app.websocket().channel('/chat/{roomId}')
+    .connect((event) => {
+      event.reply({ userId: 'server', text: 'welcome to the chat!' })
+      event.broadcast({ userId: 'server', text: `Someone joined ${event.channel.params['roomId']}` })
+    })
+    .message((event) => {
       event.broadcast({
         userId: event.message.userId,
         text: event.message.text
       })
-    }
-    if (event.type === 'close') {
-      event.broadcast({ userId: 'server', text: `${event.client.query['userId']} left` })
-    }
-  })
+    })
+    .close((event) => {
+      event.broadcast({ userId: 'server', text: `Someone left ${event.channel.params['roomId']}` })
+    })
 }
 ```
 
-This models a complete chat room lifecycle — join notification, message broadcasting, and leave
-notification — all in one handler.
+This models a complete chat room lifecycle with join notification, message broadcasting and leave
+notification, one handler per event.
 
 ## Reply to a Specific Client
 
 To send a response only to the client that sent the message rather than broadcasting to everyone,
-use `event.reply` in your script:
+use `event.reply()` in your script:
 
 ```javascript
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('websocket', function(event) {
-    if (event.type === 'message') {
+  app.websocket().channel('/chat/{roomId}')
+    .message((event) => {
       if (event.message.text === 'ping') {
         event.reply({ userId: 'server', text: 'pong' })
         return
@@ -268,8 +266,7 @@ export default function() {
         userId: event.message.userId,
         text: event.message.text
       })
-    }
-  })
+    })
 }
 ```
 

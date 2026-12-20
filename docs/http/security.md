@@ -154,43 +154,44 @@ within one entry (`- bearerAuth: []` plus `apiKeyHeader: []` in the same item) m
 
 ## Read credentials in a script
 
-The names in `request` match the scheme definitions above.
+The names in `request` match the scheme definitions above. The examples register a handler for
+`/protected-resource` with `app.http()`, see [Scripting HTTP with Mokapi](/docs/http/scripting.md).
 
 ```javascript tab="Header"
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('http', (request) => {
+  app.http().get('/protected-resource', (request) => {
     console.log(request.header['X-API-Key'])
   })
 }
 ```
 
 ```javascript tab="Query"
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('http', (request) => {
+  app.http().get('/protected-resource', (request) => {
     console.log(request.query['api_key'])
   })
 }
 ```
 
 ```javascript tab="Cookie"
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('http', (request) => {
+  app.http().get('/protected-resource', (request) => {
     console.log(request.cookie['auth_token'])
   })
 }
 ```
 
 ```javascript tab="Authorization"
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('http', (request) => {
+  app.http().get('/protected-resource', (request) => {
     // Basic, Bearer and OAuth2: "Bearer <token>", "Basic <base64>"
     console.log(request.header['Authorization'])
   })
@@ -199,7 +200,7 @@ export default function() {
 
 ## Return 401 for invalid credentials
 
-Check the credential in the event handler and set `response.statusCode`. The specification needs a
+Check the credential in the handler and set `response.statusCode`. The specification needs a
 `401` (or `default`) response for the operation, otherwise Mokapi can't build the response and
 returns an error.
 
@@ -224,13 +225,10 @@ paths:
 ```
 
 ```javascript
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('http', (request, response) => {
-    if (request.key !== '/protected-resource') {
-      return
-    }
+  app.http().get('/protected-resource', (request, response) => {
     if (request.header['Authorization'] !== 'Bearer my-secret-token') {
       response.statusCode = 401
     }
