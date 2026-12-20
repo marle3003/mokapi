@@ -169,3 +169,85 @@ func TestEvents(t *testing.T) {
 		})
 	}
 }
+
+func TestEvents_StreamedResponse(t *testing.T) {
+	newApp := func() *runtime.App {
+		return runtimetest.NewApp(
+			runtimetest.WithEvent(events.NewTraits().WithNamespace("http").With("method", "GET"), &openapi.HttpLog{
+				Api:     "API",
+				Request: &openapi.HttpRequestLog{Method: "GET"},
+				Response: &openapi.HttpResponseLog{
+					StatusCode: 200,
+					Headers:    map[string]string{"Content-Type": "text/event-stream"},
+					Body:       "data: foo\n\n",
+					Size:       11,
+					Events:     []openapi.HttpStreamEvent{{Offset: 1, Data: "foo"}},
+				},
+			}),
+		)
+	}
+	run := func(t *testing.T, app *runtime.App, code string) any {
+		r, err := mcp.NewService(app).GetRunResponse(context.Background(), mcp.RunInput{Code: code})
+		require.NoError(t, err)
+		return r.Result
+	}
+
+	t.Run("getEvents does not include stream events", func(t *testing.T) {
+		result := run(t, newApp(), "mokapi.getEvents()")
+
+		evt := result.([]any)[0].(*mcp.HttpEvent)
+		require.Equal(t, 200, evt.StatusCode)
+		require.Equal(t, "data: foo\n\n", evt.Response.Body)
+		require.Equal(t, 11, evt.Response.Size)
+		require.Equal(t, "text/event-stream", evt.Response.Headers["Content-Type"])
+		require.Empty(t, evt.Response.Events)
+	})
+
+	t.Run("getEvent includes stream events", func(t *testing.T) {
+		result := run(t, newApp(), "mokapi.getEvent(mokapi.getEvents()[0].id)")
+
+		evt := result.(*mcp.HttpEvent)
+		require.Equal(t, []openapi.HttpStreamEvent{{Offset: 1, Data: "foo"}}, evt.Response.Events)
+	})
+
+	t.Run("getEvents does not change the stored event", func(t *testing.T) {
+		app := newApp()
+		run(t, app, "mokapi.getEvents()")
+
+		stored := app.Events.GetEvents(events.NewTraits().WithNamespace("http"))[0].Data.(*openapi.HttpLog)
+		require.Len(t, stored.Response.Events, 1)
+	})
+
+	t.Run("getEvents keeps a response without stream events as is", func(t *testing.T) {
+		app := runtimetest.NewApp(
+			runtimetest.WithEvent(events.NewTraits().WithNamespace("http"), &openapi.HttpLog{
+				Response: &openapi.HttpResponseLog{
+					StatusCode: 201,
+					Headers:    map[string]string{"Content-Type": "application/json"},
+					Body:       "{}",
+					Size:       2,
+				},
+			}),
+		)
+
+		evt := run(t, app, "mokapi.getEvents()").([]any)[0].(*mcp.HttpEvent)
+
+		require.Equal(t, &openapi.HttpResponseLog{
+			StatusCode: 201,
+			Headers:    map[string]string{"Content-Type": "application/json"},
+			Body:       "{}",
+			Size:       2,
+		}, evt.Response)
+	})
+
+	t.Run("getEvents with event without response", func(t *testing.T) {
+		app := runtimetest.NewApp(
+			runtimetest.WithEvent(events.NewTraits().WithNamespace("http"), &openapi.HttpLog{Api: "API"}),
+		)
+
+		evt := run(t, app, "mokapi.getEvents()").([]any)[0].(*mcp.HttpEvent)
+
+		require.Nil(t, evt.Response)
+		require.Equal(t, 0, evt.StatusCode)
+	})
+}

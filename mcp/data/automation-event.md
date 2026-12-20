@@ -86,6 +86,17 @@ interface HttpEvent extends Event {
         headers?: Record<string, string>
         body: string
         size: number
+        /**
+         * Items of a streamed response in the order they were sent. offset is the time in
+         * milliseconds since status and headers were sent. Only returned by getEvent(), not by getEvents().
+         */
+        events?: {
+            offset: number
+            event?: string
+            id?: string
+            retry?: string
+            data?: string
+        }[]
     }
 }
 

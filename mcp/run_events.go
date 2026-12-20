@@ -68,7 +68,7 @@ func (m *mokapi) getEvents(vTraits goja.Value, vLimit goja.Value) ([]any, error)
 		if i >= limit {
 			break
 		}
-		e := convertEvent(evt)
+		e := convertEvent(evt, false)
 		result = append(result, e)
 	}
 
@@ -84,7 +84,7 @@ func (m *mokapi) getEvent(id string) (any, error) {
 	if e.Id == "" {
 		return e, fmt.Errorf("event %s not found. Use `mokapi.search('type:event ...')` to search for existing events", id)
 	}
-	return convertEvent(e), nil
+	return convertEvent(e, true), nil
 }
 
 func parseTraits(v goja.Value, vm *goja.Runtime) (events.Traits, error) {
@@ -131,10 +131,19 @@ func parseTraits(v goja.Value, vm *goja.Runtime) (events.Traits, error) {
 	return traits, nil
 }
 
-func convertEvent(evt events.Event) any {
+// convertEvent maps a stored event to its MCP form. The items of a streamed response can be large,
+// so they are only included when a single event is requested.
+func convertEvent(evt events.Event, withStreamEvents bool) any {
 	var item any
 	switch e := evt.Data.(type) {
 	case *openapi.HttpLog:
+		response := e.Response
+		if response != nil && !withStreamEvents {
+			// copy, the stored log is shared with the dashboard
+			withoutStreamEvents := *response
+			withoutStreamEvents.Events = nil
+			response = &withoutStreamEvents
+		}
 		httpEvent := &HttpEvent{
 			Event: Event{
 				Id:   evt.Id,
@@ -144,13 +153,13 @@ func convertEvent(evt events.Event) any {
 			Api:      e.Api,
 			Path:     e.Path,
 			Request:  e.Request,
-			Response: e.Response,
+			Response: response,
 		}
 		if e.Request != nil {
 			httpEvent.Method = e.Request.Method
 		}
-		if e.Response != nil {
-			httpEvent.StatusCode = e.Response.StatusCode
+		if response != nil {
+			httpEvent.StatusCode = response.StatusCode
 		}
 		item = httpEvent
 	case *store.KafkaMessageLog:
