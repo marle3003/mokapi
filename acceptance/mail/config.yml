@@ -3,13 +3,13 @@ info:
   title: Mokapi MailServer
 servers:
   smtps:
-    host: localhost:8025
+    host: localhost:__SMTPS__
     protocol: smtps
   customImaps:
-    host: mail.mokapi.local:8993
+    host: mail.mokapi.local:__IMAPS__
     protocol: imaps
   dynamicImaps:
-    host: imap.mokapi.local:8994
+    host: imap.mokapi.local:__IMAPS_DYNAMIC__
     protocol: imaps
 rules:
   allowSender:

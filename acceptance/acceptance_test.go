@@ -1,11 +1,15 @@
 package acceptance
 
 import (
+	"bytes"
+	"fmt"
 	"io"
 	"mokapi/config/static"
 	"mokapi/try"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/sirupsen/logrus"
@@ -89,6 +93,29 @@ func waitForPort(t *testing.T, address string) {
 	})
 }
 
+// writeFixtures copies the files of a fixture folder (not its sub folders) into a new directory
+// for Mokapi and replaces the placeholders (__HTTP__, __MQTT__) with the ports of the test, which
+// are only known at runtime.
+func writeFixtures(t *testing.T, srcDir string, ports map[string]int) string {
+	t.Helper()
+	entries, err := os.ReadDir(srcDir)
+	require.NoError(t, err)
+
+	dir := t.TempDir()
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(srcDir, entry.Name()))
+		require.NoError(t, err)
+		for name, port := range ports {
+			content = bytes.ReplaceAll(content, []byte("__"+name+"__"), []byte(fmt.Sprint(port)))
+		}
+		require.NoError(t, os.WriteFile(filepath.Join(dir, entry.Name()), content, 0o600))
+	}
+	return dir
+}
+
 type BaseSuite struct {
 	suite.Suite
 	cmd *Cmd
@@ -98,6 +125,9 @@ type BaseSuite struct {
 func (suite *BaseSuite) initCmd(cfg *static.Config) {
 	logrus.SetOutput(io.Discard)
 
+	// The health server binds port 8080 by default; on the API port it can't collide with
+	// another run.
+	cfg.Health.Port = cfg.Api.Port
 	suite.cfg = cfg
 	cmd, err := Start(cfg)
 	require.NoError(suite.T(), err)

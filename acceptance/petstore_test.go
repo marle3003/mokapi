@@ -13,20 +13,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type PetStoreSuite struct{ BaseSuite }
+type PetStoreSuite struct {
+	BaseSuite
+	httpUrl, httpsUrl string
+}
 
 func (suite *PetStoreSuite) SetupSuite() {
+	httpPort, httpsPort := try.GetFreePort(), try.GetFreePort()
+	suite.httpUrl = fmt.Sprintf("http://127.0.0.1:%d", httpPort)
+	suite.httpsUrl = fmt.Sprintf("https://localhost:%d", httpsPort)
+	dir := writeFixtures(suite.T(), "petstore",
+		map[string]int{"HTTP": httpPort, "HTTPS": httpsPort})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Health.Port = cfg.Api.Port
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./petstore"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	cfg.Api.Search.Enabled = true
 	cfg.Api.Search.InMemory = true
 	cfg.Api.Search.NumIndexWorker = 1
 	suite.initCmd(cfg)
 
-	waitForPort(suite.T(), "127.0.0.1:18080")
-	waitForPort(suite.T(), "localhost:18443")
+	waitForPort(suite.T(), fmt.Sprintf("127.0.0.1:%d", httpPort))
+	waitForPort(suite.T(), fmt.Sprintf("localhost:%d", httpsPort))
 }
 
 func (suite *PetStoreSuite) TestApi() {
@@ -42,7 +50,7 @@ func (suite *PetStoreSuite) TestApi() {
 			nil,
 			try.HasStatusCode(http.StatusOK),
 			try.BodyContains(`{"name":"Swagger Petstore","description":"This is a sample server Petstore server.  You can find out more about `),
-			try.BodyMatch(`"configs":\[{"id":".*","url":".*\/acceptance\/petstore\/openapi\.yml","provider":"file","time":".*"}\]`),
+			try.BodyMatch(`"configs":\[{"id":".*","url":".*\/openapi\.yml","provider":"file","time":".*"}\]`),
 		)
 	})
 }
@@ -50,23 +58,23 @@ func (suite *PetStoreSuite) TestApi() {
 func (suite *PetStoreSuite) TestJsHttpHandler() {
 	// ensure scripts are executed
 	time.Sleep(4 * time.Second)
-	try.GetRequest(suite.T(), "http://127.0.0.1:18080/pet/2",
+	try.GetRequest(suite.T(), suite.httpUrl+"/pet/2",
 		map[string]string{"Accept": "application/json", "api_key": "123"},
 		try.HasStatusCode(http.StatusNotFound),
 		try.HasBody(""))
 
-	try.GetRequest(suite.T(), "http://127.0.0.1:18080/pet/3",
+	try.GetRequest(suite.T(), suite.httpUrl+"/pet/3",
 		map[string]string{"Accept": "application/json", "api_key": "123"},
 		try.HasStatusCode(http.StatusNotFound),
 		try.HasBody(""))
 
-	try.GetRequest(suite.T(), "http://127.0.0.1:18080/pet/4",
+	try.GetRequest(suite.T(), suite.httpUrl+"/pet/4",
 		map[string]string{"Accept": "application/json", "api_key": "123"},
 		try.HasStatusCode(http.StatusInternalServerError),
 		try.HasBody("HTTP body marshalling failed.\n\nBody: {}\n\nValidation error count 1:\n\t- #/required: required properties are missing: name, photoUrls\n"))
 
 	// use generated data but change pet's name
-	try.GetRequest(suite.T(), "http://127.0.0.1:18080/pet/5",
+	try.GetRequest(suite.T(), suite.httpUrl+"/pet/5",
 		map[string]string{"Accept": "application/json", "api_key": "123"},
 		try.HasStatusCode(http.StatusOK),
 		try.BodyContains(`"name":"Zoe"`))
@@ -79,7 +87,7 @@ func (suite *PetStoreSuite) TestJsHttpHandler() {
 
 func (suite *PetStoreSuite) TestNewJsHttpHandler() {
 	time.Sleep(4 * time.Second)
-	try.GetRequest(suite.T(), "http://127.0.0.1:18080/pet/findByStatus?status=sold",
+	try.GetRequest(suite.T(), suite.httpUrl+"/pet/findByStatus?status=sold",
 		map[string]string{"Accept": "application/json", "api_key": "123"},
 		try.HasStatusCode(http.StatusOK),
 		try.HasBody(`[{"name":"Zoe","photoUrls":[]}]`))
@@ -88,7 +96,7 @@ func (suite *PetStoreSuite) TestNewJsHttpHandler() {
 func (suite *PetStoreSuite) TestLuaFile() {
 	// ensure scripts are executed
 	time.Sleep(2 * time.Second)
-	try.GetRequest(suite.T(), "http://127.0.0.1:18080/pet/findByStatus?status=available&status=pending",
+	try.GetRequest(suite.T(), suite.httpUrl+"/pet/findByStatus?status=available&status=pending",
 		map[string]string{"Accept": "application/json", "Authorization": "foo"},
 		try.HasStatusCode(http.StatusOK),
 		try.HasBody("[{\"name\":\"Gidget\",\"photoUrls\":[\"http://www.pets.com/gidget.png\"],\"status\":\"pending\"},{\"name\":\"Max\",\"photoUrls\":[\"http://www.pets.com/max.png\"],\"status\":\"available\"}]"))
@@ -97,12 +105,12 @@ func (suite *PetStoreSuite) TestLuaFile() {
 func (suite *PetStoreSuite) TestGetOrderById() {
 	seedGenerator(suite.T(), 11)
 
-	try.GetRequest(suite.T(), "http://127.0.0.1:18080/store/order/1",
+	try.GetRequest(suite.T(), suite.httpUrl+"/store/order/1",
 		map[string]string{"Accept": "application/json"},
 		try.HasStatusCode(http.StatusOK),
 		try.HasBody(`{"petId":47057,"shipDate":"1995-11-16T10:19:08Z","status":"placed","complete":true}`))
 
-	try.GetRequest(suite.T(), "https://localhost:18443/store/order/10",
+	try.GetRequest(suite.T(), suite.httpsUrl+"/store/order/10",
 		map[string]string{"Accept": "application/json"},
 		try.HasStatusCode(http.StatusOK),
 		// properties like id or petId are optional
@@ -110,7 +118,7 @@ func (suite *PetStoreSuite) TestGetOrderById() {
 }
 
 func (suite *PetStoreSuite) TestTls() {
-	try.GetRequest(suite.T(), "https://localhost:18443/store/order/10",
+	try.GetRequest(suite.T(), suite.httpsUrl+"/store/order/10",
 		map[string]string{"Accept": "application/json"},
 		try.HasStatusCode(http.StatusOK),
 		try.IsTls("localhost"),
@@ -118,14 +126,14 @@ func (suite *PetStoreSuite) TestTls() {
 }
 
 func (suite *PetStoreSuite) TestEvents() {
-	try.GetRequest(suite.T(), "http://127.0.0.1:18080/user/bob",
+	try.GetRequest(suite.T(), suite.httpUrl+"/user/bob",
 		map[string]string{"Accept": "application/json"},
 		try.HasStatusCode(http.StatusOK))
 
 	try.GetRequest(suite.T(), fmt.Sprintf("http://127.0.0.1:%v/api/events?namespace=http&name=Swagger%%20Petstore&path=/user/{username}", suite.cfg.Api.Port),
 		nil,
 		try.HasStatusCode(http.StatusOK),
-		try.BodyContains(`"url":"http://127.0.0.1:18080/user/bob"`))
+		try.BodyContains(fmt.Sprintf(`"url":"%s/user/bob"`, suite.httpUrl)))
 
 	try.GetRequest(suite.T(), fmt.Sprintf("http://127.0.0.1:%v/api/search/query?q=type:event%%20event.traits.namespace=http", suite.cfg.Api.Port),
 		nil,
@@ -141,7 +149,7 @@ func (suite *PetStoreSuite) TestEvents() {
 			assert.True(t, ok, "event should be a map[string]any")
 			assert.NotNil(t, evt)
 			assert.Equal(t, "Event", evt["type"])
-			assert.Equal(t, "http://127.0.0.1:18080/user/bob", evt["title"])
+			assert.Equal(t, suite.httpUrl+"/user/bob", evt["title"])
 			assert.Equal(t, "Swagger Petstore", evt["domain"])
 			params := evt["params"].(map[string]any)
 			assert.Len(t, params, 6)
@@ -158,7 +166,7 @@ func (suite *PetStoreSuite) TestEvents() {
 // TestEvents_ResponseBody verifies that the dashboard event contains the body
 // Mokapi sent, not only its size.
 func (suite *PetStoreSuite) TestEvents_ResponseBody() {
-	try.GetRequest(suite.T(), "http://127.0.0.1:18080/user/alice",
+	try.GetRequest(suite.T(), suite.httpUrl+"/user/alice",
 		map[string]string{"Accept": "application/json"},
 		try.HasStatusCode(http.StatusOK))
 
@@ -181,7 +189,7 @@ func (suite *PetStoreSuite) TestEvents_ResponseBody() {
 			}
 			require.NoError(t, json.Unmarshal([]byte(body), &page))
 			for _, e := range page.Items {
-				if e.Data.Request.Url == "http://127.0.0.1:18080/user/alice" {
+				if e.Data.Request.Url == suite.httpUrl+"/user/alice" {
 					assert.Greater(t, e.Data.Response.Size, 0)
 					assert.Len(t, e.Data.Response.Body, e.Data.Response.Size)
 					return

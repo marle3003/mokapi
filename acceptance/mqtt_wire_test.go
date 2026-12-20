@@ -11,8 +11,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"sort"
 	"testing"
 	"time"
@@ -594,22 +592,6 @@ func readWireVariableInt(r io.ByteReader) (int, error) {
 		}
 		multiplier *= 128
 	}
-}
-
-// writeFixtures copies the fixture files into a new directory for Mokapi and replaces the
-// placeholders (__HTTP__, __MQTT__) with the ports of the test, which are only known at runtime.
-func writeFixtures(t *testing.T, srcDir string, files []string, ports map[string]int) string {
-	t.Helper()
-	dir := t.TempDir()
-	for _, file := range files {
-		content, err := os.ReadFile(filepath.Join(srcDir, file))
-		require.NoError(t, err)
-		for name, port := range ports {
-			content = bytes.ReplaceAll(content, []byte("__"+name+"__"), []byte(fmt.Sprint(port)))
-		}
-		require.NoError(t, os.WriteFile(filepath.Join(dir, file), content, 0o600))
-	}
-	return dir
 }
 
 // mqttLogMessages returns the data of the message log entries of an MQTT API, as the dashboard

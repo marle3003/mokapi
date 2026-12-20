@@ -20,13 +20,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type KafkaSuite struct{ BaseSuite }
+type KafkaSuite struct {
+	BaseSuite
+	kafkaPort, kafka3Port int
+}
 
 func (suite *KafkaSuite) SetupSuite() {
+	suite.kafkaPort, suite.kafka3Port = try.GetFreePort(), try.GetFreePort()
+	// the MQTT server of the fixture is not used by the tests but still binds its port
+	dir := writeFixtures(suite.T(), "kafka", map[string]int{
+		"KAFKA": suite.kafkaPort, "KAFKA3": suite.kafka3Port, "MQTT": try.GetFreePort()})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Health.Port = cfg.Api.Port
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./kafka"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	cfg.Api.Search.Enabled = true
 	cfg.Api.Search.InMemory = true
 	cfg.Api.Search.NumIndexWorker = 1
@@ -40,7 +47,7 @@ func (suite *KafkaSuite) TestApi() {
 			"name":    "A sample AsyncApi Kafka streaming api",
 			"servers": []any{
 				map[string]any{
-					"host":     "127.0.0.1:19092",
+					"host":     fmt.Sprintf("127.0.0.1:%d", suite.kafkaPort),
 					"name":     "broker",
 					"protocol": "kafka",
 				},
@@ -76,7 +83,7 @@ func (suite *KafkaSuite) TestApi() {
 }
 
 func (suite *KafkaSuite) TestKafka_TopicConfig() {
-	c := kafkatest.NewClient("127.0.0.1:19092", "test")
+	c := kafkatest.NewClient(fmt.Sprintf("127.0.0.1:%d", suite.kafkaPort), "test")
 	defer c.Close()
 
 	r, err := c.Metadata(0, &metaData.Request{})
@@ -89,7 +96,7 @@ func (suite *KafkaSuite) TestKafka_TopicConfig() {
 }
 
 func (suite *KafkaSuite) TestKafka_Produce_InvalidFormat() {
-	c := kafkatest.NewClient("127.0.0.1:19092", "test")
+	c := kafkatest.NewClient(fmt.Sprintf("127.0.0.1:%d", suite.kafkaPort), "test")
 	defer c.Close()
 
 	r, err := c.Produce(0, &produce.Request{Topics: []produce.RequestTopic{
@@ -118,7 +125,7 @@ func (suite *KafkaSuite) TestKafka_Produce_InvalidFormat() {
 }
 
 func (suite *KafkaSuite) TestKafkaProduce() {
-	c := kafkatest.NewClient("127.0.0.1:19092", "test")
+	c := kafkatest.NewClient(fmt.Sprintf("127.0.0.1:%d", suite.kafkaPort), "test")
 	defer c.Close()
 	r, err := c.Produce(0, &produce.Request{Topics: []produce.RequestTopic{
 		{Name: "petstore.order-event", Partitions: []produce.RequestPartition{
@@ -177,7 +184,7 @@ func (suite *KafkaSuite) TestKafka3_Consume() {
 	// ensure scripts are executed
 	time.Sleep(3 * time.Second)
 
-	c := kafkatest.NewClient("localhost:19093", "test")
+	c := kafkatest.NewClient(fmt.Sprintf("localhost:%d", suite.kafka3Port), "test")
 	defer c.Close()
 
 	r, err := c.Fetch(12, &fetch.Request{
@@ -200,14 +207,25 @@ func (suite *KafkaSuite) TestKafka3_Consume() {
 }
 
 // KafkaMessageIdSuite verifies that a script selects the AsyncAPI message of a channel by messageId.
-type KafkaMessageIdSuite struct{ BaseSuite }
+type KafkaMessageIdSuite struct {
+	BaseSuite
+	httpPort, kafkaPort int
+}
 
 func (suite *KafkaMessageIdSuite) SetupSuite() {
+	suite.httpPort, suite.kafkaPort = try.GetFreePort(), try.GetFreePort()
+	dir := writeFixtures(suite.T(), "kafka-messageid",
+		map[string]int{"HTTP": suite.httpPort, "KAFKA": suite.kafkaPort})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./kafka-messageid"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	suite.initCmd(cfg)
-	waitForScript(suite.T(), "http://localhost:18094")
+	waitForScript(suite.T(), suite.simUrl())
+}
+
+func (suite *KafkaMessageIdSuite) simUrl() string {
+	return fmt.Sprintf("http://localhost:%d", suite.httpPort)
 }
 
 func (suite *KafkaMessageIdSuite) partition() *store.Partition {
@@ -215,7 +233,7 @@ func (suite *KafkaMessageIdSuite) partition() *store.Partition {
 }
 
 func (suite *KafkaMessageIdSuite) post(body string, conditions ...try.ResponseCondition) {
-	try.Request(suite.T(), http.MethodPost, "http://localhost:18094/sim/kafka",
+	try.Request(suite.T(), http.MethodPost, suite.simUrl()+"/sim/kafka",
 		map[string]string{"Content-Type": "application/json"}, strings.NewReader(body), conditions...)
 }
 
@@ -224,7 +242,7 @@ func (suite *KafkaMessageIdSuite) simulate(body string, conditions ...try.Respon
 	start := suite.partition().Offset()
 	suite.post(body, conditions...)
 
-	c := kafkatest.NewClient("localhost:19094", "test")
+	c := kafkatest.NewClient(fmt.Sprintf("localhost:%d", suite.kafkaPort), "test")
 	defer c.Close()
 	r, err := c.Fetch(12, &fetch.Request{
 		MaxBytes:  100000,

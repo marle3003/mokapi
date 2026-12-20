@@ -4,7 +4,7 @@ info:
   version: 1.0.0
 servers:
   kafkaServer:
-    host: localhost:19093
+    host: localhost:__KAFKA3__
     protocol: kafka
 defaultContentType: application/json
 operations:

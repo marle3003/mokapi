@@ -3,7 +3,7 @@ info:
   title: Faker location
   version: 1.0.0
 servers:
-  - url: http://localhost:18112
+  - url: http://localhost:__HTTP__
 paths:
   /customer:
     get:

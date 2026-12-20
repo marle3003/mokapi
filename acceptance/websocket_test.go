@@ -22,13 +22,28 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-type WebsocketSuite struct{ BaseSuite }
+type WebsocketSuite struct {
+	BaseSuite
+	wsPort, httpPort int
+}
 
 func (suite *WebsocketSuite) SetupSuite() {
+	suite.wsPort, suite.httpPort = try.GetFreePort(), try.GetFreePort()
+	dir := writeFixtures(suite.T(), "websocket",
+		map[string]int{"WS": suite.wsPort, "HTTP": suite.httpPort})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./websocket"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	suite.initCmd(cfg)
+}
+
+func (suite *WebsocketSuite) wsUrl(path string) string {
+	return fmt.Sprintf("http://localhost:%d%s", suite.wsPort, path)
+}
+
+func (suite *WebsocketSuite) simUrl() string {
+	return fmt.Sprintf("http://localhost:%d", suite.httpPort)
 }
 
 // TestConnect verifies that a single client can connect to a chat room.
@@ -36,7 +51,7 @@ func (suite *WebsocketSuite) TestConnect() {
 	time.Sleep(2 * time.Second)
 
 	ctx := context.Background()
-	c, _, err := websocket.Dial(ctx, "http://localhost:22801/chat/general", nil)
+	c, _, err := websocket.Dial(ctx, suite.wsUrl("/chat/general"), nil)
 	require.NoError(suite.T(), err)
 	defer c.CloseNow()
 
@@ -154,7 +169,7 @@ func (suite *WebsocketSuite) TestEcho() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	c, _, err := websocket.Dial(ctx, "http://localhost:22801/chat/general", nil)
+	c, _, err := websocket.Dial(ctx, suite.wsUrl("/chat/general"), nil)
 	require.NoError(suite.T(), err)
 	defer c.CloseNow()
 
@@ -180,7 +195,7 @@ func (suite *WebsocketSuite) TestSendAsyncSendsSnapshotOfMessage() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	c, _, err := websocket.Dial(ctx, "http://localhost:22801/async", nil)
+	c, _, err := websocket.Dial(ctx, suite.wsUrl("/async"), nil)
 	require.NoError(suite.T(), err)
 	defer c.CloseNow()
 
@@ -201,11 +216,11 @@ func (suite *WebsocketSuite) TestBroadcast() {
 	defer cancel()
 
 	// Connect two clients to the same room
-	c1, _, err := websocket.Dial(ctx, "http://localhost:22801/chat/general", nil)
+	c1, _, err := websocket.Dial(ctx, suite.wsUrl("/chat/general"), nil)
 	require.NoError(suite.T(), err)
 	defer c1.CloseNow()
 
-	c2, _, err := websocket.Dial(ctx, "http://localhost:22801/chat/general", nil)
+	c2, _, err := websocket.Dial(ctx, suite.wsUrl("/chat/general"), nil)
 	require.NoError(suite.T(), err)
 	defer c2.CloseNow()
 
@@ -246,11 +261,11 @@ func (suite *WebsocketSuite) TestRoomIsolation() {
 	defer cancel()
 
 	// Connect one client to "general", another to "random"
-	cGeneral, _, err := websocket.Dial(ctx, "http://localhost:22801/chat/general", nil)
+	cGeneral, _, err := websocket.Dial(ctx, suite.wsUrl("/chat/general"), nil)
 	require.NoError(suite.T(), err)
 	defer cGeneral.CloseNow()
 
-	cRandom, _, err := websocket.Dial(ctx, "http://localhost:22801/chat/random", nil)
+	cRandom, _, err := websocket.Dial(ctx, suite.wsUrl("/chat/random"), nil)
 	require.NoError(suite.T(), err)
 	defer cRandom.CloseNow()
 
@@ -283,7 +298,7 @@ func (suite *WebsocketSuite) TestDirectMessage() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	c, _, err := websocket.Dial(ctx, "http://localhost:22801/dm", nil)
+	c, _, err := websocket.Dial(ctx, suite.wsUrl("/dm"), nil)
 	require.NoError(suite.T(), err)
 	defer c.CloseNow()
 
@@ -315,7 +330,7 @@ func (suite *WebsocketSuite) TestMultipleRoomsParallel() {
 		go func() {
 			defer wg.Done()
 
-			c, _, err := websocket.Dial(ctx, "http://localhost:22801/chat/"+room, nil)
+			c, _, err := websocket.Dial(ctx, suite.wsUrl("/chat/"+room), nil)
 			require.NoError(suite.T(), err)
 			defer c.CloseNow()
 
@@ -342,7 +357,7 @@ func (suite *WebsocketSuite) TestMessageOrder() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	c, _, err := websocket.Dial(ctx, "http://localhost:22801/chat/order-test", nil)
+	c, _, err := websocket.Dial(ctx, suite.wsUrl("/chat/order-test"), nil)
 	require.NoError(suite.T(), err)
 	defer c.CloseNow()
 
@@ -370,7 +385,7 @@ func (suite *WebsocketSuite) TestPayloadValidation() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	c, _, err := websocket.Dial(ctx, "http://localhost:22801/chat/general", nil)
+	c, _, err := websocket.Dial(ctx, suite.wsUrl("/chat/general"), nil)
 	require.NoError(suite.T(), err)
 	defer c.CloseNow()
 
@@ -388,8 +403,8 @@ func (suite *WebsocketSuite) TestPayloadValidation() {
 
 // postSimulation asks the fixture script to send a message to the channel /dm.
 func (suite *WebsocketSuite) postSimulation(endpoint, body string, conditions ...try.ResponseCondition) {
-	waitForScript(suite.T(), "http://localhost:18096")
-	try.Request(suite.T(), http.MethodPost, "http://localhost:18096"+endpoint,
+	waitForScript(suite.T(), suite.simUrl())
+	try.Request(suite.T(), http.MethodPost, suite.simUrl()+endpoint,
 		map[string]string{"Content-Type": "application/json"}, strings.NewReader(body), conditions...)
 }
 
@@ -399,7 +414,7 @@ func (suite *WebsocketSuite) simulateSend(endpoint, body string, conditions ...t
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	c, _, err := websocket.Dial(ctx, "http://localhost:22801/dm", nil)
+	c, _, err := websocket.Dial(ctx, suite.wsUrl("/dm"), nil)
 	require.NoError(suite.T(), err)
 	defer c.CloseNow()
 
@@ -525,7 +540,7 @@ func (suite *WebsocketSuite) TestMessageSentByHandlerHasNoScriptFile() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	c, _, err := websocket.Dial(ctx, "http://localhost:22801/dm", nil)
+	c, _, err := websocket.Dial(ctx, suite.wsUrl("/dm"), nil)
 	require.NoError(suite.T(), err)
 	defer c.CloseNow()
 

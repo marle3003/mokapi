@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"fmt"
 	"io"
 	"mokapi/config/static"
 	"mokapi/try"
@@ -8,20 +9,26 @@ import (
 	"time"
 )
 
-type DelaySuite struct{ BaseSuite }
+type DelaySuite struct {
+	BaseSuite
+	baseUrl string
+}
 
 func (suite *DelaySuite) SetupSuite() {
+	port := try.GetFreePort()
+	suite.baseUrl = fmt.Sprintf("http://localhost:%d", port)
+	dir := writeFixtures(suite.T(), "delay", map[string]int{"HTTP": port})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./delay"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	suite.initCmd(cfg)
 }
 
 // TestDelayDoesNotBlockOtherHandlers verifies that a handler awaiting delay() holds back only
 // its own response. A request to another handler of the same script file is answered meanwhile.
 func (suite *DelaySuite) TestDelayDoesNotBlockOtherHandlers() {
-	const baseUrl = "http://localhost:18097"
-	waitForScript(suite.T(), baseUrl)
+	waitForScript(suite.T(), suite.baseUrl)
 
 	type result struct {
 		status   int
@@ -32,7 +39,7 @@ func (suite *DelaySuite) TestDelayDoesNotBlockOtherHandlers() {
 	slow := make(chan result, 1)
 	go func() {
 		start := time.Now()
-		res, err := http.Get(baseUrl + "/slow")
+		res, err := http.Get(suite.baseUrl + "/slow")
 		if err != nil {
 			slow <- result{err: err, duration: time.Since(start)}
 			return
@@ -46,7 +53,7 @@ func (suite *DelaySuite) TestDelayDoesNotBlockOtherHandlers() {
 	time.Sleep(200 * time.Millisecond)
 
 	start := time.Now()
-	try.Request(suite.T(), http.MethodGet, baseUrl+"/fast", nil, nil,
+	try.Request(suite.T(), http.MethodGet, suite.baseUrl+"/fast", nil, nil,
 		try.HasStatusCode(200), try.HasBody("fast"))
 	suite.Less(time.Since(start), time.Second, "/fast must not wait for the delay of /slow")
 
