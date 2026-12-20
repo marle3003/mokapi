@@ -129,31 +129,55 @@ schemes (Basic, Bearer, API keys) or to return `401` for invalid ones, see
 
 When writing Mokapi Scripts, you'll often need to identify which API endpoint was called.
 
-With `app.http()`, the path template does the matching, for example `get('/pet/{petId}', ...)`. `request.key` is for
-`on('http')` handlers, which run for every request.
+With `app.http()`, the path template of your OpenAPI specification does the matching. A handler
+registered with `get('/pet/{petId}', ...)` runs only for `GET` requests to that path, whatever the
+server base path is. Path parameters are in `request.path`:
 
-### Using `request.key`
+```javascript
+import { app } from 'mokapi'
 
-The `request.key` property contains the path pattern from your OpenAPI specification:
-```typescript
 // OpenAPI spec defines: /pet/{petId}
 // User requests: http://localhost/api/v3/pet/12
 
-on('http', (request, response) => {
-    console.log(request.key)         // "/pet/{petId}"
-    console.log(request.operationId) // "getPetById" defined in OpenAPI spec
-    console.log(request.url.path)    // "/api/v3/pet/12"
-})
+export default function() {
+    app.http().get('/pet/{petId}', (request, response) => {
+        console.log(request.path.petId)  // 12
+        console.log(request.url.path)    // "/api/v3/pet/12"
+    })
+}
 ```
 
-**Best Practice:** Always check `request.key` to match the correct endpoint:
-```typescript
-// ✅ Reliable - matches the OpenAPI path pattern
+If you use `on('http')` instead, the handler runs for every request and you decide in the handler
+whether it applies.
+
+### Using `request.key`
+
+In an `on('http')` handler, `request.key` contains the path pattern from your OpenAPI specification:
+
+```javascript
+import { on } from 'mokapi'
+
+// OpenAPI spec defines: /pet/{petId}
+// User requests: http://localhost/api/v3/pet/12
+
+export default function() {
+    on('http', (request, response) => {
+        console.log(request.key)         // "/pet/{petId}"
+        console.log(request.operationId) // "getPetById" defined in OpenAPI spec
+        console.log(request.url.path)    // "/api/v3/pet/12"
+    })
+}
+```
+
+Compare `request.key` to match the correct endpoint, not the URL path:
+
+```javascript
+// Reliable: matches the OpenAPI path pattern
 if (request.key === '/pet/{petId}') {
     // Your logic here
 }
 
-// ❌ Fragile - breaks if base path changes
+// Fragile: breaks if the base path changes
 if (request.url.path.startsWith('/api/v3/pet/')) {
     // Your logic here
 }
