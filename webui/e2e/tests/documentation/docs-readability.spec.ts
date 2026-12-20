@@ -8,6 +8,8 @@ async function useLightTheme(page: Page) {
 }
 
 // Computed values are resolved by the browser, so the checks work on the minified preview build too.
+// Hydration replaces the children of .content shortly after load, so a value read once can come from a
+// detached element (empty string or NaN). Read these helpers inside expect.poll, or use toHaveCSS.
 const style = (page: Page, selector: string, property: string) =>
     page.locator(selector).first().evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property)
 const pixels = async (page: Page, selector: string, property: string) =>
@@ -20,18 +22,20 @@ test.describe('Docs page readability', () => {
 
         const pre = '.content .code pre'
         await expect(page.locator(pre).first()).toBeVisible()
-        expect(await style(page, pre, 'white-space')).toBe('pre')
-        expect(await style(page, pre, 'overflow-x')).toBe('auto')
+        await expect(page.locator(pre).first()).toHaveCSS('white-space', 'pre')
+        await expect(page.locator(pre).first()).toHaveCSS('overflow-x', 'auto')
     })
 
     test('code blocks use the content width on a phone', async ({ page }) => {
         await page.setViewportSize({ width: 576, height: 900 })
         await page.goto(page_under_test)
 
-        const codeBox = (await page.locator('.content .code').first().boundingBox())!
-        const preBox = (await page.locator('.content .code pre').first().boundingBox())!
         // the .code box has 16px padding on each side
-        expect(preBox.width, `pre ${preBox.width}px in .code ${codeBox.width}px`).toBeGreaterThanOrEqual(codeBox.width - 40)
+        await expect.poll(async () => {
+            const codeBox = await page.locator('.content .code').first().boundingBox()
+            const preBox = await page.locator('.content .code pre').first().boundingBox()
+            return codeBox && preBox ? codeBox.width - preBox.width : undefined
+        }, { message: 'pre must use the width of .code' }).toBeLessThanOrEqual(40)
     })
 
     test('content uses the full width when the sidebar is hidden', async ({ page }) => {
@@ -52,9 +56,11 @@ test.describe('Docs page readability', () => {
             await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
             await expect(page.locator('.content em').first()).toBeVisible()
             await expect(page.locator('.content a').first()).toBeVisible()
-            const emphasis = await style(page, '.content em', 'color')
-            const link = await style(page, '.content a', 'color')
-            expect(emphasis).not.toBe(link)
+            await expect.poll(async () => {
+                const emphasis = await style(page, '.content em', 'color')
+                const link = await style(page, '.content a', 'color')
+                return emphasis !== '' && link !== '' && emphasis !== link
+            }, { message: 'emphasis and link must have different colors' }).toBe(true)
         })
 
         // Links have no underline, so hovering one changes its color instead.
@@ -65,9 +71,14 @@ test.describe('Docs page readability', () => {
             await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
             const link = page.locator('.content p a').first()
             await expect(link).toBeVisible()
-            const color = await link.evaluate(el => getComputedStyle(el).color)
+            const color = () => link.evaluate(el => getComputedStyle(el).color)
+            let atRest = ''
+            await expect.poll(async () => (atRest = await color())).not.toBe('')
             await link.hover()
-            await expect.poll(() => link.evaluate(el => getComputedStyle(el).color)).not.toBe(color)
+            await expect.poll(async () => {
+                const hovered = await color()
+                return hovered !== '' && hovered !== atRest
+            }, { message: 'link must change color on hover' }).toBe(true)
         })
     })
 
@@ -75,10 +86,12 @@ test.describe('Docs page readability', () => {
         await page.goto(page_under_test)
 
         await expect(page.locator('.content h2').first()).toBeVisible()
-        const h1 = await pixels(page, '.content h1', 'font-size')
-        const h2 = await pixels(page, '.content h2', 'font-size')
-        expect(h1, `h1 ${h1}px vs h2 ${h2}px`).toBeGreaterThanOrEqual(1.3 * h2)
-        expect(await pixels(page, '.content h2', 'margin-top')).toBeGreaterThanOrEqual(40)
+        await expect.poll(async () => {
+            const h1 = await pixels(page, '.content h1', 'font-size')
+            const h2 = await pixels(page, '.content h2', 'font-size')
+            return h1 / h2
+        }, { message: 'h1 must be at least 1.3 times as large as h2' }).toBeGreaterThanOrEqual(1.3)
+        await expect.poll(() => pixels(page, '.content h2', 'margin-top')).toBeGreaterThanOrEqual(40)
     })
 
     test.describe('no horizontal overflow', () => {
