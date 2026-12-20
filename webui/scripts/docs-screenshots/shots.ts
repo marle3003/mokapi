@@ -168,6 +168,18 @@ const http: Shot[] = [
     },
   },
   {
+    name: 'http-stream-events',
+    file: 'http/dashboard-stream-events.png',
+    url: `${dashboard}/http/log/${petstore}`,
+    viewport: { width: 1800, height: 1450 },
+    steps: async (page) => {
+      const { panel } = await openRow(page, httpLog, (rows) => rows.filter({ hasText: '/store/order/2/events' }), 3)
+      const events = panel.getByRole('table', { name: 'Events' })
+      await events.getByRole('row').nth(1).click()
+      await events.getByText('Retry').waitFor()
+    },
+  },
+  {
     // README.md and npm/go-mokapi/README.md
     name: 'readme-request-log',
     file: '../webui.png',

@@ -559,5 +559,7 @@ The request page (Response card) and the Response tab of the request log panel s
   shown on one line. Click a row to expand it. The expanded row shows JSON pretty-printed and, if the event has one, `retry`.
 - **Raw** shows the body text as Mokapi sent it.
 
+<img src="/docs/http/dashboard-stream-events.png" width="700" alt="The request log with the request GET /v2/store/order/2/events selected and the Events view of the Response tab showing four status events with their offsets, the first row expanded with its retry value and JSON data" />
+
 Mokapi lists events only as long as they fit into the 1 MiB body limit. After that, the table shows the hint
 `Stream cut off at 1 MiB, later events are not logged`.

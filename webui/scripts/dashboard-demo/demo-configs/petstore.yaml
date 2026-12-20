@@ -376,6 +376,40 @@ paths:
           description: Invalid ID supplied
         '404':
           description: Order not found
+  '/store/order/{orderId}/events':
+    get:
+      tags:
+        - store
+      summary: Status updates of an order as Server-Sent Events
+      operationId: getOrderEvents
+      parameters:
+        - name: orderId
+          in: path
+          description: ID of the order whose status updates are streamed
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: stream of status updates
+          content:
+            text/event-stream:
+              schema:
+                type: object
+                properties:
+                  event:
+                    type: string
+                  id:
+                    type: string
+                  retry:
+                    type: integer
+                  data:
+                    type: string
+                    contentMediaType: application/json
+                    contentSchema:
+                      '$ref': '#/components/schemas/OrderStatusEvent'
   '/user':
     post:
       tags:
@@ -574,6 +608,26 @@ components:
           default: false
       xml:
         name: Order
+    OrderStatusEvent:
+      type: object
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - placed
+            - approved
+            - shipped
+            - delivered
+        timestamp:
+          type: string
+          format: date-time
+        carrier:
+          type: string
+        trackingNumber:
+          type: string
     Category:
       type: object
       properties:

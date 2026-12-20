@@ -53,7 +53,7 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await expect(region.getByRole('checkbox', { name: 'user' })).toBeChecked();
 
         const table = page.getByRole('table', { name: 'Paths' });
-        await expect(table.locator('tbody tr')).toHaveCount(14);
+        await expect(table.locator('tbody tr')).toHaveCount(15);
         const row = table.locator('tbody tr').nth(0);
         await expect(await getCellByColumnName(table, 'Path', row)).toHaveText('/pet');
         await expect(await getCellByColumnName(table, 'Operations', row)).toHaveText('POST PUT');
@@ -109,19 +109,19 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         const table = page.getByRole('table', { name: 'Recent Requests' });
         const rows = table.locator('tbody tr');
 
-        await expect(rows).toHaveCount(15);
-        await expect(await getCellByColumnName(table, 'Method', rows.nth(13))).toHaveText('POST');
-        await expect(await getCellByColumnName(table, 'URL', rows.nth(13))).toHaveText('http://localhost/v2/pet');
-        await expect(await getCellByColumnName(table, 'Status Code', rows.nth(13))).toHaveText('200 OK');
-
-        await expect(await getCellByColumnName(table, 'Method', rows.nth(14))).toHaveText('GET');
-        await expect(await getCellByColumnName(table, 'URL', rows.nth(14))).toHaveText('http://localhost/v2/pet/10');
+        await expect(rows).toHaveCount(16);
+        await expect(await getCellByColumnName(table, 'Method', rows.nth(14))).toHaveText('POST');
+        await expect(await getCellByColumnName(table, 'URL', rows.nth(14))).toHaveText('http://localhost/v2/pet');
         await expect(await getCellByColumnName(table, 'Status Code', rows.nth(14))).toHaveText('200 OK');
+
+        await expect(await getCellByColumnName(table, 'Method', rows.nth(15))).toHaveText('GET');
+        await expect(await getCellByColumnName(table, 'URL', rows.nth(15))).toHaveText('http://localhost/v2/pet/10');
+        await expect(await getCellByColumnName(table, 'Status Code', rows.nth(15))).toHaveText('200 OK');
 
         const log = new HttpRequestLogModel(page)
         let popover = await log.openAddFilter('Method')
         await popover.getByRole('combobox', { name: 'Method' }).selectOption('GET');
-        await expect(rows).toHaveCount(10);
+        await expect(rows).toHaveCount(11);
 
         await popover.getByRole('button', { name: 'Select several' }).click();
         await popover.getByRole('checkbox', { name: 'GET' }).click();
@@ -130,7 +130,7 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await page.keyboard.press('Escape');
         await log.chips.getByRole('button', { name: /^Remove Method/ }).click();
         await expect(log.chips).toHaveCount(0);
-        await expect(rows).toHaveCount(15);
+        await expect(rows).toHaveCount(16);
 
         popover = await log.openAddFilter('URL');
         await popover.getByRole('textbox', { name: 'URL filter'}).fill('/pet/10');
@@ -284,9 +284,9 @@ test('Metric tiles of the http page', async ({ page, baseURL }) => {
     await page.goto(`${demoDashboardPath(baseURL)}/http`)
     const { count, second, last } = new ProtocolMetricsModel(page, 'http')
 
-    await expect(count.value).toHaveText('14')
+    await expect(count.value).toHaveText('15')
     await expect(second.value).toHaveText('1')
-    await expect(second.additional).toHaveText('7.1 %')
+    await expect(second.additional).toHaveText('6.7 %')
     // the recording is renewed on every build, so only the format of the time is fixed
     await expect(last.value).toHaveText(/ ago$/)
     await expect(last.additional).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)

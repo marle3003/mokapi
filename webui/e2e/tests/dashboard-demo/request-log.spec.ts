@@ -18,8 +18,8 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await expect(log.rows).toHaveCount(15)
-        await expect(log.cell(log.rows.nth(14), 'URL')).toHaveText('http://localhost/v2/pet/10')
+        await expect(log.rows).toHaveCount(16)
+        await expect(log.cell(log.rows.nth(15), 'URL')).toHaveText('http://localhost/v2/pet/10')
     })
 
     test('log of all services shows the recorded requests', async ({ page }) => {
@@ -34,18 +34,40 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await log.cell(log.rows.nth(14), 'Time').click()
+        await log.cell(log.rows.nth(15), 'Time').click()
 
         await expect(log.panel.element).toBeVisible()
         await expect(log.panel.element).toContainText('http://localhost/v2/pet/10')
         await expect(log.panel.openAsTab).toBeVisible()
     })
 
+    test('the order status feed opens on Events with four events', async ({ page }) => {
+        await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
+
+        const log = new HttpRequestLogModel(page)
+        await log.rows.filter({ hasText: 'http://localhost/v2/store/order/2/events' }).click()
+
+        const panel = log.panel.element
+        await expect(panel.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true')
+
+        const events = panel.getByRole('table', { name: 'Events' })
+        const firstEvent = events.getByRole('row').nth(1)
+        await expect(events.getByRole('row')).toHaveCount(5)
+        await expect(firstEvent).toContainText(/\+\d+ ms/)
+
+        await firstEvent.click()
+        await expect(events).toContainText('Retry')
+        await expect(events).toContainText('3000')
+
+        await panel.getByRole('tab', { name: 'Raw' }).click()
+        await expect(panel).toContainText('event: status')
+    })
+
     test('the info card links the matched operation and the API', async ({ page }) => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await log.cell(log.rows.nth(14), 'Time').click()
+        await log.cell(log.rows.nth(15), 'Time').click()
 
         await expect(log.panel.element.getByRole('link', { name: 'GET /pet/{petId}' }))
             .toHaveAttribute('href', `${dashboardPath}/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get`)
@@ -68,7 +90,7 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await expect(log.rows).toHaveCount(15)
+        await expect(log.rows).toHaveCount(16)
         await expect(log.pause).toHaveCount(0)
     })
 })
