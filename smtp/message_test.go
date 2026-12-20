@@ -1,7 +1,10 @@
 package smtp_test
 
 import (
+	"bytes"
+	"io"
 	"mokapi/smtp"
+	"net/mail"
 	"testing"
 	"time"
 
@@ -97,4 +100,55 @@ func TestMessage_EnvelopeSender(t *testing.T) {
 	got, err := msg.EnvelopeSender()
 	require.NoError(t, err)
 	require.Equal(t, "b@foo.bar", got)
+}
+
+type nopWriteCloser struct{ io.Writer }
+
+func (nopWriteCloser) Close() error { return nil }
+
+func TestMessage_WriteTo(t *testing.T) {
+	msg := &smtp.Message{
+		Sender:  &smtp.Address{Address: "alice@foo.bar"},
+		From:    []smtp.Address{{Name: "Alice", Address: "alice@foo.bar"}},
+		To:      []smtp.Address{{Address: "bob@foo.bar"}},
+		Cc:      []smtp.Address{{Address: "carol@foo.bar"}},
+		Bcc:     []smtp.Address{{Address: "dave@foo.bar"}},
+		ReplyTo: []smtp.Address{{Address: "reply@foo.bar"}},
+		Subject: "Hello",
+		Body:    "Hello Bob",
+	}
+
+	var buf bytes.Buffer
+	require.NoError(t, msg.WriteTo(nopWriteCloser{&buf}))
+
+	written, err := mail.ReadMessage(&buf)
+	require.NoError(t, err)
+
+	// each address list must be written under its own header, once
+	require.Equal(t, []string{"Alice <alice@foo.bar>"}, written.Header["From"])
+	require.Equal(t, []string{"<bob@foo.bar>"}, written.Header["To"])
+	require.Equal(t, []string{"<carol@foo.bar>"}, written.Header["Cc"])
+	require.Equal(t, []string{"<dave@foo.bar>"}, written.Header["Bcc"])
+	require.Equal(t, []string{"<reply@foo.bar>"}, written.Header["Reply-To"])
+	require.Equal(t, []string{"Hello"}, written.Header["Subject"])
+}
+
+func TestMessage_WriteTo_WithoutSenderAndEmptyLists(t *testing.T) {
+	msg := &smtp.Message{
+		From:    []smtp.Address{{Address: "alice@foo.bar"}},
+		To:      []smtp.Address{{Address: "bob@foo.bar"}},
+		Subject: "Hello",
+	}
+
+	var buf bytes.Buffer
+	require.NoError(t, msg.WriteTo(nopWriteCloser{&buf}))
+
+	written, err := mail.ReadMessage(&buf)
+	require.NoError(t, err)
+
+	require.Equal(t, []string{"<alice@foo.bar>"}, written.Header["From"])
+	require.Equal(t, []string{"<bob@foo.bar>"}, written.Header["To"])
+	for _, name := range []string{"Sender", "Cc", "Bcc", "Reply-To"} {
+		require.NotContains(t, written.Header, name)
+	}
 }
