@@ -79,7 +79,9 @@ A property that the nested object declares itself, meaning one that matches a fa
 is generated again instead of copying the parent's value. A `manager` object with its own
 `firstName` and `lastName` gets a new name. Properties it doesn't declare are inherited:
 the `email` in a nested `contact` object is built from the parent's `firstName` and
-`lastName`.
+`lastName`. This applies to array items defined with `items` or `contains`, not to items
+defined with `prefixItems`. An object in `prefixItems` that declares `firstName` gets the
+first name of its parent.
 
 The country of an address is stored in `context.values` under the key `$location` as an
 ISO 3166-1 alpha-2 code such as `'CH'`. Built-in nodes for `city`, `zip`, `street`, `country`
