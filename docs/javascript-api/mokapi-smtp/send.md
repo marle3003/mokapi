@@ -18,6 +18,12 @@ To put a mail straight into a mail API without a network connection, use
 | auth (optional) | object  | An optional [Auth](/docs/javascript-api/mokapi-smtp/auth.md) object that contains authentication information |
 | options (optional) | object | An optional object with settings for this call, for example `timeout`. See [Timeout](#timeout).            |
 
+## Bcc
+
+The addresses in `bcc` get the mail like those in `to` and `cc`. Unlike a mail client, `send()`
+doesn't remove them from the message: it writes them into a `Bcc:` header, so every recipient and
+the Mokapi dashboard see them. That way you can check the Bcc list of a test mail.
+
 ## Timeout
 
 The `timeout` option sets the maximum time `send()` may take. It is a number in milliseconds or a
