@@ -135,6 +135,8 @@ func (m *Module) Send(addr string, msg *Mail, auth *Auth, opts goja.Value) {
 		_ = w.PrintfLine("In-Reply-To: %s", msg.InReplyTo)
 	}
 
+	_ = w.PrintfLine("Date: %s", smtp.DateOrNow(msg.Time).Format(time.RFC1123Z))
+
 	_ = w.PrintfLine("Subject: %v", msg.Subject)
 
 	u, err := url.Parse(addr)
@@ -328,9 +330,7 @@ func (m *Mail) ToMessage(host common.Host) (*smtp.Message, error) {
 	if msg.MessageId == "" {
 		msg.MessageId = smtp.NewMessageId()
 	}
-	if msg.Date.IsZero() {
-		msg.Date = time.Now()
-	}
+	msg.Date = smtp.DateOrNow(msg.Date)
 	for _, a := range m.Attachments {
 		att, err := a.toAttachment(host)
 		if err != nil {

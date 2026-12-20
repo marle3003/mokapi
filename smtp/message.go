@@ -263,6 +263,15 @@ func headerLineSize(key, value string) int {
 	return len(key) + 2 + len(value) + 2 // "Key: Value\r\n"
 }
 
+// DateOrNow returns t, or the current time if t is not set. RFC 5322 requires
+// every message to have an origination date.
+func DateOrNow(t time.Time) time.Time {
+	if t.IsZero() {
+		return time.Now()
+	}
+	return t
+}
+
 func (m *Message) WriteTo(w io.WriteCloser) error {
 	text := textproto.NewWriter(bufio.NewWriter(w))
 	var err error
@@ -304,6 +313,11 @@ func (m *Message) WriteTo(w io.WriteCloser) error {
 		if err != nil {
 			return err
 		}
+	}
+
+	err = text.PrintfLine("Date: %s", DateOrNow(m.Date).Format(time.RFC1123Z))
+	if err != nil {
+		return err
 	}
 
 	err = text.PrintfLine("Subject: %v", m.Subject)

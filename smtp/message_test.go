@@ -152,3 +152,40 @@ func TestMessage_WriteTo_WithoutSenderAndEmptyLists(t *testing.T) {
 		require.NotContains(t, written.Header, name)
 	}
 }
+
+func TestMessage_WriteTo_Date(t *testing.T) {
+	date := time.Date(2020, 1, 2, 3, 4, 5, 0, time.FixedZone("", 2*3600))
+	msg := &smtp.Message{
+		From:    []smtp.Address{{Address: "alice@foo.bar"}},
+		To:      []smtp.Address{{Address: "bob@foo.bar"}},
+		Date:    date,
+		Subject: "Hello",
+	}
+
+	var buf bytes.Buffer
+	require.NoError(t, msg.WriteTo(nopWriteCloser{&buf}))
+
+	written, err := mail.ReadMessage(&buf)
+	require.NoError(t, err)
+
+	// RFC 5322 3.6.1: a message has an origination date, written in the date's own offset
+	require.Equal(t, "Thu, 02 Jan 2020 03:04:05 +0200", written.Header.Get("Date"))
+}
+
+func TestMessage_WriteTo_DateDefaultsToNow(t *testing.T) {
+	msg := &smtp.Message{
+		From:    []smtp.Address{{Address: "alice@foo.bar"}},
+		To:      []smtp.Address{{Address: "bob@foo.bar"}},
+		Subject: "Hello",
+	}
+
+	var buf bytes.Buffer
+	require.NoError(t, msg.WriteTo(nopWriteCloser{&buf}))
+
+	written, err := mail.ReadMessage(&buf)
+	require.NoError(t, err)
+
+	got, err := written.Header.Date()
+	require.NoError(t, err)
+	require.WithinDuration(t, time.Now(), got, time.Minute)
+}
