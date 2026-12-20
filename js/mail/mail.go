@@ -167,13 +167,20 @@ func (m *Module) Send(addr string, msg *Mail, auth *Auth) {
 		}
 	} else {
 		conn, err = net.Dial("tcp", host)
+		if err != nil {
+			toJsError(m.rt, err)
+			return
+		}
 	}
 
 	c, err := netsmtp.NewClient(conn, host)
 	if err != nil {
+		_ = conn.Close()
 		toJsError(m.rt, err)
 		return
 	}
+	// toJsError panics, so the deferred Close also covers every error path
+	defer func() { _ = c.Close() }()
 
 	if err = c.Hello("localhost"); err != nil {
 		toJsError(m.rt, err)

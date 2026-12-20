@@ -1,6 +1,7 @@
 package mail_test
 
 import (
+	"bufio"
 	"fmt"
 	"io"
 	"mokapi/config/dynamic"
@@ -13,6 +14,8 @@ import (
 	"mokapi/runtime/events/eventstest"
 	"mokapi/smtp"
 	"mokapi/smtp/smtptest"
+	"net"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -402,4 +405,89 @@ m.send('smtp://%v', {from: 'alice@mokapi.io', %v, subject: 'A test mail', body: 
 			r.Equal(t, tc.want, recipients)
 		})
 	}
+}
+
+func TestMailModule_Send_DialError(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	for _, scheme := range []string{"smtp", "smtps"} {
+		t.Run(scheme, func(t *testing.T) {
+			// reserve a free port and release it, so nothing listens on it
+			l, err := net.Listen("tcp", "127.0.0.1:0")
+			r.NoError(t, err)
+			addr := l.Addr().String()
+			r.NoError(t, l.Close())
+
+			var runErr error
+			r.NotPanics(t, func() {
+				runErr = runSend(t, scheme, addr)
+			})
+
+			r.Error(t, runErr)
+			r.Contains(t, runErr.Error(), "connection refused")
+		})
+	}
+}
+
+func TestMailModule_Send_ClosesConnectionOnError(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	r.NoError(t, err)
+	defer l.Close()
+
+	// minimal SMTP server that rejects MAIL FROM and then waits for the client to hang up
+	closed := make(chan error, 1)
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			closed <- err
+			return
+		}
+		defer conn.Close()
+		rd := bufio.NewReader(conn)
+		_, _ = conn.Write([]byte("220 localhost ready\r\n"))
+		for {
+			line, err := rd.ReadString('\n')
+			if err != nil {
+				closed <- err
+				return
+			}
+			switch {
+			case strings.HasPrefix(line, "EHLO"):
+				_, _ = conn.Write([]byte("250 localhost\r\n"))
+			case strings.HasPrefix(line, "MAIL"):
+				_, _ = conn.Write([]byte("550 rejected\r\n"))
+			}
+		}
+	}()
+
+	err = runSend(t, "smtp", l.Addr().String())
+	r.Error(t, err)
+	r.Contains(t, err.Error(), "rejected")
+
+	select {
+	case err := <-closed:
+		r.Equal(t, io.EOF, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("connection was not closed after send() failed")
+	}
+}
+
+// runSend executes send() of the mokapi/smtp module against scheme://addr in a new VM.
+func runSend(t *testing.T, scheme, addr string) error {
+	t.Helper()
+
+	vm := goja.New()
+	vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
+	js.EnableInternal(vm, &enginetest.Host{}, &eventloop.EventLoop{}, &dynamic.Config{})
+	req, err := require.NewRegistry(nil)
+	r.NoError(t, err)
+	req.Enable(vm)
+	req.RegisterNativeModule("mokapi/smtp", mod.Require)
+
+	_, err = vm.RunString(fmt.Sprintf(`const m = require('mokapi/smtp')
+m.send('%v://%v', {from: 'alice@mokapi.io', to: ['bob@mokapi.io'], subject: 'A test mail', body: 'Hello'})
+`, scheme, addr))
+	return err
 }
