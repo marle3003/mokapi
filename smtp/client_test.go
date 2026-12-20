@@ -6,7 +6,9 @@ import (
 	"golang.org/x/net/nettest"
 	"mokapi/config/static"
 	"mokapi/server/cert"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestClient(t *testing.T) {
@@ -48,6 +50,48 @@ func TestClient(t *testing.T) {
 				}
 				err := c.Send(*msg.Sender, msg.To, msg)
 				require.NoError(t, err)
+			},
+		},
+		{
+			name: "send mail with two attachments",
+			test: func(t *testing.T, s *Server, c *Client) {
+				receivedCh := make(chan *Message, 1)
+				s.Handler = HandlerFunc(func(rw ResponseWriter, r Request) {
+					ctx := ClientFromContext(r.Context())
+					switch req := r.(type) {
+					case *MailRequest:
+						ctx.From = req.From
+						require.NoError(t, rw.Write(&MailResponse{Result: Ok}))
+					case *RcptRequest:
+						ctx.To = append(ctx.To, req.To)
+						require.NoError(t, rw.Write(&MailResponse{Result: Ok}))
+					case *DataRequest:
+						receivedCh <- req.Message
+					}
+				})
+
+				msg := &Message{
+					Sender:  &Address{Address: "alice@mokapi.io"},
+					To:      []Address{{Address: "carol@mokapi.io"}},
+					Subject: "Test Mail",
+					Body:    "Hello Carol",
+					Attachments: []Attachment{
+						{Name: "a.txt", ContentType: "text/plain", Data: []byte("first")},
+						{Name: "b.txt", ContentType: "text/plain", Data: []byte("second")},
+					},
+				}
+				require.NoError(t, c.Send(*msg.Sender, msg.To, msg))
+
+				var received *Message
+				select {
+				case received = <-receivedCh:
+				case <-time.After(5 * time.Second):
+					t.Fatal("message not received")
+				}
+				require.Equal(t, "Hello Carol", strings.TrimSpace(received.Body))
+				require.Len(t, received.Attachments, 2)
+				require.Equal(t, []byte("first"), received.Attachments[0].Data)
+				require.Equal(t, []byte("second"), received.Attachments[1].Data)
 			},
 		},
 		{
