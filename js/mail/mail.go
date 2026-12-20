@@ -281,7 +281,10 @@ func (d *delivery) deliver() error {
 	if err = wc.Close(); err != nil {
 		return err
 	}
-	return c.Quit()
+	// The server accepted the mail (250 after DATA). A failing QUIT does not undo the delivery,
+	// and the deferred Close releases the connection anyway.
+	_ = c.Quit()
+	return nil
 }
 
 // ToMessage converts the mail of a script into a message to deliver. A missing messageId and
