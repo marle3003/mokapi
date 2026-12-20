@@ -8,8 +8,8 @@ import (
 	"github.com/dop251/goja"
 )
 
-// ParseTimeout reads the `timeout` option of an HTTP request: a number is
-// milliseconds, a string a duration such as '5s'.
+// ParseTimeout reads a `timeout` option of a script call (HTTP request, webhook, SMTP send): a
+// number is milliseconds, a string a duration such as '5s'.
 func ParseTimeout(v goja.Value) (time.Duration, error) {
 	switch v.ExportType().Kind() {
 	case reflect.Int64:

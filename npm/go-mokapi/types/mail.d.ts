@@ -1,9 +1,54 @@
 /**
- * Sends an email message to an SMTP server for delivery.
+ * Sends an email message to an SMTP server for delivery. Throws an error if the
+ * delivery fails or runs into the timeout.
  * @param server Host to which the message is to be sent.
  * @param message a Message object containing email details
+ * @param auth Optional credentials for the SMTP server.
+ * @param options Optional settings of this call.
+ * @example
+ * send('smtp://localhost:25', message)
+ * @example
+ * // With credentials and a timeout of 10 seconds
+ * send('smtp://localhost:25', message, { plain: { username: 'alice', password: 'secret' } }, { timeout: '10s' })
  */
-export function send(server: string, message: Message): void;
+export function send(server: string, message: Message, auth?: Auth, options?: SendOptions): void;
+
+/**
+ * Credentials for the SMTP server. Set either `plain` or `login`.
+ */
+export interface Auth {
+    /** Authenticate with the PLAIN mechanism */
+    plain?: {
+        identity?: string;
+        username: string;
+        password: string;
+    };
+
+    /** Authenticate with the LOGIN mechanism */
+    login?: {
+        username: string;
+        password: string;
+    };
+}
+
+/**
+ * Settings of a `send()` call.
+ */
+export interface SendOptions {
+    /**
+     * Maximum time to wait for the delivery to complete, including connecting
+     * and the whole SMTP conversation. Default timeout is 60 seconds ("60s").
+     * The type can also be a number, in which case Mokapi interprets it as
+     * milliseconds. A value of 0 or less turns the limit off.
+     * @default "60s"
+     * @example
+     * send(server, message, undefined, { timeout: '5m' })
+     * @example
+     * // Timeout as milliseconds
+     * send(server, message, undefined, { timeout: 3000 })
+     */
+    timeout?: number | string;
+}
 
 /**
  * Represents an email message.

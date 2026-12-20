@@ -52,6 +52,19 @@ m.send('smtp://%v', {from: {name: 'Alice', address: 'alice@mokapi.io'}, to: ['bo
 			},
 		},
 		{
+			name: "Send mail with timeout option",
+			run: func(t *testing.T, vm *goja.Runtime, addr string) {
+				_, err := vm.RunString(fmt.Sprintf(`const m = require('mokapi/smtp')
+m.send('smtp://%v', {from: 'alice@mokapi.io', to: ['bob@mokapi.io'], subject: 'A test mail', body: 'Hello Bob'}, undefined, {timeout: '5s'})
+`, addr))
+				r.NoError(t, err)
+			},
+			test: func(t *testing.T, store *mail.Store) {
+				bob, _ := store.Mailbox("bob@mokapi.io")
+				r.Equal(t, "Hello Bob", bob.Folders["INBOX"].Messages[0].Body)
+			},
+		},
+		{
 			name: "Send mail with address values of a received mail",
 			run: func(t *testing.T, vm *goja.Runtime, addr string) {
 				received := struct {
@@ -420,7 +433,7 @@ func TestMailModule_Send_DialError(t *testing.T) {
 
 			var runErr error
 			r.NotPanics(t, func() {
-				runErr = runSend(t, scheme, addr)
+				runErr = runSend(t, scheme, addr, "")
 			})
 
 			r.Error(t, runErr)
@@ -432,37 +445,21 @@ func TestMailModule_Send_DialError(t *testing.T) {
 func TestMailModule_Send_ClosesConnectionOnError(t *testing.T) {
 	logrus.SetOutput(io.Discard)
 
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	r.NoError(t, err)
-	defer l.Close()
-
-	// minimal SMTP server that rejects MAIL FROM and then waits for the client to hang up
+	// rejects MAIL FROM and then waits for the client to hang up
 	closed := make(chan error, 1)
-	go func() {
-		conn, err := l.Accept()
-		if err != nil {
-			closed <- err
-			return
-		}
-		defer conn.Close()
-		rd := bufio.NewReader(conn)
-		_, _ = conn.Write([]byte("220 localhost ready\r\n"))
-		for {
-			line, err := rd.ReadString('\n')
-			if err != nil {
-				closed <- err
-				return
-			}
+	addr := startFakeServer(t, func(conn net.Conn) {
+		closed <- serveSMTP(conn, func(line string) string {
 			switch {
 			case strings.HasPrefix(line, "EHLO"):
-				_, _ = conn.Write([]byte("250 localhost\r\n"))
+				return "250 localhost\r\n"
 			case strings.HasPrefix(line, "MAIL"):
-				_, _ = conn.Write([]byte("550 rejected\r\n"))
+				return "550 rejected\r\n"
 			}
-		}
-	}()
+			return ""
+		})
+	})
 
-	err = runSend(t, "smtp", l.Addr().String())
+	err := runSend(t, "smtp", addr, "")
 	r.Error(t, err)
 	r.Contains(t, err.Error(), "rejected")
 
@@ -474,8 +471,158 @@ func TestMailModule_Send_ClosesConnectionOnError(t *testing.T) {
 	}
 }
 
-// runSend executes send() of the mokapi/smtp module against scheme://addr in a new VM.
-func runSend(t *testing.T, scheme, addr string) error {
+func TestMailModule_SendTimeout(t *testing.T) {
+	testcases := []struct {
+		name    string
+		options string
+		want    time.Duration
+		wantErr string
+	}{
+		{name: "undefined", options: "undefined", want: 60 * time.Second},
+		{name: "null", options: "null", want: 60 * time.Second},
+		{name: "empty options", options: "({})", want: 60 * time.Second},
+		{name: "number is milliseconds", options: "({timeout: 50})", want: 50 * time.Millisecond},
+		{name: "duration string", options: "({timeout: '2s'})", want: 2 * time.Second},
+		{name: "zero turns the limit off", options: "({timeout: 0})", want: 0},
+		{name: "negative turns the limit off", options: "({timeout: -1})", want: -1 * time.Millisecond},
+		{name: "options are not an object", options: "5", wantErr: "unexpected type for options"},
+		{name: "boolean", options: "({timeout: true})", wantErr: "unexpected type for 'timeout'"},
+		{name: "invalid duration", options: "({timeout: 'abc'})", wantErr: "expected duration for timeout"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			vm := goja.New()
+			opts, err := vm.RunString(tc.options)
+			r.NoError(t, err)
+
+			got, err := mod.SendTimeout(opts)
+
+			if tc.wantErr != "" {
+				r.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			r.NoError(t, err)
+			r.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestMailModule_Send_InvalidTimeoutDoesNotConnect(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	accepted := make(chan struct{}, 1)
+	addr := startFakeServer(t, func(net.Conn) { accepted <- struct{}{} })
+
+	err := runSend(t, "smtp", addr, ", undefined, {timeout: true}")
+
+	r.ErrorContains(t, err, "unexpected type for 'timeout'")
+	select {
+	case <-accepted:
+		t.Fatal("send() connected although the timeout option is invalid")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// A server that accepts the connection but never answers must not block send() (and with it the
+// event loop of the script) forever. For smtps the TLS handshake is the part that never finishes.
+func TestMailModule_Send_SilentServerTimesOut(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	for _, scheme := range []string{"smtp", "smtps"} {
+		t.Run(scheme, func(t *testing.T) {
+			addr := startFakeServer(t, func(net.Conn) {})
+
+			err := runSend(t, scheme, addr, ", undefined, {timeout: '100ms'}")
+
+			r.Error(t, err)
+			r.Contains(t, err.Error(), "send to "+addr+" timed out")
+		})
+	}
+}
+
+func TestMailModule_Send_ServerStopsAnsweringMidConversation(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	// answers EHLO and then ignores MAIL FROM
+	closed := make(chan error, 1)
+	addr := startFakeServer(t, func(conn net.Conn) {
+		closed <- serveSMTP(conn, func(line string) string {
+			if strings.HasPrefix(line, "EHLO") {
+				return "250 localhost\r\n"
+			}
+			return ""
+		})
+	})
+
+	err := runSend(t, "smtp", addr, ", undefined, {timeout: '100ms'}")
+
+	r.Error(t, err)
+	r.Contains(t, err.Error(), "timed out")
+	select {
+	case err := <-closed:
+		r.Equal(t, io.EOF, err, "connection must be closed after the timeout")
+	case <-time.After(2 * time.Second):
+		t.Fatal("connection was not closed after send() timed out")
+	}
+}
+
+// startFakeServer accepts one connection and hands it to serve. The connection stays open after
+// serve returns, so a server can stay silent. Connection and listener are closed when the test
+// is over; this also ends a client that is still blocked.
+func startFakeServer(t *testing.T, serve func(conn net.Conn)) (addr string) {
+	t.Helper()
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	r.NoError(t, err)
+
+	var mu sync.Mutex
+	var conn net.Conn
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		mu.Lock()
+		conn = c
+		mu.Unlock()
+		serve(c)
+	}()
+	t.Cleanup(func() {
+		_ = l.Close()
+		mu.Lock()
+		if conn != nil {
+			_ = conn.Close()
+		}
+		mu.Unlock()
+		<-served
+	})
+	return l.Addr().String()
+}
+
+// serveSMTP greets the client and answers every command line with reply(line). An empty reply
+// means the server stays silent. It returns the error that ended reading, io.EOF when the client
+// hung up.
+func serveSMTP(conn net.Conn, reply func(line string) string) error {
+	_, _ = conn.Write([]byte("220 localhost ready\r\n"))
+	rd := bufio.NewReader(conn)
+	for {
+		line, err := rd.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		if res := reply(line); res != "" {
+			_, _ = conn.Write([]byte(res))
+		}
+	}
+}
+
+// runSend executes send() of the mokapi/smtp module against scheme://addr in a new VM and fails
+// the test if it is still blocked after 2s.
+// extraArgs is JavaScript source appended after the message, e.g. ", undefined, {timeout: 50}".
+func runSend(t *testing.T, scheme, addr, extraArgs string) error {
 	t.Helper()
 
 	vm := goja.New()
@@ -486,8 +633,20 @@ func runSend(t *testing.T, scheme, addr string) error {
 	req.Enable(vm)
 	req.RegisterNativeModule("mokapi/smtp", mod.Require)
 
-	_, err = vm.RunString(fmt.Sprintf(`const m = require('mokapi/smtp')
-m.send('%v://%v', {from: 'alice@mokapi.io', to: ['bob@mokapi.io'], subject: 'A test mail', body: 'Hello'})
-`, scheme, addr))
-	return err
+	script := fmt.Sprintf(`const m = require('mokapi/smtp')
+m.send('%v://%v', {from: 'alice@mokapi.io', to: ['bob@mokapi.io'], subject: 'A test mail', body: 'Hello'}%v)
+`, scheme, addr, extraArgs)
+	done := make(chan error, 1)
+	go func() {
+		_, err := vm.RunString(script)
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(2 * time.Second):
+		t.Fatal("send() is still blocked after 2s")
+		return nil
+	}
 }
