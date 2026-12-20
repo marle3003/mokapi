@@ -3,8 +3,8 @@ info:
   title: Request URL
   version: 1.0.0
 servers:
-  - url: https://localhost:18098
-  - url: http://localhost:18099
+  - url: https://localhost:__HTTPS__
+  - url: http://localhost:__HTTP__
 paths:
   /url:
     get:

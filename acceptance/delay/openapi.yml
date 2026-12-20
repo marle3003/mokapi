@@ -3,7 +3,7 @@ info:
   title: Delay Simulation
   version: 1.0.0
 servers:
-  - url: http://localhost:18097
+  - url: http://localhost:__HTTP__
 paths:
   /slow:
     get:

@@ -16,12 +16,19 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-type StreamSuite struct{ BaseSuite }
+type StreamSuite struct {
+	BaseSuite
+	baseUrl string
+}
 
 func (suite *StreamSuite) SetupSuite() {
+	port := try.GetFreePort()
+	suite.baseUrl = fmt.Sprintf("http://localhost:%d", port)
+	dir := writeFixtures(suite.T(), "stream", map[string]int{"HTTP": port})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./stream"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	suite.initCmd(cfg)
 }
 
@@ -29,11 +36,10 @@ func (suite *StreamSuite) SetupSuite() {
 // streams its examples as server-sent events: every event is flushed when it is written,
 // the events arrive with a pause between them and the stream ends after the last one.
 func (suite *StreamSuite) TestSpecOnlySseStreamSendsItemsOneByOne() {
-	const baseUrl = "http://localhost:18098"
 
 	var res *http.Response
 	try.WaitFor(suite.T(), func() bool {
-		req, err := http.NewRequest(http.MethodPost, baseUrl+"/chat/completions", nil)
+		req, err := http.NewRequest(http.MethodPost, suite.baseUrl+"/chat/completions", nil)
 		suite.Require().NoError(err)
 		req.Header.Set("Accept", "text/event-stream")
 		res, err = http.DefaultClient.Do(req)
@@ -57,12 +63,11 @@ func (suite *StreamSuite) TestSpecOnlySseStreamSendsItemsOneByOne() {
 // TestSpecOnlySseStreamGeneratesJsonData verifies that the data of generated events is JSON
 // that matches the contentSchema, not a random string.
 func (suite *StreamSuite) TestSpecOnlySseStreamGeneratesJsonData() {
-	const baseUrl = "http://localhost:18098"
 
 	var res *http.Response
 	try.WaitFor(suite.T(), func() bool {
 		var err error
-		res, err = http.Get(baseUrl + "/chat/chunks")
+		res, err = http.Get(suite.baseUrl + "/chat/chunks")
 		return err == nil
 	})
 	defer res.Body.Close()
@@ -89,13 +94,12 @@ func (suite *StreamSuite) TestSpecOnlySseStreamGeneratesJsonData() {
 // TestSpecOnlySseStreamIsLoggedWithEvents verifies that the log entry of a generated stream lists
 // every sent event with its fields and the time it was sent, once the stream has ended.
 func (suite *StreamSuite) TestSpecOnlySseStreamIsLoggedWithEvents() {
-	const baseUrl = "http://localhost:18098"
 	const path = "/chat/completions"
 	before := suite.httpEvents(path).Total
 
 	var res *http.Response
 	try.WaitFor(suite.T(), func() bool {
-		req, err := http.NewRequest(http.MethodPost, baseUrl+path, nil)
+		req, err := http.NewRequest(http.MethodPost, suite.baseUrl+path, nil)
 		suite.Require().NoError(err)
 		req.Header.Set("Accept", "text/event-stream")
 		res, err = http.DefaultClient.Do(req)
@@ -113,12 +117,19 @@ func (suite *StreamSuite) TestSpecOnlySseStreamIsLoggedWithEvents() {
 	}, logged.Data.Response.Events, 90*time.Millisecond)
 }
 
-type StreamScriptSuite struct{ BaseSuite }
+type StreamScriptSuite struct {
+	BaseSuite
+	baseUrl string
+}
 
 func (suite *StreamScriptSuite) SetupSuite() {
+	port := try.GetFreePort()
+	suite.baseUrl = fmt.Sprintf("http://localhost:%d", port)
+	dir := writeFixtures(suite.T(), "stream-script", map[string]int{"HTTP": port})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./stream-script"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	suite.initCmd(cfg)
 }
 
@@ -126,11 +137,10 @@ func (suite *StreamScriptSuite) SetupSuite() {
 // response.stream(): every send() reaches the client at once, the pauses of delay() show on the wire
 // and the stream ends when the handler returns.
 func (suite *StreamScriptSuite) TestScriptStreamsEventsWithDelay() {
-	const baseUrl = "http://localhost:18101"
 
-	waitForScript(suite.T(), baseUrl)
+	waitForScript(suite.T(), suite.baseUrl)
 
-	req, err := http.NewRequest(http.MethodPost, baseUrl+"/chat/completions", nil)
+	req, err := http.NewRequest(http.MethodPost, suite.baseUrl+"/chat/completions", nil)
 	suite.Require().NoError(err)
 	req.Header.Set("Accept", "text/event-stream")
 	res, err := http.DefaultClient.Do(req)
@@ -154,13 +164,12 @@ func (suite *StreamScriptSuite) TestScriptStreamsEventsWithDelay() {
 // TestScriptStreamIsLoggedWithEvents verifies that every send() of a handler shows up in the log
 // entry with its offset, so the pauses of delay() are visible.
 func (suite *StreamScriptSuite) TestScriptStreamIsLoggedWithEvents() {
-	const baseUrl = "http://localhost:18101"
 	const path = "/chat/completions"
 
-	waitForScript(suite.T(), baseUrl)
+	waitForScript(suite.T(), suite.baseUrl)
 	before := suite.httpEvents(path).Total
 
-	req, err := http.NewRequest(http.MethodPost, baseUrl+path, nil)
+	req, err := http.NewRequest(http.MethodPost, suite.baseUrl+path, nil)
 	suite.Require().NoError(err)
 	req.Header.Set("Accept", "text/event-stream")
 	res, err := http.DefaultClient.Do(req)
@@ -181,12 +190,11 @@ func (suite *StreamScriptSuite) TestScriptStreamIsLoggedWithEvents() {
 // res.stream({ keepOpen: true }), that another handler reaches it with http.send(), that the log
 // entry of the feed is listed as open and that send() reaches no feed once the client is gone.
 func (suite *StreamScriptSuite) TestScriptPushesToOpenFeed() {
-	const baseUrl = "http://localhost:18101"
 	const userId = "feed-user-1"
 
-	waitForScript(suite.T(), baseUrl)
+	waitForScript(suite.T(), suite.baseUrl)
 
-	req, err := http.NewRequest(http.MethodGet, baseUrl+"/users/"+userId+"/events", nil)
+	req, err := http.NewRequest(http.MethodGet, suite.baseUrl+"/users/"+userId+"/events", nil)
 	suite.Require().NoError(err)
 	req.Header.Set("Accept", "text/event-stream")
 	res, err := http.DefaultClient.Do(req)
@@ -197,7 +205,7 @@ func (suite *StreamScriptSuite) TestScriptPushesToOpenFeed() {
 	events, _, reader := readEvents(suite, res, 1)
 	suite.Equal("event: hello\ndata: "+userId+"\n", events[0])
 
-	suite.Equal(1, suite.postOrder(baseUrl, userId), "the open feed must be notified")
+	suite.Equal(1, suite.postOrder(userId), "the open feed must be notified")
 	pushed, _, _ := readEventsFrom(suite, reader, 1)
 	suite.Equal("event: order.created\ndata: 42\n", pushed[0])
 
@@ -205,18 +213,18 @@ func (suite *StreamScriptSuite) TestScriptPushesToOpenFeed() {
 	suite.Require().NotEmpty(logged.Items)
 	suite.True(logged.Items[0].Data.Open, "the log entry must show the feed as open")
 
-	suite.Equal(0, suite.postOrder(baseUrl, "other-user"), "a feed of another user must not be notified")
+	suite.Equal(0, suite.postOrder("other-user"), "a feed of another user must not be notified")
 
 	_ = res.Body.Close()
 	try.WaitFor(suite.T(), func() bool {
-		return suite.postOrder(baseUrl, userId) == 0
+		return suite.postOrder(userId) == 0
 	})
 }
 
 // postOrder creates an order and returns the number of feeds that were notified about it.
-func (suite *StreamScriptSuite) postOrder(baseUrl, userId string) int {
+func (suite *StreamScriptSuite) postOrder(userId string) int {
 	suite.T().Helper()
-	res, err := http.Post(baseUrl+"/users/"+userId+"/orders", "application/json", nil)
+	res, err := http.Post(suite.baseUrl+"/users/"+userId+"/orders", "application/json", nil)
 	suite.Require().NoError(err)
 	defer res.Body.Close()
 	suite.Require().Equal(http.StatusOK, res.StatusCode)

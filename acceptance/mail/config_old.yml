@@ -1,4 +1,4 @@
 smtp: 1.0
 info:
   title: Mokapi MailServer Old
-server: smtp://localhost:8030
+server: smtp://localhost:__SMTP__

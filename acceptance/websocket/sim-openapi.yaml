@@ -3,7 +3,7 @@ info:
   title: Chat Simulation
   version: 1.0.0
 servers:
-  - url: http://localhost:18096
+  - url: http://localhost:__HTTP__
 paths:
   /sim/websocket-async:
     post:

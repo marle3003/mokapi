@@ -2,7 +2,7 @@ ldap: 1.0.0
 info:
   title: Futurama
 server:
-  address: "0.0.0.0:8389"
+  address: "0.0.0.0:__LDAP__"
   rootDomainNamingContext: DC=mokapi,DC=io
   subSchemaSubentry: CN=schema,DC=mokapi,DC=io
   namingContexts:

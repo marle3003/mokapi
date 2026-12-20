@@ -2,6 +2,7 @@ package acceptance
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"mokapi/config/static"
 	"mokapi/try"
@@ -15,17 +16,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const fakerCommonUrl = "http://localhost:18114"
-
 // FakerCommonFieldsSuite verifies that status, timezone, locale and money fields of a generated
 // response look like a mock developer expects: readable states, values that belong to the country
 // of the address, and realistic amounts that still respect the constraints of the schema.
-type FakerCommonFieldsSuite struct{ BaseSuite }
+type FakerCommonFieldsSuite struct {
+	BaseSuite
+	baseUrl string
+}
 
 func (suite *FakerCommonFieldsSuite) SetupSuite() {
+	port := try.GetFreePort()
+	suite.baseUrl = fmt.Sprintf("http://localhost:%d", port)
+	dir := writeFixtures(suite.T(), "faker-common", map[string]int{"HTTP": port})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./faker-common"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	suite.initCmd(cfg)
 }
 
@@ -57,7 +63,7 @@ var (
 
 func getCommonJson(suite *FakerCommonFieldsSuite, path string, check func(t *testing.T, body string)) {
 	for i := 0; i < 20; i++ {
-		try.GetRequest(suite.T(), fakerCommonUrl+path, nil,
+		try.GetRequest(suite.T(), suite.baseUrl+path, nil,
 			try.HasStatusCode(http.StatusOK),
 			try.AssertBody(check))
 	}

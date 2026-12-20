@@ -10,8 +10,6 @@ import (
 	"mokapi/kafka/produce"
 	"mokapi/try"
 	"net/http"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -37,15 +35,7 @@ func (suite *KafkaHandlerOwnPartitionSuite) SetupSuite() {
 	suite.httpPort, suite.kafkaPort = try.GetFreePort(), try.GetFreePort()
 	ports := map[string]int{"HTTP": suite.httpPort, "KAFKA": suite.kafkaPort}
 
-	dir := t.TempDir()
-	for _, file := range []string{"asyncapi.yml", "openapi.yml", "script.js"} {
-		content, err := os.ReadFile(filepath.Join("kafka-handler-own-partition", file))
-		require.NoError(t, err)
-		for name, port := range ports {
-			content = bytes.ReplaceAll(content, []byte("__"+name+"__"), []byte(fmt.Sprint(port)))
-		}
-		require.NoError(t, os.WriteFile(filepath.Join(dir, file), content, 0o600))
-	}
+	dir := writeFixtures(t, "kafka-handler-own-partition", ports)
 
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()

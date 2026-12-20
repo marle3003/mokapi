@@ -1,7 +1,6 @@
 package acceptance
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"mokapi/config/static"
@@ -10,7 +9,6 @@ import (
 	"mokapi/try"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -33,15 +31,7 @@ func (suite *MqttScriptingSuite) SetupSuite() {
 	ports := map[string]int{"HTTP": suite.httpPort, "MQTT": suite.mqttPort}
 
 	// the ports are only known at runtime
-	dir := t.TempDir()
-	for _, file := range []string{"asyncapi.yml", "openapi.yml", "script.js"} {
-		content, err := os.ReadFile(filepath.Join("mqtt-scripting", file))
-		require.NoError(t, err)
-		for name, port := range ports {
-			content = bytes.ReplaceAll(content, []byte("__"+name+"__"), []byte(fmt.Sprint(port)))
-		}
-		require.NoError(t, os.WriteFile(filepath.Join(dir, file), content, 0o600))
-	}
+	dir := writeFixtures(t, "mqtt-scripting", ports)
 
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
@@ -212,7 +202,6 @@ func (suite *MqttBindingsScriptingSuite) SetupSuite() {
 	t := suite.T()
 	suite.httpPort, suite.mqttPort = try.GetFreePort(), try.GetFreePort()
 	dir := writeFixtures(t, filepath.Join("mqtt-scripting", "bindings"),
-		[]string{"asyncapi.yml", "openapi.yml", "script.js"},
 		map[string]int{"HTTP": suite.httpPort, "MQTT": suite.mqttPort})
 
 	cfg := static.NewConfig()

@@ -2,6 +2,7 @@ package acceptance
 
 import (
 	"encoding/json"
+	"fmt"
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
@@ -14,14 +15,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const fakerPersonUrl = "http://localhost:18113"
-
-type FakerPersonSuite struct{ BaseSuite }
+type FakerPersonSuite struct {
+	BaseSuite
+	baseUrl string
+}
 
 func (suite *FakerPersonSuite) SetupSuite() {
+	port := try.GetFreePort()
+	suite.baseUrl = fmt.Sprintf("http://localhost:%d", port)
+	dir := writeFixtures(suite.T(), "faker-person", map[string]int{"HTTP": port})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./faker-person"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	suite.initCmd(cfg)
 }
 
@@ -43,7 +49,7 @@ func companyLabel(company string) string {
 
 func getPersonJson(suite *FakerPersonSuite, path string, check func(t *testing.T, body string)) {
 	for i := 0; i < 20; i++ {
-		try.GetRequest(suite.T(), fakerPersonUrl+path, nil,
+		try.GetRequest(suite.T(), suite.baseUrl+path, nil,
 			try.HasStatusCode(http.StatusOK),
 			try.AssertBody(check))
 	}

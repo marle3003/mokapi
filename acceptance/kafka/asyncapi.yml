@@ -4,10 +4,10 @@ info:
   version: 1.0.0
 servers:
   broker:
-    url: 127.0.0.1:19092
+    url: 127.0.0.1:__KAFKA__
     protocol: kafka
   mqtt:
-    url: 127.0.0.1:11883
+    url: 127.0.0.1:__MQTT__
     protocol: mqtt
 channels:
   petstore.order-event:

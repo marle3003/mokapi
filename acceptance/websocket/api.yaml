@@ -5,7 +5,7 @@ info:
 
 servers:
   production:
-    host: localhost:22801
+    host: localhost:__WS__
     protocol: ws
 
 channels:

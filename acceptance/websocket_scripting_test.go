@@ -1,7 +1,6 @@
 package acceptance
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,14 +8,11 @@ import (
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/stretchr/testify/require"
 )
 
 // WebsocketScriptingSuite runs the script of the WebSocket scripting page
@@ -33,15 +29,7 @@ func (suite *WebsocketScriptingSuite) SetupSuite() {
 	ports := map[string]int{"HTTP": suite.httpPort, "WS": suite.wsPort}
 
 	// the ports are only known at runtime
-	dir := t.TempDir()
-	for _, file := range []string{"asyncapi.yml", "openapi.yml", "script.js"} {
-		content, err := os.ReadFile(filepath.Join("websocket-scripting", file))
-		require.NoError(t, err)
-		for name, port := range ports {
-			content = bytes.ReplaceAll(content, []byte("__"+name+"__"), []byte(fmt.Sprint(port)))
-		}
-		require.NoError(t, os.WriteFile(filepath.Join(dir, file), content, 0o600))
-	}
+	dir := writeFixtures(t, "websocket-scripting", ports)
 
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()

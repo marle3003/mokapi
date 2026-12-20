@@ -6,7 +6,7 @@ info:
 
 servers:
   mokapi:
-    host: 'localhost:8883'
+    host: 'localhost:__MQTT__'
     protocol: mqtt
     description: Mock MQTT broker provided by Mokapi.
 
