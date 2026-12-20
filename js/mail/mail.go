@@ -118,7 +118,6 @@ func (m *Module) Send(addr string, msg *Mail, auth *Auth) {
 	if len(replyTo) > 0 {
 		_ = w.PrintfLine("Reply-To: %s", strings.Join(replyTo, ","))
 	}
-	to = append(to, bcc...)
 
 	if len(msg.InReplyTo) > 0 {
 		_ = w.PrintfLine("In-Reply-To: %s", msg.InReplyTo)
