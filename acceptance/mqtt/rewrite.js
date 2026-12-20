@@ -6,4 +6,9 @@ export default function() {
         reading.unit = 'celsius';
         msg.value = JSON.stringify(reading);
     });
+
+    // registered last: it answers 'ready' once the handler is registered
+    app.http().get('/sim/ready-rewrite', (req, res) => {
+        res.body = 'ready'
+    });
 }

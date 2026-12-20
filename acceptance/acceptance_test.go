@@ -68,8 +68,15 @@ func TestAcceptance(t *testing.T) {
 // registers /sim/ready last, the OpenAPI mock alone answers it with 'not-ready'.
 func waitForScript(t *testing.T, baseUrl string) {
 	t.Helper()
+	waitForReadyRoute(t, baseUrl, "/sim/ready")
+}
+
+// waitForReadyRoute waits until the script that registers path has run. Scripts are loaded
+// asynchronously and register such a route as the last step.
+func waitForReadyRoute(t *testing.T, baseUrl, path string) {
+	t.Helper()
 	try.WaitFor(t, func() bool {
-		res, err := http.Get(baseUrl + "/sim/ready")
+		res, err := http.Get(baseUrl + path)
 		if err != nil {
 			return false
 		}

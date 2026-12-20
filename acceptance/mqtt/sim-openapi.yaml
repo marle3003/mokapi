@@ -15,6 +15,26 @@ paths:
               schema:
                 type: string
                 enum: [not-ready]
+  /sim/ready-forward:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the forward handler is registered
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-rewrite:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the rewrite handler is registered
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
   /sim/mqtt:
     post:
       requestBody:
