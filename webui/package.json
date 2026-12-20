@@ -13,7 +13,7 @@
     "test:unit": "vitest run",
     "test:unit:coverage": "vitest run --coverage",
     "build-only": "vite build",
-    "type-check": "vue-tsc",
+    "type-check": "vue-tsc --build",
     "lint": "eslint . --fix",
     "copy-docs": "ncp ../docs ./src/assets/docs",
     "clean": "del-cli ./src/assets/docs",

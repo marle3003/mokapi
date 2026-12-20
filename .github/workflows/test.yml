@@ -43,7 +43,7 @@ jobs:
         working-directory: webui
         run: |
           npm ci
-          npx vue-tsc
+          npx vue-tsc --build
           npx eslint .
       - name: Unit tests (Vitest)
         working-directory: webui
