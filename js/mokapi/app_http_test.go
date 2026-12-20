@@ -1,6 +1,7 @@
 package mokapi_test
 
 import (
+	"errors"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/engine/common"
@@ -208,6 +209,111 @@ m.app.http().operation('foo', (req, res) => {})
 			r.NoError(t, err)
 
 			tc.test(t, handlers, err)
+		})
+	}
+}
+
+func TestModule_AppHttp_Send(t *testing.T) {
+	type call struct {
+		api, path string
+		item      any
+	}
+
+	testcases := []struct {
+		name   string
+		script string
+		result int
+		err    error
+		test   func(t *testing.T, calls []call, handlers int, v any, err error)
+	}{
+		{
+			name:   "http send",
+			script: `m.app.http().send('/chat', { text: 'hi' })`,
+			result: 3,
+			test: func(t *testing.T, calls []call, _ int, v any, err error) {
+				r.NoError(t, err)
+				r.Equal(t, int64(3), v)
+				r.Equal(t, []call{{path: "/chat", item: map[string]any{"text": "hi"}}}, calls)
+			},
+		},
+		{
+			name:   "http send is scoped to the API",
+			script: `m.app.api('foo').http().send('/chat', 'hi')`,
+			test: func(t *testing.T, calls []call, _ int, v any, err error) {
+				r.NoError(t, err)
+				r.Equal(t, []call{{api: "foo", path: "/chat", item: "hi"}}, calls)
+			},
+		},
+		{
+			name:   "http api send",
+			script: `m.app.http().api('foo').send('/chat', 'hi')`,
+			test: func(t *testing.T, calls []call, _ int, v any, err error) {
+				r.NoError(t, err)
+				r.Equal(t, []call{{api: "foo", path: "/chat", item: "hi"}}, calls)
+			},
+		},
+		{
+			name:   "route send",
+			script: `m.app.http().route('/chat').send({ text: 'hi' })`,
+			result: 2,
+			test: func(t *testing.T, calls []call, _ int, v any, err error) {
+				r.NoError(t, err)
+				r.Equal(t, int64(2), v)
+				r.Equal(t, []call{{path: "/chat", item: map[string]any{"text": "hi"}}}, calls)
+			},
+		},
+		{
+			name:   "route send is scoped to the API",
+			script: `m.app.http().api('foo').route('/chat').send('hi')`,
+			test: func(t *testing.T, calls []call, _ int, v any, err error) {
+				r.NoError(t, err)
+				r.Equal(t, []call{{api: "foo", path: "/chat", item: "hi"}}, calls)
+			},
+		},
+		{
+			name:   "send does not register a handler",
+			script: `m.app.http().send('/chat', 'hi'); m.app.http().route('/chat').send('hi')`,
+			test: func(t *testing.T, _ []call, handlers int, _ any, err error) {
+				r.NoError(t, err)
+				r.Equal(t, 0, handlers)
+			},
+		},
+		{
+			name:   "error is thrown as JS error",
+			script: `try { m.app.http().send('/chat', 'hi') } catch (e) { e.message }`,
+			err:    errors.New("no HTTP route matches /chat"),
+			test: func(t *testing.T, _ []call, _ int, v any, err error) {
+				r.NoError(t, err)
+				r.Equal(t, "no HTTP route matches /chat", v)
+			},
+		},
+		{
+			name:   "route send throws the error",
+			script: `try { m.app.http().route('/chat').send('hi') } catch (e) { e.message }`,
+			err:    errors.New("ambiguous HTTP route '/chat': specify the API"),
+			test: func(t *testing.T, _ []call, _ int, v any, err error) {
+				r.NoError(t, err)
+				r.Equal(t, "ambiguous HTTP route '/chat': specify the API", v)
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			loop, host := newStreamLoop(t)
+			var calls []call
+			var handlers int
+			host.OnHttpFunc = func(common.HttpFilter, common.EventHandlerFunc, common.EventArgs) { handlers++ }
+			host.HttpFeedClientTest = &enginetest.HttpFeedClient{
+				SendFunc: func(api, path string, item any) (int, error) {
+					calls = append(calls, call{api, path, item})
+					return tc.result, tc.err
+				},
+			}
+
+			v, err := evalOnLoop(loop, "const m = require('mokapi')\n"+tc.script)
+
+			tc.test(t, calls, handlers, v, err)
 		})
 	}
 }

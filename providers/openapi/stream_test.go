@@ -4,6 +4,8 @@ import (
 	"mokapi/media"
 	"mokapi/providers/openapi/schema"
 	"mokapi/providers/openapi/schema/schematest"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -232,5 +234,86 @@ func TestEncodeStreamItem_ContentSchema(t *testing.T) {
 		)
 		_, _, err := encodeStreamItem(ct, map[string]any{"data": map[string]any{"content": "Hi"}}, sseEvent(data))
 		require.Error(t, err)
+	})
+}
+
+// startTestStream commits a stream of the given content type and item schema on a recorder.
+func startTestStream(t *testing.T, contentType string, itemSchema *schema.Schema) (*responseStream, *httptest.ResponseRecorder) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodGet, "http://localhost/chat", nil)
+	mt := &MediaType{ItemSchema: itemSchema}
+	return startResponseStream(rec, r, nil, media.ParseContentType(contentType), mt, http.StatusOK), rec
+}
+
+func TestResponseStream_Send(t *testing.T) {
+	chunk := schematest.New("object", schematest.WithProperty("index", schematest.New("integer")))
+	sseEvent := schematest.New("object",
+		schematest.WithProperty("event", schematest.New("string")),
+		schematest.WithProperty("data", schematest.New("string")),
+	)
+
+	testcases := []struct {
+		name        string
+		contentType string
+		schema      *schema.Schema
+		item        any
+		exp         string
+	}{
+		{name: "sse", contentType: "text/event-stream", schema: sseEvent, item: map[string]any{"event": "a", "data": "b"}, exp: "event: a\ndata: b\n\n"},
+		{name: "jsonl", contentType: "application/jsonl", schema: chunk, item: map[string]any{"index": 1}, exp: "{\"index\":1}\n"},
+		{name: "json-seq", contentType: "application/json-seq", schema: chunk, item: map[string]any{"index": 1}, exp: "\x1e{\"index\":1}\n"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, rec := startTestStream(t, tc.contentType, tc.schema)
+			require.NoError(t, s.Send(tc.item))
+			require.Equal(t, tc.exp, rec.Body.String())
+		})
+	}
+
+	t.Run("invalid item is not written and the stream stays open", func(t *testing.T) {
+		s, rec := startTestStream(t, "application/jsonl", chunk)
+		require.Error(t, s.Send(map[string]any{"index": "foo"}))
+		require.Empty(t, rec.Body.String())
+		require.NoError(t, s.Send(map[string]any{"index": 2}))
+		require.Equal(t, "{\"index\":2}\n", rec.Body.String())
+	})
+}
+
+func TestResponseStream_PrepareAndWrite(t *testing.T) {
+	chunk := schematest.New("object", schematest.WithProperty("index", schematest.New("integer")))
+
+	t.Run("prepare writes nothing", func(t *testing.T) {
+		s, rec := startTestStream(t, "application/jsonl", chunk)
+		b, event, err := s.prepare(map[string]any{"index": 1})
+		require.NoError(t, err)
+		require.Equal(t, "{\"index\":1}\n", string(b))
+		require.Equal(t, HttpStreamEvent{Data: "{\"index\":1}"}, event)
+		require.Empty(t, rec.Body.String())
+	})
+
+	t.Run("prepare rejects an invalid item", func(t *testing.T) {
+		s, _ := startTestStream(t, "application/jsonl", chunk)
+		_, _, err := s.prepare(map[string]any{"index": "foo"})
+		require.Error(t, err)
+	})
+
+	t.Run("write sends prepared bytes", func(t *testing.T) {
+		s, rec := startTestStream(t, "application/jsonl", chunk)
+		b, event, err := s.prepare(map[string]any{"index": 1})
+		require.NoError(t, err)
+		require.NoError(t, s.write(b, event))
+		require.Equal(t, "{\"index\":1}\n", rec.Body.String())
+	})
+
+	t.Run("write to a closed stream", func(t *testing.T) {
+		s, rec := startTestStream(t, "application/jsonl", chunk)
+		b, event, err := s.prepare(map[string]any{"index": 1})
+		require.NoError(t, err)
+		s.Close()
+		require.ErrorIs(t, s.write(b, event), errStreamClosed)
+		require.Empty(t, rec.Body.String())
 	})
 }

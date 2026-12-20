@@ -359,6 +359,10 @@ func (sh *scriptHost) WebsocketClient() common.WebsocketClient {
 	return sh.engine.websocketClient
 }
 
+func (sh *scriptHost) HttpFeedClient() common.HttpFeedClient {
+	return sh.engine.httpFeedClient
+}
+
 func (sh *scriptHost) CanClose() bool {
 	if sh.script == nil {
 		return true

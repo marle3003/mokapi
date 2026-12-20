@@ -79,6 +79,8 @@ declare interface HttpEventData {
     // missing when a webhook receiver was unreachable or timed out
     response?: HttpEventResponse
     duration: number
+    // true while a feed (stream kept open by a script) is open, duration is 0 until it closes
+    open?: boolean
     deprecated: boolean
     actions: Action[]
     clientIP: string

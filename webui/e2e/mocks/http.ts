@@ -1302,8 +1302,9 @@ const booksEvents = [
 
 // Streamed responses (SSE and NDJSON) of an LLM chat API, newest first. The response has `events`
 // with the offset in ms since the stream started. 3: the stream was cut off by the body limit (`size`
-// is larger than the logged body, only the first events were logged).
-function streamEvent(n: number, path: string, contentType: string, response: object) {
+// is larger than the logged body, only the first events were logged). 4: a feed that is still open
+// (`open: true`, no duration yet).
+function streamEvent(n: number, path: string, contentType: string, response: object, data: object = {}) {
     return {
         id: `ff00000${n}-0000-4000-8000-00000000000${n}`,
         traits: { namespace: 'http', name: 'Chat API', path, method: 'GET' },
@@ -1312,12 +1313,20 @@ function streamEvent(n: number, path: string, contentType: string, response: obj
             request: { method: 'GET', url: `http://127.0.0.1:18083${path}` },
             response: { statusCode: 200, headers: { 'Content-Type': contentType }, ...response },
             duration: 305,
-            clientIP: '10.0.0.5'
+            clientIP: '10.0.0.5',
+            ...data
         }
     }
 }
 
 const streamEvents = [
+    streamEvent(4, '/notifications', 'text/event-stream', {
+        body: 'data: {"message":"order created"}\n\n',
+        size: 35,
+        events: [
+            { offset: 0, data: '{"message":"order created"}' }
+        ]
+    }, { duration: 0, open: true }),
     streamEvent(3, '/chat/cut', 'text/event-stream', {
         body: 'data: {"content":"one"}\n\ndata: {"content":"two"}\n\n',
         size: 1048900,

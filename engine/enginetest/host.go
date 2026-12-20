@@ -30,6 +30,7 @@ type Host struct {
 	MqttClientTest      *MqttClient
 	MailClientTest      *MailClient
 	WebsocketClientTest *WebsocketClient
+	HttpFeedClientTest  *HttpFeedClient
 	EveryFunc           func(every string, do func(), opt common.JobOptions)
 	CronFunc            func(every string, do func(), opt common.JobOptions)
 
@@ -289,4 +290,16 @@ func (c *WebsocketClient) Send(args common.WebsocketSendArgs) (*common.Websocket
 
 func (h *Host) WebsocketClient() common.WebsocketClient {
 	return h.WebsocketClientTest
+}
+
+type HttpFeedClient struct {
+	SendFunc func(api, path string, item any) (int, error)
+}
+
+func (c *HttpFeedClient) Send(api, path string, item any) (int, error) {
+	return c.SendFunc(api, path, item)
+}
+
+func (h *Host) HttpFeedClient() common.HttpFeedClient {
+	return h.HttpFeedClientTest
 }

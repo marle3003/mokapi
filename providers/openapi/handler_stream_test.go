@@ -12,10 +12,12 @@ import (
 	"mokapi/providers/openapi/schema"
 	"mokapi/providers/openapi/schema/schematest"
 	"mokapi/runtime/events"
+	"mokapi/runtime/search"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -469,7 +471,7 @@ func TestHandler_GeneratedStream_Connection(t *testing.T) {
 		var stream common.HttpStream
 		streamTest{config: config(), handler: func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
 			var err error
-			stream, err = res.Stream()
+			stream, err = res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			require.NoError(t, stream.Send("a"))
 			require.Error(t, stream.Send("b"))
@@ -516,7 +518,7 @@ func TestHandler_Stream_LogEvents(t *testing.T) {
 		return streamTest{
 			config: streamConfig("3.2", "application/jsonl", openapitest.WithItemSchema(&schema.Schema{})),
 			handler: func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
-				s, err := res.Stream()
+				s, err := res.Stream(common.HttpStreamOptions{})
 				require.NoError(t, err)
 				for _, item := range items {
 					require.NoError(t, s.Send(item))
@@ -562,7 +564,7 @@ func TestHandler_Stream_LogEvents(t *testing.T) {
 		log := streamTest{
 			config: streamConfig("3.2", "text/event-stream", openapitest.WithItemSchema(eventSchema())),
 			handler: func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
-				s, err := res.Stream()
+				s, err := res.Stream(common.HttpStreamOptions{})
 				require.NoError(t, err)
 				require.NoError(t, s.Send(map[string]any{"data": "first"}))
 				time.Sleep(30 * time.Millisecond)
@@ -699,7 +701,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 	t.Run("items are sent by the handler and nothing is generated", func(t *testing.T) {
 		rec := newStreamRecorder()
 		log := streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
-			s, err := res.Stream()
+			s, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			send(t, s, "one")
 			send(t, s, "two")
@@ -715,7 +717,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
 			res.StatusCode = http.StatusCreated
 			res.Headers["X-Foo"] = "bar"
-			_, err := res.Stream()
+			_, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 
 			// committed and flushed before the first item
@@ -729,7 +731,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 	t.Run("Cache-Control", func(t *testing.T) {
 		rec := newStreamRecorder()
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
-			_, err := res.Stream()
+			_, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 		})}.serve(t, rec)
 		require.Equal(t, "no-cache", rec.header.Get("Cache-Control"))
@@ -737,7 +739,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		rec = newStreamRecorder()
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
 			res.Headers["Cache-Control"] = "max-age=60"
-			_, err := res.Stream()
+			_, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 		})}.serve(t, rec)
 		require.Equal(t, []string{"max-age=60"}, rec.header.Values("Cache-Control"))
@@ -745,9 +747,9 @@ func TestHandler_ScriptedStream(t *testing.T) {
 
 	t.Run("stream is idempotent", func(t *testing.T) {
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
-			s1, err := res.Stream()
+			s1, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
-			s2, err := res.Stream()
+			s2, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			require.Same(t, s1, s2)
 		})}.serve(t, newStreamRecorder())
@@ -757,7 +759,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		rec := newStreamRecorder()
 		streamTest{config: streamConfig("3.2", "application/json", openapitest.WithSchema(schematest.New("string"))),
 			handler: handle(func(res *common.HttpEventResponse) {
-				s, err := res.Stream()
+				s, err := res.Stream(common.HttpStreamOptions{})
 				require.Nil(t, s)
 				require.EqualError(t, err, "response content type application/json does not support streaming")
 			})}.serve(t, rec)
@@ -769,7 +771,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 	t.Run("invalid item is rejected and the stream stays open", func(t *testing.T) {
 		rec := newStreamRecorder()
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
-			s, err := res.Stream()
+			s, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			err = s.Send(map[string]any{"data": 12})
 			require.ErrorContains(t, err, "HTTP body marshalling failed.")
@@ -782,7 +784,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 	t.Run("send fails after the client disconnected", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		streamTest{config: sse(), ctx: ctx, handler: handle(func(res *common.HttpEventResponse) {
-			s, err := res.Stream()
+			s, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			cancel()
 			require.EqualError(t, s.Send(map[string]any{"data": "x"}), "client closed the stream")
@@ -794,7 +796,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		rec := newStreamRecorder()
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
 			var err error
-			stream, err = res.Stream()
+			stream, err = res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 		})}.serve(t, rec)
 
@@ -803,13 +805,13 @@ func TestHandler_ScriptedStream(t *testing.T) {
 	})
 
 	t.Run("stream cannot be started after the handlers returned", func(t *testing.T) {
-		var late func() (common.HttpStream, error)
+		var late func(common.HttpStreamOptions) (common.HttpStream, error)
 		rec := newStreamRecorder()
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
 			late = res.Stream
 		})}.serve(t, rec)
 
-		_, err := late()
+		_, err := late(common.HttpStreamOptions{})
 		require.EqualError(t, err, "client closed the stream")
 	})
 
@@ -817,7 +819,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		rec := newStreamRecorder()
 		var wg sync.WaitGroup
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
-			s, err := res.Stream()
+			s, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			wg.Add(1)
 			go func() {
@@ -841,7 +843,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		rec := newStreamRecorder()
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
 			res.Headers["X-Foo"] = "bar"
-			_, err := res.Stream()
+			_, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			res.Rebuild(http.StatusCreated, "")
 			require.Equal(t, http.StatusOK, res.StatusCode)
@@ -856,7 +858,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		hook := test.NewGlobal()
 		rec := newStreamRecorder()
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
-			_, err := res.Stream()
+			_, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			res.StatusCode = http.StatusCreated
 			res.Headers["X-Late"] = "yes"
@@ -873,7 +875,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		logrus.SetOutput(io.Discard)
 		hook := test.NewGlobal()
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
-			_, err := res.Stream()
+			_, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 		})}.serve(t, newStreamRecorder())
 		require.Empty(t, warnings(hook))
@@ -883,7 +885,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		var before, after bool
 		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
 			before = res.Streaming
-			_, _ = res.Stream()
+			_, _ = res.Stream(common.HttpStreamOptions{})
 			after = res.Streaming
 		})}.serve(t, newStreamRecorder())
 		require.False(t, before)
@@ -938,7 +940,7 @@ func TestHandler_Stream_ContentSchema(t *testing.T) {
 		rec := newStreamRecorder()
 		streamTest{config: streamConfig("3.2", "text/event-stream", openapitest.WithItemSchema(itemSchema)),
 			handler: func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
-				s, err := res.Stream()
+				s, err := res.Stream(common.HttpStreamOptions{})
 				require.NoError(t, err)
 				require.NoError(t, s.Send(map[string]any{"data": map[string]any{"content": "Hi"}}))
 				err = s.Send(map[string]any{"data": map[string]any{"foo": "bar"}})
@@ -994,7 +996,7 @@ func TestHandler_ScriptedStream_HandlerStillRunning(t *testing.T) {
 			examples(map[string]any{"data": "generated"}),
 		),
 		handler: func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
-			_, err := res.Stream()
+			_, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			wg.Add(1)
 			go func() {
@@ -1016,4 +1018,429 @@ func TestHandler_ScriptedStream_HandlerStillRunning(t *testing.T) {
 	wg.Wait()
 
 	require.Equal(t, http.StatusOK, rec.status)
+}
+
+// feedTest opens a feed: ServeHTTP of a feed blocks until the feed is closed, so it runs in its own goroutine.
+type feedTest struct {
+	config   *openapi.Config
+	registry *openapi.FeedRegistry
+	// handler runs as the event handler of the request, it must call res.Stream
+	handler func(res *common.HttpEventResponse) []*common.Action
+	// target is the URL of the request, default http://localhost/chat
+	target string
+	// servicePath is the base path of the server, default none
+	servicePath string
+	// index is the search index of the event store, default none
+	index search.Index
+}
+
+// countingIndex counts how often a document is added to the index: once for every push and every update.
+type countingIndex struct{ adds atomic.Int32 }
+
+func (i *countingIndex) Add(string, any) { i.adds.Add(1) }
+func (i *countingIndex) Delete(string)   {}
+
+type openFeed struct {
+	rec    *streamRecorder
+	cancel context.CancelFunc
+	// done is closed when ServeHTTP returned
+	done chan struct{}
+	sm   *events.StoreManager
+}
+
+// open starts the request and returns once the event handler has returned.
+func (ft feedTest) open(t *testing.T) *openFeed {
+	t.Helper()
+	logrus.SetOutput(io.Discard)
+	var idx search.Index = &index{}
+	if ft.index != nil {
+		idx = ft.index
+	}
+	sm := events.NewStoreManager(idx)
+	sm.SetStore(1, events.NewTraits().WithNamespace("http"))
+	ran := make(chan struct{})
+	h := openapi.NewHandler(ft.config, ft.eventHandler(ran), sm, ft.registry)
+
+	target := ft.target
+	if target == "" {
+		target = "http://localhost/chat"
+	}
+	// the HTTP server stores the start of the request, the duration is measured from it
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), "time", time.Now()))
+	if ft.servicePath != "" {
+		ctx = context.WithValue(ctx, "servicePath", ft.servicePath)
+	}
+	r := httptest.NewRequest("GET", target, nil).WithContext(ctx)
+	f := &openFeed{rec: newStreamRecorder(), cancel: cancel, done: make(chan struct{}), sm: sm}
+	t.Cleanup(cancel)
+	go func() {
+		defer close(f.done)
+		h.ServeHTTP(f.rec, r)
+	}()
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "event handler was not called")
+	}
+	return f
+}
+
+// eventHandler closes ran when the handler has returned, so open and the test see what it did.
+func (ft feedTest) eventHandler(ran chan struct{}) enginetest.HttpEventHandlerFunc {
+	return func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+		defer close(ran)
+		return ft.handler(res)
+	}
+}
+
+func (f *openFeed) requireOpenFor(t *testing.T, d time.Duration) {
+	t.Helper()
+	select {
+	case <-f.done:
+		require.Fail(t, "feed was closed")
+	case <-time.After(d):
+	}
+}
+
+func (f *openFeed) requireClosed(t *testing.T) {
+	t.Helper()
+	select {
+	case <-f.done:
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "feed was not closed")
+	}
+}
+
+// openLog returns the log from the event store while the feed is open.
+func (f *openFeed) openLog(t *testing.T) *openapi.HttpLog {
+	t.Helper()
+	logs := f.sm.GetEvents(events.NewTraits().WithNamespace("http"))
+	require.Len(t, logs, 1)
+	return logs[0].Data.(*openapi.HttpLog)
+}
+
+func (f *openFeed) log(t *testing.T) *openapi.HttpLog {
+	t.Helper()
+	f.requireClosed(t)
+	logs := f.sm.GetEvents(events.NewTraits().WithNamespace("http"))
+	require.Len(t, logs, 1)
+	return logs[0].Data.(*openapi.HttpLog)
+}
+
+func TestHandler_Feed(t *testing.T) {
+	cfg := func() *openapi.Config {
+		return streamConfig("3.2", "text/event-stream",
+			openapitest.WithItemSchema(eventSchema()),
+			examples(map[string]any{"data": "generated"}),
+		)
+	}
+	push := func(t *testing.T, reg *openapi.FeedRegistry, cfg *openapi.Config, data string) int {
+		t.Helper()
+		count, err := reg.Send(cfg, "/chat", map[string]any{"data": data})
+		require.NoError(t, err)
+		return count
+	}
+	keepOpen := func(res *common.HttpEventResponse) common.HttpStream {
+		s, err := res.Stream(common.HttpStreamOptions{KeepOpen: true})
+		if err != nil {
+			panic(err)
+		}
+		return s
+	}
+
+	t.Run("stays open after the handler returned and receives pushed items", func(t *testing.T) {
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		f := feedTest{config: c, registry: reg, handler: func(res *common.HttpEventResponse) []*common.Action {
+			require.NoError(t, keepOpen(res).Send(map[string]any{"data": "hello"}))
+			return nil
+		}}.open(t)
+
+		f.requireOpenFor(t, 100*time.Millisecond)
+		require.Equal(t, 1, push(t, reg, c, "pushed"))
+		require.Equal(t, []string{"data: hello\n\n", "data: pushed\n\n"}, f.rec.chunks())
+	})
+
+	t.Run("send in the handler already reaches the feed", func(t *testing.T) {
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		var count int
+		feedTest{config: c, registry: reg, handler: func(res *common.HttpEventResponse) []*common.Action {
+			keepOpen(res)
+			count = push(t, reg, c, "self")
+			return nil
+		}}.open(t).cancel()
+
+		require.Equal(t, 1, count)
+	})
+
+	t.Run("closes when the client goes away and is removed from the registry", func(t *testing.T) {
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		f := feedTest{config: c, registry: reg, handler: func(res *common.HttpEventResponse) []*common.Action {
+			keepOpen(res)
+			return nil
+		}}.open(t)
+		f.requireOpenFor(t, 50*time.Millisecond)
+
+		f.cancel()
+		f.requireClosed(t)
+		require.Equal(t, 0, push(t, reg, c, "late"))
+		require.Empty(t, f.rec.chunks())
+	})
+
+	t.Run("duration is set when the feed closes", func(t *testing.T) {
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		f := feedTest{config: c, registry: reg, handler: func(res *common.HttpEventResponse) []*common.Action {
+			keepOpen(res)
+			return nil
+		}}.open(t)
+		time.Sleep(100 * time.Millisecond)
+		f.cancel()
+
+		require.GreaterOrEqual(t, f.log(t).Duration, int64(90))
+	})
+
+	t.Run("without keepOpen the stream ends with the handler", func(t *testing.T) {
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		f := feedTest{config: c, registry: reg, handler: func(res *common.HttpEventResponse) []*common.Action {
+			s, err := res.Stream(common.HttpStreamOptions{})
+			require.NoError(t, err)
+			require.NoError(t, s.Send(map[string]any{"data": "one"}))
+			return nil
+		}}.open(t)
+
+		f.requireClosed(t)
+		require.Equal(t, 0, push(t, reg, c, "late"))
+	})
+
+	t.Run("content type that does not support streaming", func(t *testing.T) {
+		c, reg := streamConfig("3.2", "application/json", openapitest.WithSchema(schematest.New("string"))), openapi.NewFeedRegistry()
+		var err error
+		feedTest{config: c, registry: reg, handler: func(res *common.HttpEventResponse) []*common.Action {
+			_, err = res.Stream(common.HttpStreamOptions{KeepOpen: true})
+			return nil
+		}}.open(t).requireClosed(t)
+
+		require.EqualError(t, err, "response content type application/json does not support streaming")
+	})
+
+	t.Run("a later call with keepOpen turns a finite stream into a feed", func(t *testing.T) {
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		var s1, s2 common.HttpStream
+		f := feedTest{config: c, registry: reg, handler: func(res *common.HttpEventResponse) []*common.Action {
+			s1, _ = res.Stream(common.HttpStreamOptions{})
+			s2 = keepOpen(res)
+			return nil
+		}}.open(t)
+
+		f.requireOpenFor(t, 100*time.Millisecond)
+		require.Same(t, s1, s2)
+		require.Equal(t, 1, push(t, reg, c, "pushed"))
+	})
+
+	t.Run("keepOpen false does not turn a feed back", func(t *testing.T) {
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		f := feedTest{config: c, registry: reg, handler: func(res *common.HttpEventResponse) []*common.Action {
+			keepOpen(res)
+			_, err := res.Stream(common.HttpStreamOptions{KeepOpen: false})
+			require.NoError(t, err)
+			return nil
+		}}.open(t)
+
+		f.requireOpenFor(t, 100*time.Millisecond)
+		require.Equal(t, 1, push(t, reg, c, "pushed"))
+	})
+
+	t.Run("a failed handler leaves the feed open", func(t *testing.T) {
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		f := feedTest{config: c, registry: reg, handler: func(res *common.HttpEventResponse) []*common.Action {
+			keepOpen(res)
+			return []*common.Action{{Error: &common.Error{Message: "boom"}}}
+		}}.open(t)
+
+		f.requireOpenFor(t, 100*time.Millisecond)
+		require.Equal(t, 1, push(t, reg, c, "pushed"))
+	})
+
+	t.Run("query and server base path are not part of the feed path", func(t *testing.T) {
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		feedTest{
+			config: c, registry: reg,
+			target:      "http://localhost/api/v1/chat/?topic=a",
+			servicePath: "/api/v1",
+			handler: func(res *common.HttpEventResponse) []*common.Action {
+				keepOpen(res)
+				return nil
+			}}.open(t).requireOpenFor(t, 50*time.Millisecond)
+
+		require.Equal(t, 1, push(t, reg, c, "pushed"))
+	})
+
+	t.Run("an idle feed is not affected by the write timeout", func(t *testing.T) {
+		restore := openapi.SetStreamWriteTimeout(50 * time.Millisecond)
+		defer restore()
+		c, reg := cfg(), openapi.NewFeedRegistry()
+		h := openapi.NewHandler(c, enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+			keepOpen(res)
+			return nil
+		}), events.NewStoreManager(&index{}), reg)
+		served := make(chan struct{})
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer close(served)
+			require.Nil(t, h.ServeHTTP(w, r))
+		}))
+		defer srv.Close()
+
+		res, err := http.Get(srv.URL + "/chat")
+		require.NoError(t, err)
+		defer res.Body.Close()
+		time.Sleep(200 * time.Millisecond)
+
+		require.Equal(t, 1, push(t, reg, c, "after idle"))
+		buf := make([]byte, len("data: after idle\n\n"))
+		_, err = io.ReadFull(res.Body, buf)
+		require.NoError(t, err)
+		require.Equal(t, "data: after idle\n\n", string(buf))
+
+		// like HttpServer.Stop: closing the server cancels the request contexts
+		require.NoError(t, srv.Config.Close())
+		select {
+		case <-served:
+		case <-time.After(5 * time.Second):
+			require.Fail(t, "feed is still open after the server was closed")
+		}
+	})
+}
+
+func TestHandler_Feed_Log(t *testing.T) {
+	cfg := func() *openapi.Config {
+		return streamConfig("3.2", "text/event-stream",
+			openapitest.WithItemSchema(eventSchema()),
+			examples(map[string]any{"data": "generated"}),
+		)
+	}
+	open := func(t *testing.T, idx *countingIndex, c *openapi.Config, reg *openapi.FeedRegistry) *openFeed {
+		return feedTest{config: c, registry: reg, index: idx, handler: func(res *common.HttpEventResponse) []*common.Action {
+			s, err := res.Stream(common.HttpStreamOptions{KeepOpen: true})
+			require.NoError(t, err)
+			require.NoError(t, s.Send(map[string]any{"data": "hello"}))
+			return nil
+		}}.open(t)
+	}
+
+	t.Run("the entry exists while the feed is open", func(t *testing.T) {
+		c := cfg()
+		f := open(t, &countingIndex{}, c, openapi.NewFeedRegistry())
+
+		l := f.openLog(t).Snapshot()
+		require.True(t, l.Open)
+		require.Equal(t, int64(0), l.Duration)
+		require.Equal(t, http.StatusOK, l.Response.StatusCode)
+		require.Equal(t, "text/event-stream", l.Response.Headers["Content-Type"])
+		require.Equal(t, "no-cache", l.Response.Headers["Cache-Control"])
+		require.Len(t, l.Response.Events, 1)
+		require.Equal(t, "hello", l.Response.Events[0].Data)
+	})
+
+	t.Run("the entry is marked as open in JSON", func(t *testing.T) {
+		f := open(t, &countingIndex{}, cfg(), openapi.NewFeedRegistry())
+
+		b, err := json.Marshal(f.openLog(t).Snapshot())
+		require.NoError(t, err)
+		require.Contains(t, string(b), `"open":true`)
+	})
+
+	t.Run("pushed items are added to the entry and to the index", func(t *testing.T) {
+		c, reg, idx := cfg(), openapi.NewFeedRegistry(), &countingIndex{}
+		f := open(t, idx, c, reg)
+		// published once, updated for the item of the handler
+		require.Equal(t, int32(2), idx.adds.Load())
+
+		_, err := reg.Send(c, "/chat", map[string]any{"data": "pushed"})
+		require.NoError(t, err)
+
+		l := f.openLog(t).Snapshot()
+		require.Len(t, l.Response.Events, 2)
+		require.Equal(t, "pushed", l.Response.Events[1].Data)
+		require.Equal(t, "data: hello\n\ndata: pushed\n\n", l.Response.Body)
+		require.Equal(t, len(l.Response.Body), l.Response.Size)
+		require.Equal(t, int32(3), idx.adds.Load())
+	})
+
+	t.Run("the feed is published once", func(t *testing.T) {
+		f := open(t, &countingIndex{}, cfg(), openapi.NewFeedRegistry())
+		f.cancel()
+		f.requireClosed(t)
+
+		require.Len(t, f.sm.GetEvents(events.NewTraits().WithNamespace("http")), 1)
+	})
+
+	t.Run("duration is set and open is cleared when the feed closes", func(t *testing.T) {
+		idx := &countingIndex{}
+		f := open(t, idx, cfg(), openapi.NewFeedRegistry())
+		time.Sleep(100 * time.Millisecond)
+		before := idx.adds.Load()
+		f.cancel()
+		l := f.log(t).Snapshot()
+
+		require.False(t, l.Open)
+		require.GreaterOrEqual(t, l.Duration, int64(90))
+		b, err := json.Marshal(l)
+		require.NoError(t, err)
+		require.NotContains(t, string(b), `"open"`)
+		require.Equal(t, before+1, idx.adds.Load(), "closing updates the index")
+	})
+
+	t.Run("actions of the handler are shown while the feed is open", func(t *testing.T) {
+		idx := &countingIndex{}
+		f := feedTest{config: cfg(), registry: openapi.NewFeedRegistry(), index: idx, handler: func(res *common.HttpEventResponse) []*common.Action {
+			_, err := res.Stream(common.HttpStreamOptions{KeepOpen: true})
+			require.NoError(t, err)
+			return []*common.Action{{Error: &common.Error{Message: "boom"}}}
+		}}.open(t)
+
+		// the event handler returned, ServeHTTP sets the actions right after and updates the index
+		require.Eventually(t, func() bool { return idx.adds.Load() == 2 }, 2*time.Second, 5*time.Millisecond)
+		require.Eventually(t, func() bool {
+			return len(f.openLog(t).Snapshot().Actions) == 1
+		}, 2*time.Second, 5*time.Millisecond)
+		require.Equal(t, "boom", f.openLog(t).Snapshot().Actions[0].Error.Message)
+		f.requireOpenFor(t, 50*time.Millisecond)
+	})
+
+	t.Run("a later send of the retained stream reaches the client and the log", func(t *testing.T) {
+		retained := make(chan common.HttpStream, 1)
+		f := feedTest{config: cfg(), registry: openapi.NewFeedRegistry(), handler: func(res *common.HttpEventResponse) []*common.Action {
+			s, err := res.Stream(common.HttpStreamOptions{KeepOpen: true})
+			require.NoError(t, err)
+			retained <- s
+			return nil
+		}}.open(t)
+
+		require.NoError(t, (<-retained).Send(map[string]any{"data": "later"}))
+
+		require.Contains(t, f.rec.body(), "data: later")
+		l := f.openLog(t).Snapshot()
+		require.Len(t, l.Response.Events, 1)
+		require.Equal(t, "later", l.Response.Events[0].Data)
+	})
+
+	t.Run("a request that is not a feed is published once when it ends", func(t *testing.T) {
+		logrus.SetOutput(io.Discard)
+		idx := &countingIndex{}
+		sm := events.NewStoreManager(idx)
+		sm.SetStore(1, events.NewTraits().WithNamespace("http"))
+		h := openapi.NewHandler(cfg(), enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+			s, err := res.Stream(common.HttpStreamOptions{})
+			require.NoError(t, err)
+			require.NoError(t, s.Send(map[string]any{"data": "one"}))
+			return nil
+		}), sm)
+
+		require.Nil(t, h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "http://localhost/chat", nil)))
+
+		logs := sm.GetEvents(events.NewTraits().WithNamespace("http"))
+		require.Len(t, logs, 1)
+		require.False(t, logs[0].Data.(*openapi.HttpLog).Open)
+		require.Len(t, logs[0].Data.(*openapi.HttpLog).Response.Events, 1)
+		require.Equal(t, int32(1), idx.adds.Load())
+	})
 }

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"mokapi/providers/openapi"
+	"mokapi/providers/openapi/openapitest"
 	"mokapi/runtime/events"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -123,4 +125,73 @@ func TestLog(t *testing.T) {
 			tc.test(t)
 		})
 	}
+}
+
+// openFeedLog opens a feed and returns it together with its HTTP log from the event store.
+func openFeedLog(t *testing.T) (*openapitest.Feed, *openapi.HttpLog) {
+	t.Helper()
+	sm := events.NewStoreManager(&index{})
+	sm.SetStore(1, events.NewTraits().WithNamespace("http"))
+	feed := openapitest.OpenFeed(t, sm)
+	logs := sm.GetEvents(events.NewTraits().WithNamespace("http"))
+	require.Len(t, logs, 1)
+	return feed, logs[0].Data.(*openapi.HttpLog)
+}
+
+func TestHttpLog_Snapshot(t *testing.T) {
+	t.Run("is not changed by events that are sent later", func(t *testing.T) {
+		feed, l := openFeedLog(t)
+		feed.Send("one")
+
+		snapshot := l.Snapshot()
+		feed.Send("two")
+
+		require.Len(t, snapshot.Response.Events, 1)
+		require.Len(t, l.Snapshot().Response.Events, 2)
+	})
+
+	t.Run("can be changed without changing the log", func(t *testing.T) {
+		feed, l := openFeedLog(t)
+		feed.Send("one")
+
+		snapshot := l.Snapshot()
+		snapshot.Response.Events = nil
+		snapshot.Response.Headers["X-Foo"] = "bar"
+
+		require.Len(t, l.Snapshot().Response.Events, 1)
+		require.NotContains(t, l.Snapshot().Response.Headers, "X-Foo")
+	})
+}
+
+// A feed writes to its log after the log was published, readers must not race with it.
+func TestHttpLog_ReadWhileFeedWrites(t *testing.T) {
+	feed, l := openFeedLog(t)
+
+	// the feed keeps writing until the reader is done
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				feed.Send("item")
+			}
+		}
+	}()
+
+	seen := 0
+	for i := 0; i < 200; i++ {
+		snapshot := l.Snapshot()
+		require.GreaterOrEqual(t, len(snapshot.Response.Events), seen)
+		seen = len(snapshot.Response.Events)
+		_, err := json.Marshal(snapshot)
+		require.NoError(t, err)
+		l.IndexFields()
+	}
+	close(stop)
+	wg.Wait()
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"maps"
 	"mokapi/engine/common"
 	"mokapi/lib"
@@ -35,14 +36,22 @@ type operationHandler struct {
 type responseHandler struct {
 	config       *Config
 	eventEmitter common.HttpEventEmitter
+	feeds        *FeedRegistry
 }
 
-func NewHandler(config *Config, eventEmitter common.HttpEventEmitter, eh events.Handler) Handler {
+// NewHandler returns the handler of an API. Its feeds are registered in the first registry
+// of feeds; without one, the handler keeps its own.
+func NewHandler(config *Config, eventEmitter common.HttpEventEmitter, eh events.Handler, feeds ...*FeedRegistry) Handler {
+	registry := NewFeedRegistry()
+	if len(feeds) > 0 {
+		registry = feeds[0]
+	}
 	return &operationHandler{
 		config: config,
 		next: &responseHandler{
 			config:       config,
 			eventEmitter: eventEmitter,
+			feeds:        registry,
 		},
 		eh: eh,
 	}
@@ -56,16 +65,14 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	logHttp, ok := LogEventFromContext(r.Context())
 	if logHttp != nil {
 		defer func() {
-			i := r.Context().Value("time")
-			if i != nil {
-				t := i.(time.Time)
-				logHttp.Duration = time.Now().Sub(t).Milliseconds()
-			}
-			for k, v := range rw.Header() {
-				if _, ok := logHttp.Response.Headers[k]; !ok {
-					logHttp.Response.Headers[k] = strings.Join(v, ",")
+			logHttp.modify(func() {
+				if t, ok := r.Context().Value("time").(time.Time); ok {
+					logHttp.Duration = time.Since(t).Milliseconds()
 				}
-			}
+				logHttp.Open = false
+				logHttp.Response.addMissingHeaders(rw.Header())
+			})
+			logHttp.republish()
 		}()
 	}
 
@@ -150,10 +157,15 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 
 	actions := h.eventEmitter.EmitHttp(request, response)
 	if logHttp != nil {
-		logHttp.Actions = actions
+		logHttp.modify(func() { logHttp.Actions = actions })
+		if len(actions) > 0 {
+			// a feed is already published when its handler returns
+			logHttp.republish()
+		}
 	}
 
 	if scripted.finish(response, actions) {
+		scripted.holdOpen(r.Context(), h.feeds)
 		return
 	}
 
@@ -248,29 +260,31 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 // setResponseStream lets a handler take over the stream with response.stream(): it commits
 // status code and headers and returns the stream. Further calls return the same stream.
 func (h *responseHandler) setResponseStream(response *common.HttpEventResponse, scripted *scriptedStream, rw http.ResponseWriter, r *http.Request, op *Operation, status int, res *Response, logHttp *HttpLog) {
-	response.Stream = func() (common.HttpStream, error) {
+	response.Stream = func(opts common.HttpStreamOptions) (common.HttpStream, error) {
 		scripted.mu.Lock()
 		defer scripted.mu.Unlock()
-		if scripted.stream != nil {
-			return scripted.stream, nil
-		}
-		if scripted.finished {
-			// the handler returned already, the response is complete
-			return nil, errStreamClosed
-		}
+		if scripted.stream == nil {
+			if scripted.finished {
+				// the handler returned already, the response is complete
+				return nil, errStreamClosed
+			}
 
-		_, contentType, mediaType, err := h.resolveEmittedResponse(rw, r, op, status, res, response)
-		if err != nil {
-			return nil, err
-		}
-		if !contentType.IsStreaming() {
-			return nil, newNotStreamingError(contentType)
-		}
+			_, contentType, mediaType, err := h.resolveEmittedResponse(rw, r, op, status, res, response)
+			if err != nil {
+				return nil, err
+			}
+			if !contentType.IsStreaming() {
+				return nil, newNotStreamingError(contentType)
+			}
 
-		scripted.stream = startResponseStream(rw, r, logHttp, contentType, mediaType, response.StatusCode)
-		scripted.statusCode = response.StatusCode
-		scripted.headers = headersSnapshot(response.Headers)
-		response.Streaming = true
+			scripted.stream = startResponseStream(rw, r, logHttp, contentType, mediaType, response.StatusCode)
+			scripted.statusCode = response.StatusCode
+			scripted.headers = headersSnapshot(response.Headers)
+			response.Streaming = true
+		}
+		if opts.KeepOpen {
+			scripted.keepOpen(h.feeds, op.Path.Path, requestPath(r))
+		}
 		return scripted.stream, nil
 	}
 }
@@ -282,6 +296,34 @@ type scriptedStream struct {
 	stream     *responseStream
 	statusCode int
 	headers    string
+	// feed is set if the stream stays open after the handlers returned
+	feed *feed
+}
+
+// keepOpen registers the stream as a feed. A stream that was finished already cannot be
+// opened again, and a feed does not turn back into a finite stream. It must be called with the lock held.
+func (s *scriptedStream) keepOpen(feeds *FeedRegistry, route, path string) {
+	if s.feed == nil && !s.finished {
+		s.stream.log.publishOpen()
+		s.feed = feeds.add(route, path, s.stream)
+	}
+}
+
+// holdOpen blocks while the stream is a feed: until the client disconnects, the server stops or
+// the feed is closed, e.g. because its route is gone. Then it removes the feed and closes the stream.
+func (s *scriptedStream) holdOpen(ctx context.Context, feeds *FeedRegistry) {
+	s.mu.Lock()
+	f := s.feed
+	s.mu.Unlock()
+	if f == nil {
+		return
+	}
+	select {
+	case <-ctx.Done():
+	case <-f.done:
+	}
+	feeds.remove(f)
+	s.stream.Close()
 }
 
 // finish ends the stream after the last handler has run and reports whether there was one.
@@ -295,7 +337,9 @@ func (s *scriptedStream) finish(response *common.HttpEventResponse, actions []*c
 	if s.stream == nil {
 		return false
 	}
-	s.stream.Close()
+	if s.feed == nil {
+		s.stream.Close()
+	}
 	if slices.ContainsFunc(actions, func(a *common.Action) bool { return a.Error != nil }) {
 		return true
 	}
@@ -359,12 +403,7 @@ func (h *responseHandler) resolveEmittedResponse(rw http.ResponseWriter, r *http
 }
 
 func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *HttpError {
-	requestPath := trimTrailingSlash(r.URL.Path)
-
-	if servicePath, ok := r.Context().Value("servicePath").(string); ok {
-		requestPath = stripBasePath(requestPath, servicePath)
-	}
-	op, errOpResolve := findOperation(r.Method, requestPath, h.config.Paths)
+	op, errOpResolve := findOperation(r.Method, requestPath(r), h.config.Paths)
 	if op != nil {
 		var params Parameters
 		if op.Path != nil {
@@ -394,13 +433,9 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 			); err != nil {
 				log.Errorf("failed to log http event: %v", err)
 			} else {
-				defer func() {
-					l, _ := LogEventFromContext(ctx)
-					err = h.eh.Push(l, traits)
-					if err != nil {
-						log.Errorf("failed to log http event: %v", err)
-					}
-				}()
+				l, _ := LogEventFromContext(ctx)
+				l.publishTo(h.eh, traits)
+				defer l.publish()
 				r = r.WithContext(ctx)
 			}
 
@@ -518,6 +553,16 @@ func trimTrailingSlash(path string) string {
 	return path
 }
 
+// requestPath returns the path of the request relative to the base path of the server, as
+// the paths of the specification and the paths of feeds are written.
+func requestPath(r *http.Request) string {
+	path := trimTrailingSlash(r.URL.Path)
+	if servicePath, ok := r.Context().Value("servicePath").(string); ok {
+		path = stripBasePath(path, servicePath)
+	}
+	return path
+}
+
 // stripBasePath removes the base path of the matched server from the request path.
 func stripBasePath(requestPath, basePath string) string {
 	basePath = strings.TrimRight(basePath, "/")
@@ -536,36 +581,65 @@ func findOperation(method, requestPath string, paths *PathItems) (*Operation, er
 	var selectedOperation *Operation
 	var numParams int
 
-	if paths != nil {
-		for it := paths.Iter(); it.Next(); {
-			route := it.Key()
-			ref := it.Value()
-			if ref.Value == nil {
-				continue
-			}
+	for m := range matchingPaths(requestPath, paths) {
+		op := m.path.Operation(method)
+		if op == nil {
+			allowed := slices.Collect(maps.Keys(m.path.Operations()))
+			lastError = newMethodNotAllowedErrorf(allowed, "Method %s not defined for path %s", method, m.route)
+		}
 
-			origRoute := route
-			route = trimTrailingSlash(route)
-
-			params, err := extractPathParams(route, requestPath)
-			if err != nil {
-				continue
-			}
-			op := ref.Value.Operation(method)
-			if op == nil {
-				allowed := slices.Collect(maps.Keys(ref.Value.Operations()))
-				lastError = newMethodNotAllowedErrorf(allowed, "Method %s not defined for path %s", method, origRoute)
-			}
-
-			// Literal/static paths have higher priority than parameterized paths.
-			if selectedOperation == nil || numParams > len(params) {
-				selectedOperation = op
-				numParams = len(params)
-			}
+		// Literal/static paths have higher priority than parameterized paths.
+		if selectedOperation == nil || numParams > m.numParams {
+			selectedOperation = op
+			numParams = m.numParams
 		}
 	}
 
 	return selectedOperation, lastError
+}
+
+// pathMatch is a route of the API that matches a request path.
+type pathMatch struct {
+	// route is the key of the path in the API specification
+	route     string
+	path      *Path
+	numParams int
+}
+
+// matchingPaths lists the routes that match requestPath in the order of the specification.
+func matchingPaths(requestPath string, paths *PathItems) iter.Seq[pathMatch] {
+	return func(yield func(pathMatch) bool) {
+		if paths == nil {
+			return
+		}
+		for it := paths.Iter(); it.Next(); {
+			ref := it.Value()
+			if ref.Value == nil {
+				continue
+			}
+			params, err := extractPathParams(trimTrailingSlash(it.Key()), requestPath)
+			if err != nil {
+				continue
+			}
+			if !yield(pathMatch{route: it.Key(), path: ref.Value, numParams: len(params)}) {
+				return
+			}
+		}
+	}
+}
+
+// findPath returns the route that matches requestPath, ignoring the HTTP method. A route with
+// fewer parameters wins over one with more parameters.
+func findPath(requestPath string, paths *PathItems) (pathMatch, bool) {
+	var best pathMatch
+	found := false
+	for m := range matchingPaths(requestPath, paths) {
+		if !found || best.numParams > m.numParams {
+			best = m
+			found = true
+		}
+	}
+	return best, found
 }
 
 func extractPathParams(route, path string) (map[string]string, error) {

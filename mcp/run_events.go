@@ -137,12 +137,11 @@ func convertEvent(evt events.Event, withStreamEvents bool) any {
 	var item any
 	switch e := evt.Data.(type) {
 	case *openapi.HttpLog:
+		// the stored log is shared with the dashboard and an open feed still writes to it
+		e = e.Snapshot()
 		response := e.Response
 		if response != nil && !withStreamEvents {
-			// copy, the stored log is shared with the dashboard
-			withoutStreamEvents := *response
-			withoutStreamEvents.Events = nil
-			response = &withoutStreamEvents
+			response.Events = nil
 		}
 		httpEvent := &HttpEvent{
 			Event: Event{

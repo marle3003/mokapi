@@ -3,22 +3,34 @@ package openapi
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"mokapi/engine/common"
 	"mokapi/lib"
 	"mokapi/runtime/events"
 	"net/http"
 	"net/textproto"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode/utf8"
+
+	log "github.com/sirupsen/logrus"
 )
 
 const logKey = "http_log"
 const defaultBodyLimit = 1024 << 10
 
+// HttpLog is the log entry of an HTTP request. A request normally finishes before the entry is
+// published. The entry of an open feed is published while the feed still writes to it, so after
+// publishing it is changed with modify and read with Snapshot only.
 type HttpLog struct {
-	Request    *HttpRequestLog  `json:"request"`
-	Response   *HttpResponseLog `json:"response"`
-	Duration   int64            `json:"duration"`
+	Request  *HttpRequestLog  `json:"request"`
+	Response *HttpResponseLog `json:"response"`
+	// Duration is 0 while the feed is open
+	Duration int64 `json:"duration"`
+	// Open is true while a feed that was published at connect is open
+	Open       bool             `json:"open,omitempty"`
 	Deprecated bool             `json:"deprecated"`
 	Actions    []*common.Action `json:"actions"`
 	Api        string           `json:"api"`
@@ -28,6 +40,18 @@ type HttpLog struct {
 	Script string `json:"script,omitempty"`
 	// Error is why a webhook request failed after it was sent
 	Error string `json:"error,omitempty"`
+
+	mu        sync.RWMutex
+	publisher *logPublisher
+}
+
+// logPublisher pushes a log to the event store once and updates it there when it has changed
+// after that.
+type logPublisher struct {
+	eh        events.Handler
+	traits    events.Traits
+	once      sync.Once
+	published atomic.Bool
 }
 
 type HttpLogInfo struct {
@@ -132,6 +156,78 @@ func LogEventFromContext(ctx context.Context) (*HttpLog, bool) {
 	return l, ok
 }
 
+// modify changes the log under its write lock.
+func (l *HttpLog) modify(fn func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	fn()
+}
+
+// Snapshot returns a copy of the log that the caller can read and change without a lock, while
+// the log is still written to. The request is shared, it does not change after the request started.
+func (l *HttpLog) Snapshot() *HttpLog {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
+	s := &HttpLog{
+		Request:    l.Request,
+		Duration:   l.Duration,
+		Open:       l.Open,
+		Deprecated: l.Deprecated,
+		Actions:    l.Actions,
+		Api:        l.Api,
+		Path:       l.Path,
+		ClientIP:   l.ClientIP,
+		Script:     l.Script,
+		Error:      l.Error,
+	}
+	if l.Response != nil {
+		response := *l.Response
+		response.Headers = maps.Clone(l.Response.Headers)
+		// events are only appended, clipped so the copy never writes into the log's array
+		response.Events = slices.Clip(l.Response.Events)
+		s.Response = &response
+	}
+	return s
+}
+
+// publishTo sets where publish and republish send the log.
+func (l *HttpLog) publishTo(eh events.Handler, traits events.Traits) {
+	l.publisher = &logPublisher{eh: eh, traits: traits}
+}
+
+// publish pushes the log to the event store, only the first call does. A feed publishes
+// its log at connect, any other request when it ends.
+func (l *HttpLog) publish() {
+	if l == nil || l.publisher == nil {
+		return
+	}
+	l.publisher.once.Do(func() {
+		if err := l.publisher.eh.Push(l, l.publisher.traits); err != nil {
+			log.Errorf("failed to log http event: %v", err)
+		}
+		l.publisher.published.Store(true)
+	})
+}
+
+// republish makes the event store aware of changes after the log was published. It does nothing
+// for a log that was not published yet, which includes every request that is not a feed.
+func (l *HttpLog) republish() {
+	if l == nil || l.publisher == nil || !l.publisher.published.Load() {
+		return
+	}
+	l.publisher.eh.Update(l)
+}
+
+// publishOpen publishes the log of a feed that was just opened.
+func (l *HttpLog) publishOpen() {
+	if l == nil {
+		return
+	}
+	l.modify(func() { l.Open = true })
+	l.publish()
+}
+
 func (l *HttpLog) Title() string {
 	if l.Request == nil {
 		return ""
@@ -140,6 +236,7 @@ func (l *HttpLog) Title() string {
 }
 
 func (l *HttpLog) IndexFields() map[string]any {
+	l = l.Snapshot()
 	var req map[string]any
 	if l.Request != nil {
 		body := l.Request.Body
@@ -182,6 +279,15 @@ func (l *HttpLog) IndexFields() map[string]any {
 		m["statusCode"] = l.Response.StatusCode
 	}
 	return m
+}
+
+// addMissingHeaders adds the headers that are not in the log yet.
+func (r *HttpResponseLog) addMissingHeaders(headers http.Header) {
+	for k, v := range headers {
+		if _, ok := r.Headers[k]; !ok {
+			r.Headers[k] = strings.Join(v, ",")
+		}
+	}
 }
 
 func (l *HttpRequestLog) setParams(name string, params map[string]RequestParameterValue) {

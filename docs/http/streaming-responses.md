@@ -151,7 +151,8 @@ export default function() {
 ```
 
 Mokapi closes the stream when the handler returns or, for an `async` handler, when its Promise resolves. If
-several handlers match the request, the stream closes after the last one has finished.
+several handlers match the request, the stream closes after the last one has finished. To keep it open, see
+[Notification feeds](#notification-feeds).
 
 The handler works the same in an `on('http', ...)` handler, because both use the same `HttpResponse`.
 
@@ -260,12 +261,100 @@ its pending `await delay()`, Mokapi closes the stream with the items sent so far
 of the stream. The log shows `unable to execute event handler: event loop stopped`, see
 [delay()](/docs/javascript-api/mokapi/delay.md#script-reload).
 
+## Notification feeds
+
+A finite stream ends when the handler returns. Many APIs work differently: the client opens `GET /events` and
+stays connected, and the server sends an event whenever something happens, for example when an order is created.
+You mock this with `res.stream({ keepOpen: true })` and push the events with `send()` on the HTTP router.
+
+```javascript tab=script.js
+import { app, every } from 'mokapi'
+
+export default function() {
+    const http = app.api('Shop API').http()
+
+    // the feed: stays open after the handler returns
+    http.get('/users/{userId}/events', (req, res) => {
+        res.stream({ keepOpen: true }).send({ event: 'hello', data: { userId: req.path.userId } })
+    })
+
+    // push to the feed of one user from another request
+    http.post('/users/{userId}/orders', (req, res) => {
+        res.data = { id: 42 }
+        http.send(`/users/${req.path.userId}/events`, { event: 'order.created', data: { id: 42 } })
+    })
+
+    // push to all feeds of the route from a timer
+    every('30s', () => {
+        const count = http.route('/users/{userId}/events').send({ event: 'ping', data: {} })
+        console.log(`ping sent to ${count} feeds`)
+    })
+}
+```
+
+The feed handler works like `connect` for WebSocket. It can check the request, set the status code and headers
+and send a first event. It works in `on('http', ...)` handlers as well. After the handler returns (or its Promise
+resolves), the stream stays open. The handler can keep using its `stream` object, for example in `setTimeout`, as
+long as the script is loaded. If the content type doesn't support streaming, `res.stream({ keepOpen: true })`
+throws the same error as `res.stream()`.
+
+If you call `stream()` a second time, you get the same stream. `keepOpen: true` in a later call turns a finite
+stream into a feed. `keepOpen: false` doesn't turn a feed back into a finite stream.
+
+### Push with send()
+
+`send( path, item )` on [`HttpRouter`](/docs/javascript-api/mokapi/app/http-router.md#send) and
+`send( item )` on [`HttpRoute`](/docs/javascript-api/mokapi/app/http-route.md#send) write the item to the open
+feeds and return the number of feeds that received it. You can call them from any handler, from
+[`every()`](/docs/javascript-api/mokapi/every.md) or from another script. Without open feeds, `send()` returns `0`.
+
+The path decides which feeds receive the item:
+
+| Path                               | Reaches                                      |
+|------------------------------------|----------------------------------------------|
+| Template, `/users/{userId}/events` | All open feeds of that route                 |
+| Concrete, `/users/7/events`        | Only the feeds opened with exactly that path |
+
+A path without parameters, such as `/events`, means the same in both readings. Query parameters and the HTTP
+method of the feed don't matter. Paths are relative to the server base path, like the paths in the specification.
+For a server at `/api/v1`, use `send('/users/7/events')`, not `send('/api/v1/users/7/events')`.
+
+`send()` is synchronous. It returns after Mokapi wrote the item to all feeds and waits for slow clients, up to
+10 seconds per client. The script's event loop is blocked during that time.
+
+Mokapi validates and encodes the item for each feed against the media type and item schema of that feed, so one
+client can get SSE and another JSONL. If the item is invalid for any of the feeds, `send()` throws the same error
+as `stream.send()` and no feed receives the item.
+
+`send()` also throws if no route of the API matches the path (for example
+`no HTTP route matches /evnts in API 'Shop API'`) and, without an API scope, if routes of more than one API
+match. Use `app.api('Shop API').http()` to avoid the second case.
+
+### When a feed closes
+
+A feed closes when:
+
+- the client disconnects
+- Mokapi stops
+- a spec reload removes the route or the API of the feed. Feeds of other routes stay open.
+
+A script reload doesn't close a feed. The feed lives in Mokapi, not in the script, so `send()` of the reloaded
+script reaches it.
+
+If the feed handler throws an error after `keepOpen: true`, the feed stays open. Mokapi logs the error and shows
+it in the actions of the log entry. A client that disappears without closing the connection is noticed on the
+next write. Until then, `send()` counts it.
+
 ## HTTP log
 
 The log entry in the dashboard contains the text that Mokapi sent, for example the SSE events or the JSON lines,
 cut off at 1 MiB like other response bodies. The duration covers the whole stream. After a disconnect or an error
-the entry contains what was sent until then. Mokapi writes the entry when the stream has ended, so a stream that
-is still open doesn't show up yet.
+the entry contains what was sent until then. Mokapi writes the entry when the stream has ended, so a finite stream
+that is still open doesn't show up yet.
+
+The entry of a [notification feed](#notification-feeds) appears as soon as the client connects. Mokapi adds every
+pushed event to it while the feed is open. Instead of a duration, the dashboard shows `open` in the request list
+and on the request page. The duration is set when the feed closes.
 
 ### Events
 

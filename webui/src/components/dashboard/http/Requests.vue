@@ -44,7 +44,7 @@ const { paging, result, isLoading, events, paused, canPause, togglePause } = use
     http: { ...filters.value, webhook: false },
 }))
 
-const { format, duration } = usePrettyDates()
+const { format, requestDuration } = usePrettyDates()
 const { formatStatusCode } = usePrettyHttp()
 const { adaptiveTruncate } = usePrettyText()
 
@@ -149,7 +149,7 @@ const { selectedId, select, onRowClick, onLinkClick } = useLogSelection('request
                                 </td>
                                 <td class="text-center">{{ statusText(eventData(event)) }}</td>
                                 <td class="text-center">{{ format(event.time) }}</td>
-                                <td class="text-center">{{ duration(eventData(event).duration) }}</td>
+                                <td class="text-center">{{ requestDuration(eventData(event)) }}</td>
                             </tr>
                         </tbody>
                     </table>

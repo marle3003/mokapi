@@ -74,4 +74,12 @@ export default function() {
 }
 ```
 
-Mokapi closes the stream when the handler returns or its Promise resolves.
+## When the stream closes
+
+Mokapi closes the stream when the handler returns or its Promise resolves. If the handler opened the stream with
+[`response.stream({ keepOpen: true })`](/docs/javascript-api/mokapi/eventhandler/httpresponse.md#keep-the-stream-open),
+it stays open instead. It closes when the client disconnects, Mokapi stops, or a spec reload removes its route or
+API. A script reload doesn't close it. After it closed, `send()` throws `client closed the stream`.
+
+Push items to a stream that is still open from another handler with
+[`HttpRouter.send()`](/docs/javascript-api/mokapi/app/http-router.md#send).

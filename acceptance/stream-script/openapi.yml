@@ -20,6 +20,45 @@ paths:
                     type: string
                   data:
                     type: string
+  /users/{userId}/events:
+    get:
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: notification feed of a user
+          content:
+            text/event-stream:
+              itemSchema:
+                type: object
+                required: [data]
+                properties:
+                  event:
+                    type: string
+                  data:
+                    type: string
+  /users/{userId}/orders:
+    post:
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Number of feeds that were notified about the order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notified:
+                    type: integer
   /sim/ready:
     get:
       responses:

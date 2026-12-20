@@ -47,3 +47,31 @@ app.http().post("/chat", async (req, res) => {
     // @ts-expect-error
     stream.close();
 });
+
+app.http().post("/users/{userId}/orders", (req, res) => {
+    const notified: number = app.http().send("/users/7/events", { event: "order.created", data: "42" });
+    const scoped: number = app.api("title").http().send("/users/7/events", "text");
+    const routed: number = app.http().route("/users/{userId}/events").send({ event: "ping" });
+    // @ts-expect-error
+    app.http().send(123, {});
+    // @ts-expect-error
+    app.http().send("/users/7/events");
+    // @ts-expect-error
+    const s: string = app.http().send("/users/7/events", {});
+    // @ts-expect-error
+    app.http().route("/users/{userId}/events").send();
+    // @ts-expect-error
+    const r: string = app.http().route("/users/{userId}/events").send({});
+});
+
+app.http().get("/users/{userId}/events", (req, res) => {
+    res.stream({ keepOpen: true }).send({ event: "hello", data: "hi" });
+    res.stream({ keepOpen: false });
+    res.stream({});
+    // @ts-expect-error
+    res.stream({ keepOpen: "yes" });
+    // @ts-expect-error
+    res.stream("keepOpen");
+    // @ts-expect-error
+    res.stream({ keepOpne: true });
+});

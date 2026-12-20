@@ -1,6 +1,7 @@
 package runtime_test
 
 import (
+	"context"
 	"io"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
@@ -22,6 +23,7 @@ import (
 	"net/url"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
@@ -913,5 +915,140 @@ func TestHttpStore_Set(t *testing.T) {
 
 	t.Run("info without config has no snapshot", func(t *testing.T) {
 		require.Nil(t, runtime.NewHttpInfo(nil).Config())
+	})
+}
+
+func TestHttpInfo_Feeds(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	item := schematest.New("object",
+		schematest.WithProperty("data", schematest.New("string")),
+		schematest.WithRequired("data"),
+	)
+	newApi := func(paths ...string) *dynamic.Config {
+		opts := []openapitest.ConfigOptions{openapitest.WithInfo("feeds", "", "")}
+		for _, p := range paths {
+			opts = append(opts, openapitest.WithPath(p, openapitest.WithOperation(http.MethodGet,
+				openapitest.WithResponse(http.StatusOK, openapitest.WithContent("text/event-stream", openapitest.WithItemSchema(item))),
+			)))
+		}
+		// the same url, so adding it again is a reload
+		return newConfig(openapitest.NewConfig("3.2", opts...))
+	}
+	keepOpen := enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+		if _, err := res.Stream(common.HttpStreamOptions{KeepOpen: true}); err != nil {
+			panic(err)
+		}
+		return nil
+	})
+	// open connects a client to path, it returns once the feed is open
+	open := func(t *testing.T, app *runtime.App, path string) (closed <-chan struct{}) {
+		t.Helper()
+		info := app.Http.Get("feeds")
+		h := info.Handler(info.Config(), monitor.NewHttp(), keepOpen, app.Events)
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost"+path, nil).WithContext(ctx))
+		}()
+		require.Eventually(t, func() bool {
+			n, err := info.SendToFeeds(path, map[string]any{"data": "ping"})
+			return err == nil && n > 0
+		}, 5*time.Second, time.Millisecond)
+		return done
+	}
+	requireClosed := func(t *testing.T, closed <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-closed:
+		case <-time.After(5 * time.Second):
+			require.Fail(t, "feed was not closed")
+		}
+	}
+	requireOpen := func(t *testing.T, closed <-chan struct{}) {
+		t.Helper()
+		select {
+		case <-closed:
+			require.Fail(t, "feed was closed")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	send := func(t *testing.T, app *runtime.App, path string) int {
+		t.Helper()
+		n, err := app.Http.Get("feeds").SendToFeeds(path, map[string]any{"data": "pushed"})
+		require.NoError(t, err)
+		return n
+	}
+
+	t.Run("send reaches the feed", func(t *testing.T) {
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		app.Http.Add(newApi("/chat"))
+		open(t, app, "/chat")
+
+		require.Equal(t, 1, send(t, app, "/chat"))
+	})
+
+	t.Run("send to an unknown route", func(t *testing.T) {
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		app.Http.Add(newApi("/chat"))
+
+		_, err := app.Http.Get("feeds").SendToFeeds("/evnts", map[string]any{"data": "x"})
+
+		require.EqualError(t, err, "no HTTP route matches /evnts in API 'feeds'")
+	})
+
+	t.Run("a route that is removed by a reload closes its feeds, other routes stay open", func(t *testing.T) {
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		app.Http.Add(newApi("/chat", "/news"))
+		chat := open(t, app, "/chat")
+		news := open(t, app, "/news")
+
+		app.Http.Add(newApi("/news"))
+
+		requireClosed(t, chat)
+		requireOpen(t, news)
+		require.Equal(t, 1, send(t, app, "/news"))
+	})
+
+	t.Run("a reload that keeps the route keeps the feed", func(t *testing.T) {
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		app.Http.Add(newApi("/chat"))
+		chat := open(t, app, "/chat")
+
+		app.Http.Add(newApi("/chat", "/news"))
+
+		requireOpen(t, chat)
+		require.Equal(t, 1, send(t, app, "/chat"))
+	})
+
+	t.Run("removing the API closes all feeds", func(t *testing.T) {
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		cfg := newApi("/chat", "/news")
+		app.Http.Add(cfg)
+		chat := open(t, app, "/chat")
+		news := open(t, app, "/news")
+
+		app.Http.Remove(cfg)
+
+		requireClosed(t, chat)
+		requireClosed(t, news)
+	})
+
+	t.Run("removing one of two files closes the feeds of its routes only", func(t *testing.T) {
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		a, b := newApi("/chat"), newApi("/news")
+		a.Info.Url, _ = url.Parse("file:///a.yml")
+		b.Info.Url, _ = url.Parse("file:///b.yml")
+		app.Http.Add(a)
+		app.Http.Add(b)
+		chat := open(t, app, "/chat")
+		news := open(t, app, "/news")
+
+		app.Http.Remove(b)
+
+		requireClosed(t, news)
+		requireOpen(t, chat)
 	})
 }

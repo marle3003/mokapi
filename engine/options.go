@@ -50,6 +50,12 @@ func WithApp(app *runtime.App) Options {
 	}
 }
 
+func WithHttpFeedClient(client common.HttpFeedClient) Options {
+	return func(e *Engine) {
+		e.httpFeedClient = client
+	}
+}
+
 func WithWebsocketClient(client common.WebsocketClient) Options {
 	return func(e *Engine) {
 		e.websocketClient = client
