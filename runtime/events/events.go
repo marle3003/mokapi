@@ -79,6 +79,11 @@ func (m *StoreManager) Update(data EventData) {
 	m.m.Lock()
 	defer m.m.Unlock()
 
+	// Update runs for every item of a feed, skip the lookup when there is nothing to index
+	if m.index == nil {
+		return
+	}
+
 	for _, s := range m.stores {
 		if evt, ok := s.find(data); ok {
 			m.addToIndex(&evt)

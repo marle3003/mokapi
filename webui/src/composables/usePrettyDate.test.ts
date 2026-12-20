@@ -81,3 +81,19 @@ describe('formatLast', () => {
         expect(formatLastTitle(0)).toBeUndefined()
     })
 })
+
+describe('requestDuration', () => {
+    const { requestDuration } = usePrettyDates()
+
+    it('shows the duration of a finished request', () => {
+        expect(requestDuration({ duration: 305 } as HttpEventData)).toBe('305 [ms]')
+    })
+
+    it('shows open for a request whose feed is still open', () => {
+        expect(requestDuration({ duration: 0, open: true } as HttpEventData)).toBe('open')
+    })
+
+    it('shows the duration when open is false', () => {
+        expect(requestDuration({ duration: 12, open: false } as HttpEventData)).toBe('12 [ms]')
+    })
+})

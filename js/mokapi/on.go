@@ -288,16 +288,36 @@ func rebuild(vm *goja.Runtime, res *common.HttpEventResponse) goja.Value {
 // stream returns response.stream(): it commits status code and headers and returns an
 // HttpStream whose send() writes one item and flushes it.
 func stream(vm *goja.Runtime, res *common.HttpEventResponse) goja.Value {
-	return vm.ToValue(func() goja.Value {
+	return vm.ToValue(func(opts goja.Value) goja.Value {
 		if res.Stream == nil {
 			panic(vm.NewGoError(fmt.Errorf("response does not support streaming")))
 		}
-		s, err := res.Stream()
+		s, err := res.Stream(streamOptions(vm, opts))
 		if err != nil {
 			panic(vm.NewGoError(err))
 		}
 		return newHttpStream(vm, s)
 	})
+}
+
+// streamOptions reads the optional options object of response.stream().
+func streamOptions(vm *goja.Runtime, v goja.Value) common.HttpStreamOptions {
+	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+		return common.HttpStreamOptions{}
+	}
+	obj, ok := v.(*goja.Object)
+	if !ok {
+		panic(vm.NewTypeError("stream options must be an object"))
+	}
+	keepOpen := obj.Get("keepOpen")
+	if keepOpen == nil || goja.IsUndefined(keepOpen) {
+		return common.HttpStreamOptions{}
+	}
+	b, ok := keepOpen.Export().(bool)
+	if !ok {
+		panic(vm.NewTypeError("keepOpen must be a boolean"))
+	}
+	return common.HttpStreamOptions{KeepOpen: b}
 }
 
 func newHttpStream(vm *goja.Runtime, s common.HttpStream) goja.Value {

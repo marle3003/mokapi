@@ -44,6 +44,10 @@ export function usePrettyDates() {
         }
         return d.minutes() + ' [min]'
     }
+    // An open feed has no duration yet
+    function requestDuration(data: HttpEventData): string {
+        return data.open ? 'open' : duration(data.duration)
+    }
 
-    return {fromNow, format, formatShort, formatLast, formatLastTitle, duration}
+    return {fromNow, format, formatShort, formatLast, formatLastTitle, duration, requestDuration}
 }

@@ -11,7 +11,7 @@ const prop = defineProps({
     event: { type: Object as PropType<ServiceEvent>, required: true },
 })
 
-const {format, duration} = usePrettyDates()
+const {format, requestDuration} = usePrettyDates()
 const formatBytes = usePrettyBytes().format
 const {formatStatusCode, getClassByStatusCode} = usePrettyHttp()
 const eventData = computed(() => <HttpEventData>prop.event.data)
@@ -112,7 +112,7 @@ const apiRoute = computed(() => {
                 </div>
                 <div class="col-1">
                     <p class="label">Duration</p>
-                    <p>{{ duration(eventData.duration) }}</p>
+                    <p>{{ requestDuration(eventData) }}</p>
                 </div>
                 <div class="col-2" v-if="!isWebhook">
                     <p class="label">Client IP</p>

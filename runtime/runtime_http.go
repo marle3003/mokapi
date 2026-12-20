@@ -30,6 +30,8 @@ type HttpInfo struct {
 	configSnapshot[openapi.Config]
 	seenPaths    map[string]bool
 	seenWebhooks map[string]bool
+	// feeds lives as long as the API, so open feeds survive a reload of scripts and specs
+	feeds *openapi.FeedRegistry
 }
 
 type httpHandler struct {
@@ -66,6 +68,7 @@ func NewHttpInfo(cfg *openapi.Config) *HttpInfo {
 	hi := &HttpInfo{
 		seenPaths:    map[string]bool{},
 		seenWebhooks: map[string]bool{},
+		feeds:        openapi.NewFeedRegistry(),
 	}
 	hi.publish(cfg)
 	return hi
@@ -99,6 +102,7 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 		s.removeFromIndex(cfg)
 	}
 	hc.add(c, mergeHttpConfigs(s.reader))
+	hc.feeds.CloseUnlessIn(hc.Config())
 
 	if cfg.Paths != nil {
 		for it := cfg.Paths.Iter(); it.Next(); {
@@ -156,7 +160,10 @@ func (s *HttpStore) Remove(c *dynamic.Config) {
 		s.addToIndex(hc.Config())
 	}
 
-	if hc.Config() == nil {
+	if remaining := hc.Config(); remaining != nil {
+		hc.feeds.CloseUnlessIn(remaining)
+	} else {
+		hc.feeds.CloseAll()
 		delete(s.infos, name)
 		s.events.ResetStores(events.NewTraits().WithNamespace("http").WithName(name))
 	}
@@ -164,8 +171,18 @@ func (s *HttpStore) Remove(c *dynamic.Config) {
 
 // Handler serves requests with cfg, the snapshot the caller already holds.
 func (c *HttpInfo) Handler(cfg *openapi.Config, http *monitor.Http, emitter common.HttpEventEmitter, eh events.Handler) openapi.Handler {
-	h := openapi.NewHandler(cfg, emitter, eh)
+	h := openapi.NewHandler(cfg, emitter, eh, c.feeds)
 	return &httpHandler{http: http, next: h}
+}
+
+// SendToFeeds sends item to the open feeds of the API that path addresses and returns how many
+// received it, see openapi.FeedRegistry.Send.
+func (c *HttpInfo) SendToFeeds(path string, item any) (int, error) {
+	cfg := c.Config()
+	if cfg == nil {
+		return 0, fmt.Errorf("API has no configuration")
+	}
+	return c.feeds.Send(cfg, path, item)
 }
 
 // mergeHttpConfigs patches the OpenAPI files, ordered by file name, into a new config and adds

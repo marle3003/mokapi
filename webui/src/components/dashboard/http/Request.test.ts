@@ -97,6 +97,7 @@ describe('http Request response body', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   const chatStream = 'ff000001-0000-4000-8000-000000000001'
+  const openFeed = 'ff000004-0000-4000-8000-000000000004'
 
   it('shows the events of a streamed response and the raw body as second view', async () => {
     const { events } = await import('@/test-support/http-dashboard-api')
@@ -106,6 +107,15 @@ describe('http Request response body', () => {
     expect(response.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
     expect(response.findAll('table[aria-label="Events"] tbody tr')).toHaveLength(3)
     expect(response.text()).toContain('+102 ms')
+  })
+
+  it('shows open and the events so far for a feed that is still open', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === openFeed) as MockEvent)
+
+    expect(view.text()).toContain('open')
+    expect(view.text()).not.toContain('[ms]')
+    expect(view.get('section[aria-labelledby="response"]').findAll('table[aria-label="Events"] tbody tr')).toHaveLength(1)
   })
 
   it('shows the body of a response without events as before', async () => {

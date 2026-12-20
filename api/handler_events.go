@@ -86,7 +86,16 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	writeJsonBody(w, e)
+	writeJsonBody(w, withSnapshot(e))
+}
+
+// withSnapshot replaces the HTTP log of the event by a snapshot of it, because an open feed
+// still writes to the stored log.
+func withSnapshot(e events.Event) events.Event {
+	if l, ok := e.Data.(*openapi.HttpLog); ok {
+		e.Data = l.Snapshot()
+	}
+	return e
 }
 
 func paginate(page int, size int, len int) (int, int) {
@@ -107,6 +116,7 @@ func filterEvents(data []events.Event, q eventQuery) ([]events.Event, error) {
 	onlyWebhooks := slices.Contains(q.http["webhook"], "true")
 
 	for _, e := range data {
+		e = withSnapshot(e)
 		switch d := e.Data.(type) {
 		case *openapi.HttpLog:
 			isWebhook := e.Traits.Get("webhook") != ""

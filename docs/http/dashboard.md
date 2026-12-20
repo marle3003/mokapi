@@ -108,6 +108,9 @@ The request log lists the requests Mokapi handled for your API, newest first, wi
 status code, time and duration. The log shows the requests that Mokapi still keeps in memory.
 It contains incoming requests only, webhook calls are listed in [Webhooks](#webhooks).
 
+A [notification feed](/docs/http/streaming-responses.md#notification-feeds) that is still open shows `open`
+instead of a duration. Its events appear in the details while the feed is open.
+
 You find the log in these places:
 
 - the **Requests** sub tab of an API view

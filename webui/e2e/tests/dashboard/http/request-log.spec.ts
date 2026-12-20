@@ -298,6 +298,18 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toContainText(await log.cell(row, 'Time').innerText())
     })
 
+    test('a feed that is still open shows open instead of a duration in the list and in the panel', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto('/dashboard/http/log/Chat%20API')
+
+        const openFeed = log.row('ff000004-0000-4000-8000-000000000004')
+        await expect(log.cell(openFeed, 'Duration')).toHaveText('open')
+        await expect(log.cell(log.row('ff000001-0000-4000-8000-000000000001'), 'Duration')).toHaveText('305 [ms]')
+
+        await log.cell(openFeed, 'Time').click()
+        await expect(log.panel.element).toContainText('open')
+    })
+
     for (const theme of ['light', 'dark']) {
         test(`a selected row stands out from the card in the ${theme} theme`, async ({ page }) => {
             const { log } = useRequestLog(page)

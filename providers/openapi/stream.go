@@ -26,9 +26,11 @@ const (
 	// generatedItemCount and generatedItemInterval describe a stream without a script and without examples.
 	generatedItemCount    = 5
 	generatedItemInterval = 100 * time.Millisecond
-	// streamWriteTimeout limits how long a single item may take to reach the client.
-	streamWriteTimeout = 10 * time.Second
 )
+
+// streamWriteTimeout limits how long a single item may take to reach the client. The deadline is
+// set for every item, so an idle feed is not affected by it. It is a variable for tests only.
+var streamWriteTimeout = 10 * time.Second
 
 var errStreamClosed = errors.New("client closed the stream")
 
@@ -177,9 +179,9 @@ type responseStream struct {
 	ctx         context.Context
 	contentType media.ContentType
 	itemSchema  *schema.Schema
-	// logResponse receives the sent text, capped at defaultBodyLimit, the size of all sent bytes
-	// and the events that fit into the same limit; may be nil
-	logResponse *HttpResponseLog
+	// log receives status code, headers, the sent text (capped at defaultBodyLimit), the size of
+	// all sent bytes and the events that fit into the same limit; may be nil
+	log *HttpLog
 
 	mu     sync.Mutex
 	closed bool
@@ -201,9 +203,7 @@ func startResponseStream(rw http.ResponseWriter, r *http.Request, logHttp *HttpL
 		contentType: contentType,
 		itemSchema:  mediaType.StreamItemSchema(),
 	}
-	if logHttp != nil {
-		s.logResponse = logHttp.Response
-	}
+	s.log = logHttp
 	s.commit(statusCode)
 	return s
 }
@@ -219,16 +219,36 @@ func (s *responseStream) commit(status int) {
 	}
 	if status > 0 {
 		s.rw.WriteHeader(status)
-		if s.logResponse != nil {
-			s.logResponse.StatusCode = status
-		}
 	}
 	s.flush()
+	if s.log != nil {
+		s.log.modify(func() {
+			if status > 0 {
+				s.log.Response.StatusCode = status
+			}
+			s.log.Response.addMissingHeaders(s.rw.Header())
+		})
+	}
 }
 
 // Send writes one item to the client. Errors from the item itself (it does not match the
 // item schema) leave the stream open, all other errors mean the client is gone.
 func (s *responseStream) Send(item any) error {
+	b, event, err := s.prepare(item)
+	if err != nil {
+		return err
+	}
+	return s.write(b, event)
+}
+
+// prepare validates and encodes an item without writing it. It needs no lock, so a sender can
+// check an item for many streams before any of them receives it.
+func (s *responseStream) prepare(item any) ([]byte, HttpStreamEvent, error) {
+	return encodeStreamItem(s.contentType, item, s.itemSchema)
+}
+
+// write sends an item that prepare has encoded and adds it to the log.
+func (s *responseStream) write(b []byte, event HttpStreamEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -237,14 +257,9 @@ func (s *responseStream) Send(item any) error {
 		return errStreamClosed
 	}
 
-	b, event, err := encodeStreamItem(s.contentType, item, s.itemSchema)
-	if err != nil {
-		return err
-	}
-
 	// not every ResponseWriter supports deadlines, the stream then relies on the client's context
 	_ = s.ctrl.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
-	if _, err = s.rw.Write(b); err != nil {
+	if _, err := s.rw.Write(b); err != nil {
 		log.Debugf("write stream item failed: %v", err)
 		s.closed = true
 		s.clearWriteDeadline()
@@ -277,21 +292,26 @@ func (s *responseStream) flush() {
 	}
 }
 
-// logItem adds a sent item to the log. It must be called with the lock held.
+// logItem adds a sent item to the log and, if the log is published already, updates it in the
+// event store. It must be called with the lock held.
 func (s *responseStream) logItem(sent []byte, event HttpStreamEvent) {
-	if s.logResponse == nil {
+	if s.log == nil {
 		return
 	}
-	if !s.eventsFull && len(s.logResponse.Body)+len(sent) <= defaultBodyLimit {
-		event.Offset = time.Since(s.started).Milliseconds()
-		s.logResponse.Events = append(s.logResponse.Events, event)
-	} else {
-		s.eventsFull = true
-	}
-	s.logResponse.Size += len(sent)
-	if remaining := defaultBodyLimit - len(s.logResponse.Body); remaining > 0 {
-		s.logResponse.Body += truncate(string(sent), remaining)
-	}
+	s.log.modify(func() {
+		response := s.log.Response
+		if !s.eventsFull && len(response.Body)+len(sent) <= defaultBodyLimit {
+			event.Offset = time.Since(s.started).Milliseconds()
+			response.Events = append(response.Events, event)
+		} else {
+			s.eventsFull = true
+		}
+		response.Size += len(sent)
+		if remaining := defaultBodyLimit - len(response.Body); remaining > 0 {
+			response.Body += truncate(string(sent), remaining)
+		}
+	})
+	s.log.republish()
 }
 
 // sendAll writes the items at a fixed pace until the last one is sent or the stream is closed.

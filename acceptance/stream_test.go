@@ -8,6 +8,7 @@ import (
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -176,6 +177,56 @@ func (suite *StreamScriptSuite) TestScriptStreamIsLoggedWithEvents() {
 	}, logged.Data.Response.Events, 90*time.Millisecond)
 }
 
+// TestScriptPushesToOpenFeed verifies that a handler keeps a feed open with
+// res.stream({ keepOpen: true }), that another handler reaches it with http.send(), that the log
+// entry of the feed is listed as open and that send() reaches no feed once the client is gone.
+func (suite *StreamScriptSuite) TestScriptPushesToOpenFeed() {
+	const baseUrl = "http://localhost:18101"
+	const userId = "feed-user-1"
+
+	waitForScript(suite.T(), baseUrl)
+
+	req, err := http.NewRequest(http.MethodGet, baseUrl+"/users/"+userId+"/events", nil)
+	suite.Require().NoError(err)
+	req.Header.Set("Accept", "text/event-stream")
+	res, err := http.DefaultClient.Do(req)
+	suite.Require().NoError(err)
+	defer res.Body.Close()
+	suite.Require().Equal(http.StatusOK, res.StatusCode)
+
+	events, _, reader := readEvents(suite, res, 1)
+	suite.Equal("event: hello\ndata: "+userId+"\n", events[0])
+
+	suite.Equal(1, suite.postOrder(baseUrl, userId), "the open feed must be notified")
+	pushed, _, _ := readEventsFrom(suite, reader, 1)
+	suite.Equal("event: order.created\ndata: 42\n", pushed[0])
+
+	logged := suite.httpEvents("/users/{userId}/events")
+	suite.Require().NotEmpty(logged.Items)
+	suite.True(logged.Items[0].Data.Open, "the log entry must show the feed as open")
+
+	suite.Equal(0, suite.postOrder(baseUrl, "other-user"), "a feed of another user must not be notified")
+
+	_ = res.Body.Close()
+	try.WaitFor(suite.T(), func() bool {
+		return suite.postOrder(baseUrl, userId) == 0
+	})
+}
+
+// postOrder creates an order and returns the number of feeds that were notified about it.
+func (suite *StreamScriptSuite) postOrder(baseUrl, userId string) int {
+	suite.T().Helper()
+	res, err := http.Post(baseUrl+"/users/"+userId+"/orders", "application/json", nil)
+	suite.Require().NoError(err)
+	defer res.Body.Close()
+	suite.Require().Equal(http.StatusOK, res.StatusCode)
+	var body struct {
+		Notified int `json:"notified"`
+	}
+	suite.Require().NoError(json.NewDecoder(res.Body).Decode(&body))
+	return body.Notified
+}
+
 // loggedStreamEvent is one entry of response.events in the log entry of a streamed response.
 type loggedStreamEvent struct {
 	Offset int64  `json:"offset"`
@@ -187,6 +238,7 @@ type loggedStreamEvent struct {
 
 type loggedHttpEvent struct {
 	Data struct {
+		Open     bool `json:"open"`
 		Response struct {
 			Events []loggedStreamEvent `json:"events"`
 		} `json:"response"`
@@ -201,7 +253,7 @@ type loggedHttpEventPage struct {
 // httpEvents returns the HTTP events of an operation path from the dashboard REST API, newest first.
 func (suite *BaseSuite) httpEvents(path string) loggedHttpEventPage {
 	suite.T().Helper()
-	u := fmt.Sprintf("http://127.0.0.1:%d/api/events?traits[namespace]=http&traits[path]=%s", suite.cfg.Api.Port, path)
+	u := fmt.Sprintf("http://127.0.0.1:%d/api/events?traits[namespace]=http&traits[path]=%s", suite.cfg.Api.Port, url.QueryEscape(path))
 	res, err := http.Get(u)
 	suite.Require().NoError(err)
 	defer func() { _ = res.Body.Close() }()
@@ -239,7 +291,11 @@ func (suite *BaseSuite) assertLoggedEvents(exp []loggedStreamEvent, actual []log
 // readEvents reads n server-sent events, each ends with an empty line, and returns them with
 // the time they arrived and the reader for what follows.
 func readEvents(suite suite.TestingSuite, res *http.Response, n int) ([]string, []time.Time, *bufio.Reader) {
-	reader := bufio.NewReader(res.Body)
+	return readEventsFrom(suite, bufio.NewReader(res.Body), n)
+}
+
+// readEventsFrom is readEvents for a reader that already has read events of the same response.
+func readEventsFrom(suite suite.TestingSuite, reader *bufio.Reader, n int) ([]string, []time.Time, *bufio.Reader) {
 	var events []string
 	var arrivals []time.Time
 	for range n {

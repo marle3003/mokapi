@@ -29,8 +29,8 @@ const selectFirstRequest = (page: Page) => {
     const log = new HttpRequestLogModel(page)
     return log.cell(log.rows.first(), 'Time').click()
 }
-// 12 Books API, 6 Petstore and 3 streamed responses of the Chat API
-const httpRequestCount = 21
+// 12 Books API, 6 Petstore and 4 streamed responses of the Chat API
+const httpRequestCount = 22
 const requestRows = (page: Page) => page.getByRole('table', { name: 'Recent Requests' }).locator('tbody tr')
 const loadingSpinner = (page: Page) => page.locator('main').getByRole('status').filter({ hasText: 'Loading...' })
 const recentRequestsSpinner = (page: Page) => page.getByRole('region', { name: 'Recent Requests' }).getByRole('status').filter({ hasText: 'Loading...' })

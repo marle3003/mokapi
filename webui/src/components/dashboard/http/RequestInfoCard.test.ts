@@ -149,4 +149,15 @@ describe('RequestInfoCard', () => {
         expect(field(card, 'Error')).toBeUndefined()
         expect(text(field(card, 'Client IP'))).toBe('10.0.0.5')
     })
+
+    it('shows open instead of a duration while the feed is open', () => {
+        const event = petstoreEvent()
+        Object.assign(event.data, { duration: 0, open: true })
+
+        expect(text(field(mountCard(event).element, 'Duration')!)).toBe('open')
+    })
+
+    it('shows the duration of a finished request', () => {
+        expect(text(field(mountCard(petstoreEvent()).element, 'Duration')!)).toBe('12 [ms]')
+    })
 })

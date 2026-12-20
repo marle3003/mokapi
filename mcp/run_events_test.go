@@ -5,9 +5,11 @@ import (
 	"mokapi/mcp"
 	"mokapi/providers/asyncapi3/kafka/store"
 	"mokapi/providers/openapi"
+	"mokapi/providers/openapi/openapitest"
 	"mokapi/runtime"
 	"mokapi/runtime/events"
 	"mokapi/runtime/runtimetest"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -250,4 +252,34 @@ func TestEvents_StreamedResponse(t *testing.T) {
 		require.Nil(t, evt.Response)
 		require.Equal(t, 0, evt.StatusCode)
 	})
+}
+
+// A feed writes to its HTTP log after the log was published, the conversion reads a snapshot.
+func TestEvents_ReadWhileFeedWrites(t *testing.T) {
+	app := runtimetest.NewApp()
+	feed := openapitest.OpenFeed(t, app.Events)
+
+	// the feed keeps writing until the reader is done
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				feed.Send("item")
+			}
+		}
+	}()
+
+	for i := 0; i < 30; i++ {
+		r, err := mcp.NewService(app).GetRunResponse(context.Background(), mcp.RunInput{Code: "mokapi.getEvent(mokapi.getEvents()[0].id)"})
+		require.NoError(t, err)
+		require.IsType(t, &mcp.HttpEvent{}, r.Result)
+	}
+	close(stop)
+	wg.Wait()
 }

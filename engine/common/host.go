@@ -86,6 +86,7 @@ type Host interface {
 	MailClient() MailClient
 	HttpClient(HttpClientOptions) HttpClient
 	WebsocketClient() WebsocketClient
+	HttpFeedClient() HttpFeedClient
 
 	Name() string
 

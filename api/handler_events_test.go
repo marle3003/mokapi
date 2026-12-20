@@ -12,6 +12,7 @@ import (
 	"mokapi/providers/asyncapi3/websocket"
 	"mokapi/providers/directory"
 	"mokapi/providers/openapi"
+	"mokapi/providers/openapi/openapitest"
 	"mokapi/runtime"
 	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
@@ -19,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -984,4 +986,43 @@ func TestHandler_KafkaEvents(t *testing.T) {
 			tc.fn(t, h, app.Events)
 		})
 	}
+}
+
+// A feed writes to its HTTP log after the log was published, the handler reads a snapshot.
+func TestHandler_Events_ReadWhileFeedWrites(t *testing.T) {
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	feed := openapitest.OpenFeed(t, app.Events)
+	h := api.New(app, static.Api{})
+
+	// the feed keeps writing until the reader is done
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				feed.Send("item")
+			}
+		}
+	}()
+
+	get := func(url string) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, url, nil))
+		return rr
+	}
+	for i := 0; i < 30; i++ {
+		rr := get("http://foo.api/api/events?namespace=http&statusCode=200&method=GET")
+		require.Equal(t, 200, rr.Code)
+		var list struct{ Items []struct{ Id string } }
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &list))
+		require.Len(t, list.Items, 1)
+		require.Equal(t, 200, get("http://foo.api/api/events/"+list.Items[0].Id).Code)
+	}
+	close(stop)
+	wg.Wait()
 }

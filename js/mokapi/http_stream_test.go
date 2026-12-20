@@ -44,7 +44,7 @@ func (f *fakeStream) sent() []any {
 // streamingResponse is a response whose stream() works like the one of the OpenAPI handler.
 func streamingResponse(stream *fakeStream) *common.HttpEventResponse {
 	res := &common.HttpEventResponse{Headers: map[string]any{}, StatusCode: 200}
-	res.Stream = func() (common.HttpStream, error) {
+	res.Stream = func(common.HttpStreamOptions) (common.HttpStream, error) {
 		res.Streaming = true
 		return stream, nil
 	}
@@ -152,7 +152,7 @@ func TestHttpStream(t *testing.T) {
 					}
 				})`,
 			res: func(*fakeStream) *common.HttpEventResponse {
-				return &common.HttpEventResponse{Stream: func() (common.HttpStream, error) {
+				return &common.HttpEventResponse{Stream: func(common.HttpStreamOptions) (common.HttpStream, error) {
 					return nil, errors.New("response content type application/json does not support streaming")
 				}}
 			},
@@ -291,4 +291,48 @@ func newStreamLoop(t *testing.T) (*eventloop.EventLoop, *enginetest.Host) {
 	js.EnableInternal(vm, host, loop, &dynamic.Config{Info: dynamictest.NewConfigInfo()})
 	reg.Enable(vm)
 	return loop, host
+}
+
+func TestHttpStream_Options(t *testing.T) {
+	testcases := []struct {
+		name   string
+		call   string
+		opts   common.HttpStreamOptions
+		errMsg string
+	}{
+		{name: "no options", call: `res.stream()`},
+		{name: "empty options", call: `res.stream({})`},
+		{name: "keepOpen", call: `res.stream({ keepOpen: true })`, opts: common.HttpStreamOptions{KeepOpen: true}},
+		{name: "keepOpen false", call: `res.stream({ keepOpen: false })`},
+		{name: "null options", call: `res.stream(null)`},
+		{name: "options of wrong type", call: `res.stream('keepOpen')`, errMsg: "stream options must be an object"},
+		{name: "keepOpen of wrong type", call: `res.stream({ keepOpen: 'yes' })`, errMsg: "keepOpen must be a boolean"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			loop, host := newStreamLoop(t)
+			var runEvent common.EventHandlerFunc
+			host.OnHttpFunc = func(_ common.HttpFilter, do common.EventHandlerFunc, _ common.EventArgs) {
+				runEvent = do
+			}
+			_, err := evalOnLoop(loop, "const m = require('mokapi')\nm.on('http', (req, res) => {"+tc.call+"})")
+			r.NoError(t, err)
+
+			var got common.HttpStreamOptions
+			res := &common.HttpEventResponse{Stream: func(opts common.HttpStreamOptions) (common.HttpStream, error) {
+				got = opts
+				return &fakeStream{}, nil
+			}}
+			_, err = runEvent(&common.EventContext{Args: []any{&common.HttpEventRequest{}, res}})
+
+			if tc.errMsg != "" {
+				r.Error(t, err)
+				r.Contains(t, err.Error(), tc.errMsg)
+				return
+			}
+			r.NoError(t, err)
+			r.Equal(t, tc.opts, got)
+		})
+	}
 }
