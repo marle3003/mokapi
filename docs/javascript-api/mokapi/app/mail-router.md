@@ -258,7 +258,7 @@ The argument of `send()` and `sendAsync()`. It has the fields of
 | body                    | string       | Body of the mail                                                                    |
 | contentType (optional)  | string       | MIME type of the body. Without it, the mail has no content type                     |
 | encoding (optional)     | string       | Content transfer encoding of the body, e.g. `base64`                                |
-| attachments (optional)  | Attachment[] | Attachments. An attachment has `name`, `contentType` and `data` (`Uint8Array`)      |
+| attachments (optional)  | Attachment[] | Attachments. An attachment has `name`, `contentType`, `data`, `path` and `disposition`, see [Attachment](/docs/javascript-api/mokapi-smtp/mailmessage.md#attachment) |
 
 The envelope recipients are `to`, `cc` and `bcc` without duplicates. A recipient that appears in
 several lists gets one copy.

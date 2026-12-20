@@ -710,6 +710,26 @@
             ]
           },
           {
+            "label": "mokapi/smtp",
+            "items": [
+              {
+                "label": "send",
+                "source": "javascript-api/mokapi-smtp/send.md",
+                "path": "/docs/javascript-api/mokapi-smtp/send"
+              },
+              {
+                "label": "MailMessage",
+                "source": "javascript-api/mokapi-smtp/mailmessage.md",
+                "path": "/docs/javascript-api/mokapi-smtp/mailmessage"
+              },
+              {
+                "label": "Auth",
+                "source": "javascript-api/mokapi-smtp/auth.md",
+                "path": "/docs/javascript-api/mokapi-smtp/auth"
+              }
+            ]
+          },
+          {
             "label": "mokapi/mustache",
             "items": [
               {

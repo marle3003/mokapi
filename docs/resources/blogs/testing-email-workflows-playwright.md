@@ -202,7 +202,7 @@ And because the whole thing runs locally or in CI without any special infrastruc
 your test suite the same way you'd add any other assertion. It's not a separate manual process anymore.
 
 If you're also mocking event-driven systems, the same pattern applies to testing [Kafka workflows with
-Playwright and Mokapi](/docs/resources/blogs/testing-kafka-workflows-playwright.md): define the contract, point your service at Mokapi instead of the real broker,
+Playwright and Mokapi](/resources/blogs/testing-kafka-workflows-playwright): define the contract, point your service at Mokapi instead of the real broker,
 and assert on what comes out the other side.
 
 The full working example is on GitHub: [mokapi-email-workflow](https://github.com/marle3003/mokapi-email-workflow). It includes a Vue frontend, an Express backend, the
