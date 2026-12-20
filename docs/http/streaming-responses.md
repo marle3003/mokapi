@@ -284,7 +284,7 @@ export default function() {
         http.send(`/users/${req.path.userId}/events`, { event: 'order.created', data: { id: 42 } })
     })
 
-    // push to all feeds of the route from a timer
+    // push to all feeds of the route from a timer (the ping must be in the item schema, see "Keep a feed alive")
     every('30s', () => {
         const count = http.route('/users/{userId}/events').send({ event: 'ping', data: {} })
         console.log(`ping sent to ${count} feeds`)
@@ -342,8 +342,78 @@ A script reload doesn't close a feed. The feed lives in Mokapi, not in the scrip
 script reaches it.
 
 If the feed handler throws an error after `keepOpen: true`, the feed stays open. Mokapi logs the error and shows
-it in the actions of the log entry. A client that disappears without closing the connection is noticed on the
-next write. Until then, `send()` counts it.
+it in the actions of the log entry.
+
+A client that closes the connection is removed from the feed right away, because Mokapi cancels the request.
+`send()` doesn't count it anymore. Only a peer that disappears without closing the connection, for example after
+a network drop or when the laptop goes to sleep, is noticed on the next write that fails. Until then, `send()`
+counts it.
+
+### Keep a feed alive
+
+A feed that stays silent for a while can be closed from the outside. A reverse proxy such as nginx closes a
+connection after 60 seconds without data by default (`proxy_read_timeout`), and some clients give up after an idle
+read timeout. APIs that have to deal with this define a ping event in their specification, for example
+`event: ping`. To mock it, send exactly that event at an interval with [`every()`](/docs/javascript-api/mokapi/every.md):
+
+```javascript tab=script.js
+import { app, every } from 'mokapi'
+
+export default function() {
+    const http = app.api('Shop API').http()
+    every('15s', () => {
+        http.route('/users/{userId}/events').send({ event: 'ping', data: {} })
+    })
+}
+```
+
+Mokapi doesn't send pings by itself. The ping has to be part of the specification, because Mokapi validates it
+like any other item against the item schema of each feed and `send()` throws if the schema doesn't allow it.
+The item schema of the feed in the example above defines it next to the other events:
+
+```yaml tab=openapi.yml
+paths:
+  /users/{userId}/events:
+    get:
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Events of a user
+          content:
+            text/event-stream:
+              itemSchema:
+                oneOf:
+                  - type: object
+                    required: [event, data]
+                    properties:
+                      event: { const: hello }
+                      data:
+                        type: object
+                        properties:
+                          userId: { type: string }
+                  - type: object
+                    required: [event, data]
+                    properties:
+                      event: { const: order.created }
+                      data:
+                        type: object
+                        properties:
+                          id: { type: integer }
+                  - type: object
+                    required: [event, data]
+                    properties:
+                      event: { const: ping }
+                      data: { type: object }
+```
+
+The ping shows up in the [HTTP log](#http-log) like every other event. For `application/jsonl`,
+`application/x-ndjson` and `application/json-seq` there are no comment lines, so a ping is always an item that
+the item schema has to allow.
 
 ## HTTP log
 
