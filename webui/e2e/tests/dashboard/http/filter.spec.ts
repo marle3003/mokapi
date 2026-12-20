@@ -13,7 +13,8 @@ test.describe('Visit HTTP dashboard', () => {
 
         const log = new HttpRequestLogModel(page)
         const rows = log.rows
-        await expect(rows).toHaveCount(18)
+        // 12 Books API, 6 Petstore and 3 streamed responses of the Chat API
+        await expect(rows).toHaveCount(21)
 
         const resetFilters = async() => {
             await page.evaluate(() => {
@@ -97,13 +98,13 @@ test.describe('Visit HTTP dashboard', () => {
             const popover = await log.openAddFilter('Status Code')
             const status = popover.getByRole('textbox', { name: 'Status Code' })
             await status.fill('200')
-            await expect(rows).toHaveCount(8)
+            await expect(rows).toHaveCount(11)
 
             await status.fill('200-400')
-            await expect(rows).toHaveCount(13)
+            await expect(rows).toHaveCount(16)
 
             await status.fill('2xx')
-            await expect(rows).toHaveCount(12)
+            await expect(rows).toHaveCount(15)
 
             await status.fill('!2xx')
             await expect(rows).toHaveCount(6)

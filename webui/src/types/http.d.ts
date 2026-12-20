@@ -127,6 +127,17 @@ declare interface HttpEventResponse {
     body?: string
     size: number
     headers: HttpHeader
+    // one entry per item of a streamed response (SSE, JSONL, JSON-seq)
+    events?: HttpStreamEvent[]
+}
+
+declare interface HttpStreamEvent {
+    // ms since the stream started
+    offset: number
+    event?: string
+    id?: string
+    retry?: string
+    data?: string
 }
 
 declare interface HttpHeader  {[name: string]: string}

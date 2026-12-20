@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import RequestInfoCard from '../RequestInfoCard.vue'
 import HttpEventParameters from '../HttpEventParameters.vue'
 import HttpBody from '../HttpBody.vue'
+import HttpResponseBody from '../HttpResponseBody.vue'
 import HttpEventHeader from '../HttpEventHeader.vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import Loading from '@/components/Loading.vue'
@@ -40,7 +41,7 @@ const requestHeaders = computed(() => Object.fromEntries(
             </div>
             <div class="log-detail-content" role="tabpanel">
                 <template v-if="activeTab === 'Response'">
-                    <http-body v-if="eventData.response" :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size" />
+                    <http-response-body v-if="eventData.response" :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size" :events="eventData.response.events" />
                     <p v-else>No response was received.</p>
                 </template>
                 <template v-else-if="activeTab === 'Request'">

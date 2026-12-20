@@ -21,7 +21,7 @@ async function openAndPauseClock(page: Page, path = '/dashboard') {
 async function openHttpRequests(page: Page) {
     await openAndPauseClock(page)
     await useDashboard(page).tabs.http.click()
-    await expect(requestRows(page)).toHaveCount(18)
+    await expect(requestRows(page)).toHaveCount(httpRequestCount)
 }
 
 // Click the time cell: a frozen clock makes Vue skip the row handler when the click starts on the link
@@ -29,6 +29,8 @@ const selectFirstRequest = (page: Page) => {
     const log = new HttpRequestLogModel(page)
     return log.cell(log.rows.first(), 'Time').click()
 }
+// 12 Books API, 6 Petstore and 3 streamed responses of the Chat API
+const httpRequestCount = 21
 const requestRows = (page: Page) => page.getByRole('table', { name: 'Recent Requests' }).locator('tbody tr')
 const loadingSpinner = (page: Page) => page.locator('main').getByRole('status').filter({ hasText: 'Loading...' })
 const recentRequestsSpinner = (page: Page) => page.getByRole('region', { name: 'Recent Requests' }).getByRole('status').filter({ hasText: 'Loading...' })
@@ -82,13 +84,13 @@ test.describe('Connection lost', () => {
 
     test('data stays visible while disconnected', async ({ page, dashboard }) => {
         await openAndPauseClock(page, '/dashboard/http?refresh=1')
-        await expect(requestRows(page)).toHaveCount(18)
+        await expect(requestRows(page)).toHaveCount(httpRequestCount)
 
         await page.route('**/api/events?*', connectionRefused)
         await page.clock.runFor(1000)
 
         await expect(dashboard.connectionLostBanner).toBeVisible()
-        await expect(requestRows(page)).toHaveCount(18)
+        await expect(requestRows(page)).toHaveCount(httpRequestCount)
     })
 
     test('banner shows one line with an icon in a live region, without a close button and without a toast', async ({ page, dashboard }) => {
@@ -145,7 +147,7 @@ test.describe('Connection lost', () => {
         await reconnect(page)
 
         await expect(dashboard.connectionLostBanner).toHaveCount(0)
-        await expect(requestRows(page)).toHaveCount(18)
+        await expect(requestRows(page)).toHaveCount(httpRequestCount)
     })
 
     test('event that no longer exists after reconnect shows not found', async ({ page, dashboard }) => {
