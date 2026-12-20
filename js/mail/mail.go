@@ -9,6 +9,7 @@ import (
 	"github.com/dop251/goja"
 	"github.com/google/uuid"
 	"mokapi/engine/common"
+	"mokapi/js/util"
 	"mokapi/smtp"
 	"net"
 	"net/http"
@@ -16,10 +17,14 @@ import (
 	netsmtp "net/smtp"
 	"net/textproto"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
+
+// defaultSendTimeout is the timeout of send(), as for mokapi/http.
+const defaultSendTimeout = 60 * time.Second
 
 type Module struct {
 	rt         *goja.Runtime
@@ -63,7 +68,14 @@ func Require(vm *goja.Runtime, module *goja.Object) {
 	_ = obj.Set("send", f.Send)
 }
 
-func (m *Module) Send(addr string, msg *Mail, auth *Auth) {
+// Send delivers msg to the SMTP server at addr. opts is the optional options object of the
+// script, see sendTimeout.
+func (m *Module) Send(addr string, msg *Mail, auth *Auth, opts goja.Value) {
+	timeout, err := sendTimeout(opts)
+	if err != nil {
+		toJsError(m.rt, err)
+	}
+
 	var body bytes.Buffer
 	w := textproto.NewWriter(bufio.NewWriter(&body))
 
@@ -154,83 +166,122 @@ func (m *Module) Send(addr string, msg *Mail, auth *Auth) {
 		}
 	}
 
+	d := &delivery{
+		host:    host,
+		secure:  u != nil && u.Scheme == "smtps",
+		timeout: timeout,
+		sender:  sender,
+		to:      to,
+		auth:    auth,
+		body:    body.Bytes(),
+	}
+	if err = d.deliver(); err != nil {
+		if os.IsTimeout(err) {
+			err = fmt.Errorf("send to %s timed out", host)
+		}
+		toJsError(m.rt, err)
+	}
+}
+
+// sendTimeout reads the `timeout` of the send() options. A missing option gives
+// defaultSendTimeout; a value <= 0 means no timeout.
+func sendTimeout(opts goja.Value) (time.Duration, error) {
+	if opts == nil || goja.IsUndefined(opts) || goja.IsNull(opts) {
+		return defaultSendTimeout, nil
+	}
+	obj, ok := opts.(*goja.Object)
+	if !ok {
+		return 0, fmt.Errorf("unexpected type for options: got %s, expected Object", util.JsType(opts))
+	}
+	v := obj.Get("timeout")
+	if v == nil || goja.IsUndefined(v) {
+		return defaultSendTimeout, nil
+	}
+	return util.ParseTimeout(v)
+}
+
+// delivery is one SMTP conversation: connect to host, send body from sender to every recipient.
+type delivery struct {
+	host    string
+	secure  bool
+	timeout time.Duration
+	sender  string
+	to      []string
+	auth    *Auth
+	body    []byte
+}
+
+// deliver runs the conversation. One deadline covers dial, TLS handshake and every command, so a
+// server that stops answering cannot block the script longer than the timeout.
+func (d *delivery) deliver() error {
 	tlsConfig := &tls.Config{
 		InsecureSkipVerify: true,
 	}
 
+	var deadline time.Time
+	if d.timeout > 0 {
+		deadline = time.Now().Add(d.timeout)
+	}
+	dialer := &net.Dialer{Deadline: deadline}
+
 	var conn net.Conn
-	if u != nil && u.Scheme == "smtps" {
-		conn, err = tls.Dial("tcp", host, tlsConfig)
-		if err != nil {
-			toJsError(m.rt, err)
-			return
-		}
+	var err error
+	if d.secure {
+		conn, err = tls.DialWithDialer(dialer, "tcp", d.host, tlsConfig)
 	} else {
-		conn, err = net.Dial("tcp", host)
-		if err != nil {
-			toJsError(m.rt, err)
-			return
-		}
+		conn, err = dialer.Dial("tcp", d.host)
+	}
+	if err != nil {
+		return err
+	}
+	if err = conn.SetDeadline(deadline); err != nil {
+		_ = conn.Close()
+		return err
 	}
 
-	c, err := netsmtp.NewClient(conn, host)
+	c, err := netsmtp.NewClient(conn, d.host)
 	if err != nil {
 		_ = conn.Close()
-		toJsError(m.rt, err)
-		return
+		return err
 	}
-	// toJsError panics, so the deferred Close also covers every error path
 	defer func() { _ = c.Close() }()
 
 	if err = c.Hello("localhost"); err != nil {
-		toJsError(m.rt, err)
-		return
+		return err
 	}
 	if ok, _ := c.Extension("STARTTLS"); ok {
 		if err = c.StartTLS(tlsConfig); err != nil {
-			toJsError(m.rt, err)
-			return
+			return err
 		}
 	}
 
-	if auth != nil {
-		if err = c.Auth(auth.getAuth()); err != nil {
-			toJsError(m.rt, err)
-			return
+	if d.auth != nil {
+		if err = c.Auth(d.auth.getAuth()); err != nil {
+			return err
 		}
 	}
 
-	if err = c.Mail(sender); err != nil {
-		toJsError(m.rt, err)
-		return
+	if err = c.Mail(d.sender); err != nil {
+		return err
 	}
 
-	for _, t := range to {
+	for _, t := range d.to {
 		if err = c.Rcpt(t); err != nil {
-			toJsError(m.rt, err)
-			return
+			return err
 		}
 	}
 
 	wc, err := c.Data()
 	if err != nil {
-		toJsError(m.rt, err)
-		return
+		return err
 	}
-	_, err = wc.Write(body.Bytes())
-	if err != nil {
-		toJsError(m.rt, err)
-		return
+	if _, err = wc.Write(d.body); err != nil {
+		return err
 	}
-	err = wc.Close()
-	if err != nil {
-		toJsError(m.rt, err)
-		return
+	if err = wc.Close(); err != nil {
+		return err
 	}
-	if err = c.Quit(); err != nil {
-		toJsError(m.rt, err)
-		return
-	}
+	return c.Quit()
 }
 
 // ToMessage converts the mail of a script into a message to deliver. A missing messageId and
