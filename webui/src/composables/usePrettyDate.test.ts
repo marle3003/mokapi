@@ -82,6 +82,23 @@ describe('formatLast', () => {
     })
 })
 
+describe('duration', () => {
+    const { duration } = usePrettyDates()
+
+    it.each([
+        [0, '0 [ms]'],
+        [999, '999 [ms]'],
+        [1000, '1 [sec]'],
+        [59999, '59 [sec]'],
+        [60000, '1 [min]'],
+        [61000, '1 [min]'],
+        [3600000, '60 [min]'],
+        [5400000, '90 [min]'],
+    ])('shows %i ms as %s', (value, expected) => {
+        expect(duration(value)).toBe(expected)
+    })
+})
+
 describe('requestDuration', () => {
     const { requestDuration } = usePrettyDates()
 
