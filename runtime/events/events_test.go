@@ -335,3 +335,91 @@ func TestUpdate_ConcurrentWithPush(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// TestGetStores_ConcurrentWithPush runs under -race: GetStores reads the event count of a store
+// while Push prepends events to it.
+func TestGetStores_ConcurrentWithPush(t *testing.T) {
+	sm := events.NewStoreManager(&index{})
+	traits := events.NewTraits().WithNamespace("foo")
+	sm.SetStore(5, traits)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for range 200 {
+			_ = sm.Push(&eventstest.Event{Name: "foo"}, traits)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range 200 {
+			sm.GetStores(traits)
+		}
+	}()
+	wg.Wait()
+}
+
+// TestGetEvent_ConcurrentWithPush runs under -race: GetEvent walks the events of a store while
+// Push prepends events to it.
+func TestGetEvent_ConcurrentWithPush(t *testing.T) {
+	sm := events.NewStoreManager(&index{})
+	traits := events.NewTraits().WithNamespace("foo")
+	sm.SetStore(5, traits)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for range 200 {
+			_ = sm.Push(&eventstest.Event{Name: "foo"}, traits)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range 200 {
+			sm.GetEvent("unknown")
+		}
+	}()
+	wg.Wait()
+}
+
+func TestGetStores_NumEvents(t *testing.T) {
+	sm := events.NewStoreManager(nil)
+	traits := events.NewTraits().WithNamespace("foo")
+	sm.SetStore(5, traits)
+
+	require.Equal(t, 0, sm.GetStores(traits)[0].NumEvents)
+
+	require.NoError(t, sm.Push(&eventstest.Event{Name: "1"}, traits))
+	require.NoError(t, sm.Push(&eventstest.Event{Name: "2"}, traits))
+
+	require.Equal(t, 2, sm.GetStores(traits)[0].NumEvents)
+}
+
+func TestGetEvent(t *testing.T) {
+	t.Run("finds the event in any store", func(t *testing.T) {
+		sm := events.NewStoreManager(nil)
+		foo := events.NewTraits().WithNamespace("foo")
+		bar := events.NewTraits().WithNamespace("bar")
+		sm.SetStore(5, foo)
+		sm.SetStore(5, bar)
+		_, err := sm.PushEvent(&eventstest.Event{Name: "1"}, foo)
+		require.NoError(t, err)
+		evt, err := sm.PushEvent(&eventstest.Event{Name: "2"}, bar)
+		require.NoError(t, err)
+
+		require.Equal(t, evt.Id, sm.GetEvent(evt.Id).Id)
+	})
+
+	t.Run("unknown id returns an invalid event", func(t *testing.T) {
+		sm := events.NewStoreManager(nil)
+		traits := events.NewTraits().WithNamespace("foo")
+		sm.SetStore(5, traits)
+		require.NoError(t, sm.Push(&eventstest.Event{Name: "1"}, traits))
+
+		evt := sm.GetEvent("unknown")
+
+		require.False(t, evt.IsValid())
+	})
+}

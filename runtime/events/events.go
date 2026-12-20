@@ -112,7 +112,7 @@ func (m *StoreManager) GetStores(traits Traits) []StoreInfo {
 			result = append(result, StoreInfo{
 				Traits:    s.traits,
 				Size:      s.size,
-				NumEvents: len(s.events),
+				NumEvents: s.count(),
 			})
 		}
 	}
@@ -143,10 +143,8 @@ func (m *StoreManager) GetEvent(id string) Event {
 	defer m.m.RUnlock()
 
 	for _, s := range m.stores {
-		for _, e := range s.events {
-			if e.Id == id {
-				return e
-			}
+		if e, ok := s.findById(id); ok {
+			return e
 		}
 	}
 	return Event{}
