@@ -446,7 +446,7 @@ func (suite *MqttReloadSuite) TestRetainedMessageSurvivesFileReload() {
 	})
 
 	subscriber := suite.connect("reload-subscriber")
-	_, err = subscriber.Send(&mqtt.Message{
+	res, err = subscriber.Send(&mqtt.Message{
 		Header: &mqtt.Header{Type: mqtt.SUBSCRIBE},
 		Payload: &mqtt.SubscribeRequest{
 			MessageId: 2,
@@ -454,9 +454,11 @@ func (suite *MqttReloadSuite) TestRetainedMessageSurvivesFileReload() {
 		},
 	})
 	require.NoError(t, err)
+	require.IsType(t, &mqtt.SubscribeResponse{}, res.Payload, "SUBACK must come before the retained message")
 
 	msg, err := subscriber.Recv()
 	require.NoError(t, err, "retained message must be delivered to the new subscriber after reload")
+	require.IsType(t, &mqtt.PublishRequest{}, msg.Payload)
 	require.Equal(t, "online", string(msg.Payload.(*mqtt.PublishRequest).Data))
 }
 
