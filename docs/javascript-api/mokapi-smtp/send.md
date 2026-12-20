@@ -13,10 +13,18 @@ To put a mail straight into a mail API without a network connection, use
 
 | Parameter       | Type    | Description                                                                                                  |
 |-----------------|---------|--------------------------------------------------------------------------------------------------------------|
-| host            | string  | String that contains the URL, name or IP address of the host computer used for SMTP transactions.            |
+| host            | string  | URL of the SMTP server including the port, e.g. `smtp://localhost:25`. Use `smtps://` for TLS from the start. See [Host](#host). |
 | mail            | object  | A [MailMessage](/docs/javascript-api/mokapi-smtp/mailmessage.md) that contains the message to send.          |
 | auth (optional) | object  | An optional [Auth](/docs/javascript-api/mokapi-smtp/auth.md) object that contains authentication information |
-| options (optional) | object | An optional object with settings for this call, for example `timeout`. See [Timeout](#timeout).            |
+| options (optional) | object | An optional object with settings for this call, for example `timeout`. See [Timeout](#timeout).              |
+
+## Host
+
+The host must be a URL with scheme and port, for example `smtp://mail.example.com:25` or
+`smtps://mail.example.com:465`. There is no default port. A value like `localhost:25` or `foo.bar`
+without a scheme doesn't work.
+
+If the server offers STARTTLS, `send()` uses it. Mokapi doesn't verify the server certificate.
 
 ## Bcc
 
@@ -36,7 +44,7 @@ conversation. For an `smtps` host it includes the TLS handshake.
 
 A value of `0` or a negative value turns the limit off.
 
-When the time is up, `send()` throws an error `send to <host>:<port> timed out`. Catch it with `try/catch`:
+When the time is up, `send()` throws the string `send to <host>:<port> timed out`. Catch it with `try/catch`:
 
 ```javascript
 import { send } from 'mokapi/smtp'
@@ -50,10 +58,16 @@ export default function() {
             body: 'Hello Bob'
         }, undefined, { timeout: '10s' })
     } catch (e) {
-        console.log(e.message) // send to foo.bar:25 timed out
+        console.log(e) // send to foo.bar:25 timed out
     }
 }
 ```
+
+## Returns
+
+| Type      | Description                                                              |
+|-----------|--------------------------------------------------------------------------|
+| undefined | `send()` returns nothing. It throws an error if the delivery fails.      |
 
 ## Examples
 
@@ -61,7 +75,7 @@ export default function() {
 import { send } from 'mokapi/smtp'
 
 export default function() {
-    send('foo.bar', {
+    send('smtp://foo.bar:25', {
         sender: 'carol@mokapi.io',
         from: [{ name: 'Alice', address: 'alice@mokapi.io' },'charlie@mokapi.io'],
         to: [{ name: 'Frank', address: 'frank@mokapi.io' } ],

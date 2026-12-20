@@ -41,7 +41,7 @@ const root = findByName(ROOT_NAME)
 |------------|-----------------------------------|----------------------------------------------------------------------------------------------------|
 | name       | string                            | The unique name of the node.                                                                       |
 | attributes | string[]                          | Names matched against the request path or schema properties (e.g. `frequency`).                    |
-| weight     | number                            | How strongly this node indicates its parent's domain. See Domain [detection](#Domain%20detection). |
+| weight     | number                            | How strongly this node indicates its parent's domain. See [Domain detection](#domain-detection). |
 | children   | Array&lt;Node&gt;                 | The child nodes. Push or unshift objects here to add new nodes.                                    |
 | fake       | (r: [Request](#request)) => any   | Generates the value. Assign a new function to override the default behavior.                       |
 
