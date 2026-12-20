@@ -15,7 +15,7 @@ Mocked WebSocket APIs are listed in the WebSocket group of the sidebar. Click th
 the view of the API in a tab.
 
 The top card shows the name, version and contact of the API. **Export** downloads the API as an
-AsyncAPI specification (JSON or YAML) or as a [Bruno collection](/docs/websocket/export-bruno.md). Below, the view has five sub tabs:
+[AsyncAPI specification](/docs/kafka/export-asyncapi.md) (JSON or YAML) or as a [Bruno collection](/docs/websocket/export-bruno.md). Below, the view has five sub tabs:
 
 | Sub tab  | Content                                                                              |
 |----------|--------------------------------------------------------------------------------------|

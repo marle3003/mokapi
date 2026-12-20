@@ -1,4 +1,4 @@
-import { fake, findByName, JSONSchema, Request, ROOT_NAME, Schema } from "mokapi/faker";
+import { fake, fakeAsync, findByName, JSONSchema, Request, ROOT_NAME, Schema } from "mokapi/faker";
 
 // @ts-expect-error
 fake();
@@ -29,6 +29,14 @@ fake({ oneOf: [{ type: "string" }, { type: "number" }] });
 fake({ allOf: [{ type: "object" }, { type: "object" }] });
 fake({ shuffleItems: true });
 fake({ uniqueItems: true });
+
+// @ts-expect-error
+fakeAsync();
+// @ts-expect-error
+fakeAsync("");
+fakeAsync({ type: "string" }).then((v) => v);
+// @ts-expect-error
+const notAwaited: string = fakeAsync({ type: "string" });
 
 var s: JSONSchema = {};
 s.type = "array";

@@ -13,6 +13,23 @@
 export function fake(schema: Schema | JSONSchema): any;
 
 /**
+ * Creates a fake based on the given schema asynchronously.
+ * https://mokapi.io/docs/javascript-api/mokapi-faker/fake
+ * @param schema schema - OpenAPI Schema object contains definition of a type
+ * @returns A promise resolving to the generated value.
+ * @example
+ * export default async function() {
+ *   const users = await fakeAsync({
+ *     type: 'array',
+ *     items: { type: 'object', properties: { firstname: { type: 'string' } } },
+ *     minItems: 1000
+ *   })
+ *   console.log(users.length)
+ * }
+ */
+export function fakeAsync(schema: Schema | JSONSchema): Promise<any>;
+
+/**
  * Retrieves a node from the faker tree by its name or path.
  *
  * A node can be referenced either by its simple name (e.g. `"name"`) or by a path

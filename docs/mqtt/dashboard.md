@@ -13,7 +13,7 @@ Mocked MQTT clusters are listed in the MQTT group of the sidebar. Click the entr
 of the cluster in a tab.
 
 The top card shows the name, version, description and contact of the cluster. **Export** opens a
-dialog to download the cluster as an AsyncAPI specification in JSON or YAML, or to copy its URL.
+dialog to download the cluster as an [AsyncAPI specification](/docs/kafka/export-asyncapi.md) in JSON or YAML, or to copy its URL.
 Below, the view has five sub tabs:
 
 | Sub tab  | Content                                                                              |

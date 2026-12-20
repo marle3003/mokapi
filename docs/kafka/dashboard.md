@@ -14,7 +14,7 @@ Mocked Kafka clusters are listed in the Kafka group of the sidebar. Click the en
 view of the cluster in a tab.
 
 The top card shows the name, version, description and contact of the cluster. **Export** downloads
-the cluster as an AsyncAPI specification. Select JSON or YAML, then click **Download** or copy the
+the cluster as an [AsyncAPI specification](/docs/kafka/export-asyncapi.md). Select JSON or YAML, then click **Download** or copy the
 URL, which has the form `/api/services/kafka/<cluster>/asyncapi.json`. Below, the view has six sub
 tabs:
 

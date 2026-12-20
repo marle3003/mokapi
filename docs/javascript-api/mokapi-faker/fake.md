@@ -1,11 +1,15 @@
 ---
 title: fake( schema )
-description: Use fake() from mokapi/faker in a Mokapi script to generate random test data that is valid against an OpenAPI or JSON Schema, such as names and dates.
+description: Use fake() or fakeAsync() from mokapi/faker in a Mokapi script to generate random test data that is valid against an OpenAPI or JSON Schema.
 ---
 # fake( schema )
 
 Generates a random value (a fake) that is valid against the given schema. Mokapi uses the same data generator
 to build responses for your mocked APIs, so fake is useful whenever a script needs realistic test data.
+
+`fakeAsync( schema )` takes the same argument and returns a `Promise` with the generated value. It reads the schema
+when you call it, so an invalid schema throws an error at the call and changing the schema object afterwards doesn't
+affect the result. An error while generating, such as a `minimum` greater than `maximum`, rejects the promise.
 
 | Parameter       | Type   | Description                                                                                                                                                 |
 |-----------------|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -88,6 +92,32 @@ Properties appear in the order of the schema. `const`, `enum` and `examples` of 
 Mokapi uses `contentSchema` only to generate data and doesn't validate strings against it, because JSON Schema 2020-12 treats it as an annotation. `contentEncoding` (such as `base64`) isn't supported: if it is set, the string is generated as if there were no `contentSchema`.
 
 The JSON string must still satisfy `pattern`, `minLength`, `maxLength` and asserted formats such as `email`. Mokapi retries a few times. If the JSON still doesn't fit, `fake()` fails with an error such as `generated JSON for contentSchema does not satisfy maxLength 50`.
+
+### Generating data asynchronously
+
+`fake()` blocks the script until the value is generated. `fakeAsync()` generates it in the background, so other
+handlers of the same script keep running in the meantime. This helps with large values, for example a long list
+of objects. Custom nodes added with [findByName()](./findbyname.md) are used by both.
+
+```javascript
+import { fakeAsync } from 'mokapi/faker'
+
+export default async function() {
+    const users = await fakeAsync({
+        type: 'array',
+        items: {
+            type: 'object',
+            properties: {
+                firstname: { type: 'string' },
+                email: { type: 'string', format: 'email' }
+            }
+        },
+        minItems: 1000,
+        maxItems: 1000
+    })
+    console.log(users.length) // 1000
+}
+```
 
 ## Customizing the generated data
 

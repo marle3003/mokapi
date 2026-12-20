@@ -110,6 +110,11 @@
                 "label": "Dashboard",
                 "source": "kafka/dashboard.md",
                 "path": "/docs/kafka/dashboard"
+              },
+              {
+                "label": "Export AsyncAPI",
+                "source": "kafka/export-asyncapi.md",
+                "path": "/docs/kafka/export-asyncapi"
               }
             ]
           },
