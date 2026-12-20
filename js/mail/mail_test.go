@@ -65,6 +65,19 @@ m.send('smtp://%v', {from: 'alice@mokapi.io', to: ['bob@mokapi.io'], subject: 'A
 			},
 		},
 		{
+			name: "Send mail with timeout 0 (no deadline)",
+			run: func(t *testing.T, vm *goja.Runtime, addr string) {
+				_, err := vm.RunString(fmt.Sprintf(`const m = require('mokapi/smtp')
+m.send('smtp://%v', {from: 'alice@mokapi.io', to: ['bob@mokapi.io'], subject: 'A test mail', body: 'Hello Bob'}, undefined, {timeout: 0})
+`, addr))
+				r.NoError(t, err)
+			},
+			test: func(t *testing.T, store *mail.Store) {
+				bob, _ := store.Mailbox("bob@mokapi.io")
+				r.Equal(t, "Hello Bob", bob.Folders["INBOX"].Messages[0].Body)
+			},
+		},
+		{
 			name: "Send mail with address values of a received mail",
 			run: func(t *testing.T, vm *goja.Runtime, addr string) {
 				received := struct {
