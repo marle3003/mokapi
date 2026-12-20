@@ -13,6 +13,7 @@ import (
 	"mokapi/runtime/events/eventstest"
 	"mokapi/smtp"
 	"mokapi/smtp/smtptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -339,4 +340,66 @@ func TestMail_ExportedFromScript(t *testing.T) {
 	r.NoError(t, err)
 	r.Equal(t, "a@b.io", msg.Sender.Address)
 	r.True(t, msg.Date.Equal(time.Unix(0, 0)))
+}
+
+func TestMailModule_Send_EnvelopeRecipients(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	testcases := []struct {
+		name string
+		mail string
+		want []string
+	}{
+		{
+			name: "to, cc and bcc",
+			mail: `to: ['bob@mokapi.io'], cc: ['carol@mokapi.io'], bcc: ['dave@mokapi.io']`,
+			want: []string{"bob@mokapi.io", "carol@mokapi.io", "dave@mokapi.io"},
+		},
+		{
+			name: "bcc only",
+			mail: `bcc: ['dave@mokapi.io']`,
+			want: []string{"dave@mokapi.io"},
+		},
+		{
+			name: "several bcc addresses",
+			mail: `to: ['bob@mokapi.io'], bcc: ['dave@mokapi.io', 'erin@mokapi.io']`,
+			want: []string{"bob@mokapi.io", "dave@mokapi.io", "erin@mokapi.io"},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &mail.Config{Settings: &mail.Settings{AutoCreateMailbox: true}}
+			h := mail.NewHandler(cfg, mail.NewStore(cfg), enginetest.NewEngine(), &eventstest.Handler{})
+			var mu sync.Mutex
+			var recipients []string
+			server, _, err := smtptest.NewServer(func(rw smtp.ResponseWriter, req smtp.Request) {
+				if rcpt, ok := req.(*smtp.RcptRequest); ok {
+					mu.Lock()
+					recipients = append(recipients, rcpt.To)
+					mu.Unlock()
+				}
+				h.ServeSMTP(rw, req)
+			})
+			r.NoError(t, err)
+			defer server.Close()
+
+			vm := goja.New()
+			vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
+			js.EnableInternal(vm, &enginetest.Host{}, &eventloop.EventLoop{}, &dynamic.Config{})
+			req, err := require.NewRegistry(nil)
+			r.NoError(t, err)
+			req.Enable(vm)
+			req.RegisterNativeModule("mokapi/smtp", mod.Require)
+
+			_, err = vm.RunString(fmt.Sprintf(`const m = require('mokapi/smtp')
+m.send('smtp://%v', {from: 'alice@mokapi.io', %v, subject: 'A test mail', body: 'Hello'})
+`, server.Addr, tc.mail))
+			r.NoError(t, err)
+
+			mu.Lock()
+			defer mu.Unlock()
+			r.Equal(t, tc.want, recipients)
+		})
+	}
 }
