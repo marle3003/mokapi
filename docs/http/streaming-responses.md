@@ -376,8 +376,6 @@ disconnected, `send()` throws `client closed the stream`. The `catch` removes th
 If the same key connects again, the new stream replaces the old one in the `Map`. The old feed stays open until its
 client disconnects, but your script no longer sends to it.
 
-#### Headers in the specification
-
 `req.header` only contains headers that the specification defines. Mokapi doesn't pass other headers to the script.
 `Authorization` comes from a security scheme of type `http` (`bearer` or `basic`) that the operation requires,
 either in its own `security` or inherited from the top-level `security`. Any other header needs a header parameter,
@@ -435,7 +433,7 @@ parameters:
 
 Then read it with `req.header['X-Client-Id']`.
 
-#### Limits
+Keeping streams in a `Map` has these limits:
 
 - It works only within one script. Another script can't reach your `Map`.
 - After a script reload, the `Map` is empty. The feeds stay open, and you can still reach them with
