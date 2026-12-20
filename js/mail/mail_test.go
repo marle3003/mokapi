@@ -567,6 +567,52 @@ func TestMailModule_Send_ServerStopsAnsweringMidConversation(t *testing.T) {
 	}
 }
 
+// Once the server accepted the mail (250 after the DATA terminator) the mail is delivered. What
+// the server does on QUIT must not turn send() into a failure.
+func TestMailModule_Send_QuitFailsAfterDelivery(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	tests := []struct {
+		name string
+		quit func(conn net.Conn) string
+	}{
+		{name: "no answer", quit: func(net.Conn) string { return "" }},
+		{name: "421", quit: func(net.Conn) string { return "421 service not available\r\n" }},
+		{name: "connection closed", quit: func(conn net.Conn) string { _ = conn.Close(); return "" }},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			addr := startFakeServer(t, func(conn net.Conn) {
+				inData := false
+				_ = serveSMTP(conn, func(line string) string {
+					switch {
+					case inData:
+						if line == ".\r\n" {
+							inData = false
+							return "250 queued\r\n"
+						}
+						return ""
+					case strings.HasPrefix(line, "EHLO"):
+						return "250 localhost\r\n"
+					case strings.HasPrefix(line, "DATA"):
+						inData = true
+						return "354 go ahead\r\n"
+					case strings.HasPrefix(line, "QUIT"):
+						return tc.quit(conn)
+					default:
+						return "250 ok\r\n"
+					}
+				})
+			})
+
+			err := runSend(t, "smtp", addr, ", undefined, {timeout: '300ms'}")
+
+			r.NoError(t, err)
+		})
+	}
+}
+
 // startFakeServer accepts one connection and hands it to serve. The connection stays open after
 // serve returns, so a server can stay silent. Connection and listener are closed when the test
 // is over; this also ends a client that is still blocked.
