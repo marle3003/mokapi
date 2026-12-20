@@ -695,6 +695,26 @@
             ]
           },
           {
+            "label": "mokapi/mqtt",
+            "items": [
+              {
+                "label": "publish",
+                "source": "javascript-api/mokapi-mqtt/publish.md",
+                "path": "/docs/javascript-api/mokapi-mqtt/publish"
+              },
+              {
+                "label": "PublishArgs",
+                "source": "javascript-api/mokapi-mqtt/publishargs.md",
+                "path": "/docs/javascript-api/mokapi-mqtt/publishargs"
+              },
+              {
+                "label": "PublishResult",
+                "source": "javascript-api/mokapi-mqtt/publishresult.md",
+                "path": "/docs/javascript-api/mokapi-mqtt/publishresult"
+              }
+            ]
+          },
+          {
             "label": "mokapi/ldap",
             "items": [
               {

@@ -7,7 +7,8 @@ description: Handle incoming MQTT messages and publish messages to MQTT topics u
 `MqttRouter` registers handlers for incoming MQTT messages and publishes messages to topics.
 Get one via `app.mqtt()` or `app.api('My API').mqtt()`.
 
-See [Scripting MQTT with Mokapi](/docs/mqtt/scripting.md) for task-oriented examples.
+See [Scripting MQTT with Mokapi](/docs/mqtt/scripting.md) for task-oriented examples. The module
+[`mokapi/mqtt`](/docs/javascript-api/mokapi-mqtt/publish.md) offers a `publish()` function that doesn't need the router.
 
 ```javascript
 import { app } from 'mokapi'
@@ -75,7 +76,7 @@ and so does an error thrown in the `result` callback.
 | opts (optional) | object | [MqttPublishArgs](#mqttpublishargs)                      |
 
 If the message sets neither `data` nor `value`, Mokapi generates a payload from the message
-selected by `messageId`, or from a random message of the topic if you set none.
+selected by `messageId`, or from any message of the topic if you set none.
 
 ```javascript
 import { app } from 'mokapi'
