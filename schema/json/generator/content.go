@@ -18,7 +18,7 @@ var applicationJson = media.ParseContentType("application/json")
 // Const and enum are handled before, examples are selected here because name rules would win.
 func (r *resolver) resolveContent(req *Request) (*faker, error) {
 	s := req.Schema
-	if !hasJsonContentSchema(s) {
+	if !s.IsJsonContent() {
 		return nil, nil
 	}
 
@@ -60,13 +60,6 @@ func (r *resolver) resolveContent(req *Request) (*faker, error) {
 		req.recordSource(SourceContentSchema, result)
 		return result, nil
 	}), nil
-}
-
-func hasJsonContentSchema(s *schema.Schema) bool {
-	return s.IsString() &&
-		s.ContentSchema != nil &&
-		s.ContentEncoding == "" &&
-		media.ParseContentType(s.ContentMediaType).IsJson()
 }
 
 // stringViolation is the error of the generated JSON string against the keywords of the string

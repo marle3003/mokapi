@@ -127,3 +127,15 @@ func WithSchemaRef(ref string) ContentOptions {
 		c.Schema = &schema.Schema{Reference: dynamic.Reference[*schema.Schema]{Ref: ref}}
 	}
 }
+
+func WithItemSchema(s *schema.Schema) ContentOptions {
+	return func(c *openapi.MediaType) {
+		c.ItemSchema = s
+	}
+}
+
+func WithItemSchemaRef(ref string) ContentOptions {
+	return func(c *openapi.MediaType) {
+		c.ItemSchema = &schema.Schema{Reference: dynamic.Reference[*schema.Schema]{Ref: ref}}
+	}
+}

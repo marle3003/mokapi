@@ -302,6 +302,28 @@ export interface HttpRequest {
 }
 
 /**
+ * Writes the items of a streaming HTTP response one by one.
+ * Get it with {@link HttpResponse.stream}.
+ */
+export interface HttpStream {
+    /**
+     * Validates an item against the item schema of the OpenAPI response definition,
+     * encodes it for the content type, writes it and flushes it to the client.
+     *
+     * For `text/event-stream`, the item is an event object with the fields `event`,
+     * `data`, `id` and `retry`. A string `data` is written as is, one `data:` line per
+     * line of text, any other value as JSON. `application/jsonl` and `application/x-ndjson`
+     * write one JSON value per line, `application/json-seq` prefixes each value with a
+     * record separator (RFC 7464).
+     *
+     * @param value the item to send
+     * @throws Error if the item does not match the item schema (the item is not sent)
+     * @throws Error `client closed the stream` if the client disconnected or the stream is closed
+     */
+    send(value: any): void;
+}
+
+/**
  * HttpResponse is an object used by HttpEventHandler that contains response-specific data such as HTTP headers.
  * https://mokapi.io/docs/javascript-api/mokapi/eventhandler/httpresponse
  */
@@ -342,6 +364,34 @@ export interface HttpResponse {
      * })
      */
     rebuild(statusCode?: number, contentType?: string): void;
+
+    /**
+     * Takes over the response as a stream and returns an HttpStream to send items one by one.
+     *
+     * Status code and headers are sent to the client right away, so set them before calling
+     * this method. Changes to `statusCode` or `headers` and calls to `rebuild()` afterwards
+     * are ignored with a warning. Calling `stream()` again returns the same stream.
+     * The stream ends when the handler returns or its Promise resolves.
+     *
+     * Only available for streaming content types: `text/event-stream`, `application/jsonl`,
+     * `application/x-ndjson` and `application/json-seq`.
+     *
+     * @throws Error if the content type of the response does not support streaming
+     *
+     * @example
+     * import { app, delay } from 'mokapi'
+     * export default function() {
+     *   app.api('Chat API').http().post('/chat/completions', async (request, response) => {
+     *     const stream = response.stream()
+     *     for (const word of ['Hello', ' world']) {
+     *       stream.send({ event: 'chunk', data: { content: word } })
+     *       await delay(100)
+     *     }
+     *     stream.send({ data: '[DONE]' })
+     *   })
+     * }
+     */
+    stream(): HttpStream;
 
     /**
      * A request-scoped key-value store for passing data between handlers

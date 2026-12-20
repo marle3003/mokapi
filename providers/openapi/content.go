@@ -35,9 +35,15 @@ func (c *Content) UnmarshalJSON(b []byte) error {
 		}
 		key := token.(string)
 		val := &MediaType{}
-		err = dec.Decode(&val)
-		if err != nil {
+		var raw json.RawMessage
+		if err = dec.Decode(&raw); err != nil {
 			return err
+		}
+		if err = json.Unmarshal(raw, &val); err != nil {
+			return err
+		}
+		if val != nil {
+			val.recordExamplesOrderJSON(raw)
 		}
 
 		ct := media.ParseContentType(key)
@@ -71,6 +77,7 @@ func (c *Content) UnmarshalYAML(value *yaml.Node) error {
 				Field:   "content." + key,
 			}
 		}
+		val.recordExamplesOrderYAML(value.Content[i+1])
 		ct := media.ParseContentType(key)
 		val.ContentType = ct
 		(*c)[key] = val

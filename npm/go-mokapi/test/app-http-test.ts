@@ -1,4 +1,4 @@
-import { app } from "mokapi";
+import { app, delay } from "mokapi";
 
 app.http().get("/foo", (req, res) => {});
 app.http().get("/foo", () => {}).post("/foo", () => {});
@@ -33,4 +33,17 @@ app.http().use((req, res) => {
     res.stopPropagation();
     res.context.foo = "bar";
     res.context = {};
+});
+
+app.http().post("/chat", async (req, res) => {
+    const stream = res.stream();
+    stream.send({ event: "chunk", data: { content: "Hello" } });
+    await delay(100);
+    stream.send({ data: "[DONE]" });
+    // @ts-expect-error
+    const s: string = res.stream();
+    // @ts-expect-error
+    stream.send();
+    // @ts-expect-error
+    stream.close();
 });

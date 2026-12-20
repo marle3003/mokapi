@@ -1,0 +1,31 @@
+openapi: 3.2.0
+info:
+  title: Chat API
+  version: 1.0.0
+servers:
+  - url: http://localhost:18101
+paths:
+  /chat/completions:
+    post:
+      responses:
+        '200':
+          description: streamed completion
+          content:
+            text/event-stream:
+              itemSchema:
+                type: object
+                required: [data]
+                properties:
+                  event:
+                    type: string
+                  data:
+                    type: string
+  /sim/ready:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
