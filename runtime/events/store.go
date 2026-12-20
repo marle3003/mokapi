@@ -57,6 +57,25 @@ func (s *store) find(data EventData) (Event, bool) {
 	return Event{}, false
 }
 
+func (s *store) findById(id string) (Event, bool) {
+	s.m.RLock()
+	defer s.m.RUnlock()
+
+	for _, e := range s.events {
+		if e.Id == id {
+			return e, true
+		}
+	}
+	return Event{}, false
+}
+
+func (s *store) count() int {
+	s.m.RLock()
+	defer s.m.RUnlock()
+
+	return len(s.events)
+}
+
 func (s *store) some(traits Traits) bool {
 	if len(traits) == 0 {
 		return true
