@@ -51,6 +51,7 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(SecurityEmptyOperationSuite))
 	suite.Run(t, new(OpenApiPatchVersionsSuite))
 	suite.Run(t, new(AsyncApiVersionsSuite))
+	suite.Run(t, new(AsyncApiPatchSuite))
 	suite.Run(t, new(GitRefSuite))
 	suite.Run(t, new(GitRefReloadSuite))
 	suite.Run(t, new(HttpScriptingSuite))

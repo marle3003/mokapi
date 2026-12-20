@@ -76,6 +76,9 @@ AsyncAPI is used for Kafka and MQTT, so these rules apply to both. Mokapi merges
 operations and components by key, so a patch file can add operations as well. Values such as the
 `asyncapi` version, `id` and `defaultContentType` come from the first file.
 
+A patch file without a server, for example one that only changes `info.description`, must sort after the
+file that defines the server, such as `kafka.yaml` and `z-patch.yaml`. Mokapi ignores it otherwise.
+
 The `messages` list of an operation in a patch file replaces the existing list, and `messages: []` leaves the
 operation without messages. A patch without `messages` keeps the existing list.
 
