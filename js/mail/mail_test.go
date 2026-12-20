@@ -15,6 +15,7 @@ import (
 	"mokapi/smtp"
 	"mokapi/smtp/smtptest"
 	"net"
+	netmail "net/mail"
 	"strings"
 	"sync"
 	"testing"
@@ -624,6 +625,81 @@ func TestMailModule_Send_QuitFailsAfterDelivery(t *testing.T) {
 			r.NoError(t, err)
 		})
 	}
+}
+
+// send() must write an origination date (RFC 5322 3.6.1): the date of the script if given, else now.
+func TestMailModule_Send_DateHeader(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	t.Run("defaults to now", func(t *testing.T) {
+		header := sendAndReadHeader(t, "")
+
+		date := header.Get("Date")
+		r.NotEmpty(t, date, "Date header is missing")
+		parsed, err := netmail.ParseDate(date)
+		r.NoError(t, err)
+		r.WithinDuration(t, time.Now(), parsed, time.Minute)
+	})
+	t.Run("time of the script", func(t *testing.T) {
+		header := sendAndReadHeader(t, ", time: new Date('2020-01-02T03:04:05Z')")
+
+		date := header.Get("Date")
+		r.NotEmpty(t, date, "Date header is missing")
+		parsed, err := netmail.ParseDate(date)
+		r.NoError(t, err)
+		r.True(t, time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC).Equal(parsed), "got %v", date)
+	})
+}
+
+// sendAndReadHeader sends a mail with send() to a fake server and returns the header of the
+// received DATA. extraFields is JavaScript source added to the mail object.
+func sendAndReadHeader(t *testing.T, extraFields string) netmail.Header {
+	t.Helper()
+
+	var mu sync.Mutex
+	var data strings.Builder
+	addr := startFakeServer(t, func(conn net.Conn) {
+		inData := false
+		_ = serveSMTP(conn, func(line string) string {
+			switch {
+			case inData:
+				if line == ".\r\n" {
+					inData = false
+					return "250 queued\r\n"
+				}
+				mu.Lock()
+				data.WriteString(line)
+				mu.Unlock()
+				return ""
+			case strings.HasPrefix(line, "EHLO"):
+				return "250 localhost\r\n"
+			case strings.HasPrefix(line, "DATA"):
+				inData = true
+				return "354 go ahead\r\n"
+			default:
+				return "250 ok\r\n"
+			}
+		})
+	})
+
+	vm := goja.New()
+	vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
+	js.EnableInternal(vm, &enginetest.Host{}, &eventloop.EventLoop{}, &dynamic.Config{})
+	req, err := require.NewRegistry(nil)
+	r.NoError(t, err)
+	req.Enable(vm)
+	req.RegisterNativeModule("mokapi/smtp", mod.Require)
+
+	_, err = vm.RunString(fmt.Sprintf(`const m = require('mokapi/smtp')
+m.send('smtp://%v', {from: 'alice@mokapi.io', to: ['bob@mokapi.io'], subject: 'A test mail', body: 'Hello'%v})
+`, addr, extraFields))
+	r.NoError(t, err)
+
+	mu.Lock()
+	defer mu.Unlock()
+	msg, err := netmail.ReadMessage(strings.NewReader(data.String()))
+	r.NoError(t, err)
+	return msg.Header
 }
 
 // startFakeServer accepts one connection and hands it to serve. The connection stays open after

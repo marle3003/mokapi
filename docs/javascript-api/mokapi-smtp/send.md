@@ -24,6 +24,10 @@ The addresses in `bcc` get the mail like those in `to` and `cc`. Unlike a mail c
 doesn't remove them from the message: it writes them into a `Bcc:` header, so every recipient and
 the Mokapi dashboard see them. That way you can check the Bcc list of a test mail.
 
+## Date
+
+The `time` of the mail sets the `Date:` header. If you leave it out, `send()` uses the time of sending.
+
 ## Timeout
 
 The `timeout` option sets the maximum time `send()` may take. It is a number in milliseconds or a
