@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockEvent } from '@/test-support/dashboard-api'
 
+// the response body is shown through SourceView, which pulls in ace
+vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
+
 let mountForTail: typeof import('@/test-support/breadcrumb-host').mountForTail
 let tailTexts: typeof import('@/test-support/breadcrumb-host').tailTexts
 let tailOf: typeof import('@/test-support/breadcrumb-host').tailOf
@@ -21,7 +24,7 @@ function httpEvent(traits: Record<string, string>): MockEvent {
 }
 
 async function mountRequest(event: MockEvent) {
-  return mountForTail(Request, { name: 'httpRequest', params: { id: 'e1' } }, [event])
+  return mountForTail(Request, { name: 'httpRequest', params: { id: event.id } }, [event])
 }
 
 describe('http Request breadcrumb', () => {
@@ -81,5 +84,37 @@ describe('http Request breadcrumb', () => {
     const view = await mountForTail(Request, { name: 'httpRequest', params: { id: 'unknown' } })
 
     expect(tailTexts(view)).toEqual([])
+  })
+})
+
+describe('http Request response body', () => {
+  beforeEach(async () => {
+    vi.resetModules()
+    ;({ mountForTail } = await import('@/test-support/breadcrumb-host'))
+    Request = (await import('./Request.vue')).default
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  const chatStream = 'ff000001-0000-4000-8000-000000000001'
+
+  it('shows the events of a streamed response and the raw body as second view', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent)
+
+    const response = view.get('section[aria-labelledby="response"]')
+    expect(response.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
+    expect(response.findAll('table[aria-label="Events"] tbody tr')).toHaveLength(3)
+    expect(response.text()).toContain('+102 ms')
+  })
+
+  it('shows the body of a response without events as before', async () => {
+    const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'GET' })
+    event.data = { ...event.data, response: { statusCode: 200, headers: { 'Content-Type': 'application/json' }, size: 9, body: '{"id":42}' } }
+    const view = await mountRequest(event)
+
+    const response = view.get('section[aria-labelledby="response"]')
+    expect(response.find('[role="tab"]').exists()).toBe(false)
+    expect(response.get('pre').element.textContent).toBe('{\n  "id": 42\n}')
   })
 })

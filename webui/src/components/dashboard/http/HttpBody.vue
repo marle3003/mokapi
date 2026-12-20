@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import SourceView from '../SourceView.vue'
 import { usePrettyLanguage } from '@/composables/usePrettyLanguage'
+import { byteLength } from '@/composables/http-stream-events'
 
 const props = defineProps<{
     contentType: string,
@@ -25,7 +26,7 @@ const size = computed(() => {
   if (!props.body) {
     return 0
   }
-  return new TextEncoder().encode(props.body).length;
+  return byteLength(props.body)
 })
 </script>
 

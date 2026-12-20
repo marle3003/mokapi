@@ -14,6 +14,7 @@ import (
 	"mokapi/schema/json/parser"
 	jsonSchema "mokapi/schema/json/schema"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,25 +39,27 @@ var (
 )
 
 // encodeStreamItem validates item against the item schema and returns the bytes that are
-// written to the client for it: one SSE event, one JSON line or one JSON text sequence record.
-func encodeStreamItem(ct media.ContentType, item any, itemSchema *schema.Schema) ([]byte, error) {
+// written to the client for it (one SSE event, one JSON line or one JSON text sequence record)
+// together with the item as it is listed in the log, without the offset.
+func encodeStreamItem(ct media.ContentType, item any, itemSchema *schema.Schema) ([]byte, HttpStreamEvent, error) {
 	switch ct.Key() {
 	case "text/event-stream":
 		return encodeServerSentEvent(item, itemSchema)
 	case "application/jsonl", "application/x-ndjson":
-		b, err := marshalJson(item, itemSchema)
-		if err != nil {
-			return nil, err
-		}
-		return append(b, '\n'), nil
+		return encodeJsonItem(item, itemSchema, nil)
 	case "application/json-seq":
-		b, err := marshalJson(item, itemSchema)
-		if err != nil {
-			return nil, err
-		}
-		return append(append(recordSeparator, b...), '\n'), nil
+		return encodeJsonItem(item, itemSchema, recordSeparator)
 	}
-	return nil, newNotStreamingError(ct)
+	return nil, HttpStreamEvent{}, newNotStreamingError(ct)
+}
+
+// encodeJsonItem writes the JSON text of item as one line, after prefix if there is one.
+func encodeJsonItem(item any, itemSchema *schema.Schema, prefix []byte) ([]byte, HttpStreamEvent, error) {
+	b, err := marshalJson(item, itemSchema)
+	if err != nil {
+		return nil, HttpStreamEvent{}, err
+	}
+	return slices.Concat(prefix, b, []byte{'\n'}), HttpStreamEvent{Data: string(b)}, nil
 }
 
 func newNotStreamingError(ct media.ContentType) error {
@@ -73,37 +76,41 @@ func marshalJson(item any, itemSchema *schema.Schema) ([]byte, error) {
 
 // encodeServerSentEvent writes the fields event, id, retry and data of an event object. A string
 // data is written as is, one "data:" line per line of text, any other value as JSON.
-func encodeServerSentEvent(item any, itemSchema *schema.Schema) ([]byte, error) {
+func encodeServerSentEvent(item any, itemSchema *schema.Schema) ([]byte, HttpStreamEvent, error) {
 	item, err := dataToJsonText(item, itemSchema)
 	if err != nil {
-		return nil, err
+		return nil, HttpStreamEvent{}, err
 	}
 	if _, err = (&parser.Parser{}).ParseWith(item, schema.ConvertToJsonSchema(itemSchema)); err != nil {
-		return nil, newMarshalError(item, err)
+		return nil, HttpStreamEvent{}, newMarshalError(item, err)
 	}
 	// the item itself is written, so the keys of a nested object are sorted instead of in random order
 	b, err := json.Marshal(item)
 	if err != nil {
-		return nil, newMarshalError(item, err)
+		return nil, HttpStreamEvent{}, newMarshalError(item, err)
 	}
 	var fields map[string]json.RawMessage
 	if err = json.Unmarshal(b, &fields); err != nil {
-		return nil, newMarshalError(item, fmt.Errorf("server-sent event must be an object"))
+		return nil, HttpStreamEvent{}, newMarshalError(item, fmt.Errorf("server-sent event must be an object"))
 	}
 
+	var event HttpStreamEvent
+	lines := map[string]*string{"event": &event.Event, "id": &event.Id, "retry": &event.Retry}
 	var sb strings.Builder
 	for _, key := range serverSentEventKeys {
 		if raw, ok := fields[key]; ok && !isJsonNull(raw) {
-			fmt.Fprintf(&sb, "%s: %s\n", key, jsonText(raw))
+			*lines[key] = jsonText(raw)
+			fmt.Fprintf(&sb, "%s: %s\n", key, *lines[key])
 		}
 	}
 	if raw, ok := fields["data"]; ok && !isJsonNull(raw) {
-		for _, line := range strings.Split(normalizeNewlines(jsonText(raw)), "\n") {
+		event.Data = normalizeNewlines(jsonText(raw))
+		for _, line := range strings.Split(event.Data, "\n") {
 			fmt.Fprintf(&sb, "data: %s\n", line)
 		}
 	}
 	sb.WriteString("\n")
-	return []byte(sb.String()), nil
+	return []byte(sb.String()), event, nil
 }
 
 // dataToJsonText replaces a non-string data of an event by its JSON text, if the schema of data
@@ -170,11 +177,17 @@ type responseStream struct {
 	ctx         context.Context
 	contentType media.ContentType
 	itemSchema  *schema.Schema
-	// logResponse receives the sent text, capped at defaultBodyLimit, and the size of all sent bytes; may be nil
+	// logResponse receives the sent text, capped at defaultBodyLimit, the size of all sent bytes
+	// and the events that fit into the same limit; may be nil
 	logResponse *HttpResponseLog
 
 	mu     sync.Mutex
 	closed bool
+	// started is when status code and headers were committed, the offsets of the events count from it
+	started time.Time
+	// eventsFull is set by the first item that does not fit into the log, later items are not
+	// listed either so that the events have no gap
+	eventsFull bool
 	// flushNotSupported is set once the missing flush support has been logged
 	flushNotSupported bool
 }
@@ -200,6 +213,7 @@ func (s *responseStream) commit(status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	s.started = time.Now()
 	if s.contentType.Key() == "text/event-stream" && s.rw.Header().Get("Cache-Control") == "" {
 		s.rw.Header().Set("Cache-Control", "no-cache")
 	}
@@ -223,7 +237,7 @@ func (s *responseStream) Send(item any) error {
 		return errStreamClosed
 	}
 
-	b, err := encodeStreamItem(s.contentType, item, s.itemSchema)
+	b, event, err := encodeStreamItem(s.contentType, item, s.itemSchema)
 	if err != nil {
 		return err
 	}
@@ -237,7 +251,7 @@ func (s *responseStream) Send(item any) error {
 		return errStreamClosed
 	}
 	s.flush()
-	s.record(b)
+	s.logItem(b, event)
 	return nil
 }
 
@@ -263,13 +277,20 @@ func (s *responseStream) flush() {
 	}
 }
 
-func (s *responseStream) record(b []byte) {
+// logItem adds a sent item to the log. It must be called with the lock held.
+func (s *responseStream) logItem(sent []byte, event HttpStreamEvent) {
 	if s.logResponse == nil {
 		return
 	}
-	s.logResponse.Size += len(b)
+	if !s.eventsFull && len(s.logResponse.Body)+len(sent) <= defaultBodyLimit {
+		event.Offset = time.Since(s.started).Milliseconds()
+		s.logResponse.Events = append(s.logResponse.Events, event)
+	} else {
+		s.eventsFull = true
+	}
+	s.logResponse.Size += len(sent)
 	if remaining := defaultBodyLimit - len(s.logResponse.Body); remaining > 0 {
-		s.logResponse.Body += truncate(string(b), remaining)
+		s.logResponse.Body += truncate(string(sent), remaining)
 	}
 }
 

@@ -3,6 +3,7 @@ import { useRoute } from 'vue-router'
 import RequestInfoCard from './RequestInfoCard.vue'
 import HttpParameters from './HttpEventParameters.vue'
 import HttpBody from './HttpBody.vue'
+import HttpResponseBody from './HttpResponseBody.vue'
 import HttpHeader from './HttpEventHeader.vue'
 import Loading from '@/components/Loading.vue'
 import Message from '@/components/Message.vue'
@@ -56,7 +57,7 @@ const hasActions = computed(() => {
                     <template v-if="eventData.response">
                         <http-header :headers="eventData.response.headers ?? {}"></http-header>
                         <p class="label">Body</p>
-                        <http-body :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size"></http-body>
+                        <http-response-body :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size" :events="eventData.response.events"></http-response-body>
                     </template>
                     <p v-else>No response was received.</p>
                 </div>

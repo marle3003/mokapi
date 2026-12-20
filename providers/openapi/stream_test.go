@@ -27,6 +27,8 @@ func TestEncodeStreamItem(t *testing.T) {
 		schema      *schema.Schema
 		item        any
 		exp         string
+		// event is what the log records for the item, without offset
+		event HttpStreamEvent
 	}{
 		{
 			name:        "sse data",
@@ -34,6 +36,7 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      sseEvent,
 			item:        map[string]any{"data": "hello"},
 			exp:         "data: hello\n\n",
+			event:       HttpStreamEvent{Data: "hello"},
 		},
 		{
 			name:        "sse all fields",
@@ -41,6 +44,7 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      sseEvent,
 			item:        map[string]any{"event": "chunk", "data": "hello", "id": "42", "retry": 3000},
 			exp:         "event: chunk\nid: 42\nretry: 3000\ndata: hello\n\n",
+			event:       HttpStreamEvent{Event: "chunk", Id: "42", Retry: "3000", Data: "hello"},
 		},
 		{
 			name:        "sse with charset parameter",
@@ -48,6 +52,7 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      sseEvent,
 			item:        map[string]any{"data": "hello"},
 			exp:         "data: hello\n\n",
+			event:       HttpStreamEvent{Data: "hello"},
 		},
 		{
 			name:        "sse multi-line data",
@@ -55,6 +60,7 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      sseEvent,
 			item:        map[string]any{"data": "first\nsecond\r\nthird"},
 			exp:         "data: first\ndata: second\ndata: third\n\n",
+			event:       HttpStreamEvent{Data: "first\nsecond\nthird"},
 		},
 		{
 			name:        "sse object data as json",
@@ -62,6 +68,7 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      sseEvent,
 			item:        map[string]any{"event": "chunk", "data": map[string]any{"content": "Hi", "index": 1}},
 			exp:         "event: chunk\ndata: {\"content\":\"Hi\",\"index\":1}\n\n",
+			event:       HttpStreamEvent{Event: "chunk", Data: `{"content":"Hi","index":1}`},
 		},
 		{
 			name:        "sse number data as json",
@@ -69,6 +76,7 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      sseEvent,
 			item:        map[string]any{"data": 12},
 			exp:         "data: 12\n\n",
+			event:       HttpStreamEvent{Data: "12"},
 		},
 		{
 			name:        "sse event without data",
@@ -76,6 +84,7 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      sseEvent,
 			item:        map[string]any{"event": "ping"},
 			exp:         "event: ping\n\n",
+			event:       HttpStreamEvent{Event: "ping"},
 		},
 		{
 			name:        "jsonl",
@@ -83,6 +92,7 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      chunk,
 			item:        map[string]any{"content": "Hi", "index": 1},
 			exp:         "{\"content\":\"Hi\",\"index\":1}\n",
+			event:       HttpStreamEvent{Data: `{"content":"Hi","index":1}`},
 		},
 		{
 			name:        "ndjson",
@@ -90,6 +100,7 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      schematest.New("string"),
 			item:        "Hi",
 			exp:         "\"Hi\"\n",
+			event:       HttpStreamEvent{Data: `"Hi"`},
 		},
 		{
 			name:        "json-seq",
@@ -97,14 +108,16 @@ func TestEncodeStreamItem(t *testing.T) {
 			schema:      chunk,
 			item:        map[string]any{"content": "Hi", "index": 1},
 			exp:         "\x1e{\"content\":\"Hi\",\"index\":1}\n",
+			event:       HttpStreamEvent{Data: `{"content":"Hi","index":1}`},
 		},
 	}
 
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
-			b, err := encodeStreamItem(media.ParseContentType(tc.contentType), tc.item, tc.schema)
+			b, event, err := encodeStreamItem(media.ParseContentType(tc.contentType), tc.item, tc.schema)
 			require.NoError(t, err)
 			require.Equal(t, tc.exp, string(b))
+			require.Equal(t, tc.event, event)
 		})
 	}
 }
@@ -138,7 +151,7 @@ func TestEncodeStreamItem_Invalid(t *testing.T) {
 
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
-			b, err := encodeStreamItem(media.ParseContentType(tc.contentType), tc.item, tc.schema)
+			b, _, err := encodeStreamItem(media.ParseContentType(tc.contentType), tc.item, tc.schema)
 			require.EqualError(t, err, tc.exp)
 			require.Nil(t, b)
 		})
@@ -146,7 +159,7 @@ func TestEncodeStreamItem_Invalid(t *testing.T) {
 }
 
 func TestEncodeStreamItem_NotAStreamingType(t *testing.T) {
-	_, err := encodeStreamItem(media.ParseContentType("application/json"), "foo", schematest.New("string"))
+	_, _, err := encodeStreamItem(media.ParseContentType("application/json"), "foo", schematest.New("string"))
 	require.EqualError(t, err, "response content type application/json does not support streaming")
 }
 
@@ -172,20 +185,22 @@ func TestEncodeStreamItem_ContentSchema(t *testing.T) {
 	ct := media.ParseContentType("text/event-stream")
 
 	t.Run("object data is written as JSON", func(t *testing.T) {
-		b, err := encodeStreamItem(ct, map[string]any{"event": "chunk", "data": map[string]any{"content": "Hi", "index": 1}}, sseEvent(jsonData()))
+		b, event, err := encodeStreamItem(ct, map[string]any{"event": "chunk", "data": map[string]any{"content": "Hi", "index": 1}}, sseEvent(jsonData()))
 		require.NoError(t, err)
 		require.Equal(t, "event: chunk\ndata: {\"content\":\"Hi\",\"index\":1}\n\n", string(b))
+		// the log shows the JSON text that was sent
+		require.Equal(t, HttpStreamEvent{Event: "chunk", Data: `{"content":"Hi","index":1}`}, event)
 	})
 
 	t.Run("JSON string data is written as is", func(t *testing.T) {
-		b, err := encodeStreamItem(ct, map[string]any{"data": `{"content":"Hi"}`}, sseEvent(jsonData()))
+		b, _, err := encodeStreamItem(ct, map[string]any{"data": `{"content":"Hi"}`}, sseEvent(jsonData()))
 		require.NoError(t, err)
 		require.Equal(t, "data: {\"content\":\"Hi\"}\n\n", string(b))
 	})
 
 	t.Run("data that does not match contentSchema", func(t *testing.T) {
 		item := map[string]any{"data": map[string]any{"index": "foo"}}
-		b, err := encodeStreamItem(ct, item, sseEvent(jsonData()))
+		b, _, err := encodeStreamItem(ct, item, sseEvent(jsonData()))
 		require.Nil(t, b)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "HTTP body marshalling failed.")
@@ -194,18 +209,18 @@ func TestEncodeStreamItem_ContentSchema(t *testing.T) {
 	})
 
 	t.Run("JSON text must satisfy the keywords of the string", func(t *testing.T) {
-		_, err := encodeStreamItem(ct, map[string]any{"data": map[string]any{"content": "Hi"}}, sseEvent(jsonData(schematest.WithMaxLength(5))))
+		_, _, err := encodeStreamItem(ct, map[string]any{"data": map[string]any{"content": "Hi"}}, sseEvent(jsonData(schematest.WithMaxLength(5))))
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "HTTP body marshalling failed.")
 	})
 
 	t.Run("object data without contentSchema is validated by the data schema", func(t *testing.T) {
-		_, err := encodeStreamItem(ct, map[string]any{"data": map[string]any{"content": "Hi"}}, sseEvent(schematest.New("string")))
+		_, _, err := encodeStreamItem(ct, map[string]any{"data": map[string]any{"content": "Hi"}}, sseEvent(schematest.New("string")))
 		require.Error(t, err)
 	})
 
 	t.Run("without item schema", func(t *testing.T) {
-		b, err := encodeStreamItem(ct, map[string]any{"data": map[string]any{"content": "Hi"}}, nil)
+		b, _, err := encodeStreamItem(ct, map[string]any{"data": map[string]any{"content": "Hi"}}, nil)
 		require.NoError(t, err)
 		require.Equal(t, "data: {\"content\":\"Hi\"}\n\n", string(b))
 	})
@@ -215,7 +230,7 @@ func TestEncodeStreamItem_ContentSchema(t *testing.T) {
 			schematest.WithContentMediaType("text/plain"),
 			schematest.WithContentSchema(chunk),
 		)
-		_, err := encodeStreamItem(ct, map[string]any{"data": map[string]any{"content": "Hi"}}, sseEvent(data))
+		_, _, err := encodeStreamItem(ct, map[string]any{"data": map[string]any{"content": "Hi"}}, sseEvent(data))
 		require.Error(t, err)
 	})
 }

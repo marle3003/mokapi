@@ -3,6 +3,8 @@ package acceptance
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
+	"io"
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
@@ -83,6 +85,33 @@ func (suite *StreamSuite) TestSpecOnlySseStreamGeneratesJsonData() {
 	}
 }
 
+// TestSpecOnlySseStreamIsLoggedWithEvents verifies that the log entry of a generated stream lists
+// every sent event with its fields and the time it was sent, once the stream has ended.
+func (suite *StreamSuite) TestSpecOnlySseStreamIsLoggedWithEvents() {
+	const baseUrl = "http://localhost:18098"
+	const path = "/chat/completions"
+	before := suite.httpEvents(path).Total
+
+	var res *http.Response
+	try.WaitFor(suite.T(), func() bool {
+		req, err := http.NewRequest(http.MethodPost, baseUrl+path, nil)
+		suite.Require().NoError(err)
+		req.Header.Set("Accept", "text/event-stream")
+		res, err = http.DefaultClient.Do(req)
+		return err == nil
+	})
+	defer res.Body.Close()
+	_, err := io.Copy(io.Discard, res.Body)
+	suite.Require().NoError(err)
+
+	logged := suite.waitForLoggedStream(path, before)
+	suite.assertLoggedEvents([]loggedStreamEvent{
+		{Event: "chunk", Data: "Hello"},
+		{Event: "chunk", Data: " world"},
+		{Event: "done", Data: "[DONE]"},
+	}, logged.Data.Response.Events, 90*time.Millisecond)
+}
+
 type StreamScriptSuite struct{ BaseSuite }
 
 func (suite *StreamScriptSuite) SetupSuite() {
@@ -119,6 +148,92 @@ func (suite *StreamScriptSuite) TestScriptStreamsEventsWithDelay() {
 
 	_, err = reader.ReadByte()
 	suite.Error(err, "the stream must end when the handler returns")
+}
+
+// TestScriptStreamIsLoggedWithEvents verifies that every send() of a handler shows up in the log
+// entry with its offset, so the pauses of delay() are visible.
+func (suite *StreamScriptSuite) TestScriptStreamIsLoggedWithEvents() {
+	const baseUrl = "http://localhost:18101"
+	const path = "/chat/completions"
+
+	waitForScript(suite.T(), baseUrl)
+	before := suite.httpEvents(path).Total
+
+	req, err := http.NewRequest(http.MethodPost, baseUrl+path, nil)
+	suite.Require().NoError(err)
+	req.Header.Set("Accept", "text/event-stream")
+	res, err := http.DefaultClient.Do(req)
+	suite.Require().NoError(err)
+	defer res.Body.Close()
+	_, err = io.Copy(io.Discard, res.Body)
+	suite.Require().NoError(err)
+
+	logged := suite.waitForLoggedStream(path, before)
+	suite.assertLoggedEvents([]loggedStreamEvent{
+		{Event: "chunk", Data: "Hello"},
+		{Event: "chunk", Data: " world"},
+		{Event: "done", Data: "[DONE]"},
+	}, logged.Data.Response.Events, 90*time.Millisecond)
+}
+
+// loggedStreamEvent is one entry of response.events in the log entry of a streamed response.
+type loggedStreamEvent struct {
+	Offset int64  `json:"offset"`
+	Event  string `json:"event"`
+	Id     string `json:"id"`
+	Retry  string `json:"retry"`
+	Data   string `json:"data"`
+}
+
+type loggedHttpEvent struct {
+	Data struct {
+		Response struct {
+			Events []loggedStreamEvent `json:"events"`
+		} `json:"response"`
+	} `json:"data"`
+}
+
+type loggedHttpEventPage struct {
+	Total int               `json:"total"`
+	Items []loggedHttpEvent `json:"items"`
+}
+
+// httpEvents returns the HTTP events of an operation path from the dashboard REST API, newest first.
+func (suite *BaseSuite) httpEvents(path string) loggedHttpEventPage {
+	suite.T().Helper()
+	u := fmt.Sprintf("http://127.0.0.1:%d/api/events?traits[namespace]=http&traits[path]=%s", suite.cfg.Api.Port, path)
+	res, err := http.Get(u)
+	suite.Require().NoError(err)
+	defer func() { _ = res.Body.Close() }()
+	var page loggedHttpEventPage
+	suite.Require().NoError(json.NewDecoder(res.Body).Decode(&page))
+	return page
+}
+
+// waitForLoggedStream waits until the log entry of a finished stream appears: it is pushed
+// when the stream ends, after the client has read the last byte.
+func (suite *BaseSuite) waitForLoggedStream(path string, countBefore int) loggedHttpEvent {
+	suite.T().Helper()
+	var page loggedHttpEventPage
+	try.WaitFor(suite.T(), func() bool {
+		page = suite.httpEvents(path)
+		return page.Total == countBefore+1
+	})
+	return page.Items[0]
+}
+
+// assertLoggedEvents compares event and data per entry and expects offsets that do not decrease
+// and are at least minGap apart, the pause between two items.
+func (suite *BaseSuite) assertLoggedEvents(exp []loggedStreamEvent, actual []loggedStreamEvent, minGap time.Duration) {
+	suite.T().Helper()
+	suite.Require().Len(actual, len(exp))
+	for i, e := range exp {
+		suite.Equal(e.Event, actual[i].Event, "event %d", i)
+		suite.Equal(e.Data, actual[i].Data, "event %d", i)
+		if i > 0 {
+			suite.GreaterOrEqual(actual[i].Offset-actual[i-1].Offset, minGap.Milliseconds(), "offset of event %d", i)
+		}
+	}
 }
 
 // readEvents reads n server-sent events, each ends with an empty line, and returns them with

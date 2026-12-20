@@ -1300,6 +1300,51 @@ const booksEvents = [
     booksEvent(1, 'GET', '/users', 200, 11)
 ]
 
+// Streamed responses (SSE and NDJSON) of an LLM chat API, newest first. The response has `events`
+// with the offset in ms since the stream started. 3: the stream was cut off by the body limit (`size`
+// is larger than the logged body, only the first events were logged).
+function streamEvent(n: number, path: string, contentType: string, response: object) {
+    return {
+        id: `ff00000${n}-0000-4000-8000-00000000000${n}`,
+        traits: { namespace: 'http', name: 'Chat API', path, method: 'GET' },
+        time: `2023-02-14T12:0${n}:00.000000+01:00`,
+        data: {
+            request: { method: 'GET', url: `http://127.0.0.1:18083${path}` },
+            response: { statusCode: 200, headers: { 'Content-Type': contentType }, ...response },
+            duration: 305,
+            clientIP: '10.0.0.5'
+        }
+    }
+}
+
+const streamEvents = [
+    streamEvent(3, '/chat/cut', 'text/event-stream', {
+        body: 'data: {"content":"one"}\n\ndata: {"content":"two"}\n\n',
+        size: 1048900,
+        events: [
+            { offset: 0, data: '{"content":"one"}' },
+            { offset: 20, data: '{"content":"two"}' }
+        ]
+    }),
+    streamEvent(2, '/logs', 'application/x-ndjson', {
+        body: '{"level":"info","message":"started"}\n{"level":"warn","message":"slow"}\n',
+        size: 71,
+        events: [
+            { offset: 3, data: '{"level":"info","message":"started"}' },
+            { offset: 51, data: '{"level":"warn","message":"slow"}' }
+        ]
+    }),
+    streamEvent(1, '/chat', 'text/event-stream', {
+        body: 'event: chunk\nid: 1\nretry: 3000\ndata: {"content":"Hello"}\n\ndata: {"content":" world"}\n\ndata: [DONE]\n\n',
+        size: 100,
+        events: [
+            { offset: 0, event: 'chunk', id: '1', retry: '3000', data: '{"content":"Hello"}' },
+            { offset: 102, data: '{"content":" world"}' },
+            { offset: 205, data: '[DONE]' }
+        ]
+    })
+]
+
 // Calls of the Petstore webhooks, newest first. A webhook call has no path and no client IP.
 // 1: delivered, 2: receiver unreachable (no response), 3: response not matching the spec.
 const webhookScript = 'b6fea8ac-56c7-4e73-a9c0-6887640bdca8'
@@ -1375,5 +1420,6 @@ const webhookEvents = [
 export const events = [
     ...webhookEvents,
     ...petstoreEvents,
-    ...booksEvents
+    ...booksEvents,
+    ...streamEvents
 ]

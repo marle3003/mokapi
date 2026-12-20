@@ -264,4 +264,30 @@ of the stream. The log shows `unable to execute event handler: event loop stoppe
 
 The log entry in the dashboard contains the text that Mokapi sent, for example the SSE events or the JSON lines,
 cut off at 1 MiB like other response bodies. The duration covers the whole stream. After a disconnect or an error
-the entry contains what was sent until then.
+the entry contains what was sent until then. Mokapi writes the entry when the stream has ended, so a stream that
+is still open doesn't show up yet.
+
+### Events
+
+Besides `body` and `size`, `response` in the log entry has an `events` list with one entry per item, in the order
+Mokapi sent them. `body` and `size` stay as they are.
+
+| Field    | Description                                                                                   |
+|----------|-----------------------------------------------------------------------------------------------|
+| `offset` | Milliseconds since Mokapi sent status code and headers                                        |
+| `event`  | SSE only: the `event` field, if the event has one                                             |
+| `id`     | SSE only: the `id` field, if the event has one                                                |
+| `retry`  | SSE only: the `retry` field, if the event has one                                             |
+| `data`   | SSE: the `data` lines joined with `\n`. JSONL, NDJSON and JSON-seq: the JSON text of the item without the line feed or `RS` |
+
+Only the fields that are set appear in the list.
+
+The request page (Response card) and the Response tab of the request log panel show the events in two views:
+
+- **Events** (default) is a table with the columns `#`, `Offset` (for example `+102 ms`) and `Data`. If an SSE
+  event in the stream has an `event` or `id` field, the columns `Event` and `Id` come after `Offset`. `Data` is
+  shown on one line. Click a row to expand it. The expanded row shows JSON pretty-printed and, if the event has one, `retry`.
+- **Raw** shows the body text as Mokapi sent it.
+
+Mokapi lists events only as long as they fit into the 1 MiB body limit. After that, the table shows the hint
+`Stream cut off at 1 MiB, later events are not logged`.

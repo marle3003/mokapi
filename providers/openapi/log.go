@@ -50,6 +50,20 @@ type HttpResponseLog struct {
 	Headers    map[string]string `json:"headers,omitempty"`
 	Body       string            `json:"body,omitempty"`
 	Size       int               `json:"size"`
+	// Events lists the items of a streamed response in the order they were sent
+	Events []HttpStreamEvent `json:"events,omitempty"`
+}
+
+// HttpStreamEvent is one item of a streamed response. Event, Id and Retry are fields of a
+// server-sent event and only set if the event has them, Data is the text of the item without
+// line feed or record separator.
+type HttpStreamEvent struct {
+	// Offset is the time in milliseconds since status code and headers were sent
+	Offset int64  `json:"offset"`
+	Event  string `json:"event,omitempty"`
+	Id     string `json:"id,omitempty"`
+	Retry  string `json:"retry,omitempty"`
+	Data   string `json:"data,omitempty"`
 }
 
 type HttpParameter struct {

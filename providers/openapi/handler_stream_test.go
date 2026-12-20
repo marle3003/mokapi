@@ -509,6 +509,165 @@ func TestHandler_GeneratedStream_Log(t *testing.T) {
 	})
 }
 
+func TestHandler_Stream_LogEvents(t *testing.T) {
+	const limit = 1024 << 10
+	// anyItems builds a handler that sends the items with send(), the item schema accepts any value
+	anyItems := func(items ...any) streamTest {
+		return streamTest{
+			config: streamConfig("3.2", "application/jsonl", openapitest.WithItemSchema(&schema.Schema{})),
+			handler: func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+				s, err := res.Stream()
+				require.NoError(t, err)
+				for _, item := range items {
+					require.NoError(t, s.Send(item))
+				}
+				return nil
+			},
+		}
+	}
+	requireNonDecreasing := func(t *testing.T, events []openapi.HttpStreamEvent) {
+		t.Helper()
+		for i := 1; i < len(events); i++ {
+			require.GreaterOrEqual(t, events[i].Offset, events[i-1].Offset)
+		}
+	}
+
+	t.Run("generated stream logs one event per item", func(t *testing.T) {
+		log := streamTest{config: streamConfig("3.2", "text/event-stream",
+			openapitest.WithItemSchema(eventSchema()),
+			examples(map[string]any{"data": "one"}, map[string]any{"data": "two"}, map[string]any{"data": "three"}),
+		)}.serve(t, newStreamRecorder())
+
+		events := log.Response.Events
+		require.Len(t, events, 3)
+		require.Equal(t, "one", events[0].Data)
+		require.Equal(t, "two", events[1].Data)
+		require.Equal(t, "three", events[2].Data)
+		requireNonDecreasing(t, events)
+		// the offset is the pause between the items
+		require.GreaterOrEqual(t, events[1].Offset-events[0].Offset, int64(90))
+		require.GreaterOrEqual(t, events[2].Offset-events[1].Offset, int64(90))
+	})
+
+	t.Run("jsonl event has the JSON text of the item as data", func(t *testing.T) {
+		log := anyItems(map[string]any{"a": 1}, "text").serve(t, newStreamRecorder())
+
+		require.Equal(t, []openapi.HttpStreamEvent{
+			{Offset: log.Response.Events[0].Offset, Data: `{"a":1}`},
+			{Offset: log.Response.Events[1].Offset, Data: `"text"`},
+		}, log.Response.Events)
+	})
+
+	t.Run("scripted stream logs the time of every send", func(t *testing.T) {
+		log := streamTest{
+			config: streamConfig("3.2", "text/event-stream", openapitest.WithItemSchema(eventSchema())),
+			handler: func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+				s, err := res.Stream()
+				require.NoError(t, err)
+				require.NoError(t, s.Send(map[string]any{"data": "first"}))
+				time.Sleep(30 * time.Millisecond)
+				require.NoError(t, s.Send(map[string]any{"data": "second"}))
+				return nil
+			},
+		}.serve(t, newStreamRecorder())
+
+		events := log.Response.Events
+		require.Len(t, events, 2)
+		require.Equal(t, "first", events[0].Data)
+		require.Equal(t, "second", events[1].Data)
+		require.GreaterOrEqual(t, events[1].Offset-events[0].Offset, int64(25))
+	})
+
+	t.Run("an item that fits the limit exactly is logged", func(t *testing.T) {
+		// a JSON line has two quotes and a line feed around the string
+		log := anyItems(strings.Repeat("x", limit-3)).serve(t, newStreamRecorder())
+
+		require.Len(t, log.Response.Events, 1)
+		require.Equal(t, limit, len(log.Response.Body))
+	})
+
+	t.Run("an item that does not fit is not logged, body and size are as before", func(t *testing.T) {
+		big := strings.Repeat("x", 600<<10)
+		log := anyItems(big, big, "small").serve(t, newStreamRecorder())
+
+		require.Len(t, log.Response.Events, 1)
+		require.Equal(t, big, log.Response.Events[0].Data[1:len(log.Response.Events[0].Data)-1])
+		require.Equal(t, 2*(len(big)+3)+len(`"small"`)+1, log.Response.Size)
+		require.Equal(t, limit, len(log.Response.Body))
+	})
+
+	t.Run("no event follows the first item that does not fit", func(t *testing.T) {
+		// the body is cut inside a 3 byte character and stays two bytes below the limit,
+		// so the following item "5" would still fit, but events must not have a gap
+		first := strings.Repeat("a", limit-303)
+		cut := strings.Repeat("€", 1000)
+		log := anyItems(first, cut, 5).serve(t, newStreamRecorder())
+
+		require.Len(t, log.Response.Events, 1)
+		require.Equal(t, `"`+first+`"`, log.Response.Events[0].Data)
+	})
+
+	t.Run("events sent before a client disconnect are kept", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		rec := newStreamRecorder()
+		rec.onWrite = func(n int) { cancel() }
+		log := streamTest{config: streamConfig("3.2", "application/jsonl",
+			openapitest.WithItemSchema(schematest.New("string")),
+			examples("a", "b", "c"),
+		), ctx: ctx}.serve(t, rec)
+
+		require.Len(t, log.Response.Events, 1)
+		require.Equal(t, `"a"`, log.Response.Events[0].Data)
+	})
+
+	t.Run("a failed write is not logged", func(t *testing.T) {
+		rec := newStreamRecorder()
+		rec.failWriteAfter = 2
+		log := streamTest{config: streamConfig("3.2", "application/jsonl",
+			openapitest.WithItemSchema(schematest.New("string")),
+			examples("a", "b", "c"),
+		)}.serve(t, rec)
+
+		require.Len(t, log.Response.Events, 1)
+		require.Equal(t, `"a"`, log.Response.Events[0].Data)
+	})
+
+	t.Run("invalid item ends the stream, earlier events are kept", func(t *testing.T) {
+		log := streamTest{config: streamConfig("3.2", "application/jsonl",
+			openapitest.WithItemSchema(schematest.New("integer")),
+			examples(1, "foo", 3),
+		)}.serve(t, newStreamRecorder())
+
+		require.Len(t, log.Response.Events, 1)
+		require.Equal(t, "1", log.Response.Events[0].Data)
+	})
+
+	t.Run("response without stream has no events", func(t *testing.T) {
+		log := streamTest{config: streamConfig("3.2", "application/json", openapitest.WithSchema(schematest.New("string")))}.
+			serve(t, newStreamRecorder())
+
+		b, err := json.Marshal(log.Response)
+		require.NoError(t, err)
+		require.NotContains(t, string(b), "events")
+	})
+
+	t.Run("response body of a handler has no events", func(t *testing.T) {
+		log := streamTest{
+			config: streamConfig("3.2", "application/jsonl", openapitest.WithItemSchema(schematest.New("integer"))),
+			handler: func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+				res.Body = "1\n2\n"
+				return nil
+			},
+		}.serve(t, newStreamRecorder())
+
+		b, err := json.Marshal(log.Response)
+		require.NoError(t, err)
+		require.NotContains(t, string(b), "events")
+		require.Equal(t, "1\n2\n", log.Response.Body)
+	})
+}
+
 func TestHandler_ScriptedStream(t *testing.T) {
 	sse := func() *openapi.Config {
 		return streamConfig("3.2", "text/event-stream",
