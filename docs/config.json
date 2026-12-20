@@ -65,6 +65,11 @@
                 "path": "/docs/http/scripting"
               },
               {
+                "label": "Streaming Responses",
+                "source": "http/streaming-responses.md",
+                "path": "/docs/http/streaming-responses"
+              },
+              {
                 "label": "Webhooks",
                 "source": "http/webhooks.md",
                 "path": "/docs/http/webhooks"
@@ -504,6 +509,11 @@
                     "label": "HttpResponse",
                     "source": "javascript-api/mokapi/eventhandler/httpresponse.md",
                     "path": "/docs/javascript-api/mokapi/eventhandler/httpresponse"
+                  },
+                  {
+                    "label": "HttpStream",
+                    "source": "javascript-api/mokapi/eventhandler/httpstream.md",
+                    "path": "/docs/javascript-api/mokapi/eventhandler/httpstream"
                   },
                   {
                     "label": "KafkaEventHandler",

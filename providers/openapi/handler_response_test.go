@@ -526,3 +526,70 @@ func requireNameOnlyInRootObject(t *testing.T, rr *httptest.ResponseRecorder) {
 	require.Equal(t, "acme", v.Name)
 	require.NotEqual(t, "acme", v.Child.Name)
 }
+
+// TestHandler_ResponseResolvedAfterHandlers covers how the response definition, the content
+// type and the media type are selected after the event handlers changed the response.
+func TestHandler_ResponseResolvedAfterHandlers(t *testing.T) {
+	config := func(withDefault bool) *openapi.Config {
+		opts := []openapitest.OperationOptions{
+			openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("string")))),
+		}
+		if withDefault {
+			opts = append(opts, openapitest.WithResponse(0, openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("string")))))
+		}
+		return openapitest.NewConfig("3.0", openapitest.WithInfo("Test", "", ""),
+			openapitest.WithPath("/chat", openapitest.WithOperation(http.MethodGet, opts...)))
+	}
+
+	testcases := []struct {
+		name    string
+		config  *openapi.Config
+		handler func(res *common.HttpEventResponse)
+		status  int
+		body    string
+	}{
+		{
+			name:    "status code without definition uses default",
+			config:  config(true),
+			handler: func(res *common.HttpEventResponse) { res.StatusCode = http.StatusNotFound; res.Data = "gone" },
+			status:  http.StatusNotFound,
+			body:    `"gone"`,
+		},
+		{
+			name:    "status code without definition and without default",
+			config:  config(false),
+			handler: func(res *common.HttpEventResponse) { res.StatusCode = http.StatusNotFound },
+			status:  http.StatusInternalServerError,
+			body:    "no configuration was found for HTTP status code 404, https://swagger.io/docs/specification/describing-responses\n",
+		},
+		{
+			name:    "content type of the handler without definition",
+			config:  config(false),
+			handler: func(res *common.HttpEventResponse) { res.Headers["Content-Type"] = "text/plain" },
+			status:  http.StatusInternalServerError,
+			body:    "response has no definition for content type: text/plain\n",
+		},
+		{
+			name:    "empty content type of the handler uses the requested one",
+			config:  config(false),
+			handler: func(res *common.HttpEventResponse) { res.Headers["Content-Type"] = []string{}; res.Data = "foo" },
+			status:  http.StatusOK,
+			body:    `"foo"`,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			logrus.SetOutput(io.Discard)
+			h := openapi.NewHandler(tc.config, enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+				tc.handler(res)
+				return nil
+			}), &events.StoreManager{})
+			rr := httptest.NewRecorder()
+			h.ServeHTTP(rr, httptest.NewRequest("GET", "http://localhost/chat", nil))
+
+			require.Equal(t, tc.status, rr.Code)
+			require.Equal(t, tc.body, rr.Body.String())
+		})
+	}
+}

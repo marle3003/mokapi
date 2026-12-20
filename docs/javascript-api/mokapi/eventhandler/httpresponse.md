@@ -21,10 +21,11 @@ and response body.
 
 ## Methods
 
-| Name                             | Description                                                    |
-|----------------------------------|----------------------------------------------------------------|
-| rebuild(statusCode, contentType) | Rebuilds the HTTP response                                     |
-| stopPropagation()                | Prevents subsequent handlers on the same route from running    |
+| Name                             | Description                                                      |
+|----------------------------------|------------------------------------------------------------------|
+| rebuild(statusCode, contentType) | Rebuilds the HTTP response                                       |
+| stream()                         | Takes over the response as a stream, see [Streaming](#streaming) |
+| stopPropagation()                | Prevents subsequent handlers on the same route from running      |
 
 ## Sharing Data Between Handlers
 
@@ -101,6 +102,38 @@ Use data to return structured data that should be validated and encoded
 according to the OpenAPI response definition
 
 If both body and data are set, body takes precedence
+
+## Streaming
+
+For the content types `text/event-stream`, `application/jsonl`, `application/x-ndjson` and
+`application/json-seq`, a handler can send the response item by item:
+
+```typescript tab=Definition
+stream(): HttpStream
+```
+
+`stream()` sends the status code and headers to the client and returns an
+[`HttpStream`](/docs/javascript-api/mokapi/eventhandler/httpstream.md). Its `send()` method writes one item and
+flushes it. Calling `stream()` again returns the same stream, and the stream ends when the handler returns.
+
+```javascript
+import { app, delay } from 'mokapi'
+
+export default function() {
+    app.api('Chat API').http()
+        .post('/chat/completions', async (req, res) => {
+            const stream = res.stream()
+            stream.send({ event: 'chunk', data: 'Hello' })
+            await delay(100)
+            stream.send({ data: '[DONE]' })
+        })
+}
+```
+
+`stream()` throws `response content type application/json does not support streaming` for any other content
+type. Set `statusCode` and `headers` before you call it: later changes and `rebuild()` calls are ignored with a
+warning. `response.data` is ignored for streaming content types. See
+[Streaming Responses](/docs/http/streaming-responses.md) for all details.
 
 ## Rebuilding a Response
 

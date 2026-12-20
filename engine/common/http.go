@@ -17,6 +17,17 @@ type HttpEventResponse struct {
 	StopPropagation bool           `json:"-"`
 
 	Rebuild func(statusCode int, contentType string) `json:"-"`
+	// Stream commits status code and headers and returns the stream of the response.
+	// It is nil if the response cannot be streamed, e.g. in tests.
+	Stream func() (HttpStream, error) `json:"-"`
+	// Streaming is true once a handler has called Stream.
+	Streaming bool `json:"-"`
+}
+
+// HttpStream writes the items of a streaming response one by one, e.g. server-sent events.
+type HttpStream interface {
+	// Send validates, encodes, writes and flushes one item.
+	Send(item any) error
 }
 
 type HttpEventRequest struct {

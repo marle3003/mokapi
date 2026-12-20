@@ -29,6 +29,8 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(WebsocketReloadSuite))
 	suite.Run(t, new(HttpSuite))
 	suite.Run(t, new(DelaySuite))
+	suite.Run(t, new(StreamSuite))
+	suite.Run(t, new(StreamScriptSuite))
 	suite.Run(t, new(JobsSuite))
 	suite.Run(t, new(FakerSuite))
 	suite.Run(t, new(RequestUrlSuite))

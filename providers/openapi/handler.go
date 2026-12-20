@@ -2,6 +2,7 @@ package openapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -131,6 +133,8 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 
 	response := NewEventResponse(status, contentType)
 	setResponseRebuild(response, request, op)
+	scripted := &scriptedStream{}
+	h.setResponseStream(response, scripted, rw, r, op, status, res, logHttp)
 
 	err = setResponseData(response, mediaType, request)
 	if err != nil {
@@ -149,24 +153,11 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		logHttp.Actions = actions
 	}
 
-	if status != response.StatusCode {
-		res = op.getResponse(response.StatusCode)
-		if res == nil {
-			// try to get "default" response
-			res = op.getResponse(0)
-			if res == nil {
-				writeError(rw, r,
-					fmt.Errorf(
-						"no configuration was found for HTTP status code %v, https://swagger.io/docs/specification/describing-responses",
-						response.StatusCode),
-					h.config.Info.Name)
-				return
-			}
-		}
+	if scripted.finish(response, actions) {
+		return
 	}
 
-	// todo: only specified headers should be written
-	err = setHeaders(response.Headers, res.Headers, rw)
+	res, contentType, mediaType, err = h.resolveEmittedResponse(rw, r, op, status, res, response)
 	if err != nil {
 		writeError(rw, r, err, h.config.Info.Name)
 		return
@@ -199,24 +190,23 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if ct, err := getContentType(response.Headers); ct != "" && err == nil {
-		contentType = media.ParseContentType(ct)
-	} else if err != nil {
-		writeError(rw, r, err, h.config.Info.Name)
-		return
-	} else {
-		contentType, _, err = ContentTypeFromRequest(r, res)
-		if err != nil {
-			writeError(rw, r, err, h.config.Info.Name)
+	if contentType.IsStreaming() {
+		if response.Data != nil {
+			log.Warnf("response.data is ignored for %v, use response.stream()", contentType.Key())
+		}
+		if len(response.Body) == 0 {
+			items, err := streamItems(mediaType, request)
+			if err != nil {
+				writeError(rw, r, err, h.config.Info.Name)
+				return
+			}
+			stream := startResponseStream(rw, r, logHttp, contentType, mediaType, response.StatusCode)
+			defer stream.Close()
+			stream.sendAll(items, generatedItemInterval)
 			return
 		}
 	}
 
-	mediaType = res.GetContent(contentType)
-	if mediaType == nil {
-		writeError(rw, r, fmt.Errorf("response has no definition for content type: %v", contentType), h.config.Info.Name)
-		return
-	}
 	var body []byte
 
 	if len(response.Body) > 0 {
@@ -231,7 +221,7 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		} else {
 			body, err = mediaType.Schema.Marshal(response.Data, contentType)
 			if err != nil {
-				err = fmt.Errorf("HTTP body marshalling failed.\n\nBody: %v\n\n%w", lib.PrettyPrint(response.Data), err)
+				err = newMarshalError(response.Data, err)
 				writeError(rw, r, err, h.config.Info.Name)
 				return
 			}
@@ -253,6 +243,119 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		logHttp.Response.Body = string(body)
 		logHttp.Response.Size = len(body)
 	}
+}
+
+// setResponseStream lets a handler take over the stream with response.stream(): it commits
+// status code and headers and returns the stream. Further calls return the same stream.
+func (h *responseHandler) setResponseStream(response *common.HttpEventResponse, scripted *scriptedStream, rw http.ResponseWriter, r *http.Request, op *Operation, status int, res *Response, logHttp *HttpLog) {
+	response.Stream = func() (common.HttpStream, error) {
+		scripted.mu.Lock()
+		defer scripted.mu.Unlock()
+		if scripted.stream != nil {
+			return scripted.stream, nil
+		}
+		if scripted.finished {
+			// the handler returned already, the response is complete
+			return nil, errStreamClosed
+		}
+
+		_, contentType, mediaType, err := h.resolveEmittedResponse(rw, r, op, status, res, response)
+		if err != nil {
+			return nil, err
+		}
+		if !contentType.IsStreaming() {
+			return nil, newNotStreamingError(contentType)
+		}
+
+		scripted.stream = startResponseStream(rw, r, logHttp, contentType, mediaType, response.StatusCode)
+		scripted.statusCode = response.StatusCode
+		scripted.headers = headersSnapshot(response.Headers)
+		response.Streaming = true
+		return scripted.stream, nil
+	}
+}
+
+// scriptedStream is the stream a handler took over with response.stream().
+type scriptedStream struct {
+	mu         sync.Mutex
+	finished   bool
+	stream     *responseStream
+	statusCode int
+	headers    string
+}
+
+// finish ends the stream after the last handler has run and reports whether there was one.
+// Changes the handlers made to the response after the commit can't be applied anymore. If an
+// action failed, e.g. because the event loop stopped, its handler may still run and change the
+// response, so the response is not read for the warnings.
+func (s *scriptedStream) finish(response *common.HttpEventResponse, actions []*common.Action) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.finished = true
+	if s.stream == nil {
+		return false
+	}
+	s.stream.Close()
+	if slices.ContainsFunc(actions, func(a *common.Action) bool { return a.Error != nil }) {
+		return true
+	}
+	if response.StatusCode != s.statusCode {
+		log.Warn("response already streaming, statusCode change ignored")
+	}
+	if headersSnapshot(response.Headers) != s.headers {
+		log.Warn("response already streaming, headers change ignored")
+	}
+	return true
+}
+
+func headersSnapshot(headers map[string]any) string {
+	b, _ := json.Marshal(headers)
+	return string(b)
+}
+
+// resolveEmittedResponse applies what the event handlers did to the response: it looks up the
+// response definition of a changed status code (falling back to "default"), sets the headers and
+// returns the content type and media type of the response. A response without content has no media type.
+func (h *responseHandler) resolveEmittedResponse(rw http.ResponseWriter, r *http.Request, op *Operation, status int, res *Response, response *common.HttpEventResponse) (*Response, media.ContentType, *MediaType, error) {
+	if status != response.StatusCode {
+		res = op.getResponse(response.StatusCode)
+		if res == nil {
+			// try to get "default" response
+			res = op.getResponse(0)
+			if res == nil {
+				return nil, media.Empty, nil, fmt.Errorf(
+					"no configuration was found for HTTP status code %v, https://swagger.io/docs/specification/describing-responses",
+					response.StatusCode)
+			}
+		}
+	}
+
+	// todo: only specified headers should be written
+	if err := setHeaders(response.Headers, res.Headers, rw); err != nil {
+		return nil, media.Empty, nil, err
+	}
+
+	if len(res.Content) == 0 {
+		return res, media.Empty, nil, nil
+	}
+
+	var contentType media.ContentType
+	if ct, err := getContentType(response.Headers); ct != "" && err == nil {
+		contentType = media.ParseContentType(ct)
+	} else if err != nil {
+		return nil, media.Empty, nil, err
+	} else {
+		contentType, _, err = ContentTypeFromRequest(r, res)
+		if err != nil {
+			return nil, media.Empty, nil, err
+		}
+	}
+
+	mediaType := res.GetContent(contentType)
+	if mediaType == nil {
+		return nil, media.Empty, nil, fmt.Errorf("response has no definition for content type: %v", contentType)
+	}
+	return res, contentType, mediaType, nil
 }
 
 func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *HttpError {
@@ -507,6 +610,10 @@ func drainRequestBody(r *http.Request) {
 
 func setResponseRebuild(response *common.HttpEventResponse, request *common.HttpEventRequest, op *Operation) {
 	response.Rebuild = func(statusCode int, contentType string) {
+		if response.Streaming {
+			log.Warn("response already streaming, rebuild ignored")
+			return
+		}
 		res := op.Responses.GetResponse(statusCode)
 		if res == nil {
 			res = op.getResponse(0)
