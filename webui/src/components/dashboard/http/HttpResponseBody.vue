@@ -12,17 +12,16 @@ import {
 
 const props = defineProps<{
   contentType: string
-  body?: string
-  size?: number
-  events?: HttpStreamEvent[]
+  response?: HttpEventResponse
 }>()
 
 const tabs = ['Events', 'Raw'] as const
 const activeTab = ref<typeof tabs[number]>('Events')
 const expanded = ref(new Set<number>())
 
-const showSseColumns = computed(() => hasSseColumns(props.events ?? []))
-const cutOff = computed(() => props.size !== undefined && isStreamCutOff(props.size, props.body))
+const events = computed(() => props.response?.events)
+const showSseColumns = computed(() => hasSseColumns(events.value ?? []))
+const cutOff = computed(() => props.response?.size !== undefined && isStreamCutOff(props.response.size, props.response.body))
 const columnCount = computed(() => showSseColumns.value ? 5 : 3)
 
 function toggle(index: number) {
@@ -33,7 +32,8 @@ function toggle(index: number) {
 </script>
 
 <template>
-  <template v-if="events">
+  <p v-if="!response">No response was received.</p>
+  <template v-else-if="events">
     <div class="nav card-tabs" role="tablist">
       <button v-for="tab in tabs" :key="tab" type="button" role="tab" :class="{ active: activeTab === tab }"
         :aria-selected="activeTab === tab" @click="activeTab = tab">
@@ -77,10 +77,10 @@ function toggle(index: number) {
         </div>
         <p v-if="cutOff" class="mt-2 mb-0 text-secondary">{{ streamCutOffHint }}</p>
       </template>
-      <http-body v-else :content-type="contentType" :body="body" :size="size" />
+      <http-body v-else :content-type="contentType" :body="response.body" :size="response.size" />
     </div>
   </template>
-  <http-body v-else :content-type="contentType" :body="body" :size="size" />
+  <http-body v-else :content-type="contentType" :body="response.body" :size="response.size" />
 </template>
 
 <style scoped>

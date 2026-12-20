@@ -40,10 +40,7 @@ const requestHeaders = computed(() => Object.fromEntries(
                 </button>
             </div>
             <div class="log-detail-content" role="tabpanel">
-                <template v-if="activeTab === 'Response'">
-                    <http-response-body v-if="eventData.response" :content-type="responseContentType" :body="eventData.response.body" :size="eventData.response.size" :events="eventData.response.events" />
-                    <p v-else>No response was received.</p>
-                </template>
+                <http-response-body v-if="activeTab === 'Response'" :content-type="responseContentType" :response="eventData.response" />
                 <template v-else-if="activeTab === 'Request'">
                     <http-event-parameters v-if="requestParameters.length > 0" :parameters="requestParameters" :operation="operation" />
                     <template v-if="eventData.request.body">
