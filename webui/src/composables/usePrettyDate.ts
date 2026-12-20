@@ -1,9 +1,7 @@
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import duration from 'dayjs/plugin/duration'
 
 dayjs.extend(relativeTime)
-dayjs.extend(duration)
 
 export function usePrettyDates() {
     function fromNow(value: number): string {
@@ -35,14 +33,14 @@ export function usePrettyDates() {
     function formatLastTitle(value?: number): string | undefined {
         return value ? format(value) : undefined
     }
+    // The unit follows the total length, values are truncated to whole units.
     function duration(value: number): string{
-        const d = dayjs.duration(value)
-        if (d.seconds() < 1){
-            return d.milliseconds() + ' [ms]'
-        } else if (d.minutes() < 1){
-            return d.seconds() + ' [sec]'
+        if (value < 1000){
+            return value + ' [ms]'
+        } else if (value < 60000){
+            return Math.floor(value / 1000) + ' [sec]'
         }
-        return d.minutes() + ' [min]'
+        return Math.floor(value / 60000) + ' [min]'
     }
     // An open feed has no duration yet
     function requestDuration(data: HttpEventData): string {
