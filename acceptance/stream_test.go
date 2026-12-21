@@ -29,6 +29,7 @@ func (suite *StreamSuite) SetupSuite() {
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
 	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
+	cfg.Event.Store["Chat API"] = static.Store{StreamSize: 3}
 	suite.initCmd(cfg)
 }
 
@@ -91,8 +92,8 @@ func (suite *StreamSuite) TestSpecOnlySseStreamGeneratesJsonData() {
 	}
 }
 
-// TestSpecOnlySseStreamIsLoggedWithEvents verifies that the log entry of a generated stream lists
-// every sent event with its fields and the time it was sent, once the stream has ended.
+// TestSpecOnlySseStreamIsLoggedWithEvents verifies that every event of a generated stream is logged
+// as its own event with its fields and the time it was sent, linked to the request by the stream ID.
 func (suite *StreamSuite) TestSpecOnlySseStreamIsLoggedWithEvents() {
 	const path = "/chat/completions"
 	before := suite.httpEvents(path).Total
@@ -110,11 +111,45 @@ func (suite *StreamSuite) TestSpecOnlySseStreamIsLoggedWithEvents() {
 	suite.Require().NoError(err)
 
 	logged := suite.waitForLoggedStream(path, before)
+	suite.Equal(3, logged.Data.Response.EventCount)
 	suite.assertLoggedEvents([]loggedStreamEvent{
 		{Event: "chunk", Data: "Hello"},
 		{Event: "chunk", Data: " world"},
 		{Event: "done", Data: "[DONE]"},
-	}, logged.Data.Response.Events, 90*time.Millisecond)
+	}, suite.streamMessages(logged.Id).Items, 90*time.Millisecond)
+}
+
+// TestLongStreamKeepsNewestMessages verifies that a stream with more messages than streamSize
+// is read through the dashboard REST API as its request event plus the newest messages, and that
+// streamSize does not shrink the request log. The suite sets streamSize to 3 for "Chat API".
+func (suite *StreamSuite) TestLongStreamKeepsNewestMessages() {
+	const path = "/chat/chunks"
+
+	for range 4 {
+		var res *http.Response
+		try.WaitFor(suite.T(), func() bool {
+			var err error
+			res, err = http.Get(suite.baseUrl + path)
+			return err == nil
+		})
+		_, err := io.Copy(io.Discard, res.Body)
+		suite.Require().NoError(err)
+		_ = res.Body.Close()
+	}
+
+	var requests loggedHttpEventPage
+	try.WaitFor(suite.T(), func() bool {
+		requests = suite.httpEvents(path)
+		return requests.Total == 4 && !requests.Items[0].Data.Open
+	})
+	suite.Equal(4, requests.Total, "the request log keeps its own size, streamSize does not apply")
+
+	stream := requests.Items[0]
+	suite.Equal(5, stream.Data.Response.EventCount)
+	messages := suite.streamMessages(stream.Id)
+	suite.Equal(3, messages.Total, "the stream store keeps streamSize messages per path")
+	suite.Require().Len(messages.Items, 3)
+	suite.Equal([]int{5, 4, 3}, []int{messages.Items[0].Data.Index, messages.Items[1].Data.Index, messages.Items[2].Data.Index}, "newest first")
 }
 
 type StreamScriptSuite struct {
@@ -161,8 +196,8 @@ func (suite *StreamScriptSuite) TestScriptStreamsEventsWithDelay() {
 	suite.Error(err, "the stream must end when the handler returns")
 }
 
-// TestScriptStreamIsLoggedWithEvents verifies that every send() of a handler shows up in the log
-// entry with its offset, so the pauses of delay() are visible.
+// TestScriptStreamIsLoggedWithEvents verifies that every send() of a handler is logged as its own
+// event with its offset, so the pauses of delay() are visible.
 func (suite *StreamScriptSuite) TestScriptStreamIsLoggedWithEvents() {
 	const path = "/chat/completions"
 
@@ -179,11 +214,12 @@ func (suite *StreamScriptSuite) TestScriptStreamIsLoggedWithEvents() {
 	suite.Require().NoError(err)
 
 	logged := suite.waitForLoggedStream(path, before)
+	suite.Equal(3, logged.Data.Response.EventCount)
 	suite.assertLoggedEvents([]loggedStreamEvent{
 		{Event: "chunk", Data: "Hello"},
 		{Event: "chunk", Data: " world"},
 		{Event: "done", Data: "[DONE]"},
-	}, logged.Data.Response.Events, 90*time.Millisecond)
+	}, suite.streamMessages(logged.Id).Items, 90*time.Millisecond)
 }
 
 // TestScriptPushesToOpenFeed verifies that a handler keeps a feed open with
@@ -235,20 +271,32 @@ func (suite *StreamScriptSuite) postOrder(userId string) int {
 	return body.Notified
 }
 
-// loggedStreamEvent is one entry of response.events in the log entry of a streamed response.
+// loggedStreamEvent is the data of a stream message event.
 type loggedStreamEvent struct {
-	Offset int64  `json:"offset"`
-	Event  string `json:"event"`
-	Id     string `json:"id"`
-	Retry  string `json:"retry"`
-	Data   string `json:"data"`
+	Index     int    `json:"index"`
+	Offset    int64  `json:"offset"`
+	Event     string `json:"event"`
+	Id        string `json:"id"`
+	Retry     string `json:"retry"`
+	Data      string `json:"data"`
+	Truncated bool   `json:"truncated"`
+}
+
+type loggedStreamMessage struct {
+	Data loggedStreamEvent `json:"data"`
+}
+
+type loggedStreamMessagePage struct {
+	Total int                   `json:"total"`
+	Items []loggedStreamMessage `json:"items"`
 }
 
 type loggedHttpEvent struct {
+	Id   string `json:"id"`
 	Data struct {
 		Open     bool `json:"open"`
 		Response struct {
-			Events []loggedStreamEvent `json:"events"`
+			EventCount int `json:"eventCount"`
 		} `json:"response"`
 	} `json:"data"`
 }
@@ -258,36 +306,53 @@ type loggedHttpEventPage struct {
 	Items []loggedHttpEvent `json:"items"`
 }
 
-// httpEvents returns the HTTP events of an operation path from the dashboard REST API, newest first.
-func (suite *BaseSuite) httpEvents(path string) loggedHttpEventPage {
+func (suite *BaseSuite) getEvents(query string, page any) {
 	suite.T().Helper()
-	u := fmt.Sprintf("http://127.0.0.1:%d/api/events?traits[namespace]=http&traits[path]=%s", suite.cfg.Api.Port, url.QueryEscape(path))
-	res, err := http.Get(u)
+	res, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/events?%s", suite.cfg.Api.Port, query))
 	suite.Require().NoError(err)
 	defer func() { _ = res.Body.Close() }()
+	suite.Require().NoError(json.NewDecoder(res.Body).Decode(page))
+}
+
+// httpEvents returns the HTTP request events of an operation path from the dashboard REST API, newest first.
+func (suite *BaseSuite) httpEvents(path string) loggedHttpEventPage {
+	suite.T().Helper()
 	var page loggedHttpEventPage
-	suite.Require().NoError(json.NewDecoder(res.Body).Decode(&page))
+	suite.getEvents("traits[namespace]=http&traits[type]=request&traits[path]="+url.QueryEscape(path), &page)
 	return page
 }
 
-// waitForLoggedStream waits until the log entry of a finished stream appears: it is pushed
-// when the stream ends, after the client has read the last byte.
+// streamMessages returns the messages of a stream from the dashboard REST API, newest first.
+func (suite *BaseSuite) streamMessages(streamId string) loggedStreamMessagePage {
+	suite.T().Helper()
+	var page loggedStreamMessagePage
+	suite.getEvents("traits[namespace]=http&traits[type]=stream-message&traits[streamId]="+url.QueryEscape(streamId), &page)
+	return page
+}
+
+// waitForLoggedStream waits until the request event of a finished stream appears: it is published
+// when the stream starts and shows open until the stream has ended.
 func (suite *BaseSuite) waitForLoggedStream(path string, countBefore int) loggedHttpEvent {
 	suite.T().Helper()
 	var page loggedHttpEventPage
 	try.WaitFor(suite.T(), func() bool {
 		page = suite.httpEvents(path)
-		return page.Total == countBefore+1
+		return page.Total == countBefore+1 && !page.Items[0].Data.Open
 	})
 	return page.Items[0]
 }
 
-// assertLoggedEvents compares event and data per entry and expects offsets that do not decrease
-// and are at least minGap apart, the pause between two items.
-func (suite *BaseSuite) assertLoggedEvents(exp []loggedStreamEvent, actual []loggedStreamEvent, minGap time.Duration) {
+// assertLoggedEvents compares event and data per message, given newest first, and expects offsets
+// that do not decrease and are at least minGap apart, the pause between two items.
+func (suite *BaseSuite) assertLoggedEvents(exp []loggedStreamEvent, newestFirst []loggedStreamMessage, minGap time.Duration) {
 	suite.T().Helper()
-	suite.Require().Len(actual, len(exp))
+	suite.Require().Len(newestFirst, len(exp))
+	actual := make([]loggedStreamEvent, len(newestFirst))
+	for i, m := range newestFirst {
+		actual[len(actual)-1-i] = m.Data
+	}
 	for i, e := range exp {
+		suite.Equal(i+1, actual[i].Index, "index of event %d", i)
 		suite.Equal(e.Event, actual[i].Event, "event %d", i)
 		suite.Equal(e.Data, actual[i].Data, "event %d", i)
 		if i > 0 {

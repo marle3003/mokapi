@@ -51,11 +51,11 @@ test.describe('Request log in the demo dashboard', () => {
         await expect(panel.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true')
 
         const events = panel.getByRole('table', { name: 'Events' })
-        const firstEvent = events.getByRole('row').nth(1)
         await expect(events.getByRole('row')).toHaveCount(5)
-        await expect(firstEvent).toContainText(/\+\d+ ms/)
+        await expect(events.getByRole('row').nth(1)).toContainText(/\+\d+ ms/)
 
-        await firstEvent.click()
+        // newest first: the first message of the stream is the last row and carries the retry
+        await events.getByRole('row').nth(4).click()
         await expect(events).toContainText('Retry')
         await expect(events).toContainText('3000')
 

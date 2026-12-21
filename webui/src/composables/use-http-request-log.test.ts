@@ -15,14 +15,19 @@ vi.mock('@/composables/dashboard', () => ({
 
 import { httpRequestLogLabels, useHttpRequestLog, type HttpRequestLogOptions, type HttpRequestLogProps } from './use-http-request-log'
 
+const namespaceLabel = { name: 'namespace', value: 'http' }
+// stream messages are events of the same namespace, so a request log asks for requests only
+const typeLabel = { name: 'type', value: 'request' }
+
 describe('httpRequestLogLabels', () => {
   it('asks for the requests of all HTTP APIs', () => {
-    expect(httpRequestLogLabels({})).toEqual([{ name: 'namespace', value: 'http' }])
+    expect(httpRequestLogLabels({})).toEqual([namespaceLabel, typeLabel])
   })
 
   it('narrows the log to its API, path and method', () => {
     expect(httpRequestLogLabels({ serviceName: 'Books API', path: '/books', method: 'GET' })).toEqual([
-      { name: 'namespace', value: 'http' },
+      namespaceLabel,
+      typeLabel,
       { name: 'name', value: 'Books API' },
       { name: 'path', value: '/books' },
       { name: 'method', value: 'GET' },
@@ -30,7 +35,7 @@ describe('httpRequestLogLabels', () => {
   })
 
   it('ignores path and method without an API', () => {
-    expect(httpRequestLogLabels({ path: '/books', method: 'GET' })).toEqual([{ name: 'namespace', value: 'http' }])
+    expect(httpRequestLogLabels({ path: '/books', method: 'GET' })).toEqual([namespaceLabel, typeLabel])
   })
 })
 
@@ -39,8 +44,6 @@ describe('useHttpRequestLog', () => {
   let wrapper: VueWrapper
   let log: ReturnType<typeof useHttpRequestLog>
   let table: HTMLElement
-
-  const namespaceLabel = { name: 'namespace', value: 'http' }
 
   async function mountLog(props: HttpRequestLogProps = {}, options: HttpRequestLogOptions = { storageKey: 'test-filter', http: { webhook: false } }, url = '/log') {
     await router.push(url)
@@ -73,7 +76,7 @@ describe('useHttpRequestLog', () => {
   it('asks for the events of its API with the fixed query of the log', async () => {
     await mountLog({ serviceName: 'Chat API' }, { storageKey: 'k', http: { stream: true, webhook: false } })
 
-    expect(lastCall().labels).toEqual([namespaceLabel, { name: 'name', value: 'Chat API' }])
+    expect(lastCall().labels).toEqual([namespaceLabel, typeLabel, { name: 'name', value: 'Chat API' }])
     expect(lastCall().http).toMatchObject({ stream: true, webhook: false })
     expect(log.events.value).toEqual([{ id: 'a' }, { id: 'b' }])
   })

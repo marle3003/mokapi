@@ -2,6 +2,8 @@ package mcp_test
 
 import (
 	"context"
+	"fmt"
+	"maps"
 	"mokapi/mcp"
 	"mokapi/providers/asyncapi3/kafka/store"
 	"mokapi/providers/openapi"
@@ -12,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -173,20 +176,28 @@ func TestEvents(t *testing.T) {
 }
 
 func TestEvents_StreamedResponse(t *testing.T) {
-	newApp := func() *runtime.App {
-		return runtimetest.NewApp(
-			runtimetest.WithEvent(events.NewTraits().WithNamespace("http").With("method", "GET"), &openapi.HttpLog{
-				Api:     "API",
-				Request: &openapi.HttpRequestLog{Method: "GET"},
-				Response: &openapi.HttpResponseLog{
-					StatusCode: 200,
-					Headers:    map[string]string{"Content-Type": "text/event-stream"},
-					Body:       "data: foo\n\n",
-					Size:       11,
-					Events:     []openapi.HttpStreamEvent{{Offset: 1, Data: "foo"}},
-				},
-			}),
-		)
+	// newApp stores the request event of a stream with three messages and returns the stream id
+	newApp := func(t *testing.T) (*runtime.App, string) {
+		app := runtimetest.NewApp()
+		request := openapi.NewRequestTraits().WithName("API").With("path", "/chat").With("method", "GET")
+		evt, err := app.Events.PushEvent(&openapi.HttpLog{
+			Api:     "API",
+			Request: &openapi.HttpRequestLog{Method: "GET"},
+			Response: &openapi.HttpResponseLog{
+				StatusCode: 200,
+				Headers:    map[string]string{"Content-Type": "text/event-stream"},
+				Body:       "data: foo\n\n",
+				Size:       11,
+				EventCount: 3,
+			},
+		}, request)
+		require.NoError(t, err)
+
+		message := maps.Clone(request).WithType(openapi.TypeStreamMessage).WithStreamId(evt.Id)
+		for i, data := range []string{"foo", "bar", "baz"} {
+			require.NoError(t, app.Events.Push(&openapi.HttpStreamEvent{Index: i + 1, Offset: int64(i), Data: data}, message))
+		}
+		return app, evt.Id
 	}
 	run := func(t *testing.T, app *runtime.App, code string) any {
 		r, err := mcp.NewService(app).GetRunResponse(context.Background(), mcp.RunInput{Code: code})
@@ -194,33 +205,75 @@ func TestEvents_StreamedResponse(t *testing.T) {
 		return r.Result
 	}
 
-	t.Run("getEvents does not include stream events", func(t *testing.T) {
-		result := run(t, newApp(), "mokapi.getEvents()")
+	t.Run("getEvents lists the request without its messages", func(t *testing.T) {
+		hook := test.NewGlobal()
+		app, _ := newApp(t)
 
+		result := run(t, app, "mokapi.getEvents({type: 'http'})")
+
+		require.Len(t, result, 1)
 		evt := result.([]any)[0].(*mcp.HttpEvent)
 		require.Equal(t, 200, evt.StatusCode)
 		require.Equal(t, "data: foo\n\n", evt.Response.Body)
 		require.Equal(t, 11, evt.Response.Size)
+		require.Equal(t, 3, evt.Response.EventCount)
 		require.Equal(t, "text/event-stream", evt.Response.Headers["Content-Type"])
 		require.Empty(t, evt.Response.Events)
+		for _, entry := range hook.AllEntries() {
+			require.NotContains(t, entry.Message, "not supported")
+		}
 	})
 
-	t.Run("getEvent includes stream events", func(t *testing.T) {
-		result := run(t, newApp(), "mokapi.getEvent(mokapi.getEvents()[0].id)")
+	t.Run("getEvent includes the messages oldest first", func(t *testing.T) {
+		app, id := newApp(t)
 
-		evt := result.(*mcp.HttpEvent)
-		require.Equal(t, []openapi.HttpStreamEvent{{Offset: 1, Data: "foo"}}, evt.Response.Events)
+		evt := run(t, app, fmt.Sprintf("mokapi.getEvent('%s')", id)).(*mcp.HttpEvent)
+
+		require.Equal(t, 3, evt.Response.EventCount)
+		require.Equal(t, []openapi.HttpStreamEvent{
+			{Index: 1, Offset: 0, Data: "foo"},
+			{Index: 2, Offset: 1, Data: "bar"},
+			{Index: 3, Offset: 2, Data: "baz"},
+		}, evt.Response.Events)
+	})
+
+	t.Run("getEvent includes only the messages that are still kept", func(t *testing.T) {
+		app, id := newApp(t)
+		app.Events.ResetStores(events.NewTraits().WithNamespace("http").WithType(openapi.TypeStreamMessage))
+		app.Events.SetStreamStore(2, events.NewTraits().WithNamespace("http").WithType(openapi.TypeStreamMessage))
+		for i, data := range []string{"foo", "bar", "baz"} {
+			message := events.NewTraits().WithNamespace("http").WithType(openapi.TypeStreamMessage).WithStreamId(id)
+			require.NoError(t, app.Events.Push(&openapi.HttpStreamEvent{Index: i + 1, Data: data}, message))
+		}
+
+		evt := run(t, app, fmt.Sprintf("mokapi.getEvent('%s')", id)).(*mcp.HttpEvent)
+
+		require.Equal(t, 3, evt.Response.EventCount)
+		require.Equal(t, []int{2, 3}, []int{evt.Response.Events[0].Index, evt.Response.Events[1].Index})
+	})
+
+	t.Run("getEvent of a message", func(t *testing.T) {
+		app, id := newApp(t)
+		messages := run(t, app, fmt.Sprintf("mokapi.getEvents({type: 'http', streamId: '%s'})", id)).([]any)
+		require.Len(t, messages, 3)
+		newest := messages[0].(*mcp.HttpStreamMessageEvent)
+		require.Equal(t, 3, newest.Message.Index)
+
+		evt := run(t, app, fmt.Sprintf("mokapi.getEvent('%s')", newest.Id)).(*mcp.HttpStreamMessageEvent)
+
+		require.Equal(t, id, evt.StreamId)
+		require.Equal(t, "baz", evt.Message.Data)
 	})
 
 	t.Run("getEvents does not change the stored event", func(t *testing.T) {
-		app := newApp()
-		run(t, app, "mokapi.getEvents()")
+		app, _ := newApp(t)
+		run(t, app, "mokapi.getEvents({type: 'http'})")
 
 		stored := app.Events.GetEvents(events.NewTraits().WithNamespace("http"))[0].Data.(*openapi.HttpLog)
-		require.Len(t, stored.Response.Events, 1)
+		require.Equal(t, 3, stored.Response.EventCount)
 	})
 
-	t.Run("getEvents keeps a response without stream events as is", func(t *testing.T) {
+	t.Run("getEvents keeps a response without messages as is", func(t *testing.T) {
 		app := runtimetest.NewApp(
 			runtimetest.WithEvent(events.NewTraits().WithNamespace("http"), &openapi.HttpLog{
 				Response: &openapi.HttpResponseLog{
@@ -234,12 +287,12 @@ func TestEvents_StreamedResponse(t *testing.T) {
 
 		evt := run(t, app, "mokapi.getEvents()").([]any)[0].(*mcp.HttpEvent)
 
-		require.Equal(t, &openapi.HttpResponseLog{
+		require.Equal(t, &mcp.HttpResponse{HttpResponseLog: &openapi.HttpResponseLog{
 			StatusCode: 201,
 			Headers:    map[string]string{"Content-Type": "application/json"},
 			Body:       "{}",
 			Size:       2,
-		}, evt.Response)
+		}}, evt.Response)
 	})
 
 	t.Run("getEvents with event without response", func(t *testing.T) {

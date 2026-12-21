@@ -18,7 +18,31 @@ const responseWith = (headers: Record<string, string>) => ({
 
 const query = (http: Query['http']): Query => ({ labels: [], http })
 
+const message = { id: '7', traits: { namespace: 'http', name: 'Chat API', path: '/chat', type: 'stream-message', streamId: '4' }, time: '', data: { index: 1, offset: 0, data: 'hello' } }
+const request = { ...stream, traits: { ...stream.traits, type: 'request' } }
+
 describe('match', () => {
+  describe('stream messages', () => {
+    it('are not part of a query without a streamId, like the dashboard API', () => {
+      expect(match(message, { labels: [] })).toBe(false)
+      expect(match(message, { labels: [{ name: 'namespace', value: 'http' }] })).toBe(false)
+      expect(match(message, { labels: [{ name: 'namespace', value: 'http' }, { name: 'type', value: 'stream-message' }] })).toBe(false)
+      expect(match(message, undefined)).toBe(false)
+    })
+
+    it('belong to the query of their stream', () => {
+      const labels = [{ name: 'namespace', value: 'http' }, { name: 'type', value: 'stream-message' }, { name: 'streamId', value: '4' }]
+      expect(match(message, { labels })).toBe(true)
+      expect(match(message, { labels: [...labels.slice(0, 2), { name: 'streamId', value: '5' }] })).toBe(false)
+    })
+
+    it('are left out of a request query', () => {
+      const labels = [{ name: 'namespace', value: 'http' }, { name: 'type', value: 'request' }]
+      expect(match(request, { labels })).toBe(true)
+      expect(match(message, { labels })).toBe(false)
+    })
+  })
+
   describe('stream filter', () => {
     it('keeps only streams when stream is true', () => {
       expect(match(stream, query({ stream: true }))).toBe(true)

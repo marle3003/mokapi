@@ -89,14 +89,12 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 		s.infos[name] = hc
 	}
 
-	store, hasStoreConfig := s.cfg.Event.Store[name]
-	if !hasStoreConfig {
-		store = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(name))
+	streamSize := int(s.cfg.Event.StreamSizeOf(name))
 
 	if !ok {
-		s.events.ResetStores(events.NewTraits().WithNamespace("http").WithName(name))
-		s.events.SetStore(int(store.Size), events.NewTraits().WithNamespace("http").WithName(name))
+		s.events.ResetStores(httpApiTraits(name))
+		s.events.SetStore(size, openapi.NewRequestTraits().WithName(name))
 	}
 	if s.cfg.Api.Search.Enabled {
 		s.removeFromIndex(cfg)
@@ -110,7 +108,8 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 			if _, ok := hc.seenPaths[path]; ok {
 				continue
 			}
-			s.events.SetStore(int(store.Size), events.NewTraits().WithNamespace("http").WithName(name).With("path", path))
+			s.events.SetStore(size, openapi.NewRequestTraits().WithName(name).With("path", path))
+			s.events.SetStreamStore(streamSize, openapi.NewStreamMessageTraits().WithName(name).With("path", path))
 			hc.seenPaths[path] = true
 		}
 	}
@@ -119,7 +118,7 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 		if hc.seenWebhooks[webhook] {
 			continue
 		}
-		s.events.SetStore(int(store.Size), events.NewTraits().WithNamespace("http").WithName(name).With("webhook", webhook))
+		s.events.SetStore(size, openapi.NewRequestTraits().WithName(name).With("webhook", webhook))
 		hc.seenWebhooks[webhook] = true
 	}
 
@@ -128,6 +127,10 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 	}
 
 	return hc
+}
+
+func httpApiTraits(api string) events.Traits {
+	return events.NewTraits().WithNamespace("http").WithName(api)
 }
 
 func (s *HttpStore) Set(name string, hi *HttpInfo) {
@@ -165,7 +168,7 @@ func (s *HttpStore) Remove(c *dynamic.Config) {
 	} else {
 		hc.feeds.CloseAll()
 		delete(s.infos, name)
-		s.events.ResetStores(events.NewTraits().WithNamespace("http").WithName(name))
+		s.events.ResetStores(httpApiTraits(name))
 	}
 }
 

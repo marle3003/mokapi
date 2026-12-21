@@ -304,7 +304,6 @@ type scriptedStream struct {
 // opened again, and a feed does not turn back into a finite stream. It must be called with the lock held.
 func (s *scriptedStream) keepOpen(feeds *FeedRegistry, route, path string) {
 	if s.feed == nil && !s.finished {
-		s.stream.log.publishOpen()
 		s.feed = feeds.add(route, path, s.stream)
 	}
 }
@@ -425,7 +424,7 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 				m.RequestCounter.WithLabel(h.config.Info.Name, op.Path.Path, r.Method).Add(1)
 			}
 
-			traits := events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method)
+			traits := NewRequestTraits().WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method)
 			if ctx, err := NewLogEventContext(
 				r,
 				op.IsDeprecated(),
@@ -442,7 +441,7 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 			h.next.ServeHTTP(rw, r)
 			return nil
 		} else {
-			errOpResolve = newHttpError(http.StatusBadRequest, errOpResolve.Error()).WithTraits(events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method))
+			errOpResolve = newHttpError(http.StatusBadRequest, errOpResolve.Error()).WithTraits(NewRequestTraits().WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method))
 		}
 	}
 
@@ -458,17 +457,17 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 
 	if errOpResolve == nil {
 		return newHttpErrorf(http.StatusNotFound, "no matching endpoint found: %v %v", strings.ToUpper(r.Method), lib.GetUrl(r)).
-			WithTraits(events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name)).
+			WithTraits(NewRequestTraits().WithName(h.config.Info.Name)).
 			WithRecorder(record)
 	} else {
 		var httpError *HttpError
 		if errors.As(errOpResolve, &httpError) {
 			if httpError.Traits.IsEmpty() {
-				httpError.Traits = events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name)
+				httpError.Traits = NewRequestTraits().WithName(h.config.Info.Name)
 			}
 			return httpError.WithRecorder(record)
 		}
-		return newHttpErrorf(http.StatusInternalServerError, "%s", errOpResolve.Error()).WithTraits(events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name)).WithRecorder(record)
+		return newHttpErrorf(http.StatusInternalServerError, "%s", errOpResolve.Error()).WithTraits(NewRequestTraits().WithName(h.config.Info.Name)).WithRecorder(record)
 	}
 }
 

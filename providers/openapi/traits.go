@@ -1,0 +1,20 @@
+package openapi
+
+import "mokapi/runtime/events"
+
+// Values of the trait "type" of an HTTP event. Stores and queries use them to keep the messages of
+// a stream apart from the request that started the stream.
+const (
+	TypeRequest       = "request"
+	TypeStreamMessage = "stream-message"
+)
+
+// NewRequestTraits returns the traits of the event of an HTTP request.
+func NewRequestTraits() events.Traits {
+	return events.NewTraits().WithNamespace("http").WithType(TypeRequest)
+}
+
+// NewStreamMessageTraits returns the traits of the event of a single message of an HTTP stream.
+func NewStreamMessageTraits() events.Traits {
+	return events.NewTraits().WithNamespace("http").WithType(TypeStreamMessage)
+}

@@ -8,6 +8,7 @@ import (
 	"mokapi/runtime"
 	"mokapi/runtime/events"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,12 +25,26 @@ type Event struct {
 
 type HttpEvent struct {
 	Event
-	Api        string                   `json:"api"`
-	Path       string                   `json:"path"`
-	Method     string                   `json:"method"`
-	StatusCode int                      `json:"statusCode"`
-	Request    *openapi.HttpRequestLog  `json:"request"`
-	Response   *openapi.HttpResponseLog `json:"response"`
+	Api        string                  `json:"api"`
+	Path       string                  `json:"path"`
+	Method     string                  `json:"method"`
+	StatusCode int                     `json:"statusCode"`
+	Request    *openapi.HttpRequestLog `json:"request"`
+	Response   *HttpResponse           `json:"response"`
+}
+
+// HttpResponse is the logged response with the messages of a streamed response that are still
+// kept. The messages are only returned by getEvent(), not by getEvents().
+type HttpResponse struct {
+	*openapi.HttpResponseLog
+	Events []openapi.HttpStreamEvent `json:"events,omitempty"`
+}
+
+// HttpStreamMessageEvent is one message of a streamed response.
+type HttpStreamMessageEvent struct {
+	Event
+	StreamId string                   `json:"streamId"`
+	Message  *openapi.HttpStreamEvent `json:"message"`
 }
 
 type KafkaEvent struct {
@@ -68,8 +83,7 @@ func (m *mokapi) getEvents(vTraits goja.Value, vLimit goja.Value) ([]any, error)
 		if i >= limit {
 			break
 		}
-		e := convertEvent(evt, false)
-		result = append(result, e)
+		result = append(result, convertEvent(evt))
 	}
 
 	return result, nil
@@ -84,7 +98,23 @@ func (m *mokapi) getEvent(id string) (any, error) {
 	if e.Id == "" {
 		return e, fmt.Errorf("event %s not found. Use `mokapi.search('type:event ...')` to search for existing events", id)
 	}
-	return convertEvent(e, true), nil
+	item := convertEvent(e)
+	if httpEvent, ok := item.(*HttpEvent); ok && httpEvent.Response != nil {
+		httpEvent.Response.Events = m.streamMessages(id)
+	}
+	return item, nil
+}
+
+// streamMessages returns the messages of a stream that are still kept, oldest first.
+func (m *mokapi) streamMessages(streamId string) []openapi.HttpStreamEvent {
+	stored := m.app.Events.GetEvents(events.NewTraits().WithNamespace("http").WithStreamId(streamId))
+	messages := make([]openapi.HttpStreamEvent, 0, len(stored))
+	for _, e := range slices.Backward(stored) {
+		if message, ok := e.Data.(*openapi.HttpStreamEvent); ok {
+			messages = append(messages, *message)
+		}
+	}
+	return messages
 }
 
 func parseTraits(v goja.Value, vm *goja.Runtime) (events.Traits, error) {
@@ -131,17 +161,16 @@ func parseTraits(v goja.Value, vm *goja.Runtime) (events.Traits, error) {
 	return traits, nil
 }
 
-// convertEvent maps a stored event to its MCP form. The items of a streamed response can be large,
-// so they are only included when a single event is requested.
-func convertEvent(evt events.Event, withStreamEvents bool) any {
+// convertEvent maps a stored event to its MCP form.
+func convertEvent(evt events.Event) any {
 	var item any
 	switch e := evt.Data.(type) {
 	case *openapi.HttpLog:
-		// the stored log is shared with the dashboard and an open feed still writes to it
+		// the stored log is shared with the dashboard and an open stream still writes to it
 		e = e.Snapshot()
-		response := e.Response
-		if response != nil && !withStreamEvents {
-			response.Events = nil
+		var response *HttpResponse
+		if e.Response != nil {
+			response = &HttpResponse{HttpResponseLog: e.Response}
 		}
 		httpEvent := &HttpEvent{
 			Event: Event{
@@ -161,6 +190,17 @@ func convertEvent(evt events.Event, withStreamEvents bool) any {
 			httpEvent.StatusCode = response.StatusCode
 		}
 		item = httpEvent
+	case *openapi.HttpStreamEvent:
+		item = &HttpStreamMessageEvent{
+			Event: Event{
+				Id:     evt.Id,
+				Type:   "http",
+				Time:   evt.Time,
+				Traits: evt.Traits,
+			},
+			StreamId: evt.Traits.Get("streamId"),
+			Message:  e,
+		}
 	case *store.KafkaMessageLog:
 		kafkaEvent := &KafkaEvent{
 			Event: Event{

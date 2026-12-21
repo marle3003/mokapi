@@ -58,7 +58,7 @@ const hasActions = computed(() => {
                         <http-header :headers="eventData.response.headers ?? {}"></http-header>
                         <p class="label">Body</p>
                     </template>
-                    <http-response-body :content-type="responseContentType" :response="eventData.response"></http-response-body>
+                    <http-response-body :request-id="event.id" :content-type="responseContentType" :response="eventData.response"></http-response-body>
                 </div>
             </section>
         </div>

@@ -184,7 +184,8 @@ const http: Shot[] = [
     steps: async (page) => {
       const { panel } = await openRow(page, httpLog, (rows) => rows.filter({ hasText: '/store/order/2/events' }), 3)
       const events = panel.getByRole('table', { name: 'Events' })
-      await events.getByRole('row').nth(1).click()
+      // newest first: the first message sent, which has the retry value, is the last row
+      await events.getByRole('row').nth(4).click()
       await events.getByText('Retry').waitFor()
     },
   },

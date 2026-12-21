@@ -28,7 +28,7 @@ func TestMain_Flags(t *testing.T) {
 				require.Equal(t, 8080, cfg.Api.Port)
 				require.Equal(t, true, cfg.Api.Dashboard)
 				require.Equal(t, []string{"_"}, cfg.Providers.File.SkipPrefix)
-				require.Equal(t, int64(100), cfg.Event.Store["default"].Size)
+				require.Equal(t, static.Store{Size: 100, StreamSize: 1000}, cfg.Event.Store["default"])
 				require.Equal(t, "0.85", cfg.DataGen.OptionalProperties)
 			},
 		},
@@ -71,7 +71,28 @@ func TestMain_Flags(t *testing.T) {
 			name: "--event-store-default-size 500",
 			args: []string{"--event-store-default-size", "500"},
 			test: func(t *testing.T, cfg *static.Config) {
-				require.Equal(t, static.Store{Size: 500}, cfg.Event.Store["default"])
+				require.Equal(t, static.Store{Size: 500, StreamSize: 1000}, cfg.Event.Store["default"])
+			},
+		},
+		{
+			name: "--event-store-default-stream-size 2000",
+			args: []string{"--event-store-default-stream-size", "2000"},
+			test: func(t *testing.T, cfg *static.Config) {
+				require.Equal(t, static.Store{Size: 100, StreamSize: 2000}, cfg.Event.Store["default"])
+			},
+		},
+		{
+			name: "--event-store with streamSize",
+			args: []string{"--event-store", "Chat={\"streamSize\":5000}"},
+			test: func(t *testing.T, cfg *static.Config) {
+				require.Equal(t, static.Store{StreamSize: 5000}, cfg.Event.Store["Chat"])
+			},
+		},
+		{
+			name: "--event-store-foo-stream-size",
+			args: []string{"--event-store-foo-stream-size", "5000"},
+			test: func(t *testing.T, cfg *static.Config) {
+				require.Equal(t, int64(5000), cfg.Event.Store["foo"].StreamSize)
 			},
 		},
 		{
@@ -442,6 +463,16 @@ func TestMokapi_Env(t *testing.T) {
 			test: func(t *testing.T, cfg *static.Config, err error) {
 				require.NoError(t, err)
 				require.Equal(t, 0.5, cfg.DataGen.OptionalPropertiesProbability())
+			},
+		},
+		{
+			name: "event store default stream size",
+			env: map[string]string{
+				"MOKAPI_EVENT_STORE_DEFAULT_STREAM_SIZE": "2000",
+			},
+			test: func(t *testing.T, cfg *static.Config, err error) {
+				require.NoError(t, err)
+				require.Equal(t, int64(2000), cfg.Event.Store["default"].StreamSize)
 			},
 		},
 		{

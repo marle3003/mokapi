@@ -180,16 +180,14 @@ type responseStream struct {
 	contentType media.ContentType
 	itemSchema  *schema.Schema
 	// log receives status code, headers, the sent text (capped at defaultBodyLimit), the size of
-	// all sent bytes and the events that fit into the same limit; may be nil
+	// all sent bytes and the number of sent items. Every item is also pushed as a stream message
+	// event of the log; may be nil
 	log *HttpLog
 
 	mu     sync.Mutex
 	closed bool
 	// started is when status code and headers were committed, the offsets of the events count from it
 	started time.Time
-	// eventsFull is set by the first item that does not fit into the log, later items are not
-	// listed either so that the events have no gap
-	eventsFull bool
 	// flushNotSupported is set once the missing flush support has been logged
 	flushNotSupported bool
 }
@@ -208,7 +206,8 @@ func startResponseStream(rw http.ResponseWriter, r *http.Request, logHttp *HttpL
 	return s
 }
 
-// commit sends status code and headers to the client.
+// commit sends status code and headers to the client and publishes the log, so a stream is
+// visible while it runs.
 func (s *responseStream) commit(status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -228,6 +227,7 @@ func (s *responseStream) commit(status int) {
 			}
 			s.log.Response.addMissingHeaders(s.rw.Header())
 		})
+		s.log.publishOpen()
 	}
 }
 
@@ -292,26 +292,23 @@ func (s *responseStream) flush() {
 	}
 }
 
-// logItem adds a sent item to the log and, if the log is published already, updates it in the
-// event store. It must be called with the lock held.
+// logItem counts a sent item in the log and pushes it as a stream message event. It must be
+// called with the lock held.
 func (s *responseStream) logItem(sent []byte, event HttpStreamEvent) {
 	if s.log == nil {
 		return
 	}
+	event.Offset = time.Since(s.started).Milliseconds()
 	s.log.modify(func() {
 		response := s.log.Response
-		if !s.eventsFull && len(response.Body)+len(sent) <= defaultBodyLimit {
-			event.Offset = time.Since(s.started).Milliseconds()
-			response.Events = append(response.Events, event)
-		} else {
-			s.eventsFull = true
-		}
+		response.EventCount++
+		event.Index = response.EventCount
 		response.Size += len(sent)
 		if remaining := defaultBodyLimit - len(response.Body); remaining > 0 {
 			response.Body += truncate(string(sent), remaining)
 		}
 	})
-	s.log.republish()
+	s.log.publishMessage(event)
 }
 
 // sendAll writes the items at a fixed pace until the last one is sent or the stream is closed.

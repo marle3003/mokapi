@@ -35,17 +35,17 @@ describe('StreamRequests', () => {
     expect(headers).toEqual(['Method', 'URL', 'Format', 'Events', 'Size', 'Time', 'Duration'])
     expect(rows).toEqual([
       ['GET', 'http://127.0.0.1:18083/notifications', 'SSE', '1', '35 B', 'open'],
-      ['GET', 'http://127.0.0.1:18083/chat/cut', 'SSE', '2+', '1.05 MB', '305 [ms]'],
+      ['GET', 'http://127.0.0.1:18083/chat/cut', 'SSE', '1200', '1.05 MB', '305 [ms]'],
       ['GET', 'http://127.0.0.1:18083/logs', 'JSONL', '2', '71 B', '305 [ms]'],
       ['GET', 'http://127.0.0.1:18083/chat', 'SSE', '3', '100 B', '305 [ms]'],
     ])
   })
 
-  it('explains the plus of a cut-off stream in a tooltip', async () => {
+  it('shows the full number of messages sent, also when the oldest are no longer kept', async () => {
     const { table } = await mountStreams()
 
     const counts = [...table.querySelectorAll('tbody tr')].map(tr => tr.querySelectorAll('td')[3])
-    expect(counts.map(c => c.getAttribute('title'))).toEqual([null, 'Stream cut off at 1 MiB, later events are not logged', null, null])
+    expect(counts.map(c => [text(c), c.getAttribute('title')])).toEqual([['1', null], ['1200', null], ['2', null], ['3', null]])
   })
 
   it('shows no request that is not a stream', async () => {

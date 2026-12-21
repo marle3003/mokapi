@@ -423,3 +423,136 @@ func TestGetEvent(t *testing.T) {
 		require.False(t, evt.IsValid())
 	})
 }
+
+// streamTestSetup mirrors how the runtime sets up the stores of an HTTP API with stream messages.
+func streamTestSetup(index *recordingIndex, streamSize int) *events.StoreManager {
+	sm := events.NewStoreManager(index)
+	sm.SetStore(10, events.NewTraits().WithNamespace("http").With("type", "request"))
+	sm.SetStore(10, events.NewTraits().WithNamespace("http").WithName("api").With("path", "/chat").With("type", "request"))
+	sm.SetStreamStore(streamSize, events.NewTraits().WithNamespace("http").With("type", "stream-message"))
+	sm.SetStreamStore(streamSize, events.NewTraits().WithNamespace("http").WithName("api").With("path", "/chat").With("type", "stream-message"))
+	return sm
+}
+
+func requestTraits(path string) events.Traits {
+	return events.NewTraits().WithNamespace("http").WithName("api").With("path", path).With("type", "request")
+}
+
+func messageTraits(path, streamId string) events.Traits {
+	return events.NewTraits().WithNamespace("http").WithName("api").With("path", path).With("type", "stream-message").With("streamId", streamId)
+}
+
+func titles(evts []events.Event) []string {
+	var result []string
+	for _, e := range evts {
+		result = append(result, e.Data.Title())
+	}
+	return result
+}
+
+func TestStreamStore(t *testing.T) {
+	t.Run("messages are not indexed", func(t *testing.T) {
+		idx := &recordingIndex{}
+		sm := streamTestSetup(idx, 10)
+
+		_, err := sm.PushEvent(&eventstest.Event{Name: "request"}, requestTraits("/chat"))
+		require.NoError(t, err)
+		_, err = sm.PushEvent(&eventstest.Event{Name: "message"}, messageTraits("/chat", "s1"))
+		require.NoError(t, err)
+
+		require.Len(t, idx.adds(), 1)
+	})
+
+	t.Run("evicted messages are not removed from the index", func(t *testing.T) {
+		idx := &recordingIndex{}
+		sm := streamTestSetup(idx, 2)
+
+		for _, name := range []string{"1", "2", "3"} {
+			_, err := sm.PushEvent(&eventstest.Event{Name: name}, messageTraits("/chat", "s1"))
+			require.NoError(t, err)
+		}
+
+		require.Empty(t, idx.deleted)
+	})
+
+	t.Run("request queries do not return messages", func(t *testing.T) {
+		sm := streamTestSetup(&recordingIndex{}, 10)
+		_, _ = sm.PushEvent(&eventstest.Event{Name: "request"}, requestTraits("/chat"))
+		_, _ = sm.PushEvent(&eventstest.Event{Name: "message"}, messageTraits("/chat", "s1"))
+
+		require.Equal(t, []string{"request"}, titles(sm.GetEvents(events.NewTraits().WithNamespace("http"))))
+		require.Equal(t, []string{"request"}, titles(sm.GetEvents(events.NewTraits().WithNamespace("http").With("type", "request"))))
+		require.Equal(t, []string{"request"}, titles(sm.GetEvents(events.NewTraits().WithNamespace("http").WithName("api").With("path", "/chat"))))
+	})
+
+	t.Run("streamId returns the messages of the stream, newest first", func(t *testing.T) {
+		sm := streamTestSetup(&recordingIndex{}, 10)
+		for _, name := range []string{"1", "2", "3"} {
+			_, _ = sm.PushEvent(&eventstest.Event{Name: name}, messageTraits("/chat", "s1"))
+		}
+		_, _ = sm.PushEvent(&eventstest.Event{Name: "other"}, messageTraits("/chat", "s2"))
+
+		result := sm.GetEvents(events.NewTraits().WithNamespace("http").With("streamId", "s1"))
+
+		require.Equal(t, []string{"3", "2", "1"}, titles(result))
+	})
+
+	t.Run("a message is found by its id", func(t *testing.T) {
+		sm := streamTestSetup(&recordingIndex{}, 10)
+		evt, _ := sm.PushEvent(&eventstest.Event{Name: "1"}, messageTraits("/chat", "s1"))
+
+		require.Equal(t, "1", sm.GetEvent(evt.Id).Data.Title())
+	})
+
+	t.Run("messages go to the stream store of their path", func(t *testing.T) {
+		sm := streamTestSetup(&recordingIndex{}, 10)
+		_, _ = sm.PushEvent(&eventstest.Event{Name: "1"}, messageTraits("/chat", "s1"))
+
+		stores := sm.GetStores(messageTraits("/chat", "s1"))
+		counts := map[string]int{}
+		for _, s := range stores {
+			counts[s.Traits.Get("path")] = s.NumEvents
+		}
+		require.Equal(t, map[string]int{"": 0, "/chat": 1}, counts)
+	})
+
+	t.Run("a message without a path store lands in the namespace stream store", func(t *testing.T) {
+		sm := streamTestSetup(&recordingIndex{}, 10)
+		_, err := sm.PushEvent(&eventstest.Event{Name: "1"}, messageTraits("/unknown", "s1"))
+		require.NoError(t, err)
+
+		require.Equal(t, []string{"1"}, titles(sm.GetEvents(events.NewTraits().WithNamespace("http").With("streamId", "s1"))))
+		require.Empty(t, sm.GetEvents(events.NewTraits().WithNamespace("http")))
+	})
+
+	t.Run("the oldest message of a path drops out across streams", func(t *testing.T) {
+		sm := streamTestSetup(&recordingIndex{}, 3)
+		_, _ = sm.PushEvent(&eventstest.Event{Name: "a1"}, messageTraits("/chat", "s1"))
+		_, _ = sm.PushEvent(&eventstest.Event{Name: "a2"}, messageTraits("/chat", "s1"))
+		_, _ = sm.PushEvent(&eventstest.Event{Name: "b1"}, messageTraits("/chat", "s2"))
+		_, _ = sm.PushEvent(&eventstest.Event{Name: "b2"}, messageTraits("/chat", "s2"))
+
+		require.Equal(t, []string{"a2"}, titles(sm.GetEvents(events.NewTraits().WithNamespace("http").With("streamId", "s1"))))
+		require.Equal(t, []string{"b2", "b1"}, titles(sm.GetEvents(events.NewTraits().WithNamespace("http").With("streamId", "s2"))))
+	})
+
+	t.Run("a query for another path skips the stores of a path", func(t *testing.T) {
+		sm := streamTestSetup(&recordingIndex{}, 10)
+		_, _ = sm.PushEvent(&eventstest.Event{Name: "1"}, messageTraits("/chat", "s1"))
+
+		result := sm.GetEvents(events.NewTraits().WithNamespace("http").With("path", "/other").With("streamId", "s1"))
+
+		require.Empty(t, result)
+	})
+}
+
+func BenchmarkPushStreamMessage(b *testing.B) {
+	sm := events.NewStoreManager(&index{})
+	sm.SetStreamStore(1000, events.NewTraits().WithNamespace("http").WithName("api").With("path", "/chat").With("type", "stream-message"))
+	data := &eventstest.Event{Name: "message"}
+	traits := messageTraits("/chat", "s1")
+
+	for b.Loop() {
+		_, _ = sm.PushEvent(data, traits)
+	}
+}

@@ -9,6 +9,8 @@ import (
 const (
 	namespace string = "namespace"
 	name      string = "name"
+	typ       string = "type"
+	streamId  string = "streamId"
 )
 
 type Traits map[string]string
@@ -31,6 +33,14 @@ func (t Traits) WithName(v string) Traits {
 
 func (t Traits) GetName() string {
 	return t.Get(name)
+}
+
+func (t Traits) WithType(v string) Traits {
+	return t.With(typ, v)
+}
+
+func (t Traits) WithStreamId(id string) Traits {
+	return t.With(streamId, id)
 }
 
 func (t Traits) IsEmpty() bool {
@@ -90,12 +100,4 @@ func (t Traits) Contains(traits Traits) bool {
 		}
 	}
 	return true
-}
-
-func (t Traits) Has(name, value string) bool {
-	v, ok := t[name]
-	if !ok {
-		return false
-	}
-	return v == value
 }

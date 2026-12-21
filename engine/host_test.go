@@ -439,7 +439,7 @@ func TestScriptHost_Webhook(t *testing.T) {
 		r.Equal(t, http.StatusAccepted, res.StatusCode)
 		evts := webhookEvents(app)
 		r.Len(t, evts, 1)
-		r.Equal(t, events.Traits{"namespace": "http", "name": "Petstore", "webhook": "newPet", "method": "POST"}, evts[0].Traits)
+		r.Equal(t, events.Traits{"namespace": "http", "name": "Petstore", "webhook": "newPet", "method": "POST", "type": "request"}, evts[0].Traits)
 		l := evts[0].Data.(*openapi.HttpLog)
 		r.Equal(t, "Petstore", l.Api)
 		r.Equal(t, sh.file.Info.Key(), l.Script)

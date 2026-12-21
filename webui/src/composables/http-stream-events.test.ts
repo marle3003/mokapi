@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   byteLength,
-  eventCountText,
+  evictionText,
   expandedContentType,
   formatOffset,
-  hasSseColumns,
   hasStreamingOperations,
-  isStreamCutOff,
   oneLine,
 } from './http-stream-events'
 import { isStreamResponse, streamFormat } from '../../lib/http-stream'
@@ -22,39 +20,6 @@ describe('byteLength', () => {
   it('counts UTF-8 bytes, not characters', () => {
     expect(byteLength('abc')).toBe(3)
     expect(byteLength('äö€')).toBe(7)
-  })
-})
-
-describe('isStreamCutOff', () => {
-  it('is true when more bytes were sent than the body holds', () => {
-    expect(isStreamCutOff(100, 'abc')).toBe(true)
-  })
-
-  it('is false when size equals the byte length of the body', () => {
-    expect(isStreamCutOff(7, 'äö€')).toBe(false)
-  })
-
-  it('compares with an empty body when the body is missing', () => {
-    expect(isStreamCutOff(5, undefined)).toBe(true)
-    expect(isStreamCutOff(0, undefined)).toBe(false)
-  })
-})
-
-describe('hasSseColumns', () => {
-  it('is true when an event has an event name', () => {
-    expect(hasSseColumns([{ offset: 0, data: 'a' }, { offset: 1, event: 'chunk' }])).toBe(true)
-  })
-
-  it('is true when an event has an id', () => {
-    expect(hasSseColumns([{ offset: 0, id: '1' }])).toBe(true)
-  })
-
-  it('is false for events with offset and data only', () => {
-    expect(hasSseColumns([{ offset: 0, data: '{}' }])).toBe(false)
-  })
-
-  it('does not count retry, which is only shown in the expanded row', () => {
-    expect(hasSseColumns([{ offset: 0, retry: '3000' }])).toBe(false)
   })
 })
 
@@ -118,21 +83,22 @@ describe('isStreamResponse', () => {
   })
 })
 
-describe('eventCountText', () => {
-  const response = (size: number, body: string, events: number) =>
-    ({ statusCode: 200, size, body, headers: {}, events: Array.from({ length: events }, (_, i) => ({ offset: i })) })
-
-  it('is 0 for a stream without events', () => {
-    expect(eventCountText({ statusCode: 200, size: 0, headers: {} })).toBe('0')
-    expect(eventCountText(response(0, '', 0))).toBe('0')
+describe('evictionText', () => {
+  it('is empty while every sent event is kept', () => {
+    expect(evictionText(3, 3)).toBeUndefined()
+    expect(evictionText(0, 0)).toBeUndefined()
   })
 
-  it('is the number of events', () => {
-    expect(eventCountText(response(3, 'abc', 4))).toBe('4')
+  it('says how many of the oldest events are no longer kept', () => {
+    expect(evictionText(1200, 1000)).toBe('1200 events sent, the oldest 200 are no longer kept')
   })
 
-  it('gets a plus when the stream was cut off', () => {
-    expect(eventCountText(response(1048900, 'abc', 128))).toBe('128+')
+  it('uses the singular for one dropped event', () => {
+    expect(evictionText(1001, 1000)).toBe('1001 events sent, the oldest 1 is no longer kept')
+  })
+
+  it('is empty when the count is unknown', () => {
+    expect(evictionText(undefined, 2)).toBeUndefined()
   })
 })
 

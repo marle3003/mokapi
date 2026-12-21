@@ -1,12 +1,17 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { HttpRequestLogModel, HttpStreamLogModel } from '../../models/http'
 import { pauseClock } from '../../helpers/clock'
 
-// A Chat API request answered with an SSE stream (e2e/mocks/http.ts). The response has `events`.
+// A Chat API request answered with an SSE stream (e2e/mocks/http.ts). Its messages are events of
+// their own, found by the id of the request.
 const chatStream = '/dashboard/http/requests/ff000001-0000-4000-8000-000000000001'
 
 const openFeed = '/dashboard/http/requests/ff000004-0000-4000-8000-000000000004'
+
+// 1200 messages were sent, the store kept the newest 30 (one of them truncated)
+const evictedStream = '/dashboard/http/requests/ff000003-0000-4000-8000-000000000003'
 
 test.describe('HTTP streamed response', () => {
     test('shows the events of the stream, a click expands one and Raw shows the body', async ({ page }) => {
@@ -17,13 +22,14 @@ test.describe('HTTP streamed response', () => {
 
         const events = response.getByRole('table', { name: 'Events' })
         await expect(events.getByRole('row')).toHaveCount(4)
+        await expect(events.getByRole('row').nth(1)).toContainText('[DONE]')
         await expect(events.getByRole('row').nth(2)).toContainText('+102 ms')
 
-        await events.getByRole('row').nth(1).click()
+        await events.getByRole('row').nth(3).click()
         await expect(events.getByRole('row')).toHaveCount(5)
         await expect(events).toContainText('Retry')
         await expect(events).toContainText('3000')
-        await expect(events.getByRole('row').nth(2)).toContainText('"content": "Hello"')
+        await expect(events.getByRole('row').nth(4)).toContainText('"content": "Hello"')
 
         await response.getByRole('tab', { name: 'Raw' }).click()
         await expect(events).toHaveCount(0)
@@ -38,7 +44,82 @@ test.describe('HTTP streamed response', () => {
         await expect(events.getByRole('row')).toHaveCount(2)
         await expect(events).toContainText('order created')
     })
+
+    test('a long stream is paged, page 2 shows the older messages', async ({ page }) => {
+        await page.goto(evictedStream)
+
+        const response = page.getByRole('region', { name: 'Response' })
+        const events = response.getByRole('table', { name: 'Events' })
+        await expect(events.getByRole('row')).toHaveCount(26)
+        await expect(events.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('1200')
+        await expect(events.getByRole('row').nth(25).getByRole('cell').first()).toHaveText('1176')
+        await expect(response).toContainText('Showing 25 of 30')
+
+        await response.getByLabel('Next').click()
+
+        await expect(events.getByRole('row')).toHaveCount(6)
+        await expect(events.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('1175')
+        await expect(events.getByRole('row').nth(5).getByRole('cell').first()).toHaveText('1171')
+    })
+
+    test('says how many of the oldest messages are no longer kept', async ({ page }) => {
+        await page.goto(evictedStream)
+
+        const response = page.getByRole('region', { name: 'Response' })
+        await expect(response).toContainText('1200 events sent, the oldest 1170 are no longer kept')
+
+        await page.goto(chatStream)
+
+        await expect(page.getByRole('region', { name: 'Response' }).getByRole('table', { name: 'Events' })).toBeVisible()
+        await expect(page.getByText('no longer kept')).toHaveCount(0)
+    })
+
+    test('marks a message that was cut at 1 MiB', async ({ page }) => {
+        await page.goto(evictedStream)
+
+        const events = page.getByRole('region', { name: 'Response' }).getByRole('table', { name: 'Events' })
+        await expect(events.getByText('truncated')).toHaveCount(1)
+        await expect(events.getByRole('row').filter({ hasText: 'truncated' })).toContainText('1185')
+    })
+
+    // The open feed gets its second message while the page is open (?refresh=1 reloads every
+    // second, the clock stays paused after the page has loaded, so only runFor() reloads).
+    test('the Events view of an open feed reloads and shows the new message first', async ({ page }) => {
+        const feed = await serveArrivingFeedMessage(page)
+        await page.clock.install()
+        await page.goto(`${openFeed}?refresh=1`)
+        const events = page.getByRole('region', { name: 'Response' }).getByRole('table', { name: 'Events' })
+        await expect(events.getByRole('row')).toHaveCount(2)
+        await pauseClock(page)
+
+        feed.arrive()
+        await page.clock.runFor(1500)
+
+        await expect(events.getByRole('row')).toHaveCount(3)
+        await expect(events.getByRole('row').nth(1)).toContainText('order shipped')
+        await expect(events.getByRole('row').nth(2)).toContainText('order created')
+    })
 })
+
+// The messages of the open feed (stream 4) get one more message once `arrive()` was called.
+async function serveArrivingFeedMessage(page: Page) {
+    let arrived = false
+    const shipped = {
+        id: 'fa000004-0000-4000-8000-000000000002',
+        traits: { namespace: 'http', name: 'Chat API', path: '/notifications', type: 'stream-message', streamId: 'ff000004-0000-4000-8000-000000000004' },
+        time: '2023-02-14T12:04:01.000000+01:00',
+        data: { index: 2, offset: 1000, data: '{"message":"order shipped"}' },
+    }
+    await page.route('**/api/events?*', async route => {
+        if (!arrived || !decodeURIComponent(route.request().url()).includes('traits[streamId]=ff000004')) {
+            return route.fallback()
+        }
+        const response = await route.fetch()
+        const body = await response.json()
+        return route.fulfill({ response, json: { ...body, items: [shipped, ...body.items], total: body.total + 1 } })
+    })
+    return { arrive: () => { arrived = true } }
+}
 
 test.describe('HTTP request log: stream badge', () => {
     const chatRequests = '/dashboard/http/services/Chat%20API#tab-requests'
@@ -84,7 +165,7 @@ test.describe('HTTP request log: stream badge', () => {
 
 // The four Chat API streams of the mock (e2e/mocks/http.ts), newest first
 const feed = 'ff000004-0000-4000-8000-000000000004' // open feed, 1 event
-const cut = 'ff000003-0000-4000-8000-000000000003' // cut off, 2 events logged
+const cut = 'ff000003-0000-4000-8000-000000000003' // 1200 events sent, the newest 30 kept
 const ndjson = 'ff000002-0000-4000-8000-000000000002'
 const sse = 'ff000001-0000-4000-8000-000000000001'
 
@@ -118,8 +199,8 @@ test.describe('HTTP Streaming tab', () => {
         await expect(streams.cell(first, 'Format')).toHaveText('SSE')
         await expect(streams.cell(first, 'Events')).toHaveText('1')
         await expect(streams.cell(first, 'Duration')).toHaveText('open')
-        await expect(streams.cell(second, 'Events')).toHaveText('2+')
-        await expect(streams.cell(second, 'Events')).toHaveAttribute('title', 'Stream cut off at 1 MiB, later events are not logged')
+        await expect(streams.cell(second, 'Events')).toHaveText('1200')
+        await expect(streams.cell(second, 'Events')).not.toHaveAttribute('title')
         await expect(streams.cell(second, 'Size')).toHaveText('1.05 MB')
         await expect(streams.cell(third, 'Format')).toHaveText('JSONL')
         await expect(streams.cell(third, 'Size')).toHaveText('71 B')

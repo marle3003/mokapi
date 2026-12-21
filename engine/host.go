@@ -418,7 +418,7 @@ func (sh *scriptHost) pushWebhookEvent(l *openapi.HttpLog, api, webhook string) 
 		return
 	}
 
-	traits := events.NewTraits().WithNamespace("http").WithName(api).
+	traits := openapi.NewRequestTraits().WithName(api).
 		With("webhook", webhook).With("method", strings.ToUpper(l.Request.Method))
 	if err := sh.sm.Push(l, traits); err != nil {
 		log.Errorf("failed to log webhook event: %v", err)

@@ -4,7 +4,6 @@ import { usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyBytes } from '@/composables/usePrettyBytes'
 import { getRouteName } from '@/composables/dashboard'
 import { useHttpRequestLog } from '@/composables/use-http-request-log'
-import { eventCountText, streamCutOffHint, isStreamCutOff } from '@/composables/http-stream-events'
 import { streamFormat } from '../../../../lib/http-stream'
 import Paging from '../Paging.vue'
 import Loading from '@/components/Loading.vue'
@@ -41,8 +40,7 @@ const rows = computed(() => events.value.map(event => {
         event,
         data,
         format: streamFormat(response.headers?.['Content-Type']),
-        eventCount: eventCountText(response),
-        cutOff: isStreamCutOff(response.size, response.body),
+        eventCount: response.eventCount ?? 0,
     }
 }))
 </script>
@@ -84,7 +82,7 @@ const rows = computed(() => events.value.map(event => {
                                     </router-link>
                                 </td>
                                 <td class="text-center">{{ row.format }}</td>
-                                <td class="text-center" :title="row.cutOff ? streamCutOffHint : undefined">{{ row.eventCount }}</td>
+                                <td class="text-center">{{ row.eventCount }}</td>
                                 <td class="text-center">{{ formatBytes(row.data.response?.size) }}</td>
                                 <td class="text-center">{{ format(row.event.time) }}</td>
                                 <td class="text-center">{{ requestDuration(row.data) }}</td>

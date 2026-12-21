@@ -109,8 +109,8 @@ The request log lists the requests Mokapi handled for your API, newest first, wi
 status code, time and duration. The log shows the requests that Mokapi still keeps in memory.
 It contains incoming requests only, webhook calls are listed in [Webhooks](#webhooks).
 
-A [notification feed](/docs/http/streaming-responses.md#notification-feeds) that is still open shows `open`
-instead of a duration. Its events appear in the details while the feed is open.
+A stream that is still open, for example a [notification feed](/docs/http/streaming-responses.md#notification-feeds),
+shows `open` instead of a duration. Its events appear in the details while the stream is open.
 
 Requests for a streamed response (`text/event-stream`, `application/jsonl`, `application/x-ndjson`
 or `application/json-seq`) get a `stream` badge next to the method. The
@@ -224,14 +224,15 @@ first:
 | Method   | The HTTP method of the request                                                   |
 | URL      | The request URL, a link to the request page                                      |
 | Format   | `SSE`, `JSONL` or `JSON-seq`. `application/x-ndjson` is shown as `JSONL`.        |
-| Events   | The number of events Mokapi logged for the stream                                |
+| Events   | The number of events Mokapi sent in the stream                                   |
 | Size     | All bytes Mokapi sent, including the part that is not logged                     |
 | Time     | When the request arrived                                                         |
 | Duration | The duration of the stream, or `open` while a [notification feed](/docs/http/streaming-responses.md#notification-feeds) is open |
 
-Mokapi logs the events of a stream up to 1 MiB. If a stream is cut off, **Events** shows the count
-with a plus, for example `1204+`. Hover over it to see "Stream cut off at 1 MiB, later events are
-not logged". **Size** still counts everything that was sent.
+**Events** shows the full count, also for events that Mokapi no longer keeps. The request details list the
+events of the stream, newest first, in pages. If Mokapi dropped the oldest ones, the list shows a line like
+`1200 events sent, the oldest 1170 are no longer kept`. See
+[Keeping messages](/docs/http/streaming-responses.md#keeping-messages).
 
 Filters, **Pause** and paging work like in the [request log](#request-log). Click a row to open the
 [request details](#request-details), which list the events of the stream.

@@ -5,6 +5,7 @@ import { usePrettyHttp } from '@/composables/http'
 import { getRouteName } from '@/composables/dashboard'
 import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
 import { useEventLog } from '@/composables/use-event-log'
+import { httpRequestLabels } from '@/composables/use-http-request-log'
 import Paging from '../Paging.vue'
 import Loading from '@/components/Loading.vue'
 import LogPauseButton from '../log/LogPauseButton.vue'
@@ -18,7 +19,7 @@ const props = defineProps<{
 }>()
 
 const labels = computed<Label[]>(() => {
-    const result = [{ name: 'namespace', value: 'http' }, { name: 'name', value: props.serviceName }]
+    const result = [...httpRequestLabels(), { name: 'name', value: props.serviceName }]
     if (props.webhook) {
         result.push({ name: 'webhook', value: props.webhook })
     }

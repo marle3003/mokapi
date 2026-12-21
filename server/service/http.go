@@ -304,7 +304,7 @@ func (s *HttpServer) serve(services map[string][]*HttpService, rw http.ResponseW
 	return &openapi.HttpError{
 		StatusCode: http.StatusNotFound,
 		Message:    fmt.Sprintf("There was no service listening at %s", lib.GetUrl(r)),
-		Traits:     events.NewTraits().WithNamespace("http"),
+		Traits:     openapi.NewRequestTraits(),
 	}
 }
 
@@ -373,7 +373,7 @@ func serveError(w http.ResponseWriter, r *http.Request, err error, eh events.Han
 		l.Request.Parameters = append(l.Request.Parameters, p)
 	}
 
-	traits := events.NewTraits().WithNamespace("http")
+	traits := openapi.NewRequestTraits()
 	if hErr != nil {
 		traits = hErr.Traits
 		l.Api = traits.GetName()

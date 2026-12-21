@@ -22,9 +22,15 @@ export interface HttpRequestLogOptions {
     http: HttpEventFilter
 }
 
+// The labels of every HTTP request. The type keeps the messages of a stream, which are events of
+// the same namespace, out of the log.
+export function httpRequestLabels(): Label[] {
+    return [{ name: 'namespace', value: 'http' }, { name: 'type', value: 'request' }]
+}
+
 // The labels every request of the log has: what the place of the log fixes.
 export function httpRequestLogLabels(props: HttpRequestLogProps): Label[] {
-    const labels: Label[] = [{ name: 'namespace', value: 'http' }]
+    const labels = httpRequestLabels()
     if (props.serviceName) {
         labels.push({ name: 'name', value: props.serviceName })
         if (props.path) {

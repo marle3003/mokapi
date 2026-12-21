@@ -42,7 +42,7 @@ func TestApp_AddHttp(t *testing.T) {
 				app.Http.Add(newConfig(openapitest.NewConfig("3.0", openapitest.WithInfo("foo", "", ""))))
 
 				require.NotNil(t, app.Http.Get("foo"))
-				err := app.Events.Push(&eventstest.Event{Name: "bar"}, events.NewTraits().WithNamespace("http").WithName("foo"))
+				err := app.Events.Push(&eventstest.Event{Name: "bar"}, events.NewTraits().WithNamespace("http").WithName("foo").WithType(openapi.TypeRequest))
 				require.NoError(t, err, "event store should be available")
 			},
 		},
@@ -53,7 +53,7 @@ func TestApp_AddHttp(t *testing.T) {
 					openapitest.WithPath("bar"))))
 
 				require.NotNil(t, app.Http.Get("foo"))
-				err := app.Events.Push(&eventstest.Event{Name: "bar"}, events.NewTraits().WithNamespace("http").WithName("foo").With("path", "bar"))
+				err := app.Events.Push(&eventstest.Event{Name: "bar"}, events.NewTraits().WithNamespace("http").WithName("foo").With("path", "bar").WithType(openapi.TypeRequest))
 				require.NoError(t, err, "event store should be available")
 			},
 		},
@@ -172,7 +172,7 @@ func TestApp_AddHttp(t *testing.T) {
 				app.Http.Add(newConfig(openapitest.NewConfig("3.0", openapitest.WithInfo("foo", "", ""),
 					openapitest.WithWebhook("newPet"))))
 
-				traits := events.NewTraits().WithNamespace("http").WithName("foo").With("webhook", "newPet").With("method", "POST")
+				traits := events.NewTraits().WithNamespace("http").WithName("foo").With("webhook", "newPet").With("method", "POST").WithType(openapi.TypeRequest)
 				err := app.Events.Push(&eventstest.Event{Name: "bar"}, traits)
 				require.NoError(t, err, "event store should be available")
 			},
@@ -252,8 +252,8 @@ func TestApp_AddHttp_WebhookEventStore(t *testing.T) {
 	app := runtime.New(cfg, &dynamictest.Reader{})
 	app.Http.Add(newConfig(openapitest.NewConfig("3.0", openapitest.WithInfo("foo", "", ""),
 		openapitest.WithWebhook("newPet"))))
-	api := events.NewTraits().WithNamespace("http").WithName("foo")
-	webhook := events.NewTraits().WithNamespace("http").WithName("foo").With("webhook", "newPet")
+	api := events.NewTraits().WithNamespace("http").WithName("foo").WithType(openapi.TypeRequest)
+	webhook := events.NewTraits().WithNamespace("http").WithName("foo").With("webhook", "newPet").WithType(openapi.TypeRequest)
 
 	require.NoError(t, app.Events.Push(&eventstest.Event{Name: "incoming"}, api))
 	for range 3 {
@@ -263,6 +263,122 @@ func TestApp_AddHttp_WebhookEventStore(t *testing.T) {
 	require.Len(t, app.Events.GetEvents(webhook), 2, "webhook store keeps its own size")
 	all := app.Events.GetEvents(events.NewTraits().WithNamespace("http").WithName("foo"))
 	require.Len(t, all, 3, "incoming event is still there")
+}
+
+func newStreamApp(t *testing.T, cfg *static.Config) *runtime.App {
+	t.Helper()
+	app := runtime.New(cfg, &dynamictest.Reader{})
+	app.Http.Add(newConfig(openapitest.NewConfig("3.0", openapitest.WithInfo("foo", "", ""),
+		openapitest.WithPath("/chat"), openapitest.WithPath("/other"))))
+	return app
+}
+
+func pushMessage(t *testing.T, app *runtime.App, path, streamId, name string) {
+	t.Helper()
+	traits := events.NewTraits().WithNamespace("http").WithName("foo").With("path", path).
+		WithType(openapi.TypeStreamMessage).WithStreamId(streamId)
+	require.NoError(t, app.Events.Push(&eventstest.Event{Name: name}, traits))
+}
+
+func messagesOf(app *runtime.App, streamId string) []string {
+	var names []string
+	for _, e := range app.Events.GetEvents(events.NewTraits().WithNamespace("http").WithStreamId(streamId)) {
+		names = append(names, e.Data.Title())
+	}
+	return names
+}
+
+func TestApp_AddHttp_StreamMessageStores(t *testing.T) {
+	t.Run("a path keeps streamSize messages of the API", func(t *testing.T) {
+		app := newStreamApp(t, &static.Config{Event: static.Event{Store: map[string]static.Store{
+			"default": {Size: 100, StreamSize: 1000},
+			"foo":     {StreamSize: 3},
+		}}})
+
+		for _, name := range []string{"1", "2", "3", "4"} {
+			pushMessage(t, app, "/chat", "s1", name)
+		}
+
+		require.Equal(t, []string{"4", "3", "2"}, messagesOf(app, "s1"))
+	})
+
+	t.Run("streamSize falls back to default", func(t *testing.T) {
+		app := newStreamApp(t, &static.Config{Event: static.Event{Store: map[string]static.Store{
+			"default": {Size: 100, StreamSize: 2},
+		}}})
+
+		for _, name := range []string{"1", "2", "3"} {
+			pushMessage(t, app, "/chat", "s1", name)
+		}
+
+		require.Equal(t, []string{"3", "2"}, messagesOf(app, "s1"))
+	})
+
+	t.Run("the oldest message of a path drops out across two streams", func(t *testing.T) {
+		app := newStreamApp(t, &static.Config{Event: static.Event{Store: map[string]static.Store{
+			"default": {Size: 100, StreamSize: 3},
+		}}})
+
+		pushMessage(t, app, "/chat", "s1", "a1")
+		pushMessage(t, app, "/chat", "s1", "a2")
+		pushMessage(t, app, "/chat", "s2", "b1")
+		pushMessage(t, app, "/chat", "s2", "b2")
+
+		require.Equal(t, []string{"a2"}, messagesOf(app, "s1"))
+		require.Equal(t, []string{"b2", "b1"}, messagesOf(app, "s2"))
+	})
+
+	t.Run("each path has its own store", func(t *testing.T) {
+		app := newStreamApp(t, &static.Config{Event: static.Event{Store: map[string]static.Store{
+			"default": {Size: 100, StreamSize: 2},
+		}}})
+
+		pushMessage(t, app, "/chat", "s1", "1")
+		pushMessage(t, app, "/chat", "s1", "2")
+		pushMessage(t, app, "/other", "s2", "3")
+
+		require.Equal(t, []string{"2", "1"}, messagesOf(app, "s1"))
+		require.Equal(t, []string{"3"}, messagesOf(app, "s2"))
+	})
+
+	t.Run("messages do not use the request store", func(t *testing.T) {
+		app := newStreamApp(t, &static.Config{Event: static.Event{Store: map[string]static.Store{
+			"default": {Size: 1, StreamSize: 10},
+		}}})
+		request := events.NewTraits().WithNamespace("http").WithName("foo").With("path", "/chat").WithType(openapi.TypeRequest)
+		require.NoError(t, app.Events.Push(&eventstest.Event{Name: "request"}, request))
+
+		for _, name := range []string{"1", "2", "3"} {
+			pushMessage(t, app, "/chat", "s1", name)
+		}
+
+		requests := app.Events.GetEvents(events.NewTraits().WithNamespace("http").WithName("foo").With("path", "/chat"))
+		require.Len(t, requests, 1)
+		require.Equal(t, "request", requests[0].Data.Title())
+		require.Len(t, messagesOf(app, "s1"), 3)
+	})
+
+	t.Run("a message of an unknown path lands in the namespace stream store", func(t *testing.T) {
+		app := newStreamApp(t, &static.Config{})
+
+		pushMessage(t, app, "/unknown", "s1", "1")
+
+		require.Equal(t, []string{"1"}, messagesOf(app, "s1"))
+	})
+
+	t.Run("removing the API resets its stream stores", func(t *testing.T) {
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		file := newConfig(openapitest.NewConfig("3.0", openapitest.WithInfo("foo", "", ""), openapitest.WithPath("/chat")))
+		app.Http.Add(file)
+		pushMessage(t, app, "/chat", "s1", "1")
+
+		app.Http.Remove(file)
+
+		require.Empty(t, messagesOf(app, "s1"))
+		app.Http.Add(file)
+		pushMessage(t, app, "/chat", "s2", "2")
+		require.Equal(t, []string{"2"}, messagesOf(app, "s2"))
+	})
 }
 
 func TestApp_AddHttp_Patching(t *testing.T) {
@@ -320,7 +436,7 @@ func TestApp_AddHttp_Patching(t *testing.T) {
 				newConfig("https://a.io/b", openapitest.NewConfig("3.0", openapitest.WithInfo("foo", "", "foo"))),
 			},
 			test: func(t *testing.T, app *runtime.App) {
-				err := app.Events.Push(&eventstest.Event{Name: "bar"}, events.NewTraits().WithNamespace("http").WithName("foo"))
+				err := app.Events.Push(&eventstest.Event{Name: "bar"}, events.NewTraits().WithNamespace("http").WithName("foo").WithType(openapi.TypeRequest))
 				require.NoError(t, err)
 
 				app.Http.Add(
@@ -341,7 +457,7 @@ func TestApp_AddHttp_Patching(t *testing.T) {
 			}}},
 			test: func(t *testing.T, app *runtime.App) {
 				for i := 0; i < 105; i++ {
-					err := app.Events.Push(&eventstest.Event{Name: "bar"}, events.NewTraits().WithNamespace("http").WithName("foo"))
+					err := app.Events.Push(&eventstest.Event{Name: "bar"}, events.NewTraits().WithNamespace("http").WithName("foo").WithType(openapi.TypeRequest))
 					require.NoError(t, err)
 				}
 

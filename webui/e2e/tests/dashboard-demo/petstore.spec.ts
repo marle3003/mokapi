@@ -295,6 +295,14 @@ test('Streaming of the Petstore demo', async ({ page, baseURL }) => {
         await expect(streams.cell(row, 'Events')).toHaveText('4')
     })
 
+    await test.step('lists the messages of the feed, newest first', async () => {
+        await streams.cell(streams.rows.nth(0), 'Format').click()
+        const events = streams.panel.element.getByRole('table', { name: 'Events' })
+        await expect(events.getByRole('row')).toHaveCount(5)
+        await expect(events.getByRole('row').nth(1)).toContainText('delivered')
+        await expect(events.getByRole('row').nth(4)).toContainText('placed')
+    })
+
     await test.step('marks the stream in the request log', async () => {
         await page.getByRole('tab', { name: 'Requests', exact: true }).click()
         const requests = new HttpRequestLogModel(page)

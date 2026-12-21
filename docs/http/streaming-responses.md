@@ -530,37 +530,65 @@ the item schema has to allow.
 
 The log entry in the dashboard contains the text that Mokapi sent, for example the SSE events or the JSON lines,
 cut off at 1 MiB like other response bodies. The duration covers the whole stream. After a disconnect or an error
-the entry contains what was sent until then. Mokapi writes the entry when the stream has ended, so a finite stream
-that is still open doesn't show up yet. The dashboard lists streams in the
-[Streaming sub tab](/docs/http/dashboard.md#streaming).
+the entry contains what was sent until then. Mokapi writes the entry when the stream starts and keeps it up to
+date, so a stream that is still open already shows up with `open` instead of a duration. The dashboard lists streams
+in the [Streaming sub tab](/docs/http/dashboard.md#streaming).
 
-The entry of a [notification feed](#notification-feeds) appears as soon as the client connects. Mokapi adds every
-pushed event to it while the feed is open. Instead of a duration, the dashboard shows `open` in the request list
-and on the request page. The duration is set when the feed closes.
+The entry of a [notification feed](#notification-feeds) stays open until the feed closes. Mokapi adds every
+pushed event to it. The dashboard shows `open` in the request list and on the request page, and the duration is
+set when the feed closes.
 
 ### Events
 
-Besides `body` and `size`, `response` in the log entry has an `events` list with one entry per item, in the order
-Mokapi sent them. `body` and `size` stay as they are.
+Besides `body` and `size`, `response` in the log entry has an `eventCount` field with the number of items
+Mokapi sent, including the ones that are no longer kept. `body` and `size` stay as they are.
 
-| Field    | Description                                                                                   |
-|----------|-----------------------------------------------------------------------------------------------|
-| `offset` | Milliseconds since Mokapi sent status code and headers                                        |
-| `event`  | SSE only: the `event` field, if the event has one                                             |
-| `id`     | SSE only: the `id` field, if the event has one                                                |
-| `retry`  | SSE only: the `retry` field, if the event has one                                             |
-| `data`   | SSE: the `data` lines joined with `\n`. JSONL, NDJSON and JSON-seq: the JSON text of the item without the line feed or `RS` |
+Mokapi stores every item as its own event, a stream message, next to the request event. A message has the
+following data, in the order Mokapi sent them:
 
-Only the fields that are set appear in the list.
+| Field       | Description                                                                                   |
+|-------------|-----------------------------------------------------------------------------------------------|
+| `index`     | Number of the item in its stream, starting with 1                                             |
+| `offset`    | Milliseconds since Mokapi sent status code and headers                                        |
+| `event`     | SSE only: the `event` field, if the event has one                                             |
+| `id`        | SSE only: the `id` field, if the event has one                                                |
+| `retry`     | SSE only: the `retry` field, if the event has one                                             |
+| `data`      | SSE: the `data` lines joined with `\n`. JSONL, NDJSON and JSON-seq: the JSON text of the item without the line feed or `RS` |
+| `truncated` | `true` if `data` was cut off at 1 MiB                                                         |
 
-The request page (Response card) and the Response tab of the request log panel show the events in two views:
+Only the fields that are set appear in the message. The traits of a message are `namespace=http`, `name`,
+`path`, `method`, `type=stream-message` and `streamId`, the ID of the request event. HTTP request events have
+`type=request`.
 
-- **Events** (default) is a table with the columns `#`, `Offset` (for example `+102 ms`) and `Data`. If an SSE
-  event in the stream has an `event` or `id` field, the columns `Event` and `Id` come after `Offset`. `Data` is
-  shown on one line. Click a row to expand it. The expanded row shows JSON pretty-printed and, if the event has one, `retry`.
+The request page (Response card) and the Response tab of the request log panel show the messages in two views:
+
+- **Events** (default) is a table with the columns `#`, `Offset` (for example `+102 ms`) and `Data`, newest
+  message first and in pages. If an SSE event in the stream has an `event` or `id` field, the columns `Event` and
+  `Id` come after `Offset`. `Data` is shown on one line, and a message that was cut off at 1 MiB is marked as
+  truncated. Click a row to expand it. The expanded row shows JSON pretty-printed and, if the event has one, `retry`.
 - **Raw** shows the body text as Mokapi sent it.
 
-<img src="/docs/http/dashboard-stream-events.png" width="700" alt="The request log with the request GET /v2/store/order/2/events selected and the Events view of the Response tab showing four status events with their offsets, the first row expanded with its retry value and JSON data" />
+<img src="/docs/http/dashboard-stream-events.png" width="700" alt="The request log with the request GET /v2/store/order/2/events selected and the Events view of the Response tab showing four status events newest first with their index and offset, the oldest row expanded with its retry value and JSON data" />
 
-Mokapi lists events only as long as they fit into the 1 MiB body limit. After that, the table shows the hint
-`Stream cut off at 1 MiB, later events are not logged`.
+If Mokapi dropped messages of the stream, the Events view shows a line like
+`1200 events sent, the oldest 1170 are no longer kept`.
+
+### Keeping messages
+
+Mokapi keeps the messages of all streams of a path in one store per path. When the store is full, it drops the
+oldest message of the path, whichever stream it belongs to. The store holds 1000 messages by default. Change the
+number with `streamSize` in the event store of the API, for example:
+
+```yaml
+event:
+  store:
+    default:
+      streamSize: 2000
+```
+
+Each message is kept up to 1 MiB, so a path can use up to `streamSize` x 1 MiB of memory. `size` and `streamSize`
+fall back separately to the `default` entry, and then to the built-in values 100 and 1000. The flags are `--event-store-default-stream-size` and `--event-store-<name>-stream-size`, the environment variable
+is `MOKAPI_EVENT_STORE_DEFAULT_STREAM_SIZE`.
+
+Messages don't appear in the request log, in the request counts or in the search. You can read them from the
+[dashboard API](/docs/configuration/dashboard-api.md#stream-messages) and, with `getEvent`, from the MCP server.

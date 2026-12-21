@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"mokapi/api"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
@@ -54,13 +55,13 @@ func TestHandler_Events(t *testing.T) {
 	}
 	// streamLogs pushes streams of each kind, a JSON response and a webhook call without response
 	streamLogs := func(t *testing.T, sm *events.StoreManager) {
-		traits := events.NewTraits().WithNamespace("http")
+		traits := openapi.NewRequestTraits()
 		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/sse", "text/event-stream", false))
 		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/sse-charset", "text/event-stream; charset=utf-8", false))
 		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/feed", "text/event-stream", true))
 		pushLog(t, sm, traits, respondWith(http.MethodPost, "http://localhost/ndjson", "application/x-ndjson", false))
 		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/json", "application/json", false))
-		hook := events.NewTraits().WithNamespace("http").With("webhook", "a")
+		hook := openapi.NewRequestTraits().With("webhook", "a")
 		pushLog(t, sm, hook, &openapi.HttpLog{
 			Request: &openapi.HttpRequestLog{Method: http.MethodPost, Url: "http://receiver/a"},
 			Error:   "connection refused",
@@ -68,7 +69,7 @@ func TestHandler_Events(t *testing.T) {
 	}
 	// pushCalls stores one HTTP call per entry, so a test can tell which filter conditions were applied
 	pushCalls := func(t *testing.T, sm *events.StoreManager, calls ...*openapi.HttpLog) {
-		traits := events.NewTraits().WithNamespace("http")
+		traits := openapi.NewRequestTraits()
 		for _, c := range calls {
 			pushLog(t, sm, traits, c)
 		}
@@ -134,7 +135,7 @@ func TestHandler_Events(t *testing.T) {
 				var ids []string
 				for i := 1; i <= 5; i++ {
 					r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("http://localhost/foo%v", i), nil)
-					evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
 					ids = append(ids, evt.Id)
 				}
 
@@ -212,8 +213,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/foo", nil)
-				evt1 := newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				evt1 := newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 
 				try.Handler(t,
 					http.MethodGet,
@@ -229,7 +230,7 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 1)
 
 						require.Equal(t, evt1.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t,
 							data.Items[0].Data,
 							map[string]any{
@@ -249,8 +250,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/foo", nil)
-				evt1 := newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				evt1 := newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 
 				try.Handler(t,
 					http.MethodGet,
@@ -266,13 +267,13 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 2)
 
 						require.Equal(t, evt2.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t, data.Items[0].Data, map[string]any{
 							"request": map[string]any{"method": http.MethodPost},
 						})
 
 						require.Equal(t, evt1.Id, data.Items[1].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[1].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[1].Traits)
 						try.VerifySubset(t, data.Items[1].Data, map[string]any{
 							"request": map[string]any{"method": http.MethodGet},
 						})
@@ -287,8 +288,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/bar", nil)
-				newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 
 				try.Handler(t,
 					http.MethodGet,
@@ -304,7 +305,7 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 1)
 
 						require.Equal(t, evt2.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t, data.Items[0].Data, map[string]any{
 							"request": map[string]any{"url": "http://localhost/bar"},
 						})
@@ -319,8 +320,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/bar", nil)
-				newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 				log := evt2.Data.(*openapi.HttpLog)
 				log.Request.Parameters = append(log.Request.Parameters, openapi.HttpParameter{
 					Name:  "role",
@@ -343,7 +344,7 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 1)
 
 						require.Equal(t, evt2.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t, data.Items[0].Data, map[string]any{
 							"request": map[string]any{"url": "http://localhost/bar"},
 						})
@@ -358,8 +359,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/without-header", nil)
 				r2 := httptest.NewRequest(http.MethodGet, "http://localhost/with-header", nil)
-				newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 				log := evt2.Data.(*openapi.HttpLog)
 				log.Request.Parameters = append(log.Request.Parameters, openapi.HttpParameter{
 					Name: "X-Request-Id",
@@ -389,7 +390,7 @@ func TestHandler_Events(t *testing.T) {
 				sm.SetStore(2, events.NewTraits().WithNamespace("http"))
 
 				r := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
-				evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+				evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
 				log := evt.Data.(*openapi.HttpLog)
 				log.Request.Parameters = append(log.Request.Parameters, openapi.HttpParameter{
 					Name: "X-Request-Id",
@@ -419,7 +420,7 @@ func TestHandler_Events(t *testing.T) {
 
 				newEvent := func(path string, headers ...openapi.HttpParameter) events.Event {
 					r := httptest.NewRequest(http.MethodGet, "http://localhost/"+path, nil)
-					evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
 					log := evt.Data.(*openapi.HttpLog)
 					log.Request.Parameters = append(log.Request.Parameters, headers...)
 					return evt
@@ -475,7 +476,7 @@ func TestHandler_Events(t *testing.T) {
 
 				for _, d := range data {
 					r := httptest.NewRequest(d.method, d.url, nil)
-					evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
 					log := evt.Data.(*openapi.HttpLog)
 					log.Response.StatusCode = d.status
 				}
@@ -560,8 +561,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/bar", nil)
-				newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 				log := evt2.Data.(*openapi.HttpLog)
 				log.Response.Headers = map[string]string{"role": "admin"}
 
@@ -579,7 +580,7 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 1)
 
 						require.Equal(t, evt2.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t, data.Items[0].Data, map[string]any{
 							"request": map[string]any{"url": "http://localhost/bar"},
 						})
@@ -616,7 +617,7 @@ func TestHandler_Events(t *testing.T) {
 
 				for _, d := range data {
 					r := httptest.NewRequest(d.method, d.url, nil)
-					evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
 					log := evt.Data.(*openapi.HttpLog)
 					log.ClientIP = d.clientIP
 				}
@@ -1189,7 +1190,7 @@ func TestHandler_Events(t *testing.T) {
 			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
 				sm.SetStore(2, events.NewTraits())
 
-				newHttpEvent(t, httptest.NewRequest("get", "http://localhost/foo", nil), events.NewTraits().WithNamespace("http"), sm)
+				newHttpEvent(t, httptest.NewRequest("get", "http://localhost/foo", nil), openapi.NewRequestTraits(), sm)
 				err := sm.Push(&kafka.KafkaMessageLog{
 					Topic:   "topic",
 					Key:     &kafka.LogValue{Value: "foo"},
@@ -1423,4 +1424,159 @@ func TestHandler_Events_ReadWhileFeedWrites(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// The messages of a stream are their own events. They are reachable through their stream id and
+// show up in no other query.
+func TestHandler_Events_StreamMessages(t *testing.T) {
+	type messageEvent struct {
+		Id     string        `json:"id"`
+		Traits events.Traits `json:"traits"`
+		Data   struct {
+			Index int    `json:"index"`
+			Data  string `json:"data"`
+		} `json:"data"`
+	}
+	type messagePage struct {
+		Items []messageEvent `json:"items"`
+		Page  int            `json:"page"`
+		Size  int            `json:"size"`
+		Total int            `json:"total"`
+	}
+
+	newApp := func(t *testing.T) (*runtime.App, http.Handler, string) {
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		app.Http.Add(dynamictest.NewConfig(openapitest.NewConfig("3.2",
+			openapitest.WithInfo("Chat API", "", ""),
+			openapitest.WithPath("/chat"),
+		), dynamictest.WithInfo(dynamictest.NewConfigInfo())))
+
+		request := openapi.NewRequestTraits().WithName("Chat API").With("path", "/chat").With("method", "GET")
+		l := &openapi.HttpLog{
+			Request:  &openapi.HttpRequestLog{Method: http.MethodGet, Url: "http://localhost/chat"},
+			Response: &openapi.HttpResponseLog{StatusCode: 200, Headers: map[string]string{"Content-Type": "text/event-stream"}, EventCount: 5},
+		}
+		evt, err := app.Events.PushEvent(l, request)
+		require.NoError(t, err)
+
+		message := maps.Clone(request).WithType(openapi.TypeStreamMessage).WithStreamId(evt.Id)
+		for i := 1; i <= 5; i++ {
+			require.NoError(t, app.Events.Push(&openapi.HttpStreamEvent{Index: i, Data: fmt.Sprintf("item %d", i)}, message))
+		}
+		return app, api.New(app, static.Api{}), evt.Id
+	}
+	get := func(t *testing.T, h http.Handler, query string, page any) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "http://foo.api/api/events?"+query, nil))
+		require.Equal(t, http.StatusOK, rr.Code)
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), page))
+	}
+	indexes := func(page messagePage) []int {
+		var result []int
+		for _, e := range page.Items {
+			result = append(result, e.Data.Index)
+		}
+		return result
+	}
+
+	t.Run("a stream id returns its messages newest first", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var page messagePage
+		get(t, h, "traits[namespace]=http&traits[type]=stream-message&traits[streamId]="+id, &page)
+
+		require.Equal(t, 5, page.Total)
+		require.Equal(t, []int{5, 4, 3, 2, 1}, indexes(page))
+		require.Equal(t, "item 5", page.Items[0].Data.Data)
+		require.Equal(t, id, page.Items[0].Traits.Get("streamId"))
+	})
+
+	t.Run("messages are paged", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var first, second messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&size=2&page=1", &first)
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&size=2&page=2", &second)
+
+		require.Equal(t, 5, first.Total)
+		require.Equal(t, []int{5, 4}, indexes(first))
+		require.Equal(t, 5, second.Total)
+		require.Equal(t, []int{3, 2}, indexes(second))
+	})
+
+	t.Run("another stream id returns no messages", func(t *testing.T) {
+		_, h, _ := newApp(t)
+
+		var page messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]=unknown", &page)
+
+		require.Equal(t, 0, page.Total)
+	})
+
+	t.Run("request queries never return messages", func(t *testing.T) {
+		queries := map[string]string{
+			"namespace":       "traits[namespace]=http",
+			"api":             "traits[namespace]=http&traits[name]=Chat%20API",
+			"path":            "traits[namespace]=http&traits[path]=/chat",
+			"type request":    "traits[namespace]=http&traits[type]=request",
+			"stream filter":   "traits[namespace]=http&http[stream]=true",
+			"method filter":   "traits[namespace]=http&http[method]=GET",
+			"without type":    "http[stream]=true",
+			"no trait filter": "",
+		}
+		for name, query := range queries {
+			t.Run(name, func(t *testing.T) {
+				_, h, id := newApp(t)
+
+				var page struct {
+					Items []struct {
+						Id     string        `json:"id"`
+						Traits events.Traits `json:"traits"`
+					} `json:"items"`
+				}
+				get(t, h, query, &page)
+
+				for _, e := range page.Items {
+					require.NotEqual(t, openapi.TypeStreamMessage, e.Traits.Get("type"), "event %s of stream %s", e.Id, id)
+				}
+			})
+		}
+	})
+
+	t.Run("the request event is found by traits and has the event count", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var page struct {
+			Items []struct {
+				Id   string `json:"id"`
+				Data struct {
+					Response struct {
+						EventCount int `json:"eventCount"`
+					} `json:"response"`
+				} `json:"data"`
+			} `json:"items"`
+			Total int `json:"total"`
+		}
+		get(t, h, "traits[namespace]=http&traits[type]=request&traits[path]=/chat", &page)
+
+		require.Equal(t, 1, page.Total)
+		require.Equal(t, id, page.Items[0].Id)
+		require.Equal(t, 5, page.Items[0].Data.Response.EventCount)
+	})
+
+	t.Run("a message is found by its id", func(t *testing.T) {
+		_, h, id := newApp(t)
+		var page messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&size=1", &page)
+
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "http://foo.api/api/events/"+page.Items[0].Id, nil))
+
+		require.Equal(t, http.StatusOK, rr.Code)
+		var evt messageEvent
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &evt))
+		require.Equal(t, 5, evt.Data.Index)
+		require.Equal(t, "item 5", evt.Data.Data)
+	})
 }

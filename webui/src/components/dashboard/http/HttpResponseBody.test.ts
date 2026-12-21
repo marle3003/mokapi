@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { selectedTab, tabNames, tableRows, text } from '@/test-support/dom-queries'
 
+vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
 
 let api: typeof import('@/test-support/http-dashboard-api')
@@ -12,19 +13,26 @@ let HttpBody: typeof import('./HttpBody.vue').default
 // the streamed responses of the mock dashboard API (e2e/mocks/http.ts)
 const chatStream = 'ff000001-0000-4000-8000-000000000001'
 const ndjsonStream = 'ff000002-0000-4000-8000-000000000002'
-const cutOffStream = 'ff000003-0000-4000-8000-000000000003'
+// 1200 messages sent, the newest 30 are kept
+const evictedStream = 'ff000003-0000-4000-8000-000000000003'
 
-function mountStream(id: string) {
+async function mountStream(id: string) {
   const event = api.events.find(e => e.id === id)!
   const response = (event.data as { response: HttpEventResponse }).response
-  const wrapper = mount(HttpResponseBody, {
-    props: { contentType: response.headers['Content-Type'], response },
-  })
+  const { wrapper } = await api.mountAt(
+    HttpResponseBody,
+    { requestId: id, contentType: response.headers['Content-Type'], response },
+    `/http/requests/${id}`,
+  )
   return { wrapper, response }
 }
 
 function headers(wrapper: ReturnType<typeof mount>) {
   return [...wrapper.get('table').element.querySelectorAll('thead th')].map(th => text(th))
+}
+
+function rows(wrapper: ReturnType<typeof mount>) {
+  return tableRows(wrapper.get('table').element)
 }
 
 describe('HttpResponseBody', () => {
@@ -36,54 +44,95 @@ describe('HttpResponseBody', () => {
 
   afterEach(resetDashboard)
 
-  it('shows the Events view first and Raw as second view', () => {
-    const { wrapper } = mountStream(chatStream)
+  it('shows the Events view first and Raw as second view', async () => {
+    const { wrapper } = await mountStream(chatStream)
 
     expect(tabNames(wrapper)).toEqual(['Events', 'Raw'])
     expect(selectedTab(wrapper)).toEqual(['Events'])
   })
 
-  it('lists an SSE stream with offset, event, id and one line of data', () => {
-    const { wrapper } = mountStream(chatStream)
+  it('lists the messages of an SSE stream newest first with number, offset, event, id and one line of data', async () => {
+    const { wrapper } = await mountStream(chatStream)
 
     expect(headers(wrapper)).toEqual(['#', 'Offset', 'Event', 'Id', 'Data'])
-    expect(tableRows(wrapper.get('table').element)).toEqual([
-      ['1', '+0 ms', 'chunk', '1', '{"content":"Hello"}'],
-      ['2', '+102 ms', '', '', '{"content":" world"}'],
+    expect(rows(wrapper)).toEqual([
       ['3', '+205 ms', '', '', '[DONE]'],
+      ['2', '+102 ms', '', '', '{"content":" world"}'],
+      ['1', '+0 ms', 'chunk', '1', '{"content":"Hello"}'],
     ])
   })
 
-  it('has no Event and Id columns for a stream without SSE fields', () => {
-    const { wrapper } = mountStream(ndjsonStream)
+  it('has no Event and Id columns for a stream that is not SSE', async () => {
+    const { wrapper } = await mountStream(ndjsonStream)
 
     expect(headers(wrapper)).toEqual(['#', 'Offset', 'Data'])
-    expect(tableRows(wrapper.get('table').element)[1]).toEqual(['2', '+51 ms', '{"level":"warn","message":"slow"}'])
+    expect(rows(wrapper)[0]).toEqual(['2', '+51 ms', '{"level":"warn","message":"slow"}'])
+  })
+
+  it('decides on the Event and Id columns by the content type, not by the messages of the page', async () => {
+    const { wrapper } = await mountStream(evictedStream)
+
+    expect(headers(wrapper)).toEqual(['#', 'Offset', 'Event', 'Id', 'Data'])
+  })
+
+  it('shows the number of a message as stored, so gaps of evicted messages stay visible', async () => {
+    const { wrapper } = await mountStream(evictedStream)
+
+    const numbers = rows(wrapper).map(r => r[0])
+    expect(numbers).toHaveLength(25)
+    expect(numbers[0]).toBe('1200')
+    expect(numbers[24]).toBe('1176')
+  })
+
+  it('pages the messages like the request log', async () => {
+    const { wrapper } = await mountStream(evictedStream)
+
+    expect(text(wrapper.get('.small.text-muted').element)).toBe('Showing 25 of 30 requests')
+  })
+
+  it('says how many of the oldest messages are no longer kept', async () => {
+    const { wrapper } = await mountStream(evictedStream)
+
+    expect(wrapper.text()).toContain('1200 events sent, the oldest 1170 are no longer kept')
+  })
+
+  it('has no eviction line while every message is kept', async () => {
+    const { wrapper } = await mountStream(chatStream)
+
+    expect(wrapper.text()).not.toContain('no longer kept')
+  })
+
+  it('marks a message that was cut at 1 MiB', async () => {
+    const { wrapper } = await mountStream(evictedStream)
+
+    const marked = wrapper.findAll('tbody tr').filter(tr => tr.text().includes('truncated'))
+    expect(marked).toHaveLength(1)
+    expect(text(marked[0].element.querySelector('td'))).toBe('1185')
   })
 
   it('expands a row with pretty-printed JSON data and the retry of the event', async () => {
-    const { wrapper } = mountStream(chatStream)
+    const { wrapper } = await mountStream(chatStream)
 
-    await wrapper.findAll('tbody tr')[0].trigger('click')
+    await wrapper.findAll('tbody tr')[2].trigger('click')
 
-    const detail = wrapper.get('tbody tr:nth-child(2)')
+    const detail = wrapper.get('tbody tr:nth-child(4)')
     expect(detail.get('pre').element.textContent).toBe(JSON.stringify({ content: 'Hello' }, null, 2))
     expect(detail.text()).toContain('Retry')
     expect(detail.text()).toContain('3000')
   })
 
   it('shows data that is not JSON as it is and no retry if it is not set', async () => {
-    const { wrapper } = mountStream(chatStream)
+    const { wrapper } = await mountStream(chatStream)
 
-    await wrapper.findAll('tbody tr')[2].trigger('click')
+    await wrapper.findAll('tbody tr')[0].trigger('click')
 
-    const detail = wrapper.get('tbody tr:nth-child(4)')
+    const detail = wrapper.get('tbody tr:nth-child(2)')
     expect(detail.get('pre').element.textContent).toBe('[DONE]')
     expect(detail.text()).not.toContain('Retry')
   })
 
   it('collapses an expanded row with a second click', async () => {
-    const { wrapper } = mountStream(chatStream)
+    const { wrapper } = await mountStream(chatStream)
     const row = wrapper.findAll('tbody tr')[0]
 
     await row.trigger('click')
@@ -93,7 +142,7 @@ describe('HttpResponseBody', () => {
   })
 
   it('shows the body as sent in the Raw view', async () => {
-    const { wrapper, response } = mountStream(chatStream)
+    const { wrapper, response } = await mountStream(chatStream)
 
     await wrapper.findAll('[role="tab"]')[1].trigger('click')
 
@@ -102,18 +151,11 @@ describe('HttpResponseBody', () => {
     expect(wrapper.get('pre').element.textContent).toBe(response.body)
   })
 
-  it('shows the hint below the table only when the stream was cut off', () => {
-    const hint = 'Stream cut off at 1 MiB, later events are not logged'
-
-    expect(mountStream(cutOffStream).wrapper.text()).toContain(hint)
-    expect(mountStream(chatStream).wrapper.text()).not.toContain(hint)
-  })
-
-  it('looks like HttpBody for a response without events', () => {
+  it('looks like HttpBody for a response that is not a stream', () => {
     const props = { contentType: 'application/json', body: '{"id":42}', size: 9 }
     const response: HttpEventResponse = { statusCode: 200, headers: {}, body: props.body, size: props.size }
 
-    const wrapper = mount(HttpResponseBody, { props: { contentType: props.contentType, response } })
+    const wrapper = mount(HttpResponseBody, { props: { requestId: 'x', contentType: props.contentType, response } })
 
     expect(wrapper.find('[role="tab"]').exists()).toBe(false)
     // scoped style ids differ between the two components
@@ -122,7 +164,7 @@ describe('HttpResponseBody', () => {
   })
 
   it('says so if no response was received', () => {
-    const wrapper = mount(HttpResponseBody, { props: { contentType: '' } })
+    const wrapper = mount(HttpResponseBody, { props: { requestId: 'x', contentType: '' } })
 
     expect(wrapper.text()).toBe('No response was received.')
     expect(wrapper.find('[role="tab"]').exists()).toBe(false)

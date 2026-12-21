@@ -32,6 +32,9 @@ export interface HttpEventFilter {
 }
 
 export function match(e: Event, q?: Query): boolean {
+    if (isStreamMessage(e) && !q?.labels.some(l => l.name === 'streamId')) {
+        return false
+    }
     if (!q) {
         return true
     }
@@ -142,6 +145,12 @@ export function match(e: Event, q?: Query): boolean {
         }
     }
     return true
+}
+
+// The messages of a stream are only reachable through their stream, so a log of requests,
+// counts and search never contain them. Same rule as the stream store in runtime/events.
+function isStreamMessage(e: Event): boolean {
+    return e.traits.namespace === 'http' && e.traits.type === 'stream-message'
 }
 
 export function matchTraits(e: ServiceEvent, labels: Label[]) {

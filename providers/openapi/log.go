@@ -9,7 +9,6 @@ import (
 	"mokapi/runtime/events"
 	"net/http"
 	"net/textproto"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,14 +21,14 @@ const logKey = "http_log"
 const defaultBodyLimit = 1024 << 10
 
 // HttpLog is the log entry of an HTTP request. A request normally finishes before the entry is
-// published. The entry of an open feed is published while the feed still writes to it, so after
-// publishing it is changed with modify and read with Snapshot only.
+// published. The entry of a stream is published when the stream starts and the stream still writes
+// to it, so after publishing it is changed with modify and read with Snapshot only.
 type HttpLog struct {
 	Request  *HttpRequestLog  `json:"request"`
 	Response *HttpResponseLog `json:"response"`
-	// Duration is 0 while the feed is open
+	// Duration is 0 while the stream is open
 	Duration int64 `json:"duration"`
-	// Open is true while a feed that was published at connect is open
+	// Open is true while a stream that was published at its start has not ended
 	Open       bool             `json:"open,omitempty"`
 	Deprecated bool             `json:"deprecated"`
 	Actions    []*common.Action `json:"actions"`
@@ -46,11 +45,13 @@ type HttpLog struct {
 }
 
 // logPublisher pushes a log to the event store once and updates it there when it has changed
-// after that.
+// after that. The stream messages of the log are pushed to the store as their own events.
 type logPublisher struct {
-	eh        events.Handler
-	traits    events.Traits
-	once      sync.Once
+	eh     events.Handler
+	traits events.Traits
+	once   sync.Once
+	// id is the id of the event of the log, it is set before published
+	id        string
 	published atomic.Bool
 }
 
@@ -74,20 +75,33 @@ type HttpResponseLog struct {
 	Headers    map[string]string `json:"headers,omitempty"`
 	Body       string            `json:"body,omitempty"`
 	Size       int               `json:"size"`
-	// Events lists the items of a streamed response in the order they were sent
-	Events []HttpStreamEvent `json:"events,omitempty"`
+	// EventCount is the number of items sent in a streamed response, including those that are no
+	// longer kept as stream messages
+	EventCount int `json:"eventCount,omitempty"`
 }
 
-// HttpStreamEvent is one item of a streamed response. Event, Id and Retry are fields of a
-// server-sent event and only set if the event has them, Data is the text of the item without
-// line feed or record separator.
+// HttpStreamEvent is one item of a streamed response, the data of a stream message event. Event,
+// Id and Retry are fields of a server-sent event and only set if the event has them, Data is the
+// text of the item without line feed or record separator.
 type HttpStreamEvent struct {
+	// Index is the number of the item in its stream, starting with 1
+	Index int `json:"index"`
 	// Offset is the time in milliseconds since status code and headers were sent
 	Offset int64  `json:"offset"`
 	Event  string `json:"event,omitempty"`
 	Id     string `json:"id,omitempty"`
 	Retry  string `json:"retry,omitempty"`
 	Data   string `json:"data,omitempty"`
+	// Truncated is true if Data was cut to defaultBodyLimit
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// Title is the event name of a server-sent event, otherwise the start of its data.
+func (e *HttpStreamEvent) Title() string {
+	if e.Event != "" {
+		return e.Event
+	}
+	return truncate(e.Data, 100)
 }
 
 type HttpParameter struct {
@@ -184,8 +198,6 @@ func (l *HttpLog) Snapshot() *HttpLog {
 	if l.Response != nil {
 		response := *l.Response
 		response.Headers = maps.Clone(l.Response.Headers)
-		// events are only appended, clipped so the copy never writes into the log's array
-		response.Events = slices.Clip(l.Response.Events)
 		s.Response = &response
 	}
 	return s
@@ -196,18 +208,36 @@ func (l *HttpLog) publishTo(eh events.Handler, traits events.Traits) {
 	l.publisher = &logPublisher{eh: eh, traits: traits}
 }
 
-// publish pushes the log to the event store, only the first call does. A feed publishes
-// its log at connect, any other request when it ends.
+// publish pushes the log to the event store, only the first call does. A stream publishes
+// its log when it starts, any other request when it ends.
 func (l *HttpLog) publish() {
 	if l == nil || l.publisher == nil {
 		return
 	}
 	l.publisher.once.Do(func() {
-		if err := l.publisher.eh.Push(l, l.publisher.traits); err != nil {
+		evt, err := l.publisher.eh.PushEvent(l, l.publisher.traits)
+		if err != nil {
 			log.Errorf("failed to log http event: %v", err)
 		}
+		l.publisher.id = evt.Id
 		l.publisher.published.Store(true)
 	})
+}
+
+// publishMessage pushes an item of the stream as its own event, linked to the log by the stream id.
+// The data of an item over defaultBodyLimit is cut. It does nothing if the log was not published.
+func (l *HttpLog) publishMessage(msg HttpStreamEvent) {
+	if l == nil || l.publisher == nil || !l.publisher.published.Load() || l.publisher.id == "" {
+		return
+	}
+	if len(msg.Data) > defaultBodyLimit {
+		msg.Data = truncate(msg.Data, defaultBodyLimit)
+		msg.Truncated = true
+	}
+	traits := maps.Clone(l.publisher.traits).WithType(TypeStreamMessage).WithStreamId(l.publisher.id)
+	if err := l.publisher.eh.Push(&msg, traits); err != nil {
+		log.Debugf("failed to log stream message: %v", err)
+	}
 }
 
 // republish makes the event store aware of changes after the log was published. It does nothing
@@ -219,7 +249,7 @@ func (l *HttpLog) republish() {
 	l.publisher.eh.Update(l)
 }
 
-// publishOpen publishes the log of a feed that was just opened.
+// publishOpen publishes the log of a stream that was just started.
 func (l *HttpLog) publishOpen() {
 	if l == nil {
 		return

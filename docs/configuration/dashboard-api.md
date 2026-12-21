@@ -306,3 +306,19 @@ errors, the first one if several are equally close.
 
 Errors use the format `{ "message": "api 'Chat API' not found" }`. The endpoint allows requests
 from any origin, see [CORS](#cors).
+
+## Stream messages
+
+Every item of a [streamed response](/docs/http/streaming-responses.md) is stored as its own event with the trait
+`type=stream-message`. The request event has `type=request` and, in `response.eventCount`, the number of items sent.
+To read the messages of a stream, query `GET /api/events` with the ID of the request event as `traits[streamId]`:
+
+```bash
+curl "http://localhost:8080/api/events?traits[streamId]=3b241101-e2bb-4255-8caf-4136c566a962&size=50"
+```
+
+Mokapi returns the messages newest first and in pages (`page`, `size`), like other events. Each item has the
+`index`, `offset`, `event`, `id`, `retry`, `data` and `truncated` fields described in
+[Events](/docs/http/streaming-responses.md#events). Without `traits[streamId]`, `GET /api/events` doesn't return stream
+messages. They also don't appear in the request log, the counts or the search. How many messages Mokapi keeps per path
+is set by `streamSize`, see [Keeping messages](/docs/http/streaming-responses.md#keeping-messages).

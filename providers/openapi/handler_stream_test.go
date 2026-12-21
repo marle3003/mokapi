@@ -15,11 +15,13 @@ import (
 	"mokapi/runtime/search"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
@@ -111,14 +113,49 @@ type streamTest struct {
 	handler enginetest.HttpEventHandlerFunc
 	accept  string
 	ctx     context.Context
+	// streamSize is the size of the stream message store, default 1000
+	streamSize int
 }
 
-// serve runs the request and returns the recorded response and the HTTP log.
-func (st streamTest) serve(t *testing.T, rw http.ResponseWriter) *openapi.HttpLog {
+// servedStream is the request event of a served request together with its stream messages.
+type servedStream struct {
+	log          *openapi.HttpLog
+	id           string
+	requestEvent events.Event
+	// messageEvents are the stored events of the messages, oldest first
+	messageEvents []events.Event
+	// messages is the data of messageEvents
+	messages []openapi.HttpStreamEvent
+}
+
+// newStreamStoreManager returns a store manager with the stores the runtime sets up for HTTP.
+func newStreamStoreManager(idx search.Index, streamSize int) *events.StoreManager {
+	sm := events.NewStoreManager(idx)
+	sm.SetStore(1, events.NewTraits().WithNamespace("http").WithType(openapi.TypeRequest))
+	sm.SetStreamStore(streamSize, events.NewTraits().WithNamespace("http").WithType(openapi.TypeStreamMessage))
+	return sm
+}
+
+func requestEvents(sm *events.StoreManager) []events.Event {
+	return sm.GetEvents(events.NewTraits().WithNamespace("http").WithType(openapi.TypeRequest))
+}
+
+// streamMessagesOf returns the events of the messages of a stream, oldest first.
+func streamMessagesOf(sm *events.StoreManager, streamId string) []events.Event {
+	newestFirst := sm.GetEvents(events.NewTraits().WithNamespace("http").WithStreamId(streamId))
+	slices.Reverse(newestFirst)
+	return newestFirst
+}
+
+// run serves the request and returns the request event with its stream messages.
+func (st streamTest) run(t *testing.T, rw http.ResponseWriter) servedStream {
 	t.Helper()
 	logrus.SetOutput(io.Discard)
-	sm := events.NewStoreManager(&index{})
-	sm.SetStore(1, events.NewTraits().WithNamespace("http"))
+	streamSize := st.streamSize
+	if streamSize == 0 {
+		streamSize = 1000
+	}
+	sm := newStreamStoreManager(&index{}, streamSize)
 
 	h := openapi.NewHandler(st.config, st.handler, sm)
 	r := httptest.NewRequest("GET", "http://localhost/chat", nil)
@@ -130,9 +167,20 @@ func (st streamTest) serve(t *testing.T, rw http.ResponseWriter) *openapi.HttpLo
 	}
 	require.Nil(t, h.ServeHTTP(rw, r))
 
-	logs := sm.GetEvents(events.NewTraits().WithNamespace("http"))
+	logs := requestEvents(sm)
 	require.Len(t, logs, 1)
-	return logs[0].Data.(*openapi.HttpLog)
+	served := servedStream{log: logs[0].Data.(*openapi.HttpLog), id: logs[0].Id, requestEvent: logs[0]}
+	served.messageEvents = streamMessagesOf(sm, served.id)
+	for _, e := range served.messageEvents {
+		served.messages = append(served.messages, *e.Data.(*openapi.HttpStreamEvent))
+	}
+	return served
+}
+
+// serve runs the request and returns the recorded response and the HTTP log.
+func (st streamTest) serve(t *testing.T, rw http.ResponseWriter) *openapi.HttpLog {
+	t.Helper()
+	return st.run(t, rw).log
 }
 
 func streamConfig(version string, contentType string, opts ...openapitest.ContentOptions) *openapi.Config {
@@ -535,33 +583,96 @@ func TestHandler_Stream_LogEvents(t *testing.T) {
 	}
 
 	t.Run("generated stream logs one event per item", func(t *testing.T) {
-		log := streamTest{config: streamConfig("3.2", "text/event-stream",
+		served := streamTest{config: streamConfig("3.2", "text/event-stream",
 			openapitest.WithItemSchema(eventSchema()),
 			examples(map[string]any{"data": "one"}, map[string]any{"data": "two"}, map[string]any{"data": "three"}),
-		)}.serve(t, newStreamRecorder())
+		)}.run(t, newStreamRecorder())
 
-		events := log.Response.Events
+		events := served.messages
 		require.Len(t, events, 3)
 		require.Equal(t, "one", events[0].Data)
 		require.Equal(t, "two", events[1].Data)
 		require.Equal(t, "three", events[2].Data)
+		require.Equal(t, []int{1, 2, 3}, []int{events[0].Index, events[1].Index, events[2].Index})
 		requireNonDecreasing(t, events)
 		// the offset is the pause between the items
 		require.GreaterOrEqual(t, events[1].Offset-events[0].Offset, int64(90))
 		require.GreaterOrEqual(t, events[2].Offset-events[1].Offset, int64(90))
+		require.Equal(t, 3, served.log.Response.EventCount)
+	})
+
+	t.Run("a message links to its request by the stream id", func(t *testing.T) {
+		served := anyItems("a").run(t, newStreamRecorder())
+
+		require.Len(t, served.messageEvents, 1)
+		traits := served.messageEvents[0].Traits
+		require.Equal(t, served.id, traits.Get("streamId"))
+		require.Equal(t, "stream-message", traits.Get("type"))
+		require.Equal(t, "http", traits.GetNamespace())
+		require.Equal(t, "Stream", traits.GetName())
+		require.Equal(t, "/chat", traits.Get("path"))
+	})
+
+	t.Run("the request event has the type request", func(t *testing.T) {
+		served := anyItems("a").run(t, newStreamRecorder())
+
+		require.Equal(t, "request", served.requestEvent.Traits.Get("type"))
+	})
+
+	t.Run("a stream is published when it starts and open until it ends", func(t *testing.T) {
+		var openWhileStreaming bool
+		var published bool
+		sm := newStreamStoreManager(&index{}, 10)
+		h := openapi.NewHandler(streamConfig("3.2", "application/jsonl", openapitest.WithItemSchema(&schema.Schema{})),
+			enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+				s, err := res.Stream(common.HttpStreamOptions{})
+				require.NoError(t, err)
+				logs := requestEvents(sm)
+				published = len(logs) == 1
+				if published {
+					openWhileStreaming = logs[0].Data.(*openapi.HttpLog).Snapshot().Open
+				}
+				require.NoError(t, s.Send("a"))
+				return nil
+			}), sm)
+		ctx := context.WithValue(context.Background(), "time", time.Now())
+
+		require.Nil(t, h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "http://localhost/chat", nil).WithContext(ctx)))
+
+		require.True(t, published, "published before the handler returns")
+		require.True(t, openWhileStreaming)
+		l := requestEvents(sm)[0].Data.(*openapi.HttpLog)
+		require.False(t, l.Open)
 	})
 
 	t.Run("jsonl event has the JSON text of the item as data", func(t *testing.T) {
-		log := anyItems(map[string]any{"a": 1}, "text").serve(t, newStreamRecorder())
+		served := anyItems(map[string]any{"a": 1}, "text").run(t, newStreamRecorder())
 
 		require.Equal(t, []openapi.HttpStreamEvent{
-			{Offset: log.Response.Events[0].Offset, Data: `{"a":1}`},
-			{Offset: log.Response.Events[1].Offset, Data: `"text"`},
-		}, log.Response.Events)
+			{Index: 1, Offset: served.messages[0].Offset, Data: `{"a":1}`},
+			{Index: 2, Offset: served.messages[1].Offset, Data: `"text"`},
+		}, served.messages)
+	})
+
+	t.Run("server-sent event fields are logged", func(t *testing.T) {
+		item := schematest.New("object",
+			schematest.WithProperty("event", schematest.New("string")),
+			schematest.WithProperty("id", schematest.New("string")),
+			schematest.WithProperty("retry", schematest.New("integer")),
+			schematest.WithProperty("data", schematest.New("string")),
+		)
+		served := streamTest{config: streamConfig("3.2", "text/event-stream",
+			openapitest.WithItemSchema(item),
+			examples(map[string]any{"event": "chunk", "id": "7", "retry": 3000, "data": "hi"}),
+		)}.run(t, newStreamRecorder())
+
+		require.Equal(t, []openapi.HttpStreamEvent{
+			{Index: 1, Offset: served.messages[0].Offset, Event: "chunk", Id: "7", Retry: "3000", Data: "hi"},
+		}, served.messages)
 	})
 
 	t.Run("scripted stream logs the time of every send", func(t *testing.T) {
-		log := streamTest{
+		served := streamTest{
 			config: streamConfig("3.2", "text/event-stream", openapitest.WithItemSchema(eventSchema())),
 			handler: func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
 				s, err := res.Stream(common.HttpStreamOptions{})
@@ -571,42 +682,62 @@ func TestHandler_Stream_LogEvents(t *testing.T) {
 				require.NoError(t, s.Send(map[string]any{"data": "second"}))
 				return nil
 			},
-		}.serve(t, newStreamRecorder())
+		}.run(t, newStreamRecorder())
 
-		events := log.Response.Events
+		events := served.messages
 		require.Len(t, events, 2)
 		require.Equal(t, "first", events[0].Data)
 		require.Equal(t, "second", events[1].Data)
 		require.GreaterOrEqual(t, events[1].Offset-events[0].Offset, int64(25))
 	})
 
-	t.Run("an item that fits the limit exactly is logged", func(t *testing.T) {
-		// a JSON line has two quotes and a line feed around the string
-		log := anyItems(strings.Repeat("x", limit-3)).serve(t, newStreamRecorder())
+	t.Run("an item of exactly the limit is not truncated", func(t *testing.T) {
+		data := strings.Repeat("x", limit-2)
+		served := anyItems(data).run(t, newStreamRecorder())
 
-		require.Len(t, log.Response.Events, 1)
-		require.Equal(t, limit, len(log.Response.Body))
+		require.Len(t, served.messages, 1)
+		require.Equal(t, `"`+data+`"`, served.messages[0].Data)
+		require.False(t, served.messages[0].Truncated)
 	})
 
-	t.Run("an item that does not fit is not logged, body and size are as before", func(t *testing.T) {
+	t.Run("an item over the limit is cut and marked as truncated", func(t *testing.T) {
+		served := anyItems(strings.Repeat("x", limit)).run(t, newStreamRecorder())
+
+		require.Len(t, served.messages, 1)
+		require.Equal(t, limit, len(served.messages[0].Data))
+		require.True(t, served.messages[0].Truncated)
+	})
+
+	t.Run("a cut item does not split a character", func(t *testing.T) {
+		// the euro sign has 3 bytes and starts at the byte before the limit
+		served := anyItems(strings.Repeat("a", limit-2)+"€").run(t, newStreamRecorder())
+
+		require.Len(t, served.messages, 1)
+		require.True(t, served.messages[0].Truncated)
+		require.True(t, utf8.ValidString(served.messages[0].Data))
+	})
+
+	t.Run("items after a large one are still logged, body and size are as before", func(t *testing.T) {
 		big := strings.Repeat("x", 600<<10)
-		log := anyItems(big, big, "small").serve(t, newStreamRecorder())
+		served := anyItems(big, big, "small").run(t, newStreamRecorder())
 
-		require.Len(t, log.Response.Events, 1)
-		require.Equal(t, big, log.Response.Events[0].Data[1:len(log.Response.Events[0].Data)-1])
-		require.Equal(t, 2*(len(big)+3)+len(`"small"`)+1, log.Response.Size)
-		require.Equal(t, limit, len(log.Response.Body))
+		require.Len(t, served.messages, 3)
+		require.Equal(t, `"small"`, served.messages[2].Data)
+		require.Equal(t, 3, served.log.Response.EventCount)
+		require.Equal(t, 2*(len(big)+3)+len(`"small"`)+1, served.log.Response.Size)
+		require.Equal(t, limit, len(served.log.Response.Body))
 	})
 
-	t.Run("no event follows the first item that does not fit", func(t *testing.T) {
-		// the body is cut inside a 3 byte character and stays two bytes below the limit,
-		// so the following item "5" would still fit, but events must not have a gap
-		first := strings.Repeat("a", limit-303)
-		cut := strings.Repeat("€", 1000)
-		log := anyItems(first, cut, 5).serve(t, newStreamRecorder())
+	t.Run("more items than streamSize keep the newest, also above 1 MiB in total", func(t *testing.T) {
+		big := strings.Repeat("x", 300<<10)
+		st := anyItems(big, big, big, big, big, "last")
+		st.streamSize = 3
+		served := st.run(t, newStreamRecorder())
 
-		require.Len(t, log.Response.Events, 1)
-		require.Equal(t, `"`+first+`"`, log.Response.Events[0].Data)
+		require.Equal(t, 6, served.log.Response.EventCount)
+		require.Len(t, served.messages, 3)
+		require.Equal(t, []int{4, 5, 6}, []int{served.messages[0].Index, served.messages[1].Index, served.messages[2].Index})
+		require.Equal(t, `"last"`, served.messages[2].Data)
 	})
 
 	t.Run("events sent before a client disconnect are kept", func(t *testing.T) {
@@ -614,35 +745,37 @@ func TestHandler_Stream_LogEvents(t *testing.T) {
 		defer cancel()
 		rec := newStreamRecorder()
 		rec.onWrite = func(n int) { cancel() }
-		log := streamTest{config: streamConfig("3.2", "application/jsonl",
+		served := streamTest{config: streamConfig("3.2", "application/jsonl",
 			openapitest.WithItemSchema(schematest.New("string")),
 			examples("a", "b", "c"),
-		), ctx: ctx}.serve(t, rec)
+		), ctx: ctx}.run(t, rec)
 
-		require.Len(t, log.Response.Events, 1)
-		require.Equal(t, `"a"`, log.Response.Events[0].Data)
+		require.Len(t, served.messages, 1)
+		require.Equal(t, `"a"`, served.messages[0].Data)
+		require.Equal(t, 1, served.log.Response.EventCount)
 	})
 
 	t.Run("a failed write is not logged", func(t *testing.T) {
 		rec := newStreamRecorder()
 		rec.failWriteAfter = 2
-		log := streamTest{config: streamConfig("3.2", "application/jsonl",
+		served := streamTest{config: streamConfig("3.2", "application/jsonl",
 			openapitest.WithItemSchema(schematest.New("string")),
 			examples("a", "b", "c"),
-		)}.serve(t, rec)
+		)}.run(t, rec)
 
-		require.Len(t, log.Response.Events, 1)
-		require.Equal(t, `"a"`, log.Response.Events[0].Data)
+		require.Len(t, served.messages, 1)
+		require.Equal(t, `"a"`, served.messages[0].Data)
+		require.Equal(t, 1, served.log.Response.EventCount, "counts sent items, not failed writes")
 	})
 
 	t.Run("invalid item ends the stream, earlier events are kept", func(t *testing.T) {
-		log := streamTest{config: streamConfig("3.2", "application/jsonl",
+		served := streamTest{config: streamConfig("3.2", "application/jsonl",
 			openapitest.WithItemSchema(schematest.New("integer")),
 			examples(1, "foo", 3),
-		)}.serve(t, newStreamRecorder())
+		)}.run(t, newStreamRecorder())
 
-		require.Len(t, log.Response.Events, 1)
-		require.Equal(t, "1", log.Response.Events[0].Data)
+		require.Len(t, served.messages, 1)
+		require.Equal(t, "1", served.messages[0].Data)
 	})
 
 	t.Run("response without stream has no events", func(t *testing.T) {
@@ -651,6 +784,7 @@ func TestHandler_Stream_LogEvents(t *testing.T) {
 
 		b, err := json.Marshal(log.Response)
 		require.NoError(t, err)
+		require.NotContains(t, string(b), "eventCount")
 		require.NotContains(t, string(b), "events")
 	})
 
@@ -665,7 +799,7 @@ func TestHandler_Stream_LogEvents(t *testing.T) {
 
 		b, err := json.Marshal(log.Response)
 		require.NoError(t, err)
-		require.NotContains(t, string(b), "events")
+		require.NotContains(t, string(b), "eventCount")
 		require.Equal(t, "1\n2\n", log.Response.Body)
 	})
 }
@@ -1056,8 +1190,7 @@ func (ft feedTest) open(t *testing.T) *openFeed {
 	if ft.index != nil {
 		idx = ft.index
 	}
-	sm := events.NewStoreManager(idx)
-	sm.SetStore(1, events.NewTraits().WithNamespace("http"))
+	sm := newStreamStoreManager(idx, 1000)
 	ran := make(chan struct{})
 	h := openapi.NewHandler(ft.config, ft.eventHandler(ran), sm, ft.registry)
 
@@ -1114,7 +1247,7 @@ func (f *openFeed) requireClosed(t *testing.T) {
 // openLog returns the log from the event store while the feed is open.
 func (f *openFeed) openLog(t *testing.T) *openapi.HttpLog {
 	t.Helper()
-	logs := f.sm.GetEvents(events.NewTraits().WithNamespace("http"))
+	logs := requestEvents(f.sm)
 	require.Len(t, logs, 1)
 	return logs[0].Data.(*openapi.HttpLog)
 }
@@ -1122,9 +1255,19 @@ func (f *openFeed) openLog(t *testing.T) *openapi.HttpLog {
 func (f *openFeed) log(t *testing.T) *openapi.HttpLog {
 	t.Helper()
 	f.requireClosed(t)
-	logs := f.sm.GetEvents(events.NewTraits().WithNamespace("http"))
+	return f.openLog(t)
+}
+
+// messages returns the logged messages of the feed, oldest first.
+func (f *openFeed) messages(t *testing.T) []openapi.HttpStreamEvent {
+	t.Helper()
+	logs := requestEvents(f.sm)
 	require.Len(t, logs, 1)
-	return logs[0].Data.(*openapi.HttpLog)
+	var messages []openapi.HttpStreamEvent
+	for _, e := range streamMessagesOf(f.sm, logs[0].Id) {
+		messages = append(messages, *e.Data.(*openapi.HttpStreamEvent))
+	}
+	return messages
 }
 
 func TestHandler_Feed(t *testing.T) {
@@ -1336,8 +1479,8 @@ func TestHandler_Feed_Log(t *testing.T) {
 		require.Equal(t, http.StatusOK, l.Response.StatusCode)
 		require.Equal(t, "text/event-stream", l.Response.Headers["Content-Type"])
 		require.Equal(t, "no-cache", l.Response.Headers["Cache-Control"])
-		require.Len(t, l.Response.Events, 1)
-		require.Equal(t, "hello", l.Response.Events[0].Data)
+		require.Equal(t, 1, l.Response.EventCount)
+		require.Equal(t, "hello", f.messages(t)[0].Data)
 	})
 
 	t.Run("the entry is marked as open in JSON", func(t *testing.T) {
@@ -1348,21 +1491,24 @@ func TestHandler_Feed_Log(t *testing.T) {
 		require.Contains(t, string(b), `"open":true`)
 	})
 
-	t.Run("pushed items are added to the entry and to the index", func(t *testing.T) {
+	t.Run("pushed items are added to the entry and logged as messages, not indexed", func(t *testing.T) {
 		c, reg, idx := cfg(), openapi.NewFeedRegistry(), &countingIndex{}
 		f := open(t, idx, c, reg)
-		// published once, updated for the item of the handler
-		require.Equal(t, int32(2), idx.adds.Load())
+		// published once at start, items are no reason to index the entry again
+		require.Equal(t, int32(1), idx.adds.Load())
 
 		_, err := reg.Send(c, "/chat", map[string]any{"data": "pushed"})
 		require.NoError(t, err)
 
 		l := f.openLog(t).Snapshot()
-		require.Len(t, l.Response.Events, 2)
-		require.Equal(t, "pushed", l.Response.Events[1].Data)
+		require.Equal(t, 2, l.Response.EventCount)
+		messages := f.messages(t)
+		require.Len(t, messages, 2)
+		require.Equal(t, "pushed", messages[1].Data)
+		require.Equal(t, 2, messages[1].Index)
 		require.Equal(t, "data: hello\n\ndata: pushed\n\n", l.Response.Body)
 		require.Equal(t, len(l.Response.Body), l.Response.Size)
-		require.Equal(t, int32(3), idx.adds.Load())
+		require.Equal(t, int32(1), idx.adds.Load())
 	})
 
 	t.Run("the feed is published once", func(t *testing.T) {
@@ -1370,7 +1516,7 @@ func TestHandler_Feed_Log(t *testing.T) {
 		f.cancel()
 		f.requireClosed(t)
 
-		require.Len(t, f.sm.GetEvents(events.NewTraits().WithNamespace("http")), 1)
+		require.Len(t, requestEvents(f.sm), 1)
 	})
 
 	t.Run("duration is set and open is cleared when the feed closes", func(t *testing.T) {
@@ -1418,16 +1564,14 @@ func TestHandler_Feed_Log(t *testing.T) {
 		require.NoError(t, (<-retained).Send(map[string]any{"data": "later"}))
 
 		require.Contains(t, f.rec.body(), "data: later")
-		l := f.openLog(t).Snapshot()
-		require.Len(t, l.Response.Events, 1)
-		require.Equal(t, "later", l.Response.Events[0].Data)
+		require.Equal(t, 1, f.openLog(t).Snapshot().Response.EventCount)
+		require.Equal(t, "later", f.messages(t)[0].Data)
 	})
 
-	t.Run("a request that is not a feed is published once when it ends", func(t *testing.T) {
+	t.Run("a finite stream is published at start and indexed again when it ends", func(t *testing.T) {
 		logrus.SetOutput(io.Discard)
 		idx := &countingIndex{}
-		sm := events.NewStoreManager(idx)
-		sm.SetStore(1, events.NewTraits().WithNamespace("http"))
+		sm := newStreamStoreManager(idx, 1000)
 		h := openapi.NewHandler(cfg(), enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
 			s, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
@@ -1437,10 +1581,10 @@ func TestHandler_Feed_Log(t *testing.T) {
 
 		require.Nil(t, h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "http://localhost/chat", nil)))
 
-		logs := sm.GetEvents(events.NewTraits().WithNamespace("http"))
+		logs := requestEvents(sm)
 		require.Len(t, logs, 1)
 		require.False(t, logs[0].Data.(*openapi.HttpLog).Open)
-		require.Len(t, logs[0].Data.(*openapi.HttpLog).Response.Events, 1)
-		require.Equal(t, int32(1), idx.adds.Load())
+		require.Equal(t, 1, logs[0].Data.(*openapi.HttpLog).Response.EventCount)
+		require.Equal(t, int32(2), idx.adds.Load())
 	})
 }

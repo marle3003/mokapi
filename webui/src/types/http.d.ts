@@ -131,17 +131,23 @@ declare interface HttpEventResponse {
     body?: string
     size: number
     headers: HttpHeader
-    // one entry per item of a streamed response (SSE, JSONL, JSON-seq)
-    events?: HttpStreamEvent[]
+    // number of items sent by a streamed response (SSE, JSONL, JSON-seq), including the ones
+    // that are no longer kept; the items are events of their own, see HttpStreamEvent
+    eventCount?: number
 }
 
+// The data of a stream message event (traits type=stream-message and streamId=<request event id>)
 declare interface HttpStreamEvent {
-    // ms since the stream started
+    // number of the message in its stream, starting at 1
+    index: number
+    // ms since the headers were sent
     offset: number
     event?: string
     id?: string
     retry?: string
     data?: string
+    // data was cut at 1 MiB
+    truncated?: boolean
 }
 
 declare interface HttpHeader  {[name: string]: string}

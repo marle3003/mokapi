@@ -13,6 +13,8 @@ import (
 
 type Handler interface {
 	Push(data EventData, traits Traits) error
+	// PushEvent stores the event like Push and returns it, so the caller knows its id.
+	PushEvent(data EventData, traits Traits) (Event, error)
 	// Update re-indexes an event that was pushed before its data was complete.
 	Update(data EventData)
 	GetEvents(traits Traits) []Event
@@ -62,10 +64,12 @@ func (m *StoreManager) PushEvent(data EventData, traits Traits) (Event, error) {
 
 	evt := NewEvent(data, traits)
 
-	m.addToIndex(&evt)
+	if !bestStore.stream {
+		m.addToIndex(&evt)
+	}
 
 	removed := bestStore.Push(evt)
-	if removed != nil {
+	if removed != nil && !bestStore.stream {
 		m.index.Delete(removed.Id)
 	}
 
@@ -99,6 +103,20 @@ func (m *StoreManager) SetStore(size int, traits Traits) {
 	m.stores = append(m.stores, &store{
 		size:   size,
 		traits: traits,
+	})
+}
+
+// SetStreamStore adds a store for the messages of a stream. Its events are not indexed and a
+// query returns them only if it names a streamId, so they never show up in the events of their
+// request.
+func (m *StoreManager) SetStreamStore(size int, traits Traits) {
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	m.stores = append(m.stores, &store{
+		size:   size,
+		traits: traits,
+		stream: true,
 	})
 }
 

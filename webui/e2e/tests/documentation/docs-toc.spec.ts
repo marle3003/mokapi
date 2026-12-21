@@ -74,6 +74,7 @@ test.describe('On this page', () => {
                 'Finding the channel',
                 'Choosing the message',
                 'Message status codes',
+                'Stream messages',
             ])
         })
 

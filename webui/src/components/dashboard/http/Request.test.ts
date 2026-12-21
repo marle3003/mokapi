@@ -23,8 +23,8 @@ function httpEvent(traits: Record<string, string>): MockEvent {
   } as MockEvent
 }
 
-async function mountRequest(event: MockEvent) {
-  return mountForTail(Request, { name: 'httpRequest', params: { id: event.id } }, [event])
+async function mountRequest(event: MockEvent, ...more: MockEvent[]) {
+  return mountForTail(Request, { name: 'httpRequest', params: { id: event.id } }, [event, ...more])
 }
 
 describe('http Request breadcrumb', () => {
@@ -87,6 +87,11 @@ describe('http Request breadcrumb', () => {
   })
 })
 
+// the messages of a stream are events of their own, found by the id of the request event
+function messagesOf(events: { traits: Record<string, string> }[], streamId: string) {
+  return events.filter(e => e.traits.streamId === streamId) as MockEvent[]
+}
+
 describe('http Request response body', () => {
   beforeEach(async () => {
     vi.resetModules()
@@ -101,7 +106,7 @@ describe('http Request response body', () => {
 
   it('shows the events of a streamed response and the raw body as second view', async () => {
     const { events } = await import('@/test-support/http-dashboard-api')
-    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent)
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
 
     const response = view.get('section[aria-labelledby="response"]')
     expect(response.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
@@ -111,7 +116,7 @@ describe('http Request response body', () => {
 
   it('shows open and the events so far for a feed that is still open', async () => {
     const { events } = await import('@/test-support/http-dashboard-api')
-    const view = await mountRequest(events.find(e => e.id === openFeed) as MockEvent)
+    const view = await mountRequest(events.find(e => e.id === openFeed) as MockEvent, ...messagesOf(events, openFeed))
 
     expect(view.text()).toContain('open')
     expect(view.text()).not.toContain('[ms]')

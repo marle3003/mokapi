@@ -130,10 +130,9 @@ func TestLog(t *testing.T) {
 // openFeedLog opens a feed and returns it together with its HTTP log from the event store.
 func openFeedLog(t *testing.T) (*openapitest.Feed, *openapi.HttpLog) {
 	t.Helper()
-	sm := events.NewStoreManager(&index{})
-	sm.SetStore(1, events.NewTraits().WithNamespace("http"))
+	sm := newStreamStoreManager(&index{}, 1000)
 	feed := openapitest.OpenFeed(t, sm)
-	logs := sm.GetEvents(events.NewTraits().WithNamespace("http"))
+	logs := requestEvents(sm)
 	require.Len(t, logs, 1)
 	return feed, logs[0].Data.(*openapi.HttpLog)
 }
@@ -146,8 +145,8 @@ func TestHttpLog_Snapshot(t *testing.T) {
 		snapshot := l.Snapshot()
 		feed.Send("two")
 
-		require.Len(t, snapshot.Response.Events, 1)
-		require.Len(t, l.Snapshot().Response.Events, 2)
+		require.Equal(t, 1, snapshot.Response.EventCount)
+		require.Equal(t, 2, l.Snapshot().Response.EventCount)
 	})
 
 	t.Run("can be changed without changing the log", func(t *testing.T) {
@@ -155,10 +154,10 @@ func TestHttpLog_Snapshot(t *testing.T) {
 		feed.Send("one")
 
 		snapshot := l.Snapshot()
-		snapshot.Response.Events = nil
+		snapshot.Response.EventCount = 0
 		snapshot.Response.Headers["X-Foo"] = "bar"
 
-		require.Len(t, l.Snapshot().Response.Events, 1)
+		require.Equal(t, 1, l.Snapshot().Response.EventCount)
 		require.NotContains(t, l.Snapshot().Response.Headers, "X-Foo")
 	})
 }
@@ -186,8 +185,8 @@ func TestHttpLog_ReadWhileFeedWrites(t *testing.T) {
 	seen := 0
 	for i := 0; i < 200; i++ {
 		snapshot := l.Snapshot()
-		require.GreaterOrEqual(t, len(snapshot.Response.Events), seen)
-		seen = len(snapshot.Response.Events)
+		require.GreaterOrEqual(t, snapshot.Response.EventCount, seen)
+		seen = snapshot.Response.EventCount
 		_, err := json.Marshal(snapshot)
 		require.NoError(t, err)
 		l.IndexFields()
