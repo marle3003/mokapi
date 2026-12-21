@@ -138,6 +138,83 @@ describe('useEventLog', () => {
         expect(getEvents).toHaveBeenCalledTimes(2)
     })
 
+    it('goes back to the first page with a single request when the query changes', async () => {
+        const { result, labels } = mountUseEventLog()
+        result.paging.current = 3
+        await nextTick()
+        getEvents.mockClear()
+
+        labels.value = [{ name: 'namespace', value: 'http' }]
+        await nextTick()
+
+        expect(result.paging.current).toBe(1)
+        expect(getEvents).toHaveBeenCalledOnce()
+        expect(getEvents).toHaveBeenCalledWith({ page: 1, size: 25, labels: [{ name: 'namespace', value: 'http' }] })
+    })
+
+    it.each([
+        ['http filter', { http: { method: 'GET' } }, { http: { method: 'POST' } }],
+        ['order', { order: 'newest' }, { order: 'oldest' }],
+    ])('goes back to the first page with a single request when only the %s changes', async (_, before, after) => {
+        const extra = ref<object>(before)
+        let result!: ReturnType<typeof useEventLog>
+        mount(defineComponent({
+            setup() {
+                result = useEventLog(() => ({ labels: [], ...extra.value }))
+                return () => null
+            },
+        }))
+        result.paging.current = 3
+        await nextTick()
+        getEvents.mockClear()
+
+        extra.value = after
+        await nextTick()
+
+        expect(result.paging.current).toBe(1)
+        expect(getEvents).toHaveBeenCalledOnce()
+        expect(getEvents).toHaveBeenCalledWith({ page: 1, size: 25, labels: [], ...after })
+    })
+
+    it('ends the pause and asks once for the first page when the query changes on a later page', async () => {
+        const { result, labels } = mountUseEventLog()
+        result.paging.current = 3
+        await nextTick()
+        result.togglePause()
+        await nextTick()
+        getEvents.mockClear()
+
+        labels.value = [{ name: 'namespace', value: 'http' }]
+        await nextTick()
+
+        expect(result.paused.value).toBe(false)
+        expect(getEvents).toHaveBeenCalledOnce()
+        expect(getEvents).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }))
+    })
+
+    it('keeps the page when the query is rebuilt with the same content', async () => {
+        const rebuilt = ref(0)
+        let result!: ReturnType<typeof useEventLog>
+        mount(defineComponent({
+            setup() {
+                result = useEventLog(() => {
+                    void rebuilt.value
+                    return { labels: [{ name: 'namespace', value: 'kafka' }] }
+                })
+                return () => null
+            },
+        }))
+        result.paging.current = 3
+        await nextTick()
+        getEvents.mockClear()
+
+        rebuilt.value++
+        await nextTick()
+
+        expect(result.paging.current).toBe(3)
+        expect(getEvents).not.toHaveBeenCalled()
+    })
+
     describe('canPause', () => {
         it.each([
             ['20', true],

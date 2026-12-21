@@ -29,16 +29,6 @@ const { paging, result, isLoading, events } = useEventLog(() => ({
   order: storedOrder.value,
 }))
 
-// Page 1 is set together with the order, so only one request goes out (a watch would send one
-// for the old page first).
-const order = computed({
-  get: () => storedOrder.value,
-  set: value => {
-    storedOrder.value = value
-    paging.current = 1
-  },
-})
-
 // Decided by the content type, so the columns don't change from page to page.
 const showSseColumns = computed(() => streamFormat(props.contentType) === 'SSE')
 const columnCount = computed(() => showSseColumns.value ? 5 : 3)
@@ -60,7 +50,7 @@ function message(event: ServiceEvent): HttpStreamEvent {
 <template>
   <div class="d-flex align-items-center mb-2">
     <p v-if="dropped" class="mb-0 text-secondary">{{ dropped }}</p>
-    <select class="form-select form-select-sm ms-auto" style="width:auto" aria-label="Order" v-model="order">
+    <select class="form-select form-select-sm ms-auto" style="width:auto" aria-label="Order" v-model="storedOrder">
       <option value="newest">Newest first</option>
       <option value="oldest">Oldest first</option>
     </select>
