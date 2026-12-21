@@ -33,7 +33,7 @@ test.describe('Visit HTTP dashboard', () => {
             const popover = await log.openAddFilter('API Name')
             const names = popover.getByRole('combobox', { name: 'API Name' })
             const options = names.getByRole('option')
-            await expect(options).toHaveCount(2)
+            await expect(options).toHaveCount(3)
 
             await names.selectOption('Books API')
             await expect(rows).toHaveCount(12)

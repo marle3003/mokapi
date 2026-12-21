@@ -148,6 +148,40 @@ func TestHandler_Http(t *testing.T) {
 			responseBody: `[{"method":"get","path":"/foo","deprecated":true,"status":"valid","metrics":{"requests_total":0,"requests_errors_total":0,"request_timestamp":0}}]`,
 		},
 		{
+			name: "get http service with streaming operation",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(
+					openapitest.NewConfig("3.0.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithPath("/feed",
+							openapitest.WithOperation("get",
+								openapitest.WithResponse(http.StatusOK, openapitest.WithContent("text/event-stream")),
+							),
+						),
+					),
+				)
+			},
+			requestUrl:   "http://foo.api/api/services/http/foo",
+			responseBody: `{"name":"foo","servers":[{"url":"/","description":""}],"paths":[{"path":"/feed","status":"valid","operations":[{"method":"get","deprecated":false,"streaming":true,"status":"valid"`,
+		},
+		{
+			name: "get http service without streaming operation",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(
+					openapitest.NewConfig("3.0.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithPath("/foo",
+							openapitest.WithOperation("get",
+								openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json")),
+							),
+						),
+					),
+				)
+			},
+			requestUrl:   "http://foo.api/api/services/http/foo",
+			responseBody: `{"name":"foo","servers":[{"url":"/","description":""}],"paths":[{"path":"/foo","status":"valid","operations":[{"method":"get","deprecated":false,"status":"valid","metrics"`,
+		},
+		{
 			name: "get http service with parameters",
 			app: func() *runtime.App {
 				return runtimetest.NewHttpApp(

@@ -90,6 +90,9 @@ export function serviceBreadcrumb(type: ServiceType, serviceName: string | undef
   if (route.name === getRouteName(`${type}ServiceLog`).value) {
     base.push({ text: logLabel(type) })
   }
+  if (type === 'http' && route.name === getRouteName('httpServiceStreams').value) {
+    base.push({ text: 'Streaming' })
+  }
   return base
 }
 

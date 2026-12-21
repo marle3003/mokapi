@@ -176,4 +176,6 @@ export interface HttpEventFilter {
     clientIP?: string
     // false leaves out webhook calls (incoming requests only), true keeps only webhook calls
     webhook?: boolean
+    // true keeps only streamed responses, false leaves them out
+    stream?: boolean
 }

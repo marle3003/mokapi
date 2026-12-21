@@ -164,6 +164,9 @@ export const dashboard: Dashboard = {
                 if (query.http.webhook !== undefined) {
                     params.append('http[webhook]', String(query.http.webhook))
                 }
+                if (query.http.stream !== undefined) {
+                    params.append('http[stream]', String(query.http.stream))
+                }
             }
             if (query.page !== undefined) {
                 params.append('page', query.page.toString())

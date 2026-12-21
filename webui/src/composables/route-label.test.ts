@@ -22,6 +22,14 @@ describe('routeLabel', () => {
     expect(routeLabel('httpServiceLog', { service: 'Books API' })).toBe('Books API requests')
   })
 
+  it('names the stream log of one service after the service', () => {
+    expect(routeLabel('httpServiceStreams', { service: 'Chat API' })).toBe('Chat API streams')
+  })
+
+  it('treats a demo stream log like the live one', () => {
+    expect(routeLabel('httpServiceStreams-demo', { service: 'Swagger Petstore' })).toBe('Swagger Petstore streams')
+  })
+
   it('names the request log of all services "Requests"', () => {
     expect(routeLabel('httpLog', {})).toBe('Requests')
   })

@@ -84,6 +84,12 @@ function createDashboardRoute(mode: 'live' | 'demo'): RouteRecordRaw {
             meta: { service: 'http', title: ({ params }: MatcherLocation) => `Dashboard - HTTP – ${params.service} requests` }
           },
           {
+            path: 'log/:service/streams',
+            name: getRouteName('httpServiceStreams'),
+            component: dashboardView,
+            meta: { service: 'http', title: ({ params }: MatcherLocation) => `Dashboard - HTTP – ${params.service} streams` }
+          },
+          {
             path: 'log',
             name: getRouteName('httpLog'),
             component: dashboardView,

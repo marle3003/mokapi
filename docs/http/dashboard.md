@@ -15,13 +15,14 @@ API in a tab.
 
 The top card shows the name, version, description and contact of the API. If the specification
 has errors, a second card lists them. **Export** downloads the API as an OpenAPI specification or
-as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has up to five sub tabs:
+as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has up to six sub tabs:
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
 | Paths    | All paths with their operations, the time of the last request and the number of requests and errors |
 | Webhooks | The webhooks of the specification and the latest calls, see [Webhooks](#webhooks). Only shown if the specification defines webhooks. |
 | Requests | The log of the incoming requests for this API, see [Request log](#request-log)   |
+| Streaming | The streamed responses of this API, see [Streaming](#streaming). Only shown if an operation can stream. |
 | Servers  | The server URLs from the specification, where the API is available              |
 | Configs  | The files Mokapi loaded for this API, for example the specification and patches  |
 
@@ -110,6 +111,10 @@ It contains incoming requests only, webhook calls are listed in [Webhooks](#webh
 
 A [notification feed](/docs/http/streaming-responses.md#notification-feeds) that is still open shows `open`
 instead of a duration. Its events appear in the details while the feed is open.
+
+Requests for a streamed response (`text/event-stream`, `application/jsonl`, `application/x-ndjson`
+or `application/json-seq`) get a `stream` badge next to the method. The
+[Streaming](#streaming) sub tab lists only these requests.
 
 You find the log in these places:
 
@@ -200,6 +205,37 @@ after a reload.
 While [auto refresh](/docs/get-started/dashboard.md#auto-refresh) is on, click **Pause** to stop
 reloading the log, for example to read a request without new ones pushing it down the table.
 Click **Resume** to reload it at once.
+
+## Streaming
+
+If an operation of the API has a streaming media type in one of its responses
+(`text/event-stream`, `application/jsonl`, `application/x-ndjson` or `application/json-seq`), the API
+view gets a **Streaming** sub tab between **Requests** and **Servers**. **Recent Streams** lists the
+requests that Mokapi answered with a [streamed response](/docs/http/streaming-responses.md), newest
+first:
+
+| Column   | Content                                                                          |
+|----------|----------------------------------------------------------------------------------|
+| Method   | The HTTP method of the request                                                   |
+| URL      | The request URL, a link to the request page                                      |
+| Format   | `SSE`, `JSONL` or `JSON-seq`. `application/x-ndjson` is shown as `JSONL`.        |
+| Events   | The number of events Mokapi logged for the stream                                |
+| Size     | All bytes Mokapi sent, including the part that is not logged                     |
+| Time     | When the request arrived                                                         |
+| Duration | The duration of the stream, or `open` while a [notification feed](/docs/http/streaming-responses.md#notification-feeds) is open |
+
+Mokapi logs the events of a stream up to 1 MiB. If a stream is cut off, **Events** shows the count
+with a plus, for example `1204+`. Hover over it to see "Stream cut off at 1 MiB, later events are
+not logged". **Size** still counts everything that was sent.
+
+Filters, **Pause** and paging work like in the [request log](#request-log). Click a row to open the
+[request details](#request-details), which list the events of the stream.
+
+Click **Open as tab** to open the streams of this API in their own dashboard tab. The tab is
+labelled "`<service>` streams" and the breadcrumb reads **HTTP**, the name of the API and
+**Streaming**.
+
+<img src="/docs/http/dashboard-streaming.png" width="700" alt="The Streaming sub tab of the Petstore API with the Recent Streams table and the order feed" />
 
 ## Find and open endpoints
 

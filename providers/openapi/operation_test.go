@@ -8,6 +8,7 @@ import (
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
+	"mokapi/providers/openapi/schema/schematest"
 	"net/http"
 	"net/url"
 	"strings"
@@ -828,6 +829,74 @@ func TestConfig_Patch_Operation_KeepsFieldsNotInPatch(t *testing.T) {
 				c.Patch(p)
 			}
 			tc.test(t, c)
+		})
+	}
+}
+
+func TestOperation_HasStreamingResponse(t *testing.T) {
+	testcases := []struct {
+		name      string
+		operation *openapi.Operation
+		expected  bool
+	}{
+		{
+			name: "server-sent events",
+			operation: openapitest.NewOperation(
+				openapitest.WithResponse(http.StatusOK,
+					openapitest.WithContent("text/event-stream", openapitest.WithItemSchema(schematest.New("string"))))),
+			expected: true,
+		},
+		{
+			name: "JSON sequence",
+			operation: openapitest.NewOperation(
+				openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json-seq"))),
+			expected: true,
+		},
+		{
+			name: "streaming media type among others",
+			operation: openapitest.NewOperation(
+				openapitest.WithResponse(http.StatusOK,
+					openapitest.WithContent("application/json"),
+					openapitest.WithContent("application/x-ndjson"))),
+			expected: true,
+		},
+		{
+			name: "streaming error response",
+			operation: openapitest.NewOperation(
+				openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json")),
+				openapitest.WithResponse(http.StatusInternalServerError, openapitest.WithContent("text/event-stream"))),
+			expected: true,
+		},
+		{
+			name: "JSON only",
+			operation: openapitest.NewOperation(
+				openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json"))),
+			expected: false,
+		},
+		{
+			name:      "no responses",
+			operation: openapitest.NewOperation(),
+			expected:  false,
+		},
+		{
+			name:      "responses not defined",
+			operation: &openapi.Operation{},
+			expected:  false,
+		},
+		{
+			name: "unresolved response",
+			operation: func() *openapi.Operation {
+				o := openapitest.NewOperation()
+				o.Responses.Set("200", &openapi.ResponseRef{})
+				return o
+			}(),
+			expected: false,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.expected, tc.operation.HasStreamingResponse())
 		})
 	}
 }

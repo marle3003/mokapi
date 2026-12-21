@@ -1,3 +1,5 @@
+import { isStreamResponse } from './http-stream'
+
 interface Event {
     id: string;
     traits: Traits;
@@ -25,6 +27,8 @@ export interface HttpEventFilter {
     clientIP?: string
     // false leaves out webhook calls, so the log shows incoming requests only
     webhook?: boolean
+    // true keeps only streamed responses, false leaves them out
+    stream?: boolean
 }
 
 export function match(e: Event, q?: Query): boolean {
@@ -40,6 +44,9 @@ export function match(e: Event, q?: Query): boolean {
             return false
         }
         if (q.http.webhook === true && !e.traits.webhook) {
+            return false
+        }
+        if (q.http.stream !== undefined && isStreamResponse(e.data) !== q.http.stream) {
             return false
         }
         if (q.http.methods) {

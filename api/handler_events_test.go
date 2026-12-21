@@ -40,6 +40,52 @@ func TestHandler_Events(t *testing.T) {
 		return evts[0]
 	}
 
+	// pushLog stores an HTTP log; a nil response stands for a failed webhook call
+	pushLog := func(t *testing.T, sm *events.StoreManager, traits events.Traits, l *openapi.HttpLog) {
+		sm.SetStore(5, traits)
+		require.NoError(t, sm.Push(l, traits))
+	}
+	respondWith := func(method, url, contentType string, open bool) *openapi.HttpLog {
+		return &openapi.HttpLog{
+			Request:  &openapi.HttpRequestLog{Method: method, Url: url},
+			Response: &openapi.HttpResponseLog{StatusCode: 200, Headers: map[string]string{"Content-Type": contentType}},
+			Open:     open,
+		}
+	}
+	// streamLogs pushes streams of each kind, a JSON response and a webhook call without response
+	streamLogs := func(t *testing.T, sm *events.StoreManager) {
+		traits := events.NewTraits().WithNamespace("http")
+		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/sse", "text/event-stream", false))
+		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/sse-charset", "text/event-stream; charset=utf-8", false))
+		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/feed", "text/event-stream", true))
+		pushLog(t, sm, traits, respondWith(http.MethodPost, "http://localhost/ndjson", "application/x-ndjson", false))
+		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/json", "application/json", false))
+		hook := events.NewTraits().WithNamespace("http").With("webhook", "a")
+		pushLog(t, sm, hook, &openapi.HttpLog{
+			Request: &openapi.HttpRequestLog{Method: http.MethodPost, Url: "http://receiver/a"},
+			Error:   "connection refused",
+		})
+	}
+	assertUrls := func(t *testing.T, h http.Handler, query string, expected ...string) {
+		try.Handler(t,
+			http.MethodGet,
+			"http://foo.api/api/events?traits[namespace]=http&"+query,
+			nil,
+			"",
+			h,
+			try.HasStatusCode(200),
+			try.AssertBody(func(t *testing.T, body string) {
+				var data api.EventPage
+				require.NoError(t, json.Unmarshal([]byte(body), &data))
+				var urls []string
+				for _, item := range data.Items {
+					urls = append(urls, item.Data.(map[string]any)["request"].(map[string]any)["url"].(string))
+				}
+				require.ElementsMatch(t, expected, urls)
+			}),
+		)
+	}
+
 	testcases := []struct {
 		name string
 		fn   func(t *testing.T, h http.Handler, sm *events.StoreManager)
@@ -605,6 +651,44 @@ func TestHandler_Events(t *testing.T) {
 						require.Equal(t, "http://localhost/pets", data.Items[0].Data.(map[string]any)["request"].(map[string]any)["url"])
 					}),
 				)
+			},
+		},
+		{
+			name: "filter http streams only",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "http[stream]=true",
+					"http://localhost/sse", "http://localhost/sse-charset", "http://localhost/feed", "http://localhost/ndjson")
+			},
+		},
+		{
+			name: "filter http without streams",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "http[stream]=false", "http://localhost/json", "http://receiver/a")
+			},
+		},
+		{
+			name: "http stream filter absent returns all",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "",
+					"http://localhost/sse", "http://localhost/sse-charset", "http://localhost/feed", "http://localhost/ndjson",
+					"http://localhost/json", "http://receiver/a")
+			},
+		},
+		{
+			name: "filter http streams combined with method",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "http[stream]=true&http[method]=POST", "http://localhost/ndjson")
+			},
+		},
+		{
+			name: "filter http streams combined with webhook",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "http[stream]=true&http[webhook]=true")
 			},
 		},
 		{

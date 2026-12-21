@@ -531,7 +531,8 @@ the item schema has to allow.
 The log entry in the dashboard contains the text that Mokapi sent, for example the SSE events or the JSON lines,
 cut off at 1 MiB like other response bodies. The duration covers the whole stream. After a disconnect or an error
 the entry contains what was sent until then. Mokapi writes the entry when the stream has ended, so a finite stream
-that is still open doesn't show up yet.
+that is still open doesn't show up yet. The dashboard lists streams in the
+[Streaming sub tab](/docs/http/dashboard.md#streaming).
 
 The entry of a [notification feed](#notification-feeds) appears as soon as the client connects. Mokapi adds every
 pushed event to it while the feed is open. Instead of a duration, the dashboard shows `open` in the request list

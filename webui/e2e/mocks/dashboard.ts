@@ -277,6 +277,10 @@ function query(q: Record<string, any>): Query {
             result.http.webhook = q.http.webhook === 'true'
         }
 
+        if (q.http.stream) {
+            result.http.stream = q.http.stream === 'true'
+        }
+
         if (q.http.method) {
             result.http.methods = q.http.method.split(',')
         }

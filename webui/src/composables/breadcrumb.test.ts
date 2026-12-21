@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { useDashboard } from './dashboard'
 import { configLabel, eventBreadcrumb, outsideServiceBreadcrumb, httpOperationRoute, httpPathRoute, httpServiceRoute, httpWebhookRoute, httpWebhooksRoute, logLabel, protocolBreadcrumb, serviceBreadcrumb } from './breadcrumb'
 
 const noService = { name: 'x', params: {} }
@@ -57,6 +58,32 @@ describe('serviceBreadcrumb', () => {
         { text: 'Svc', to: { name: `${type}Service`, params: { service: 'Svc' } } },
         { text: label },
       ])
+  })
+})
+
+describe('serviceBreadcrumb on the stream log', () => {
+  it('adds Streaming after the linked service', () => {
+    expect(serviceBreadcrumb('http', 'Chat API', { name: 'httpServiceStreams', params: { service: 'Chat API' } }))
+      .toEqual([
+        { text: 'HTTP', to: { name: 'http' } },
+        { text: 'Chat API', to: { name: 'httpService', params: { service: 'Chat API' } } },
+        { text: 'Streaming' },
+      ])
+  })
+
+  describe('in the demo', () => {
+    afterEach(() => useDashboard().setMode('live'))
+
+    it('adds Streaming on the demo route and links the demo service', () => {
+      useDashboard().setMode('demo')
+
+      expect(serviceBreadcrumb('http', 'Petstore', { name: 'httpServiceStreams-demo', params: { service: 'Petstore' } }))
+        .toEqual([
+          { text: 'HTTP', to: { name: 'http-demo' } },
+          { text: 'Petstore', to: { name: 'httpService-demo', params: { service: 'Petstore' } } },
+          { text: 'Streaming' },
+        ])
+    })
   })
 })
 

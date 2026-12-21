@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"mokapi/media"
 	"mokapi/providers/openapi"
 	"mokapi/runtime/events"
 	"net/http"
@@ -111,16 +112,13 @@ func filterEvents(data []events.Event, q eventQuery) ([]events.Event, error) {
 		return nil, err
 	}
 
-	// webhook calls are HTTP events with a webhook trait and without a path
-	withoutWebhooks := slices.Contains(q.http["webhook"], "false")
-	onlyWebhooks := slices.Contains(q.http["webhook"], "true")
-
 	for _, e := range data {
 		e = withSnapshot(e)
 		switch d := e.Data.(type) {
 		case *openapi.HttpLog:
+			// webhook calls are HTTP events with a webhook trait and without a path
 			isWebhook := e.Traits.Get("webhook") != ""
-			if (withoutWebhooks && isWebhook) || (onlyWebhooks && !isWebhook) {
+			if !includeFlag(q.http["webhook"], isWebhook) || !includeFlag(q.http["stream"], isStream(d)) {
 				continue
 			}
 			if filterHttp == nil || filterHttp(d) {
@@ -131,6 +129,21 @@ func filterEvents(data []events.Event, q eventQuery) ([]events.Event, error) {
 		}
 	}
 	return result, nil
+}
+
+// includeFlag applies a true/false query parameter to a property of an event: "true" keeps
+// events that have it, "false" keeps events that don't, without the parameter all are kept.
+func includeFlag(values []string, is bool) bool {
+	if is {
+		return !slices.Contains(values, "false")
+	}
+	return !slices.Contains(values, "true")
+}
+
+// isStream reports whether the response was sent as a sequence of items, e.g. server-sent events.
+// A call without response (a failed webhook call) is not a stream.
+func isStream(d *openapi.HttpLog) bool {
+	return d.Response != nil && media.ParseContentType(d.Response.Headers["Content-Type"]).IsStreaming()
 }
 
 func matchHttpEvent(q eventQuery) (httpFilter, error) {

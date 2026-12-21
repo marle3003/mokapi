@@ -39,6 +39,9 @@ test.describe('Dashboard', () => {
             await expect(httpCells.nth(0)).toHaveText('Books API')
 
             httpCells = rows.nth(1).getByRole('cell')
+            await expect(httpCells.nth(0)).toHaveText('Chat API')
+
+            httpCells = rows.nth(2).getByRole('cell')
             await expect(httpCells.nth(0)).toHaveText('Swagger Petstore')
             await expect(httpCells.nth(1)).toHaveText('This is a sample server Petstore server. You can find out more about at http://swagger.io')
             await expect(httpCells.nth(1).locator('a')).toHaveAttribute('href', 'http://swagger.io')

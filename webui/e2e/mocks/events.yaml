@@ -129,6 +129,10 @@ components:
           type: string
           enum: ['true', 'false']
           description: false leaves out webhook calls, so only incoming requests remain. true keeps only webhook calls.
+        stream:
+          type: string
+          enum: ['true', 'false']
+          description: true keeps only requests with a streamed response (text/event-stream, application/jsonl, application/x-ndjson, application/json-seq). false leaves them out.
         clientIP:
           type: string
           examples:

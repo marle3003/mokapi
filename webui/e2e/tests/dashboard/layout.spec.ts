@@ -60,9 +60,10 @@ test.describe('Dashboard layout: sidebar', () => {
         await page.goto('/dashboard')
 
         const services = sidebar.getByRole('list', { name: 'HTTP services' }).getByRole('listitem')
-        await expect(services).toHaveCount(2)
+        await expect(services).toHaveCount(3)
         await expect(services.nth(0).getByRole('link')).toContainText('Books API')
-        await expect(services.nth(1).getByRole('link')).toContainText('Swagger Petstore')
+        await expect(services.nth(1).getByRole('link')).toContainText('Chat API')
+        await expect(services.nth(2).getByRole('link')).toContainText('Swagger Petstore')
     })
 
     test('shows the request count and a dot for HTTP services with errors', async ({ page }) => {
@@ -72,8 +73,9 @@ test.describe('Dashboard layout: sidebar', () => {
         const services = sidebar.getByRole('list', { name: 'HTTP services' }).getByRole('listitem')
         await expect(services.nth(0).locator('.sidebar-count')).toHaveText('0')
         await expect(services.nth(0).getByRole('img', { name: 'Service has errors' })).toHaveCount(0)
-        await expect(services.nth(1).locator('.sidebar-count')).toHaveText('4')
-        await expect(services.nth(1).getByRole('img', { name: 'Service has errors' })).toBeVisible()
+        await expect(services.nth(1).locator('.sidebar-count')).toHaveText('0')
+        await expect(services.nth(2).locator('.sidebar-count')).toHaveText('4')
+        await expect(services.nth(2).getByRole('img', { name: 'Service has errors' })).toBeVisible()
     })
 
     test('shows the message count of a Kafka cluster', async ({ page }) => {

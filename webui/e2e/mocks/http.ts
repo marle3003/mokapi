@@ -1,5 +1,6 @@
 import { app } from 'mokapi'
 import { metrics, sum, max} from './metrics'
+import { streamFormat } from '../../lib/http-stream'
 
 export default function () {
     app.http()
@@ -45,6 +46,7 @@ export default function () {
                                     ...('tags' in o ? { tags: o.tags } : {}),
                                     status: o.status,
                                     ...('errors' in o ? { errors: o.errors } : {}),
+                                    ...(hasStreamingResponse(o) ? { streaming: true } : {}),
                                     metrics: {
                                         requests_total: sum('http_requests_total', { name: 'service', value: service.name }, { name: 'endpoint', value: p.path }, { name: 'method', value: o.method.toUpperCase() }),
                                         requests_errors_total: sum('http_requests_errors_total', { name: 'service', value: service.name }, { name: 'endpoint', value: p.path }, { name: 'method', value: o.method.toUpperCase() }),
@@ -127,6 +129,11 @@ export default function () {
                     throw new Error(`Unsupported format: ${format}`)
             }
         })
+}
+
+// Like `Operation.HasStreamingResponse()` of the backend: a response has a streaming media type.
+function hasStreamingResponse(operation: { method: string, responses?: { statusCode: number | string, contents?: { type: string }[] }[] }): boolean {
+    return (operation.responses ?? []).some(r => (r.contents ?? []).some(c => streamFormat(c.type) !== undefined))
 }
 
 const category = {
@@ -223,6 +230,53 @@ const book = {
         }
     },
     required: ["id", "title", "author"]
+}
+
+// Mock service of the stream events below. The operations stream SSE and NDJSON, the Books API is
+// the service without streaming operations.
+const chatChunk = {
+    type: "object",
+    properties: {
+        content: {
+            type: "string",
+            example: "Hello"
+        }
+    }
+}
+
+const chatLogEntry = {
+    type: "object",
+    properties: {
+        level: {
+            type: "string",
+            example: "info"
+        },
+        message: {
+            type: "string",
+            example: "started"
+        }
+    }
+}
+
+function streamOperation(summary: string, operationId: string, type: string, schema: object) {
+    return {
+        method: "get",
+        summary,
+        operationId,
+        status: 'valid',
+        responses: [
+            {
+                statusCode: 200,
+                description: "A stream of events",
+                contents: [
+                    {
+                        type,
+                        schema
+                    }
+                ]
+            }
+        ]
+    }
 }
 
 export const configs = {
@@ -912,6 +966,39 @@ export const apps = [
             {
                 name: "books",
                 description: "Manage the books of the library"
+            }
+        ]
+    },
+    {
+        name: "Chat API",
+        description: "Streams chat completions, logs and notifications",
+        version: "1.0.0",
+        servers: [
+            {
+                url: "http://127.0.0.1:18083",
+            }
+        ],
+        status: 'valid',
+        paths: [
+            {
+                path: "/chat",
+                status: 'valid',
+                operations: [streamOperation("Stream a chat completion", "streamChat", "text/event-stream", chatChunk)]
+            },
+            {
+                path: "/chat/cut",
+                status: 'valid',
+                operations: [streamOperation("Stream a long chat completion", "streamChatCut", "text/event-stream", chatChunk)]
+            },
+            {
+                path: "/logs",
+                status: 'valid',
+                operations: [streamOperation("Stream log entries", "streamLogs", "application/x-ndjson", chatLogEntry)]
+            },
+            {
+                path: "/notifications",
+                status: 'valid',
+                operations: [streamOperation("Stream notifications", "streamNotifications", "text/event-stream", chatChunk)]
             }
         ]
     }

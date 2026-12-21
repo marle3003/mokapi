@@ -1,7 +1,7 @@
 import { test, expect } from '../models/fixture-website'
 import { DashboardModel } from '../models/dashboard'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
-import { HttpRequestLogModel, HttpWebhooksModel } from '../models/http'
+import { HttpRequestLogModel, HttpStreamLogModel, HttpWebhooksModel } from '../models/http'
 import { badgeLineCount, getCellByColumnName } from '../helpers/table'
 
 test.use({ colorScheme: 'light' })
@@ -277,6 +277,29 @@ test('Webhooks of the Petstore demo', async ({ page, baseURL }) => {
         await calls.cell(calls.rows.nth(0), 'Time').click()
         await expect(calls.panel.element).toContainText('Error')
         await expect(calls.panel.element).toContainText('connection refused')
+    })
+})
+
+test('Streaming of the Petstore demo', async ({ page, baseURL }) => {
+    await page.goto(`${demoDashboardPath(baseURL)}/http/services/Swagger%20Petstore`)
+
+    const streams = new HttpStreamLogModel(page)
+    await streams.tab.click()
+
+    await test.step('lists the order status feed', async () => {
+        await expect(streams.rows).toHaveCount(1)
+        const row = streams.rows.nth(0)
+        await expect(streams.cell(row, 'Method')).toHaveText('GET')
+        await expect(streams.cell(row, 'URL')).toHaveText('http://localhost/v2/store/order/2/events')
+        await expect(streams.cell(row, 'Format')).toHaveText('SSE')
+        await expect(streams.cell(row, 'Events')).toHaveText('4')
+    })
+
+    await test.step('marks the stream in the request log', async () => {
+        await page.getByRole('tab', { name: 'Requests', exact: true }).click()
+        const requests = new HttpRequestLogModel(page)
+        await expect(requests.rows.filter({ hasText: 'stream' })).toHaveCount(1)
+        await expect(requests.rows.filter({ has: page.locator('.badge.stream') })).toContainText('/v2/store/order/2/events')
     })
 })
 

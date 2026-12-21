@@ -34,3 +34,14 @@ export function expandedContentType(data: string | undefined): string {
     return 'text/plain'
   }
 }
+
+// Number of logged events, with a `+` when the log holds only the start of the stream.
+export function eventCountText(response: HttpEventResponse): string {
+  const count = response.events?.length ?? 0
+  return isStreamCutOff(response.size, response.body) ? `${count}+` : String(count)
+}
+
+// The Streaming tab is only shown for services with at least one streaming operation.
+export function hasStreamingOperations(service: HttpService | undefined): boolean {
+  return service?.paths?.some(p => p.operations.some(o => o.streaming)) ?? false
+}

@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, nextTick, ref } from 'vue'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+
+const events = ref<unknown>(null)
+const isLoading = ref(true)
+const getEvents = vi.fn()
+const services = ref<unknown[]>([])
+const getServices = vi.fn()
+
+vi.mock('@/composables/dashboard', () => ({
+  useDashboard: () => ({ dashboard: ref({ getEvents, getServices }), getMode: () => 'live' }),
+}))
+
+import { httpRequestLogLabels, useHttpRequestLog, type HttpRequestLogOptions, type HttpRequestLogProps } from './use-http-request-log'
+
+describe('httpRequestLogLabels', () => {
+  it('asks for the requests of all HTTP APIs', () => {
+    expect(httpRequestLogLabels({})).toEqual([{ name: 'namespace', value: 'http' }])
+  })
+
+  it('narrows the log to its API, path and method', () => {
+    expect(httpRequestLogLabels({ serviceName: 'Books API', path: '/books', method: 'GET' })).toEqual([
+      { name: 'namespace', value: 'http' },
+      { name: 'name', value: 'Books API' },
+      { name: 'path', value: '/books' },
+      { name: 'method', value: 'GET' },
+    ])
+  })
+
+  it('ignores path and method without an API', () => {
+    expect(httpRequestLogLabels({ path: '/books', method: 'GET' })).toEqual([{ name: 'namespace', value: 'http' }])
+  })
+})
+
+describe('useHttpRequestLog', () => {
+  let router: Router
+  let wrapper: VueWrapper
+  let log: ReturnType<typeof useHttpRequestLog>
+  let table: HTMLElement
+
+  const namespaceLabel = { name: 'namespace', value: 'http' }
+
+  async function mountLog(props: HttpRequestLogProps = {}, options: HttpRequestLogOptions = { storageKey: 'test-filter', http: { webhook: false } }, url = '/log') {
+    await router.push(url)
+    table = document.createElement('table')
+    wrapper = mount(defineComponent({
+      setup() {
+        log = useHttpRequestLog(props, ref(table), options)
+        return () => null
+      },
+    }), { global: { plugins: [router] } })
+  }
+
+  function lastCall() {
+    const calls = getEvents.mock.calls
+    return calls[calls.length - 1][0]
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    events.value = { items: [{ id: 'a' }, { id: 'b' }], total: 2 }
+    isLoading.value = false
+    services.value = []
+    vi.clearAllMocks()
+    getEvents.mockImplementation(() => ({ data: events, isLoading, close: vi.fn() }))
+    getServices.mockImplementation(() => ({ services, isLoading, close: vi.fn() }))
+    router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/log', component: { template: '<div/>' } }] })
+  })
+  afterEach(() => wrapper.unmount())
+
+  it('asks for the events of its API with the fixed query of the log', async () => {
+    await mountLog({ serviceName: 'Chat API' }, { storageKey: 'k', http: { stream: true, webhook: false } })
+
+    expect(lastCall().labels).toEqual([namespaceLabel, { name: 'name', value: 'Chat API' }])
+    expect(lastCall().http).toMatchObject({ stream: true, webhook: false })
+    expect(log.events.value).toEqual([{ id: 'a' }, { id: 'b' }])
+  })
+
+  it('adds the filter of the user to the query and asks again when it changes', async () => {
+    await mountLog({ serviceName: 'Chat API' })
+
+    log.filter.url.checkbox = true
+    log.filter.url.value = '/chat'
+    await nextTick()
+
+    expect(lastCall().http).toMatchObject({ url: '/chat', webhook: false })
+  })
+
+  it('saves the filter under the given key', async () => {
+    await mountLog({ serviceName: 'Chat API' }, { storageKey: 'http-streams-filter-Chat API', http: { stream: true } })
+
+    log.filter.url.value = '/chat'
+    await nextTick()
+
+    expect(JSON.parse(localStorage.getItem('http-streams-filter-Chat API')!).url.value).toBe('/chat')
+    expect(localStorage.getItem('http-requests-filter-Chat API')).toBeNull()
+  })
+
+  it('restores the saved filter of its key', async () => {
+    localStorage.setItem('test-filter', JSON.stringify({ url: { checkbox: true, value: '/saved' } }))
+
+    await mountLog({ serviceName: 'Chat API' })
+
+    expect(log.filter.url.value).toBe('/saved')
+    expect(lastCall().http).toMatchObject({ url: '/saved' })
+  })
+
+  it('loads no API list in the log of one API', async () => {
+    await mountLog({ serviceName: 'Chat API' })
+
+    expect(log.serviceNames.value).toEqual([])
+    expect(getServices).not.toHaveBeenCalled()
+  })
+
+  it('suggests all APIs and starts with the first one in the log of all APIs', async () => {
+    services.value = [{ name: 'One' }, { name: 'Two' }]
+
+    await mountLog()
+    await nextTick()
+
+    expect(getServices).toHaveBeenCalledWith('http', false)
+    expect(log.serviceNames.value).toEqual(['One', 'Two'])
+    expect(log.filter.service.value).toEqual(['One'])
+  })
+
+  describe('selection', () => {
+    it('reads the selected request from the address', async () => {
+      await mountLog({}, undefined, '/log?request=b')
+
+      expect(log.selectedId.value).toBe('b')
+    })
+
+    it('lets Escape close the open filter popover before the selection', async () => {
+      await mountLog({}, undefined, '/log?request=b')
+      log.editingFilter.value = 'url'
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+      await nextTick()
+
+      expect(log.editingFilter.value).toBeUndefined()
+      expect(log.selectedId.value).toBe('b')
+    })
+  })
+})

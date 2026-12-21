@@ -149,6 +149,15 @@ const http: Shot[] = [
     },
   },
   {
+    name: 'http-streaming',
+    file: 'http/dashboard-streaming.png',
+    url: petstoreUrl,
+    steps: async (page) => {
+      await openTab(page, 'Streaming')
+      await page.getByRole('table', { name: 'Recent Streams' }).locator('tbody tr').first().waitFor()
+    },
+  },
+  {
     name: 'http-request-log',
     file: 'http/dashboard-request-log.png',
     url: petstoreUrl,

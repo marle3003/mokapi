@@ -39,6 +39,8 @@ declare interface HttpOperationInfo {
     tags: string[]
     status: string
     errors?: Error[]
+    // true if a response has a streaming media type (SSE, JSONL, JSON-seq)
+    streaming?: boolean
     metrics: {
         requests_total: number
         requests_errors_total: number
