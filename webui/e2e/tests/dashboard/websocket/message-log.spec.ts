@@ -139,6 +139,15 @@ test.describe('WebSocket message log: detail panel', () => {
         await expect(panel.getByLabel('Invalid', { exact: true })).toHaveCount(0)
     })
 
+    test('the message value stays on one line while the panel is open', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await log.time(log.row(m(5))).click()
+        await expect(log.panel.element).toBeVisible()
+
+        await expect(log.row(m(5)).locator('td.message')).toHaveCSS('white-space', 'nowrap')
+    })
+
     test('a click on the path of a row selects it instead of leaving the log', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)

@@ -799,8 +799,8 @@ a.search-result:focus-visible {
   min-width: 0;
 }
 /* beside the panel the table has little room: its cells wrap instead of widening it */
-.log-layout.has-panel .table-responsive table.dataTable th,
-.log-layout.has-panel .table-responsive table.dataTable td {
+.log-layout.has-panel > .card .table-responsive table.dataTable th,
+.log-layout.has-panel > .card .table-responsive table.dataTable td {
   white-space: normal;
 }
 .log-layout.has-panel table.dataTable th[class*="col"] {

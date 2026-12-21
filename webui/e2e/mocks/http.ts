@@ -1450,10 +1450,14 @@ function streamMessage(n: number, path: string, data: { index: number, offset: n
 const evictedMessages = Array.from({ length: 30 }, (_, i) => {
     const index = 1200 - i
     const truncated = index === 1185
+    // the newest message is long: it must stay on one line in the narrow request panel
+    const long = index === 1200
     return streamMessage(3, '/chat/cut', {
         index,
         offset: index * 50,
-        data: truncated ? '{"content":"A very long answer that was cut at 1 MiB' : `{"content":"token ${index}"}`,
+        data: truncated ? '{"content":"A very long answer that was cut at 1 MiB'
+            : long ? `{"content":"${'a long answer that does not fit into the request panel '.repeat(6)}"}`
+            : `{"content":"token ${index}"}`,
         ...(truncated ? { truncated: true } : {})
     })
 })

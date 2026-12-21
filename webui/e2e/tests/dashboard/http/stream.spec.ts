@@ -265,6 +265,18 @@ test.describe('HTTP Streaming tab', () => {
         await expect(streams.panel.element).toContainText('/chat')
     })
 
+    test('the data of a message in the panel stays on one line, the log beside it wraps', async ({ page }) => {
+        const streams = new HttpStreamLogModel(page)
+        await page.goto(`${chat}?request=${cut}#tab-streaming`)
+
+        const data = streams.panel.element.getByRole('table', { name: 'Events' }).locator('td.data').first()
+        await expect(data).toContainText('a long answer')
+        await expect(data).toHaveCSS('white-space', 'nowrap')
+
+        const url = streams.cell(streams.row(cut), 'URL')
+        await expect(url).toHaveCSS('white-space', 'normal')
+    })
+
     test('a click on the URL of a stream selects it instead of leaving the log', async ({ page }) => {
         const streams = new HttpStreamLogModel(page)
         await page.goto(`${chat}#tab-streaming`)

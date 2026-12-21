@@ -190,6 +190,17 @@ test.describe('Kafka message log: detail panel', () => {
         await expect(panel.getByLabel('Kafka Key', { exact: true })).toHaveText('GGOEWXXX0829')
     })
 
+    test('the message value stays on one line while the panel is open', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await log.time(log.row(newId(1))).click()
+        await expect(log.panel.element).toBeVisible()
+
+        await expect(log.row(newId(1)).locator('td.message')).toHaveCSS('white-space', 'nowrap')
+        await expect(log.row(newId(1)).locator('td.key')).toHaveCSS('overflow-wrap', 'anywhere')
+        await expect(log.row(newId(1)).locator('td.key')).toHaveCSS('white-space', 'normal')
+    })
+
     test('a click on the topic of a row selects it instead of leaving the log', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
