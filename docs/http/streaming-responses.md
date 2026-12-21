@@ -562,13 +562,16 @@ Only the fields that are set appear in the message. The traits of a message are 
 
 The request page (Response card) and the Response tab of the request log panel show the messages in two views:
 
-- **Events** (default) is a table with the columns `#`, `Offset` (for example `+102 ms`) and `Data`, newest
-  message first and in pages. If an SSE event in the stream has an `event` or `id` field, the columns `Event` and
-  `Id` come after `Offset`. `Data` is shown on one line, and a message that was cut off at 1 MiB is marked as
-  truncated. Click a row to expand it. The expanded row shows JSON pretty-printed and, if the event has one, `retry`.
+- **Events** (default) is a table, newest message first and in pages. The request page shows the columns `#`,
+  `Offset` (for example `+102 ms`), `Event`, `Id` and `Data`. `Event` and `Id` appear for every SSE stream, and
+  stay empty for events that have no such field. The side panel of the request log is narrower and shows only
+  `Event` and `Data` for SSE, and only `Data` for other stream types. `Data` is shown without its line breaks,
+  and a message that was cut off at 1 MiB is marked as truncated. Click a row to expand it. The expanded row shows
+  `Retry` if the event has one and the data, JSON pretty-printed; in the side panel it also shows `#`, `Offset`
+  and `Id`.
 - **Raw** shows the body text as Mokapi sent it.
 
-<img src="/docs/http/dashboard-stream-events.png" width="700" alt="The request log with the request GET /v2/store/order/2/events selected and the Events view of the Response tab showing four status events newest first with their index and offset, the oldest row expanded with its retry value and JSON data" />
+<img src="/docs/http/dashboard-stream-events.png" width="700" alt="The request log with the request GET /v2/store/order/2/events selected and the Events view of the Response tab showing four status events newest first with their event name and data, the oldest row expanded with its number, offset, id, retry value and JSON data" />
 
 If Mokapi dropped messages of the stream, the Events view shows a line like
 `1200 events sent, the oldest 1170 are no longer kept`.

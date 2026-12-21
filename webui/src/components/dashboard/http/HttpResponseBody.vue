@@ -9,6 +9,7 @@ const props = defineProps<{
   requestId: string
   contentType: string
   response?: HttpEventResponse
+  compact?: boolean
 }>()
 
 const tabs = ['Events', 'Raw'] as const
@@ -28,7 +29,7 @@ const isStream = computed(() => streamFormat(props.contentType) !== undefined)
     </div>
     <div role="tabpanel">
       <http-stream-messages v-if="activeTab === 'Events'" :key="requestId" :request-id="requestId" :content-type="contentType"
-        :event-count="response.eventCount" />
+        :event-count="response.eventCount" :compact="compact" />
       <http-body v-else :content-type="contentType" :body="response.body" :size="response.size" />
     </div>
   </template>

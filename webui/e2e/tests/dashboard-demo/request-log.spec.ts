@@ -52,10 +52,12 @@ test.describe('Request log in the demo dashboard', () => {
 
         const events = panel.getByRole('table', { name: 'Events' })
         await expect(events.getByRole('row')).toHaveCount(5)
-        await expect(events.getByRole('row').nth(1)).toContainText(/\+\d+ ms/)
+        await expect(events.getByRole('columnheader')).toHaveText(['Event', 'Data'])
 
-        // newest first: the first message of the stream is the last row and carries the retry
+        // newest first: the first message of the stream is the last row and carries the retry,
+        // number, offset and id are in its expanded row
         await events.getByRole('row').nth(4).click()
+        await expect(events).toContainText(/Offset\s*\+\d+ ms/)
         await expect(events).toContainText('Retry')
         await expect(events).toContainText('3000')
 

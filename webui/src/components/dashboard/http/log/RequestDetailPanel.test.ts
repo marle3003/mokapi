@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { content, openTab, tabNames } from '@/test-support/dom-queries'
@@ -12,6 +13,7 @@ let RequestDetailPanel: typeof import('./RequestDetailPanel.vue').default
 
 // the streamed response and a plain response of the mock dashboard API (e2e/mocks/http.ts)
 const chatStream = 'ff000001-0000-4000-8000-000000000001'
+const logsStream = 'ff000002-0000-4000-8000-000000000002'
 const booksPost = 'dd000011-0000-4000-8000-000000000011'
 
 async function mountPanel(requestId: string) {
@@ -37,6 +39,67 @@ describe('http RequestDetailPanel response', () => {
 
     expect(content(panel).querySelector('table')).toBeNull()
     expect(content(panel).querySelector('pre')?.textContent).toContain('data: [DONE]')
+  })
+
+  describe('Events of a stream', () => {
+    const headers = (panel: Awaited<ReturnType<typeof mountPanel>>) =>
+      [...content(panel).querySelectorAll('thead th')].map(th => th.textContent?.trim())
+    const rowTexts = (panel: Awaited<ReturnType<typeof mountPanel>>) =>
+      [...content(panel).querySelectorAll('tbody tr')].map(tr => tr.textContent?.replace(/\s+/g, ' ').trim())
+
+    it('has only the columns Event and Data for SSE, because the panel is narrow', async () => {
+      const panel = await mountPanel(chatStream)
+
+      expect(headers(panel)).toEqual(['Event', 'Data'])
+    })
+
+    it('shows number, offset and id of an SSE message in its expanded row', async () => {
+      const panel = await mountPanel(chatStream)
+
+      // newest first: the third row is message 1 (event chunk, id 1, retry 3000)
+      ;(content(panel).querySelectorAll('tbody tr')[2] as HTMLElement).click()
+      await flushPromises()
+
+      const detail = rowTexts(panel)[3]
+      expect(detail).toContain('#')
+      expect(detail).toContain('1')
+      expect(detail).toContain('Offset')
+      expect(detail).toContain('+0 ms')
+      expect(detail).toContain('Id')
+      expect(detail).toContain('Retry')
+      expect(detail).toContain('3000')
+    })
+
+    it('leaves out the Id in the expanded row of an SSE message without id', async () => {
+      const panel = await mountPanel(chatStream)
+
+      // newest first: the first row is message 3 ([DONE], no id)
+      ;(content(panel).querySelectorAll('tbody tr')[0] as HTMLElement).click()
+      await flushPromises()
+
+      const detail = rowTexts(panel)[1]
+      expect(detail).toContain('Offset')
+      expect(detail).not.toContain('Id')
+    })
+
+    it('has only the column Data for a stream that is not SSE', async () => {
+      const panel = await mountPanel(logsStream)
+
+      expect(headers(panel)).toEqual(['Data'])
+    })
+
+    it('shows number and offset, but no id, in the expanded row of a stream that is not SSE', async () => {
+      const panel = await mountPanel(logsStream)
+
+      // newest first: the first row is message 2 (offset 51)
+      ;(content(panel).querySelectorAll('tbody tr')[0] as HTMLElement).click()
+      await flushPromises()
+
+      const detail = rowTexts(panel)[1]
+      expect(detail).toContain('#')
+      expect(detail).toContain('Offset')
+      expect(detail).not.toContain('Id')
+    })
   })
 
   it('shows the body of a response without events as before', async () => {

@@ -16,6 +16,9 @@ const props = defineProps<{
   contentType: string
   // all messages sent, including the ones that are no longer kept
   eventCount?: number
+  // for a narrow place such as the request panel: only Event (SSE) and Data are columns, the
+  // rest is in the expanded row of a message
+  compact?: boolean
 }>()
 
 const storedOrder = useStreamEventsOrder()
@@ -31,7 +34,10 @@ const { paging, result, isLoading, events } = useEventLog(() => ({
 
 // Decided by the content type, so the columns don't change from page to page.
 const showSseColumns = computed(() => streamFormat(props.contentType) === 'SSE')
-const columnCount = computed(() => showSseColumns.value ? 5 : 3)
+const showIndexAndOffset = computed(() => !props.compact)
+const showId = computed(() => showSseColumns.value && !props.compact)
+const columnCount = computed(() =>
+  (showIndexAndOffset.value ? 2 : 0) + (showSseColumns.value ? 1 : 0) + (showId.value ? 1 : 0) + 1)
 const dropped = computed(() => result.value ? evictionText(props.eventCount, result.value.total) : undefined)
 
 const expanded = ref(new Set<string>())
@@ -59,20 +65,20 @@ function message(event: ServiceEvent): HttpStreamEvent {
     <table class="table dataTable selectable" aria-label="Events">
       <thead>
         <tr>
-          <th scope="col" class="text-left">#</th>
-          <th scope="col" class="text-left">Offset</th>
-          <th scope="col" class="text-left" v-if="showSseColumns">Event</th>
-          <th scope="col" class="text-left" v-if="showSseColumns">Id</th>
-          <th scope="col" class="text-left col-6">Data</th>
+          <th scope="col" class="text-left" v-if="showIndexAndOffset">#</th>
+          <th scope="col" class="text-left" v-if="showIndexAndOffset">Offset</th>
+          <th scope="col" class="text-left" :class="{ 'fit-content': compact }" v-if="showSseColumns">Event</th>
+          <th scope="col" class="text-left" v-if="showId">Id</th>
+          <th scope="col" class="text-left" :class="{ 'col-6': !compact }">Data</th>
         </tr>
       </thead>
       <tbody>
         <template v-for="e in events" :key="e.id">
           <tr :aria-expanded="expanded.has(e.id)" @click="toggle(e.id)">
-            <td>{{ message(e).index }}</td>
-            <td>{{ formatOffset(message(e).offset) }}</td>
-            <td v-if="showSseColumns">{{ message(e).event }}</td>
-            <td v-if="showSseColumns">{{ message(e).id }}</td>
+            <td v-if="showIndexAndOffset">{{ message(e).index }}</td>
+            <td v-if="showIndexAndOffset">{{ formatOffset(message(e).offset) }}</td>
+            <td v-if="showSseColumns" :class="{ 'fit-content': compact }">{{ message(e).event }}</td>
+            <td v-if="showId">{{ message(e).id }}</td>
             <td class="data">
               <span v-if="message(e).truncated" class="badge bg-secondary me-2" title="Cut at 1 MiB">truncated</span>
               {{ oneLine(message(e).data) }}
@@ -80,6 +86,16 @@ function message(event: ServiceEvent): HttpStreamEvent {
           </tr>
           <tr v-if="expanded.has(e.id)">
             <td :colspan="columnCount">
+              <template v-if="compact">
+                <p class="label">#</p>
+                <p>{{ message(e).index }}</p>
+                <p class="label">Offset</p>
+                <p>{{ formatOffset(message(e).offset) }}</p>
+                <template v-if="message(e).id">
+                  <p class="label">Id</p>
+                  <p>{{ message(e).id }}</p>
+                </template>
+              </template>
               <template v-if="message(e).retry">
                 <p class="label">Retry</p>
                 <p>{{ message(e).retry }}</p>
@@ -102,6 +118,12 @@ function message(event: ServiceEvent): HttpStreamEvent {
 </template>
 
 <style scoped>
+/* Event stays as narrow as its content, so Data gets the rest of the panel. */
+.fit-content {
+  width: 1%;
+  white-space: nowrap;
+}
+
 .data {
   overflow: hidden;
   text-overflow: ellipsis;

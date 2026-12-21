@@ -114,6 +114,14 @@ describe('http Request response body', () => {
     expect(response.text()).toContain('+102 ms')
   })
 
+  it('keeps all columns of an SSE stream on the page of the request', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
+
+    const headers = view.get('table[aria-label="Events"]').findAll('thead th').map(th => th.text())
+    expect(headers).toEqual(['#', 'Offset', 'Event', 'Id', 'Data'])
+  })
+
   it('shows open and the events so far for a feed that is still open', async () => {
     const { events } = await import('@/test-support/http-dashboard-api')
     const view = await mountRequest(events.find(e => e.id === openFeed) as MockEvent, ...messagesOf(events, openFeed))
