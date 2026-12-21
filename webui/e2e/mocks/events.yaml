@@ -110,7 +110,7 @@ components:
           items:
             type: string
             description: |
-              Format Name:ValueRegex. Without :, only checks that the header exists; :Regex matches against all headers. Repeat the parameter to combine filters with AND.
+              Format Name:Value. Without :, only checks that the header exists. The name is case-insensitive, the value must match exactly. Repeat the parameter to combine filters with AND.
             example: 'Content-Type:application/json'
         statusCode:
           type: string
@@ -123,7 +123,7 @@ components:
           items:
             type: string
             description: |
-              Format Name:ValueRegex. Without :, only checks that the header exists; :Regex matches against all headers. Repeat the parameter to combine filters with AND.
+              Format Name:Value. Without :, only checks that the header exists. The name is case-insensitive, the value must match exactly. Repeat the parameter to combine filters with AND.
             example: 'Content-Type:application/json'
         webhook:
           type: string

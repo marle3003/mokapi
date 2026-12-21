@@ -287,18 +287,22 @@ function query(q: Record<string, any>): Query {
         if (q.http.requestHeader) {
             result.http.requestHeaders = []
             for (const h of q.http.requestHeader) {
-                const kv = h.split(':', 2)
-                result.http.requestHeaders.push({ name: kv[0], value: kv.length == 1 ? '' : kv[1] })
+                result.http.requestHeaders.push(splitHeaderFilter(h))
             }
         }
         if (q.http.responseHeader) {
             result.http.responseHeaders = []
             for (const h of q.http.responseHeader) {
-                const kv = h.split(':', 2)
-                result.http.responseHeaders.push({ name: kv[0], value: kv.length == 1 ? '' : kv[1] })
+                result.http.responseHeaders.push(splitHeaderFilter(h))
             }
         }
     }
 
     return result
+}
+
+// splits at the first colon only, the value may contain more colons (like the Go API)
+function splitHeaderFilter(filter: string): { name: string, value: string } {
+    const colon = filter.indexOf(':')
+    return colon < 0 ? { name: filter, value: '' } : { name: filter.slice(0, colon), value: filter.slice(colon + 1) }
 }

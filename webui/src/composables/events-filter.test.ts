@@ -7,6 +7,15 @@ const unreachable = { id: '3', traits: { namespace: 'http', name: 'Petstore', we
 
 const stream = { id: '4', traits: { namespace: 'http', name: 'Chat API', path: '/chat', method: 'GET' }, time: '', data: { request: { method: 'GET', url: '/chat' }, response: { statusCode: 200, headers: { 'Content-Type': 'text/event-stream; charset=utf-8' }, events: [] } } }
 
+const requestWith = (...headers: [name: string, raw: string][]) => ({
+  id: '5', traits: { namespace: 'http', name: 'Petstore', path: '/pet', method: 'GET' }, time: '',
+  data: { request: { method: 'GET', url: '/pet', parameters: headers.map(([name, raw]) => ({ name, type: 'header', raw })) }, response: { statusCode: 200 } }
+})
+const responseWith = (headers: Record<string, string>) => ({
+  id: '6', traits: { namespace: 'http', name: 'Petstore', path: '/pet', method: 'GET' }, time: '',
+  data: { request: { method: 'GET', url: '/pet' }, response: { statusCode: 200, headers } }
+})
+
 const query = (http: Query['http']): Query => ({ labels: [], http })
 
 describe('match', () => {
@@ -68,6 +77,78 @@ describe('match', () => {
 
     it('matches no response header', () => {
       expect(match(unreachable, query({ responseHeaders: [{ name: 'Content-Type', value: '' }] }))).toBe(false)
+    })
+  })
+
+  describe('request header filter', () => {
+    const requestHeaders = (name: string, value: string) => query({ requestHeaders: [{ name, value }] })
+
+    it('matches the exact value', () => {
+      expect(match(requestWith(['role', 'admin']), requestHeaders('role', 'admin'))).toBe(true)
+      expect(match(requestWith(['role', 'user']), requestHeaders('role', 'admin'))).toBe(false)
+    })
+
+    it('does not match part of the value', () => {
+      expect(match(requestWith(['role', 'admin']), requestHeaders('role', 'adm'))).toBe(false)
+    })
+
+    it('treats regex characters literally', () => {
+      expect(match(requestWith(['x', 'abc']), requestHeaders('x', 'a.c'))).toBe(false)
+      expect(match(requestWith(['x', 'a.c']), requestHeaders('x', 'a.c'))).toBe(true)
+      expect(match(requestWith(['x', 'a(c']), requestHeaders('x', 'a('))).toBe(false)
+      expect(match(requestWith(['x', '(']), requestHeaders('x', '('))).toBe(true)
+    })
+
+    it('matches the name in a different case', () => {
+      expect(match(requestWith(['Content-Type', 'application/json']), requestHeaders('content-type', 'application/json'))).toBe(true)
+    })
+
+    it('does not match the value in a different case', () => {
+      expect(match(requestWith(['Authorization', 'bearer']), requestHeaders('Authorization', 'Bearer'))).toBe(false)
+    })
+
+    it('matches any repeated header', () => {
+      const repeated = requestWith(['Accept', 'text/html'], ['Accept', 'application/json'])
+      expect(match(repeated, requestHeaders('Accept', 'application/json'))).toBe(true)
+      expect(match(requestWith(['Accept', 'text/html']), requestHeaders('Accept', 'application/json'))).toBe(false)
+    })
+
+    it('matches a name only with an empty value', () => {
+      expect(match(requestWith(['X-Empty', '']), requestHeaders('X-Empty', ''))).toBe(true)
+      expect(match(requestWith(['foo', 'bar']), requestHeaders('X-Empty', ''))).toBe(false)
+    })
+  })
+
+  describe('response header filter', () => {
+    const responseHeaders = (name: string, value: string) => query({ responseHeaders: [{ name, value }] })
+
+    it('matches the exact value', () => {
+      expect(match(responseWith({ role: 'admin' }), responseHeaders('role', 'admin'))).toBe(true)
+      expect(match(responseWith({ role: 'user' }), responseHeaders('role', 'admin'))).toBe(false)
+    })
+
+    it('does not match part of the value', () => {
+      expect(match(responseWith({ role: 'admin' }), responseHeaders('role', 'adm'))).toBe(false)
+    })
+
+    it('treats regex characters literally', () => {
+      expect(match(responseWith({ x: 'abc' }), responseHeaders('x', 'a.c'))).toBe(false)
+      expect(match(responseWith({ x: 'a.c' }), responseHeaders('x', 'a.c'))).toBe(true)
+      expect(match(responseWith({ x: 'a(c' }), responseHeaders('x', 'a('))).toBe(false)
+      expect(match(responseWith({ x: '(' }), responseHeaders('x', '('))).toBe(true)
+    })
+
+    it('matches the name in a different case', () => {
+      expect(match(responseWith({ 'Content-Type': 'application/json' }), responseHeaders('content-type', 'application/json'))).toBe(true)
+    })
+
+    it('does not match the value in a different case', () => {
+      expect(match(responseWith({ Authorization: 'bearer' }), responseHeaders('Authorization', 'Bearer'))).toBe(false)
+    })
+
+    it('matches a name only with an empty value', () => {
+      expect(match(responseWith({ 'X-Empty': '' }), responseHeaders('X-Empty', ''))).toBe(true)
+      expect(match(responseWith({ foo: 'bar' }), responseHeaders('X-Empty', ''))).toBe(false)
     })
   })
 })

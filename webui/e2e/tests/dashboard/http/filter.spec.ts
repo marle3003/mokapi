@@ -75,8 +75,8 @@ test.describe('Visit HTTP dashboard', () => {
             await resetFilters()
 
             const popover = await log.openAddFilter('Request Header')
-            await popover.getByRole('textbox', { name: 'Request Header Name 1' }).fill('LongHeader')
-            await popover.getByRole('textbox', { name: 'Request Header Value 1' }).fill('Lorem')
+            await popover.getByRole('textbox', { name: 'Request Header Name 1' }).fill('x-trace')
+            await popover.getByRole('textbox', { name: 'Request Header Value 1' }).fill('trace-11')
 
             await expect(rows).toHaveCount(1)
 
@@ -133,13 +133,15 @@ test.describe('Visit HTTP dashboard', () => {
             popover = await log.openAddFilter('Response Header')
 
             await popover.getByRole('textbox', { name: 'Response Header Name 1' }).fill('Set-Cookie')
-            await expect(rows).toHaveCount(2)
+            // a header needs a name and a value, so the filter is not applied yet
+            await expect(rows).toHaveCount(22)
 
-            await popover.getByRole('textbox', { name: 'Response Header Value 1' }).fill('38afes6v3')
+            await popover.getByRole('textbox', { name: 'Response Header Value 1' }).fill('sessionId=38afes6v3')
             await expect(rows).toHaveCount(1)
 
             await closePopover(popover)
-            await expect(log.chips).toHaveText(['Response header: Set-Cookie:38afes6v3'])
+            // the chip label is shortened to 40 characters
+            await expect(log.chips).toHaveText(['Response header: Set-Cookie:sessionId=3…'])
         })
 
         await test.step('Verify client IP', async() => {

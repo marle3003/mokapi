@@ -65,11 +65,8 @@ export function match(e: Event, q?: Query): boolean {
             }
             for (const h of q.http.requestHeaders) {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- event data differs per namespace (http, kafka, mail, ...)
-                const found = e.data.request.parameters.find((x: any) => x.type === 'header' && x.name === h.name)
+                const found = e.data.request.parameters.some((x: any) => x.type === 'header' && headerMatches(h, x.name, x.raw))
                 if (!found) {
-                    return false
-                }
-                if (h.value !== '' && (!found.raw || !found.raw.match(h.value))) {
                     return false
                 }
             }
@@ -79,11 +76,9 @@ export function match(e: Event, q?: Query): boolean {
                 return false
             }
             for (const h of q.http.responseHeaders) {
-                const found = e.data.response.headers[h.name]
+                const found = Object.entries(e.data.response.headers as Record<string, string>)
+                    .some(([name, value]) => headerMatches(h, name, value))
                 if (!found) {
-                    return false
-                }
-                if (h.value !== '' && !found.match(h.value)) {
                     return false
                 }
             }
@@ -156,6 +151,15 @@ export function matchTraits(e: ServiceEvent, labels: Label[]) {
         }
     }
     return true
+}
+
+// The name is compared case-insensitively, the value exactly; without a filter value only
+// the presence of the header counts. Same rule as headerFilter in api/handler_events.go.
+function headerMatches(filter: Label, name: string, value: string | undefined): boolean {
+    if (filter.name.toLowerCase() !== name.toLowerCase()) {
+        return false
+    }
+    return !filter.value || value === filter.value
 }
 
 function cidrMatch(ip: string, cidr: string): boolean {

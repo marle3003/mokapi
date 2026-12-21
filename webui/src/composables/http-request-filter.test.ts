@@ -209,6 +209,18 @@ describe('http request filter', () => {
       })
     })
 
+    it('sends no header row whose value is missing', () => {
+      // the value field used to turn an empty text into undefined
+      const headers = [{ name: 'X-Only-Name', value: undefined as unknown as string }]
+      const filter = filterWith(f => {
+        f.request.headers = { checkbox: true, value: headers }
+        f.response.headers = { checkbox: true, value: headers }
+      })
+
+      expect(toEventQuery(filter, all)).toEqual({ requestHeaders: [], responseHeaders: [] })
+      expect(filterChips(filter, all)).toEqual([])
+    })
+
     it('leaves header filters out when they are off', () => {
       const filter = filterWith(f => { f.request.headers = { checkbox: false, value: [{ name: 'Accept', value: 'json' }] } })
 

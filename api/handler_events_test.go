@@ -80,6 +80,15 @@ func TestHandler_Events(t *testing.T) {
 			ClientIP: clientIP,
 		}
 	}
+	callWithRequestHeaders := func(url string, headers ...openapi.HttpParameter) *openapi.HttpLog {
+		return &openapi.HttpLog{
+			Request:  &openapi.HttpRequestLog{Method: http.MethodGet, Url: url, Parameters: headers},
+			Response: &openapi.HttpResponseLog{StatusCode: 200},
+		}
+	}
+	requestHeader := func(name, value string) openapi.HttpParameter {
+		return openapi.HttpParameter{Name: name, Type: "header", Raw: &value}
+	}
 	assertUrls := func(t *testing.T, h http.Handler, query string, expected ...string) {
 		try.Handler(t,
 			http.MethodGet,
@@ -853,6 +862,125 @@ func TestHandler_Events(t *testing.T) {
 					call(http.MethodGet, "http://localhost/without-header", 200, "127.0.0.1", map[string]string{"foo": "bar"}),
 				)
 				assertUrls(t, h, "http[responseHeader]=role", "http://localhost/with-header")
+			},
+		},
+		{
+			name: "filter http request header matches the exact value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					callWithRequestHeaders("http://localhost/admin", requestHeader("role", "admin")),
+					callWithRequestHeaders("http://localhost/user", requestHeader("role", "user")),
+				)
+				assertUrls(t, h, "http[requestHeader]=role:admin", "http://localhost/admin")
+			},
+		},
+		{
+			name: "filter http request header does not match part of the value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, callWithRequestHeaders("http://localhost/admin", requestHeader("role", "admin")))
+				assertUrls(t, h, "http[requestHeader]=role:adm")
+			},
+		},
+		{
+			name: "filter http request header treats regex characters literally",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					callWithRequestHeaders("http://localhost/abc", requestHeader("x", "abc")),
+					callWithRequestHeaders("http://localhost/dot", requestHeader("x", "a.c")),
+				)
+				assertUrls(t, h, "http[requestHeader]=x:a.c", "http://localhost/dot")
+			},
+		},
+		{
+			name: "filter http request header matches the name in a different case",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, callWithRequestHeaders("http://localhost/foo", requestHeader("Content-Type", "application/json")))
+				assertUrls(t, h, "http[requestHeader]=content-type:application/json", "http://localhost/foo")
+			},
+		},
+		{
+			name: "filter http request header does not match the value in a different case",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, callWithRequestHeaders("http://localhost/foo", requestHeader("Authorization", "bearer")))
+				assertUrls(t, h, "http[requestHeader]=Authorization:Bearer")
+			},
+		},
+		{
+			name: "filter http request header matches any repeated header",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					callWithRequestHeaders("http://localhost/repeated", requestHeader("Accept", "text/html"), requestHeader("Accept", "application/json")),
+					callWithRequestHeaders("http://localhost/other", requestHeader("Accept", "text/html")),
+				)
+				assertUrls(t, h, "http[requestHeader]=Accept:application/json", "http://localhost/repeated")
+			},
+		},
+		{
+			name: "filter http request header matches a name only with an empty value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					callWithRequestHeaders("http://localhost/empty", requestHeader("X-Empty", "")),
+					callWithRequestHeaders("http://localhost/without"),
+				)
+				assertUrls(t, h, "http[requestHeader]=X-Empty", "http://localhost/empty")
+			},
+		},
+		{
+			name: "filter http response header matches the exact value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/admin", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/user", 200, "127.0.0.1", map[string]string{"role": "user"}),
+				)
+				assertUrls(t, h, "http[responseHeader]=role:admin", "http://localhost/admin")
+			},
+		},
+		{
+			name: "filter http response header does not match part of the value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, call(http.MethodGet, "http://localhost/admin", 200, "127.0.0.1", map[string]string{"role": "admin"}))
+				assertUrls(t, h, "http[responseHeader]=role:adm")
+			},
+		},
+		{
+			name: "filter http response header treats regex characters literally",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/abc", 200, "127.0.0.1", map[string]string{"x": "abc"}),
+					call(http.MethodGet, "http://localhost/dot", 200, "127.0.0.1", map[string]string{"x": "a.c"}),
+				)
+				assertUrls(t, h, "http[responseHeader]=x:a.c", "http://localhost/dot")
+			},
+		},
+		{
+			name: "filter http response header matches the name in a different case",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, call(http.MethodGet, "http://localhost/foo", 200, "127.0.0.1", map[string]string{"Content-Type": "application/json"}))
+				assertUrls(t, h, "http[responseHeader]=content-type:application/json", "http://localhost/foo")
+			},
+		},
+		{
+			name: "filter http response header does not match the value in a different case",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, call(http.MethodGet, "http://localhost/foo", 200, "127.0.0.1", map[string]string{"Authorization": "bearer"}))
+				assertUrls(t, h, "http[responseHeader]=Authorization:Bearer")
+			},
+		},
+		{
+			name: "filter http response header matches a name only with an empty value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/empty", 200, "127.0.0.1", map[string]string{"X-Empty": ""}),
+					call(http.MethodGet, "http://localhost/without", 200, "127.0.0.1", map[string]string{"foo": "bar"}),
+				)
+				assertUrls(t, h, "http[responseHeader]=X-Empty", "http://localhost/empty")
+			},
+		},
+		{
+			name: "filter http response header with a trailing colon does not match a missing header",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, call(http.MethodGet, "http://localhost/without", 200, "127.0.0.1", map[string]string{"foo": "bar"}))
+				assertUrls(t, h, "http[responseHeader]=X:")
 			},
 		},
 		{

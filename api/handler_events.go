@@ -146,6 +146,32 @@ func isStream(d *openapi.HttpLog) bool {
 	return d.Response != nil && media.ParseContentType(d.Response.Headers["Content-Type"]).IsStreaming()
 }
 
+// headerFilter is a parsed "name[:value]" filter. The name is compared
+// case-insensitively, the value exactly; without a value only the presence counts.
+type headerFilter struct {
+	name     string
+	value    string
+	hasValue bool
+}
+
+func parseHeaderFilters(values []string) []headerFilter {
+	filters := make([]headerFilter, 0, len(values))
+	for _, v := range values {
+		name, value, hasValue := strings.Cut(v, ":")
+		filters = append(filters, headerFilter{name: name, value: value, hasValue: hasValue})
+	}
+	return filters
+}
+
+// matches reports whether a header with the given name and value satisfies the filter.
+// A nil value is a header whose raw value was not recorded; it only matches a name-only filter.
+func (f headerFilter) matches(name string, value *string) bool {
+	if !strings.EqualFold(f.name, name) {
+		return false
+	}
+	return !f.hasValue || (value != nil && *value == f.value)
+}
+
 func matchHttpEvent(q eventQuery) (httpFilter, error) {
 	if q.http == nil {
 		return nil, nil
@@ -175,15 +201,12 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 				})
 			}
 		case "requestHeader":
+			headerFilters := parseHeaderFilters(v)
 			filters = append(filters, func(d *openapi.HttpLog) bool {
-				for _, val := range v {
-					kv := strings.SplitN(val, ":", 2)
+				for _, hf := range headerFilters {
 					match := false
 					for _, p := range d.Request.Parameters {
-						if p.Type != string(openapi.ParameterHeader) {
-							continue
-						}
-						if p.Name == kv[0] && (len(kv) == 1 || (p.Raw != nil && kv[1] == *p.Raw)) {
+						if p.Type == string(openapi.ParameterHeader) && hf.matches(p.Name, p.Raw) {
 							match = true
 							break
 						}
@@ -195,18 +218,20 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 				return true
 			})
 		case "responseHeader":
+			headerFilters := parseHeaderFilters(v)
 			filters = append(filters, func(d *openapi.HttpLog) bool {
 				if d.Response == nil {
 					return false
 				}
-				for _, val := range v {
-					kv := strings.SplitN(val, ":", 2)
-					hv, ok := d.Response.Headers[kv[0]]
-					if len(kv) == 1 {
-						if !ok {
-							return false
+				for _, hf := range headerFilters {
+					match := false
+					for name, value := range d.Response.Headers {
+						if hf.matches(name, &value) {
+							match = true
+							break
 						}
-					} else if kv[1] != hv {
+					}
+					if !match {
 						return false
 					}
 				}

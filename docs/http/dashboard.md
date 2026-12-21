@@ -177,9 +177,9 @@ click the x of a chip to remove the filter. **+ Add filter** lists the filters t
 | API Name        | Only in the log of all APIs. Select one or more APIs.                       |
 | Method          | One or more HTTP methods                                                    |
 | URL             | A regular expression matched against the request URL                        |
-| Request Header  | Header name and value, both required. The value must match exactly.         |
+| Request Header  | Header name and value, both required, see below                             |
 | Status Code     | One or more status codes, see below                                         |
-| Response Header | Header name and value, both required. The value must match exactly.         |
+| Response Header | Header name and value, both required, see below                             |
 | Client IP       | One or more client addresses, see below                                     |
 
 The Status Code field accepts:
@@ -194,6 +194,11 @@ The Status Code field accepts:
 The Client IP field accepts a comma-separated list (`192.168.0.1,10.0.0.1`), a negation with `!`
 (`!127.0.0.1`) and CIDR notation (`192.168.0.0/24`). The popover shows this help text next to
 the field.
+
+Header names are case-insensitive, so `content-type` finds `Content-Type`. The value must be the
+whole header value with the same case: `application/json` finds `Content-Type: application/json`,
+but `json` or `Application/JSON` finds nothing. If you add several headers, a request must match
+all of them.
 
 Mokapi saves the filters in the browser, separately for each API, path and method, and restores them
 after a reload.
