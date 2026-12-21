@@ -476,4 +476,4 @@ Jobs, such as the one that publishes the humidity, have their own log, see
 - [every](/docs/javascript-api/mokapi/every.md): schedule a job
 - [sleep](/docs/javascript-api/mokapi/sleep.md): delay a handler
 - [`on('mqtt')`](/docs/javascript-api/mokapi/on.md): the event handler API behind `message()`
-- `mokapi/mqtt`: publish messages with an MQTT client module instead of `app.mqtt()`
+- [`publish()` from `mokapi/mqtt`](/docs/javascript-api/mokapi-mqtt/publish.md): publish messages with an MQTT client module instead of `app.mqtt()`

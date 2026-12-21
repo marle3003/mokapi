@@ -81,3 +81,36 @@ describe('formatLast', () => {
         expect(formatLastTitle(0)).toBeUndefined()
     })
 })
+
+describe('duration', () => {
+    const { duration } = usePrettyDates()
+
+    it.each([
+        [0, '0 [ms]'],
+        [999, '999 [ms]'],
+        [1000, '1 [sec]'],
+        [59999, '59 [sec]'],
+        [60000, '1 [min]'],
+        [61000, '1 [min]'],
+        [3600000, '60 [min]'],
+        [5400000, '90 [min]'],
+    ])('shows %i ms as %s', (value, expected) => {
+        expect(duration(value)).toBe(expected)
+    })
+})
+
+describe('requestDuration', () => {
+    const { requestDuration } = usePrettyDates()
+
+    it('shows the duration of a finished request', () => {
+        expect(requestDuration({ duration: 305 } as HttpEventData)).toBe('305 [ms]')
+    })
+
+    it('shows open for a request whose feed is still open', () => {
+        expect(requestDuration({ duration: 0, open: true } as HttpEventData)).toBe('open')
+    })
+
+    it('shows the duration when open is false', () => {
+        expect(requestDuration({ duration: 12, open: false } as HttpEventData)).toBe('12 [ms]')
+    })
+})

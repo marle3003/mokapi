@@ -10,6 +10,7 @@ import HttpWebhookOperation from './HttpWebhookOperation.vue'
 import WebhooksCard from './WebhooksCard.vue'
 import WebhookCalls from './WebhookCalls.vue'
 import Requests from './Requests.vue'
+import StreamRequests from './StreamRequests.vue'
 import Request from './Request.vue'
 import Servers from './Servers.vue'
 import Message from '@/components/Message.vue'
@@ -24,6 +25,7 @@ import Breadcrumb from '../Breadcrumb.vue'
 import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import { useService } from '@/composables/service.ts'
 import { withSelection } from '@/composables/log-selection'
+import { hasStreamingOperations } from '@/composables/http-stream-events'
 
 const route = useRoute()
 const router = useRouter();
@@ -74,6 +76,8 @@ const webhook = computed(() => {
     }
     return { name: found.name, method: String(method) }
 })
+
+const hasStreaming = computed(() => hasStreamingOperations(service.value))
 
 const activeTab = ref('tab-paths');
 
@@ -186,6 +190,10 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
                             aria-controls="requests-pane" @click="setTab('tab-requests')">
                             Requests
                         </button>
+                        <button v-if="hasStreaming" :class="{ active: activeTab === 'tab-streaming' }" id="tab-streaming" type="button" role="tab"
+                            aria-controls="streaming-pane" @click="setTab('tab-streaming')">
+                            Streaming
+                        </button>
                         <button :class="{ active: activeTab === 'tab-servers' }" id="tab-servers" type="button" role="tab"
                             aria-controls="servers-pane" @click="setTab('tab-servers')">
                             Servers
@@ -223,6 +231,17 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
                                 <requests :service-name="service.name" />
                             </div>
                         </div>
+                        <div v-if="hasStreaming && activeTab === 'tab-streaming'" class="tab-pane fade show active" id="streaming-pane"
+                            role="tabpanel" aria-labelledby="tab-streaming">
+                            <div class="d-flex justify-content-end mb-2">
+                                <router-link :to="{ name: getRouteName('httpServiceStreams').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
+                                    Open as tab
+                                </router-link>
+                            </div>
+                            <div class="card-group">
+                                <stream-requests :service-name="service.name" />
+                            </div>
+                        </div>
                         <div class="tab-pane fade" :class="{ 'show active': activeTab === 'tab-servers' }" id="servers-pane"
                             role="tabpanel" aria-labelledby="servers-tab">
                             <servers :servers="service.servers" />
@@ -239,6 +258,9 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
     </div>
     <div class="card-group" v-if="$route.name == getRouteName('httpServiceLog').value && service != null">
         <requests :service-name="service.name" />
+    </div>
+    <div class="card-group" v-if="$route.name == getRouteName('httpServiceStreams').value && service != null">
+        <stream-requests :service-name="service.name" />
     </div>
     <request v-if="$route.name == getRouteName('httpRequest').value"></request>
     <http-path v-if="service && endpoint && endpoint.path && !endpoint.operation && !endpoint.error" :service="service" :path="endpoint.path" />

@@ -149,6 +149,15 @@ const http: Shot[] = [
     },
   },
   {
+    name: 'http-streaming',
+    file: 'http/dashboard-streaming.png',
+    url: petstoreUrl,
+    steps: async (page) => {
+      await openTab(page, 'Streaming')
+      await page.getByRole('table', { name: 'Recent Streams' }).locator('tbody tr').first().waitFor()
+    },
+  },
+  {
     name: 'http-request-log',
     file: 'http/dashboard-request-log.png',
     url: petstoreUrl,
@@ -165,6 +174,19 @@ const http: Shot[] = [
     steps: async (page) => {
       // Mokapi keeps the body of a response only for an error
       await openRow(page, httpLog, (rows) => rows.filter({ hasText: '400 Bad Request' }), 3)
+    },
+  },
+  {
+    name: 'http-stream-events',
+    file: 'http/dashboard-stream-events.png',
+    url: `${dashboard}/http/log/${petstore}`,
+    viewport: { width: 1800, height: 1450 },
+    steps: async (page) => {
+      const { panel } = await openRow(page, httpLog, (rows) => rows.filter({ hasText: '/store/order/2/events' }), 3)
+      const events = panel.getByRole('table', { name: 'Events' })
+      // newest first: the first message sent, which has the retry value, is the last row
+      await events.getByRole('row').nth(4).click()
+      await events.getByText('Retry').waitFor()
     },
   },
   {

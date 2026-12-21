@@ -76,6 +76,9 @@ export function routeLabel(routeName: string | symbol | undefined | null, params
     if (name === 'httpServiceLog' || name === 'ldapServiceLog') {
         return `${params.service} requests`
     }
+    if (name === 'httpServiceStreams') {
+        return `${params.service} streams`
+    }
     if (name === 'kafkaServiceLog' || name === 'mqttServiceLog' || name === 'websocketServiceLog') {
         return `${params.service} messages`
     }

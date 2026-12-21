@@ -1,3 +1,5 @@
+import { isStreamResponse } from './http-stream'
+
 interface Event {
     id: string;
     traits: Traits;
@@ -25,9 +27,24 @@ export interface HttpEventFilter {
     clientIP?: string
     // false leaves out webhook calls, so the log shows incoming requests only
     webhook?: boolean
+    // true keeps only streamed responses, false leaves them out
+    stream?: boolean
+}
+
+export type EventOrder = 'newest' | 'oldest'
+
+// The events are stored newest first, like the dashboard API lists them. The order is applied
+// before the page is cut, so `total` and the page boundaries are the same rule as in the API.
+// Not toReversed(): the E2E mock runs in goja, which has no ES2023.
+export function pageOfEvents<T>(matching: T[], { page, size, order }: { page: number, size: number, order?: EventOrder }): { items: T[], total: number } {
+    const ordered = order === 'oldest' ? matching.slice().reverse() : matching
+    return { items: ordered.slice((page - 1) * size, page * size), total: matching.length }
 }
 
 export function match(e: Event, q?: Query): boolean {
+    if (isStreamMessage(e) && !q?.labels.some(l => l.name === 'streamId')) {
+        return false
+    }
     if (!q) {
         return true
     }
@@ -40,6 +57,9 @@ export function match(e: Event, q?: Query): boolean {
             return false
         }
         if (q.http.webhook === true && !e.traits.webhook) {
+            return false
+        }
+        if (q.http.stream !== undefined && isStreamResponse(e.data) !== q.http.stream) {
             return false
         }
         if (q.http.methods) {
@@ -58,11 +78,8 @@ export function match(e: Event, q?: Query): boolean {
             }
             for (const h of q.http.requestHeaders) {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- event data differs per namespace (http, kafka, mail, ...)
-                const found = e.data.request.parameters.find((x: any) => x.type === 'header' && x.name === h.name)
+                const found = e.data.request.parameters.some((x: any) => x.type === 'header' && headerMatches(h, x.name, x.raw))
                 if (!found) {
-                    return false
-                }
-                if (h.value !== '' && (!found.raw || !found.raw.match(h.value))) {
                     return false
                 }
             }
@@ -72,11 +89,9 @@ export function match(e: Event, q?: Query): boolean {
                 return false
             }
             for (const h of q.http.responseHeaders) {
-                const found = e.data.response.headers[h.name]
+                const found = Object.entries(e.data.response.headers as Record<string, string>)
+                    .some(([name, value]) => headerMatches(h, name, value))
                 if (!found) {
-                    return false
-                }
-                if (h.value !== '' && !found.match(h.value)) {
                     return false
                 }
             }
@@ -142,6 +157,12 @@ export function match(e: Event, q?: Query): boolean {
     return true
 }
 
+// The messages of a stream are only reachable through their stream, so a log of requests,
+// counts and search never contain them. Same rule as the stream store in runtime/events.
+function isStreamMessage(e: Event): boolean {
+    return e.traits.namespace === 'http' && e.traits.type === 'stream-message'
+}
+
 export function matchTraits(e: ServiceEvent, labels: Label[]) {
     for (const label of labels) {
         if (e.traits[label.name] !== label.value) {
@@ -149,6 +170,15 @@ export function matchTraits(e: ServiceEvent, labels: Label[]) {
         }
     }
     return true
+}
+
+// The name is compared case-insensitively, the value exactly; without a filter value only
+// the presence of the header counts. Same rule as headerFilter in api/handler_events.go.
+function headerMatches(filter: Label, name: string, value: string | undefined): boolean {
+    if (filter.name.toLowerCase() !== name.toLowerCase()) {
+        return false
+    }
+    return !filter.value || value === filter.value
 }
 
 function cidrMatch(ip: string, cidr: string): boolean {

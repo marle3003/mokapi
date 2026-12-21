@@ -80,6 +80,7 @@ func TestHttpServer_AddOrUpdate(t *testing.T) {
 
 				list := sm.GetEvents(events.NewTraits().WithNamespace("http"))
 				require.Len(t, list, 1, "only 404 should be logged")
+				require.Equal(t, "request", list[0].Traits.Get("type"))
 				data := list[0].Data.(*openapi.HttpLog)
 				require.Len(t, data.Response.Headers, 1)
 				require.Equal(t, "text/plain; charset=utf-8", data.Response.Headers["Content-Type"])

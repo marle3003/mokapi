@@ -145,9 +145,9 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
     const messages = page.getByRole('table', { name: 'Recent Messages' });
 
-    // a click selects the message and shows it beside the log, the full view opens with "Open as tab"
+    // a click selects the message and shows it beside the log, the full view opens with "Full details"
     async function openFullView() {
-        await page.getByRole('region', { name: 'Message details' }).getByRole('link', { name: 'Open as tab' }).click();
+        await page.getByRole('region', { name: 'Message details' }).getByRole('link', { name: 'Full details' }).click();
     }
 
     await test.step('Verify Recent Messages', async () => {

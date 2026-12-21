@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"mokapi/config/dynamic"
+	"mokapi/media"
 	"net/http"
 	"slices"
 	"strconv"
@@ -103,6 +104,26 @@ func (o *Operation) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 	}
 
 	return o.Responses.parse(config, reader)
+}
+
+// HasStreamingResponse reports whether any response is sent as a sequence of items,
+// e.g. server-sent events.
+func (o *Operation) HasStreamingResponse() bool {
+	if o.Responses == nil {
+		return false
+	}
+	for it := o.Responses.Iter(); it.Next(); {
+		r := it.Value()
+		if r == nil || r.Value == nil {
+			continue
+		}
+		for contentType := range r.Value.Content {
+			if media.ParseContentType(contentType).IsStreaming() {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (o *Operation) IsDeprecated() bool {

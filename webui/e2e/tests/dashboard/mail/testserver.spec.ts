@@ -120,9 +120,9 @@ test('Visit Mail Testserver', async ({ page }) => {
         const table = page.getByRole('table', { name: 'Recent Mails' })
         await expect(table).toBeVisible()
 
-        // a click selects the mail and shows it beside the log, the full view opens with "Open as tab"
+        // a click selects the mail and shows it beside the log, the full view opens with "Full details"
         await table.getByRole('row').nth(1).click()
-        await page.getByRole('region', { name: 'Mail details' }).getByRole('link', { name: 'Open as tab' }).click()
+        await page.getByRole('region', { name: 'Mail details' }).getByRole('link', { name: 'Full details' }).click()
 
         const info = page.getByRole('region', { name: 'Info' })
         await expect(info.getByLabel('Subject')).toHaveText('A test mail')
@@ -162,7 +162,7 @@ test('Visit plain text mail message', async ({ page }) => {
 
     const table = page.getByRole('table', { name: 'Recent Mails' })
     await table.getByRole('row').filter({ hasText: 'A plain text mail' }).click()
-    await page.getByRole('region', { name: 'Mail details' }).getByRole('link', { name: 'Open as tab' }).click()
+    await page.getByRole('region', { name: 'Mail details' }).getByRole('link', { name: 'Full details' }).click()
 
     const info = page.getByRole('region', { name: 'Info' })
     await expect(info.getByLabel('Subject')).toHaveText('A plain text mail')

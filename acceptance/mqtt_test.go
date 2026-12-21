@@ -7,6 +7,7 @@ import (
 	"mokapi/config/static"
 	"mokapi/mqtt"
 	"mokapi/mqtt/mqtttest"
+	"mokapi/providers/asyncapi3/mqtt/store"
 	"mokapi/try"
 	"net/http"
 	"net/url"
@@ -19,17 +20,37 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type MqttSuite struct{ BaseSuite }
+type MqttSuite struct {
+	BaseSuite
+	httpPort, mqttPort int
+}
 
 func (suite *MqttSuite) SetupSuite() {
+	suite.httpPort, suite.mqttPort = try.GetFreePort(), try.GetFreePort()
+	dir := writeFixtures(suite.T(), "mqtt",
+		map[string]int{"HTTP": suite.httpPort, "MQTT": suite.mqttPort})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
 	wd, err := os.Getwd()
 	require.NoError(suite.T(), err)
 	cfg.ConfigFile = path.Join(wd, "mokapi.yaml")
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./mqtt"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	cfg.Api.Search.Enabled = true
 	suite.initCmd(cfg)
+
+	for _, ready := range []string{"/sim/ready", "/sim/ready-forward", "/sim/ready-rewrite"} {
+		waitForReadyRoute(suite.T(), suite.simUrl(), ready)
+	}
+	waitForPort(suite.T(), suite.brokerAddr())
+}
+
+func (suite *MqttSuite) brokerAddr() string {
+	return fmt.Sprintf("localhost:%d", suite.mqttPort)
+}
+
+func (suite *MqttSuite) simUrl() string {
+	return fmt.Sprintf("http://localhost:%d", suite.httpPort)
 }
 
 // TestExportAsyncApi verifies that the dashboard exports the AsyncAPI specification of a mqtt
@@ -53,12 +74,14 @@ func (suite *MqttSuite) TestExportAsyncApi() {
 }
 
 func (suite *MqttSuite) TestScriptPublish() {
-	time.Sleep(2 * time.Second)
 	t := suite.T()
 
 	m := suite.cmd.App.Mqtt.Get("Sensor Service")
-	topic, _ := m.Topic("sensors/temperature")
-	require.NotNil(t, topic.Retained)
+	var topic *store.Topic
+	try.WaitFor(t, func() bool {
+		topic, _ = m.Topic("sensors/temperature")
+		return topic != nil && topic.Retained != nil
+	})
 	require.Equal(t, `{"sensorId":"s123","value":12.3}`, string(topic.Retained.Data))
 }
 
@@ -66,7 +89,7 @@ func (suite *MqttSuite) TestPublish() {
 	time.Sleep(2 * time.Second)
 	t := suite.T()
 
-	c := mqtttest.NewClient("localhost:8883")
+	c := mqtttest.NewClient(suite.brokerAddr())
 	defer c.Close()
 
 	_, err := c.Send(&mqtt.Message{
@@ -104,10 +127,9 @@ func (suite *MqttSuite) TestPublish() {
 }
 
 func (suite *MqttSuite) TestHandlerCanPublishToAnotherTopic() {
-	time.Sleep(2 * time.Second)
 	t := suite.T()
 
-	c := mqtttest.NewClient("localhost:8883")
+	c := mqtttest.NewClient(suite.brokerAddr())
 	defer c.Close()
 
 	_, err := c.Send(&mqtt.Message{
@@ -153,10 +175,9 @@ func (suite *MqttSuite) TestHandlerCanPublishToAnotherTopic() {
 // TestHandlerCanChangeMessageValue verifies that a value changed by a message handler is what
 // subscribers and the retained message get.
 func (suite *MqttSuite) TestHandlerCanChangeMessageValue() {
-	time.Sleep(2 * time.Second)
 	t := suite.T()
 
-	subscriber := mqtttest.NewClient("localhost:8883")
+	subscriber := mqtttest.NewClient(suite.brokerAddr())
 	defer subscriber.Close()
 	_, err := subscriber.Send(&mqtt.Message{
 		Header:  &mqtt.Header{Type: mqtt.CONNECT},
@@ -172,7 +193,7 @@ func (suite *MqttSuite) TestHandlerCanChangeMessageValue() {
 	})
 	require.NoError(t, err)
 
-	publisher := mqtttest.NewClient("localhost:8883")
+	publisher := mqtttest.NewClient(suite.brokerAddr())
 	defer publisher.Close()
 	_, err = publisher.Send(&mqtt.Message{
 		Header:  &mqtt.Header{Type: mqtt.CONNECT},
@@ -204,10 +225,10 @@ func (suite *MqttSuite) TestHandlerCanChangeMessageValue() {
 // simulatePublish asks the fixture script to publish a message to the topic and returns the
 // retained payload of that topic.
 func (suite *MqttSuite) simulatePublish(topic, message string, conditions ...try.ResponseCondition) []byte {
-	waitForScript(suite.T(), "http://localhost:18095")
+	waitForScript(suite.T(), suite.simUrl())
 
 	body := `{"topic":"` + topic + `","message":` + message + `}`
-	try.Request(suite.T(), http.MethodPost, "http://localhost:18095/sim/mqtt",
+	try.Request(suite.T(), http.MethodPost, suite.simUrl()+"/sim/mqtt",
 		map[string]string{"Content-Type": "application/json"}, strings.NewReader(body), conditions...)
 
 	m := suite.cmd.App.Mqtt.Get("Sensor Service")
@@ -300,7 +321,7 @@ func (suite *MqttSuite) TestConnectWithEmptyClientIdAndCleanSession() {
 	time.Sleep(2 * time.Second)
 	t := suite.T()
 
-	c := mqtttest.NewClient("localhost:8883")
+	c := mqtttest.NewClient(suite.brokerAddr())
 	defer c.Close()
 
 	res, err := c.Send(&mqtt.Message{
@@ -333,7 +354,7 @@ func (suite *MqttSuite) TestConnectWithEmptyClientIdAndCleanSession() {
 func (suite *MqttSuite) TestConnectWithEmptyClientIdWithoutCleanSessionIsRejected() {
 	time.Sleep(2 * time.Second)
 
-	wire, ack := connectMqtt(suite.T(), 8883, 4, "", false, nil)
+	wire, ack := connectMqtt(suite.T(), suite.mqttPort, 4, "", false, nil)
 
 	require.False(suite.T(), ack.Closed, "expected a CONNACK")
 	require.Equal(suite.T(), byte(0x02), ack.ReasonCode)
@@ -346,7 +367,7 @@ func (suite *MqttSuite) TestConnectV5WithEmptyClientIdReturnsAssignedClientIdent
 	time.Sleep(2 * time.Second)
 	t := suite.T()
 
-	c := mqtttest.NewClient("localhost:8883")
+	c := mqtttest.NewClient(suite.brokerAddr())
 	defer c.Close()
 
 	res, err := c.Send(&mqtt.Message{
@@ -446,7 +467,7 @@ func (suite *MqttReloadSuite) TestRetainedMessageSurvivesFileReload() {
 	})
 
 	subscriber := suite.connect("reload-subscriber")
-	_, err = subscriber.Send(&mqtt.Message{
+	res, err = subscriber.Send(&mqtt.Message{
 		Header: &mqtt.Header{Type: mqtt.SUBSCRIBE},
 		Payload: &mqtt.SubscribeRequest{
 			MessageId: 2,
@@ -454,9 +475,11 @@ func (suite *MqttReloadSuite) TestRetainedMessageSurvivesFileReload() {
 		},
 	})
 	require.NoError(t, err)
+	require.IsType(t, &mqtt.SubscribeResponse{}, res.Payload, "SUBACK must come before the retained message")
 
 	msg, err := subscriber.Recv()
 	require.NoError(t, err, "retained message must be delivered to the new subscriber after reload")
+	require.IsType(t, &mqtt.PublishRequest{}, msg.Payload)
 	require.Equal(t, "online", string(msg.Payload.(*mqtt.PublishRequest).Data))
 }
 
@@ -473,7 +496,7 @@ const sensorBindings = "Sensor Bindings"
 
 func (suite *MqttBindingsSuite) SetupSuite() {
 	suite.mqttPort = try.GetFreePort()
-	dir := writeFixtures(suite.T(), "mqtt-bindings", []string{"asyncapi.yml", "invalid.yml"},
+	dir := writeFixtures(suite.T(), "mqtt-bindings",
 		map[string]int{"MQTT": suite.mqttPort})
 
 	cfg := static.NewConfig()
@@ -698,7 +721,6 @@ func (suite *MqttEnforcementSuite) SetupSuite() {
 	suite.httpPort, suite.brokerPort, suite.openPort, suite.plainPort =
 		try.GetFreePort(), try.GetFreePort(), try.GetFreePort(), try.GetFreePort()
 	dir := writeFixtures(t, "mqtt-enforcement",
-		[]string{"asyncapi.yml", "no-bindings.yml", "openapi.yml", "script.js"},
 		map[string]int{"HTTP": suite.httpPort, "MQTT": suite.brokerPort, "MQTT_OPEN": suite.openPort, "MQTT_PLAIN": suite.plainPort})
 
 	cfg := static.NewConfig()

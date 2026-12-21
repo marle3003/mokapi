@@ -13,12 +13,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type FakerContextSuite struct{ BaseSuite }
+type FakerContextSuite struct {
+	BaseSuite
+	baseUrl string
+}
 
 func (suite *FakerContextSuite) SetupSuite() {
+	port := try.GetFreePort()
+	suite.baseUrl = fmt.Sprintf("http://localhost:%d", port)
+	dir := writeFixtures(suite.T(), "faker-context", map[string]int{"HTTP": port})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./faker-context"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	suite.initCmd(cfg)
 }
 
@@ -62,7 +69,7 @@ func (suite *FakerContextSuite) waitForScriptNode(name string) {
 }
 
 func getJson(suite *FakerContextSuite, path string, headers map[string]string, assert func(t *testing.T, body string, v map[string]any)) {
-	try.GetRequest(suite.T(), "http://localhost:18100"+path, headers,
+	try.GetRequest(suite.T(), suite.baseUrl+path, headers,
 		try.HasStatusCode(http.StatusOK),
 		try.AssertBody(func(t *testing.T, body string) {
 			var v map[string]any

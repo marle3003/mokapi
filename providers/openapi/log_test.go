@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"mokapi/providers/openapi"
+	"mokapi/providers/openapi/openapitest"
 	"mokapi/runtime/events"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -123,4 +125,72 @@ func TestLog(t *testing.T) {
 			tc.test(t)
 		})
 	}
+}
+
+// openFeedLog opens a feed and returns it together with its HTTP log from the event store.
+func openFeedLog(t *testing.T) (*openapitest.Feed, *openapi.HttpLog) {
+	t.Helper()
+	sm := newStreamStoreManager(&index{}, 1000)
+	feed := openapitest.OpenFeed(t, sm)
+	logs := requestEvents(sm)
+	require.Len(t, logs, 1)
+	return feed, logs[0].Data.(*openapi.HttpLog)
+}
+
+func TestHttpLog_Snapshot(t *testing.T) {
+	t.Run("is not changed by events that are sent later", func(t *testing.T) {
+		feed, l := openFeedLog(t)
+		feed.Send("one")
+
+		snapshot := l.Snapshot()
+		feed.Send("two")
+
+		require.Equal(t, 1, snapshot.Response.EventCount)
+		require.Equal(t, 2, l.Snapshot().Response.EventCount)
+	})
+
+	t.Run("can be changed without changing the log", func(t *testing.T) {
+		feed, l := openFeedLog(t)
+		feed.Send("one")
+
+		snapshot := l.Snapshot()
+		snapshot.Response.EventCount = 0
+		snapshot.Response.Headers["X-Foo"] = "bar"
+
+		require.Equal(t, 1, l.Snapshot().Response.EventCount)
+		require.NotContains(t, l.Snapshot().Response.Headers, "X-Foo")
+	})
+}
+
+// A feed writes to its log after the log was published, readers must not race with it.
+func TestHttpLog_ReadWhileFeedWrites(t *testing.T) {
+	feed, l := openFeedLog(t)
+
+	// the feed keeps writing until the reader is done
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				feed.Send("item")
+			}
+		}
+	}()
+
+	seen := 0
+	for i := 0; i < 200; i++ {
+		snapshot := l.Snapshot()
+		require.GreaterOrEqual(t, snapshot.Response.EventCount, seen)
+		seen = snapshot.Response.EventCount
+		_, err := json.Marshal(snapshot)
+		require.NoError(t, err)
+		l.IndexFields()
+	}
+	close(stop)
+	wg.Wait()
 }

@@ -97,6 +97,25 @@ func (h *HttpRoute) Use(do goja.Value, vArgs goja.Value) goja.Value {
 	return newRouteObject(h)
 }
 
+// Send pushes item to the open feeds of path and returns how many received it.
+func (h *Http) Send(path string, item goja.Value) int {
+	return h.m.sendToFeeds(h.filter.Api, path, item)
+}
+
+// Send pushes item to the open feeds of the route and returns how many received it.
+func (h *HttpRoute) Send(item goja.Value) int {
+	return h.m.sendToFeeds(h.filter.Api, h.filter.Path, item)
+}
+
+func (m *Module) sendToFeeds(api, path string, item goja.Value) int {
+	// the item is exported here on the loop, the registry never gets a goja value
+	count, err := m.host.HttpFeedClient().Send(api, path, item.Export())
+	if err != nil {
+		panic(m.vm.NewGoError(err))
+	}
+	return count
+}
+
 type HttpObject struct {
 	http *Http
 	vm   *goja.Runtime
@@ -122,6 +141,8 @@ func (r *HttpObject) Get(key string) goja.Value {
 		return r.vm.ToValue(r.http.Operation)
 	case "api":
 		return r.vm.ToValue(r.http.Api)
+	case "send":
+		return r.vm.ToValue(r.http.Send)
 	}
 
 	method := strings.ToUpper(key)
@@ -134,7 +155,7 @@ func (r *HttpObject) Set(_ string, _ goja.Value) bool { return false }
 func (r *HttpObject) Has(_ string) bool               { return true }
 func (r *HttpObject) Delete(_ string) bool            { return false }
 func (r *HttpObject) Keys() []string {
-	return []string{"use", "api", "get", "post", "put", "patch", "delete", "head", "options"}
+	return []string{"use", "api", "send", "get", "post", "put", "patch", "delete", "head", "options"}
 }
 
 type RouteObject struct {
@@ -156,6 +177,8 @@ func (r *RouteObject) Get(key string) goja.Value {
 	switch key {
 	case "use":
 		return r.vm.ToValue(r.route.Use)
+	case "send":
+		return r.vm.ToValue(r.route.Send)
 	}
 
 	method := strings.ToUpper(key)
@@ -168,5 +191,5 @@ func (r *RouteObject) Set(_ string, _ goja.Value) bool { return false }
 func (r *RouteObject) Has(_ string) bool               { return true }
 func (r *RouteObject) Delete(_ string) bool            { return false }
 func (r *RouteObject) Keys() []string {
-	return []string{"use", "get", "post", "put", "patch", "delete", "head", "options"}
+	return []string{"use", "send", "get", "post", "put", "patch", "delete", "head", "options"}
 }

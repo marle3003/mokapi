@@ -226,7 +226,7 @@ function methodNames(filter: HttpRequestFilter): string[] {
 }
 
 function filledHeaders(headers: HeaderFilter[]): HeaderFilter[] {
-    return headers.filter(x => x.name !== '' && x.value !== '')
+    return headers.filter(x => x.name !== '' && !!x.value)
 }
 
 // Only rows with name and value match: the last row of the editor is always an empty one for the next header.

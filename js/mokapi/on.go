@@ -55,6 +55,7 @@ func getHandler(do goja.Value, args onArgs, vm *goja.Runtime, loop *eventloop.Ev
 		if err != nil {
 			return false, err
 		}
+		wasStreaming := isStreaming(ctx.Args)
 
 		var r goja.Value
 		var params []goja.Value
@@ -88,8 +89,19 @@ func getHandler(do goja.Value, args onArgs, vm *goja.Runtime, loop *eventloop.Ev
 			return false, err
 		}
 
-		return haveChanges(origin, newHashes), nil
+		// taking over the stream changes the response, even if no field is different
+		startedStream := !wasStreaming && isStreaming(ctx.Args)
+		return haveChanges(origin, newHashes) || startedStream, nil
 	}
+}
+
+func isStreaming(args []any) bool {
+	for _, arg := range args {
+		if res, ok := arg.(*common.HttpEventResponse); ok && res.Streaming {
+			return true
+		}
+	}
+	return false
 }
 
 // trackOnLoop calls the track function on the loop, because it is a goja function.
@@ -196,6 +208,8 @@ func ArgToJs(arg any, vm *goja.Runtime) goja.Value {
 					p.KeyNormalizer = http.CanonicalHeaderKey
 				case "rebuild":
 					return rebuild(vm, v)
+				case "stream":
+					return stream(vm, v)
 				case "stopPropagation":
 					return vm.ToValue(func() {
 						v.StopPropagation = true
@@ -269,4 +283,51 @@ func rebuild(vm *goja.Runtime, res *common.HttpEventResponse) goja.Value {
 		}
 		res.Rebuild(int(s), c)
 	})
+}
+
+// stream returns response.stream(): it commits status code and headers and returns an
+// HttpStream whose send() writes one item and flushes it.
+func stream(vm *goja.Runtime, res *common.HttpEventResponse) goja.Value {
+	return vm.ToValue(func(opts goja.Value) goja.Value {
+		if res.Stream == nil {
+			panic(vm.NewGoError(fmt.Errorf("response does not support streaming")))
+		}
+		s, err := res.Stream(streamOptions(vm, opts))
+		if err != nil {
+			panic(vm.NewGoError(err))
+		}
+		return newHttpStream(vm, s)
+	})
+}
+
+// streamOptions reads the optional options object of response.stream().
+func streamOptions(vm *goja.Runtime, v goja.Value) common.HttpStreamOptions {
+	if v == nil || goja.IsUndefined(v) || goja.IsNull(v) {
+		return common.HttpStreamOptions{}
+	}
+	obj, ok := v.(*goja.Object)
+	if !ok {
+		panic(vm.NewTypeError("stream options must be an object"))
+	}
+	keepOpen := obj.Get("keepOpen")
+	if keepOpen == nil || goja.IsUndefined(keepOpen) {
+		return common.HttpStreamOptions{}
+	}
+	b, ok := keepOpen.Export().(bool)
+	if !ok {
+		panic(vm.NewTypeError("keepOpen must be a boolean"))
+	}
+	return common.HttpStreamOptions{KeepOpen: b}
+}
+
+func newHttpStream(vm *goja.Runtime, s common.HttpStream) goja.Value {
+	obj := vm.NewObject()
+	_ = obj.Set("send", func(call goja.FunctionCall) goja.Value {
+		// the item is exported here on the loop, the stream never gets a goja value
+		if err := s.Send(call.Argument(0).Export()); err != nil {
+			panic(vm.NewGoError(err))
+		}
+		return goja.Undefined()
+	})
+	return obj
 }

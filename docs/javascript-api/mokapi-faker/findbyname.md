@@ -41,7 +41,7 @@ const root = findByName(ROOT_NAME)
 |------------|-----------------------------------|----------------------------------------------------------------------------------------------------|
 | name       | string                            | The unique name of the node.                                                                       |
 | attributes | string[]                          | Names matched against the request path or schema properties (e.g. `frequency`).                    |
-| weight     | number                            | How strongly this node indicates its parent's domain. See Domain [detection](#Domain%20detection). |
+| weight     | number                            | How strongly this node indicates its parent's domain. See [Domain detection](#domain-detection). |
 | children   | Array&lt;Node&gt;                 | The child nodes. Push or unshift objects here to add new nodes.                                    |
 | fake       | (r: [Request](#request)) => any   | Generates the value. Assign a new function to override the default behavior.                       |
 
@@ -79,7 +79,9 @@ A property that the nested object declares itself, meaning one that matches a fa
 is generated again instead of copying the parent's value. A `manager` object with its own
 `firstName` and `lastName` gets a new name. Properties it doesn't declare are inherited:
 the `email` in a nested `contact` object is built from the parent's `firstName` and
-`lastName`.
+`lastName`. This applies to array items defined with `items` or `contains`, not to items
+defined with `prefixItems`. An object in `prefixItems` that declares `firstName` gets the
+first name of its parent.
 
 The country of an address is stored in `context.values` under the key `$location` as an
 ISO 3166-1 alpha-2 code such as `'CH'`. Built-in nodes for `city`, `zip`, `street`, `country`

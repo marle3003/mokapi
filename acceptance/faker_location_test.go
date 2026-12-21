@@ -52,12 +52,19 @@ func countryCodeOfName(name string) (string, bool) {
 	return "", false
 }
 
-type FakerLocationSuite struct{ BaseSuite }
+type FakerLocationSuite struct {
+	BaseSuite
+	baseUrl string
+}
 
 func (suite *FakerLocationSuite) SetupSuite() {
+	port := try.GetFreePort()
+	suite.baseUrl = fmt.Sprintf("http://localhost:%d", port)
+	dir := writeFixtures(suite.T(), "faker-location", map[string]int{"HTTP": port})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./faker-location"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	suite.initCmd(cfg)
 }
 
@@ -65,7 +72,7 @@ func (suite *FakerLocationSuite) SetupSuite() {
 // customer belong to the same country.
 func (suite *FakerLocationSuite) TestCustomerAddressFitsOneCountry() {
 	for i := 0; i < 10; i++ {
-		try.GetRequest(suite.T(), "http://localhost:18112/customer", nil,
+		try.GetRequest(suite.T(), suite.baseUrl+"/customer", nil,
 			try.HasStatusCode(http.StatusOK),
 			try.AssertBody(func(t *testing.T, body string) {
 				var customer struct {
@@ -97,7 +104,7 @@ func (suite *FakerLocationSuite) TestCustomerAddressFitsOneCountry() {
 func (suite *FakerLocationSuite) TestBillingAndShippingAreEachConsistent() {
 	differ := false
 	for i := 0; i < 20; i++ {
-		try.GetRequest(suite.T(), "http://localhost:18112/order", nil,
+		try.GetRequest(suite.T(), suite.baseUrl+"/order", nil,
 			try.HasStatusCode(http.StatusOK),
 			try.AssertBody(func(t *testing.T, body string) {
 				type address struct {
@@ -125,7 +132,7 @@ func (suite *FakerLocationSuite) TestBillingAndShippingAreEachConsistent() {
 // TestSchemaConstraintsWinOverTheCountry verifies that enum, pattern and maxLength of a schema are respected by the location properties.
 func (suite *FakerLocationSuite) TestSchemaConstraintsWinOverTheCountry() {
 	for i := 0; i < 10; i++ {
-		try.GetRequest(suite.T(), "http://localhost:18112/constrained", nil,
+		try.GetRequest(suite.T(), suite.baseUrl+"/constrained", nil,
 			try.HasStatusCode(http.StatusOK),
 			try.AssertBody(func(t *testing.T, body string) {
 				var res map[string]string
@@ -142,7 +149,7 @@ func (suite *FakerLocationSuite) TestSchemaConstraintsWinOverTheCountry() {
 // code and not random letters.
 func (suite *FakerLocationSuite) TestStandaloneCountryCodeIsAnIsoCode() {
 	for i := 0; i < 10; i++ {
-		try.GetRequest(suite.T(), "http://localhost:18112/country-code", nil,
+		try.GetRequest(suite.T(), suite.baseUrl+"/country-code", nil,
 			try.HasStatusCode(http.StatusOK),
 			try.AssertBody(func(t *testing.T, body string) {
 				var res map[string]string

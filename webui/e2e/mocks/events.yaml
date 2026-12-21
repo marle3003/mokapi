@@ -17,6 +17,12 @@ components:
             schema:
               type: integer
               default: 25
+          - name: order
+            in: query
+            schema:
+              type: string
+              enum: [newest, oldest]
+              default: newest
         responses:
           "200":
             description: name of kafka cluster
@@ -110,7 +116,7 @@ components:
           items:
             type: string
             description: |
-              Format Name:ValueRegex. Without :, only checks that the header exists; :Regex matches against all headers. Repeat the parameter to combine filters with AND.
+              Format Name:Value. Without :, only checks that the header exists. The name is case-insensitive, the value must match exactly. Repeat the parameter to combine filters with AND.
             example: 'Content-Type:application/json'
         statusCode:
           type: string
@@ -123,12 +129,16 @@ components:
           items:
             type: string
             description: |
-              Format Name:ValueRegex. Without :, only checks that the header exists; :Regex matches against all headers. Repeat the parameter to combine filters with AND.
+              Format Name:Value. Without :, only checks that the header exists. The name is case-insensitive, the value must match exactly. Repeat the parameter to combine filters with AND.
             example: 'Content-Type:application/json'
         webhook:
           type: string
           enum: ['true', 'false']
           description: false leaves out webhook calls, so only incoming requests remain. true keeps only webhook calls.
+        stream:
+          type: string
+          enum: ['true', 'false']
+          description: true keeps only requests with a streamed response (text/event-stream, application/jsonl, application/x-ndjson, application/json-seq). false leaves them out.
         clientIP:
           type: string
           examples:

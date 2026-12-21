@@ -155,6 +155,42 @@ func TestSchema_ApplyRef(t *testing.T) {
 				require.Equal(t, float64(2), *s.Const)
 			},
 		},
+		{
+			name: "contentSchema used from ref",
+			input: `
+{
+	"$defs": {
+  		"foo": {
+			"type": "string",
+			"contentMediaType": "application/json",
+			"contentSchema": { "type": "object" }
+      	}
+	},
+  	"$ref": "#/$defs/foo"
+}`,
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "object", s.ContentSchema.Type.String())
+			},
+		},
+		{
+			name: "contentSchema not overwritten by ref",
+			input: `
+{
+	"$defs": {
+  		"foo": {
+			"type": "string",
+			"contentSchema": { "type": "object" }
+      	}
+	},
+	"contentSchema": { "type": "array" },
+  	"$ref": "#/$defs/foo"
+}`,
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "array", s.ContentSchema.Type.String())
+			},
+		},
 	}
 
 	t.Parallel()

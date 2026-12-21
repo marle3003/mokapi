@@ -1,13 +1,10 @@
 package acceptance
 
 import (
-	"bytes"
 	"fmt"
 	"mokapi/config/static"
 	"mokapi/ldap"
 	"mokapi/try"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -32,13 +29,7 @@ func (suite *LdapScriptingSuite) SetupSuite() {
 	suite.port = try.GetFreePort()
 
 	// the port is only known at runtime
-	dir := t.TempDir()
-	for _, file := range []string{"ldap.yml", "users.ldif", "script.js"} {
-		content, err := os.ReadFile(filepath.Join("ldap-scripting", file))
-		require.NoError(t, err)
-		content = bytes.ReplaceAll(content, []byte("__LDAP__"), []byte(fmt.Sprint(suite.port)))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, file), content, 0o600))
-	}
+	dir := writeFixtures(t, "ldap-scripting", map[string]int{"LDAP": suite.port})
 
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()

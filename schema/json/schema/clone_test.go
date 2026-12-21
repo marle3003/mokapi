@@ -88,6 +88,26 @@ func TestSchema_Clone(t *testing.T) {
 			},
 		},
 		{
+			name: "contentSchema",
+			test: func(t *testing.T) {
+				s := schematest.New("string",
+					schematest.WithContentMediaType("application/json"),
+					schematest.WithContentSchema(schematest.New("object",
+						schematest.WithProperty("id", schematest.New("integer")))),
+				)
+				s2 := s.Clone()
+
+				require.Equal(t, "object", s2.ContentSchema.Type.String())
+				require.NotSame(t, s.ContentSchema, s2.ContentSchema)
+
+				s2.ContentSchema.Type[0] = "changed"
+				s2.ContentSchema.Properties.Get("id").Type[0] = "changed"
+
+				require.Equal(t, "object", s.ContentSchema.Type.String())
+				require.Equal(t, "integer", s.ContentSchema.Properties.Get("id").Type.String())
+			},
+		},
+		{
 			name: "number",
 			test: func(t *testing.T) {
 				s := &schema.Schema{

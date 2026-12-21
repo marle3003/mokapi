@@ -302,6 +302,40 @@ export interface HttpRequest {
 }
 
 /**
+ * Writes the items of a streaming HTTP response one by one.
+ * Get it with {@link HttpResponse.stream}.
+ */
+export interface HttpStream {
+    /**
+     * Validates an item against the item schema of the OpenAPI response definition,
+     * encodes it for the content type, writes it and flushes it to the client.
+     *
+     * For `text/event-stream`, the item is an event object with the fields `event`,
+     * `data`, `id` and `retry`. A string `data` is written as is, one `data:` line per
+     * line of text, any other value as JSON. `application/jsonl` and `application/x-ndjson`
+     * write one JSON value per line, `application/json-seq` prefixes each value with a
+     * record separator (RFC 7464).
+     *
+     * @param value the item to send
+     * @throws Error if the item does not match the item schema (the item is not sent)
+     * @throws Error `client closed the stream` if the client disconnected or the stream is closed
+     */
+    send(value: any): void;
+}
+
+/**
+ * Options of {@link HttpResponse.stream}.
+ */
+export interface HttpStreamOptions {
+    /**
+     * Keeps the stream open after the handler returned, so it works as a notification feed.
+     * It ends when the client disconnects, when the route is removed from the specification
+     * or when Mokapi stops. Default is `false`.
+     */
+    keepOpen?: boolean;
+}
+
+/**
  * HttpResponse is an object used by HttpEventHandler that contains response-specific data such as HTTP headers.
  * https://mokapi.io/docs/javascript-api/mokapi/eventhandler/httpresponse
  */
@@ -342,6 +376,40 @@ export interface HttpResponse {
      * })
      */
     rebuild(statusCode?: number, contentType?: string): void;
+
+    /**
+     * Takes over the response as a stream and returns an HttpStream to send items one by one.
+     *
+     * Status code and headers are sent to the client right away, so set them before calling
+     * this method. Changes to `statusCode` or `headers` and calls to `rebuild()` afterwards
+     * are ignored with a warning. Calling `stream()` again returns the same stream.
+     * By default the stream ends when the handler returns or its Promise resolves.
+     * With `keepOpen`, it stays open until the client disconnects or the route is removed
+     * from the specification, and other handlers can push items to it with
+     * {@link HttpRouter.send}. Calling `stream({ keepOpen: true })` on an already started
+     * stream keeps it open, `keepOpen: false` never closes it again.
+     *
+     * Only available for streaming content types: `text/event-stream`, `application/jsonl`,
+     * `application/x-ndjson` and `application/json-seq`.
+     *
+     * @param opts Optional stream options.
+     * @throws TypeError if `opts` is not an object or `opts.keepOpen` is not a boolean
+     * @throws Error if the content type of the response does not support streaming
+     *
+     * @example
+     * import { app, delay } from 'mokapi'
+     * export default function() {
+     *   app.api('Chat API').http().post('/chat/completions', async (request, response) => {
+     *     const stream = response.stream()
+     *     for (const word of ['Hello', ' world']) {
+     *       stream.send({ event: 'chunk', data: { content: word } })
+     *       await delay(100)
+     *     }
+     *     stream.send({ data: '[DONE]' })
+     *   })
+     * }
+     */
+    stream(opts?: HttpStreamOptions): HttpStream;
 
     /**
      * A request-scoped key-value store for passing data between handlers
@@ -2208,6 +2276,37 @@ export interface HttpRouter {
     route(path: string): HttpRoute
 
     /**
+     * Sends an item to the open streams (see {@link HttpResponse.stream} with `keepOpen`)
+     * of the given path and returns how many streams received it.
+     *
+     * A path template of the OpenAPI specification, e.g. `/users/{userId}/events`, reaches
+     * all streams of that route. A concrete path, e.g. `/users/7/events`, reaches only the
+     * streams opened with that path. The path is relative to the server base path.
+     *
+     * The item is validated against the item schema and encoded for every stream first,
+     * so if it is invalid, no stream receives it. The call returns after the item is written
+     * to all streams and waits for slow clients. A stream whose client is gone is closed and
+     * not counted.
+     *
+     * Without `api()`, exactly one API must have a route for the path.
+     *
+     * @param path The path of the streams, e.g. `/users/{userId}/events`.
+     * @param item The item to send, see {@link HttpStream.send}.
+     * @returns The number of streams that received the item, `0` if none is open.
+     * @throws Error if no route matches the path, if the path matches routes of more than one API
+     *   or if the item does not match the item schema
+     *
+     * @example
+     * router.post('/users/{userId}/orders', (req, res) => {
+     *   const notified = router.send(`/users/${req.path.userId}/events`, {
+     *     event: 'order.created',
+     *     data: { orderId: 42 }
+     *   })
+     * })
+     */
+    send(path: string, item: any): number
+
+    /**
      * Registers a handler directly for the operation identified by the given
      * `operationId` as defined in the OpenAPI specification.
      *
@@ -2416,6 +2515,20 @@ export interface HttpRoute {
      *   })
      */
     use(handler: HttpEventHandler, opts?: HttpEventArgs): this
+
+    /**
+     * Sends an item to the open streams of this route and returns how many received it.
+     * Behaves like {@link HttpRouter.send} with the path of this route.
+     *
+     * @param item The item to send, see {@link HttpStream.send}.
+     * @returns The number of streams that received the item, `0` if none is open.
+     * @throws Error if no route matches the path, if the path matches routes of more than one API
+     *   or if the item does not match the item schema
+     *
+     * @example
+     * router.route('/users/{userId}/events').send({ event: 'ping' })
+     */
+    send(item: any): number
 
     /**
      * Registers a handler for `GET` requests on this route.

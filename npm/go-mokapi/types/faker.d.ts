@@ -13,6 +13,23 @@
 export function fake(schema: Schema | JSONSchema): any;
 
 /**
+ * Creates a fake based on the given schema asynchronously.
+ * https://mokapi.io/docs/javascript-api/mokapi-faker/fake
+ * @param schema schema - OpenAPI Schema object contains definition of a type
+ * @returns A promise resolving to the generated value.
+ * @example
+ * export default async function() {
+ *   const users = await fakeAsync({
+ *     type: 'array',
+ *     items: { type: 'object', properties: { firstname: { type: 'string' } } },
+ *     minItems: 1000
+ *   })
+ *   console.log(users.length)
+ * }
+ */
+export function fakeAsync(schema: Schema | JSONSchema): Promise<any>;
+
+/**
  * Retrieves a node from the faker tree by its name or path.
  *
  * A node can be referenced either by its simple name (e.g. `"name"`) or by a path
@@ -253,6 +270,27 @@ export interface JSONSchema {
      * The format keyword allows for basic semantic identification of certain kinds of string values that are commonly used.
      */
     format?: string;
+
+    // Content
+    /**
+     * The media type of the content of a string, e.g. application/json.
+     * Together with contentSchema, a JSON media type (application/json, text/json, a +json suffix)
+     * makes fake() return a JSON string.
+     */
+    contentMediaType?: string;
+
+    /**
+     * The encoding of the content of a string, e.g. base64.
+     * It is not used for generation. A string with contentEncoding gets no JSON from contentSchema.
+     */
+    contentEncoding?: string;
+
+    /**
+     * Describes the JSON inside a string with a JSON contentMediaType. fake() generates a value for
+     * this schema and returns it as a JSON string. It is used for generation only, a string is not
+     * validated against it. pattern, minLength and maxLength still apply to the JSON string.
+     */
+    contentSchema?: JSONSchema;
 
     // Arrays
     /**

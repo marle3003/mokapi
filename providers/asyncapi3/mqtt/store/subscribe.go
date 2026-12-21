@@ -15,16 +15,12 @@ func (s *Store) subscribe(rw mqtt.MessageWriter, subscribe *mqtt.SubscribeReques
 		MessageId: subscribe.MessageId,
 	}
 
+	var retained []*Message
 	for _, topic := range subscribe.Topics {
 		client.Subscribe(topic.Name, topic.QoS)
 		res.ReasonCodes = append(res.ReasonCodes, mqtt.SubscriptionReason(topic.QoS))
 
-		retained := s.getRetainedMessages(topic.Name)
-		go func() {
-			for _, msg := range retained {
-				client.publishRetained(msg)
-			}
-		}()
+		retained = append(retained, s.getRetainedMessages(topic.Name)...)
 	}
 
 	rw.Write(&mqtt.Message{
@@ -33,6 +29,14 @@ func (s *Store) subscribe(rw mqtt.MessageWriter, subscribe *mqtt.SubscribeReques
 		},
 		Payload: res,
 	})
+
+	// The SUBACK has to reach the client first: clients expect it as the answer to their
+	// SUBSCRIBE. The goroutine keeps deliver away from s.m, which the caller holds.
+	go func() {
+		for _, msg := range retained {
+			client.publishRetained(msg)
+		}
+	}()
 
 	reqLog := &SubscribeRequest{
 		MessageId: subscribe.MessageId,

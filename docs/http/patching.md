@@ -1,6 +1,6 @@
 ---
 title: Patching OpenAPI Specifications
-description: How Mokapi merges OpenAPI patch files, including boolean flags such as deprecated and security requirements on operation and global level.
+description: How Mokapi merges OpenAPI patch files, including boolean flags such as deprecated, parameters and security requirements on operation and global level.
 ---
 # Patching OpenAPI Specifications
 
@@ -13,7 +13,8 @@ have their own merge rules.
 
 A boolean flag that is missing in the patch file keeps its value from the base file. Only an explicit
 value in the patch changes it, so `false` overrides a `true` from the base. This applies to
-`deprecated`, `nullable`, `explode`, `allowReserved` and `requestBody.required`.
+`deprecated`, `nullable`, `explode`, `allowReserved`, `requestBody.required`, `x-shuffleItems` and the
+`xml` flags `wrapped` and `attribute`.
 
 ```yaml tab="Base Config"
 openapi: 3.0.3
@@ -44,6 +45,59 @@ paths:
     get:
       deprecated: false
 ```
+
+## Parameters
+
+OpenAPI identifies a parameter by `name` and `in`. A parameter in a patch file changes the parameter of
+the operation or path with the same `name` and `in`. If there is none, Mokapi adds the patch parameter.
+This also happens if the patch parameter has no `in`, so always set `in` in a patch.
+
+```yaml tab="Base Config"
+openapi: 3.0.3
+info:
+  title: Petstore
+paths:
+  /pets/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+```
+
+```yaml tab="Patch Config"
+openapi: 3.0.3
+info:
+  title: Petstore
+paths:
+  /pets/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          description: The ID of the pet
+```
+
+```yaml tab=Result
+openapi: 3.0.3
+info:
+  title: Petstore
+paths:
+  /pets/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          description: The ID of the pet
+          required: true
+          schema:
+            type: integer
+```
+
+With `in: query` in the patch, `GET /pets/{id}` would have two parameters: the path parameter `id`
+and a new query parameter `id`.
 
 ## Security
 

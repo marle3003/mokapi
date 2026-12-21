@@ -180,6 +180,7 @@ func response(bare bool) *openapi.Response {
 func mediaType(bare bool, contentType string, withExamples bool) *openapi.MediaType {
 	m := &openapi.MediaType{
 		Schema:      schemaWithAllKeywords(bare),
+		ItemSchema:  schemaWithAllKeywords(bare),
 		ContentType: ifFull(bare, media.ParseContentType(contentType)),
 		Encoding: map[string]*openapi.Encoding{
 			"file": {
@@ -196,6 +197,7 @@ func mediaType(bare bool, contentType string, withExamples bool) *openapi.MediaT
 	}
 	if withExamples {
 		m.Examples = openapi.Examples{"e": {Value: example()}}
+		m.ExamplesOrder = []string{"e"}
 	} else {
 		m.Example = &openapi.ExampleValue{Value: "foo"}
 	}
@@ -331,6 +333,7 @@ func schemaWithAllKeywords(bare bool) *schema.Schema {
 
 		ContentMediaType: text(bare, "application/json"),
 		ContentEncoding:  text(bare, "base64"),
+		ContentSchema:    nested(),
 
 		Xml:      &schema.Xml{Name: text(bare, "pet"), Prefix: text(bare, "p"), Namespace: text(bare, "https://xml.io"), Wrapped: pointer(bare, true), Attribute: pointer(bare, true)},
 		Nullable: pointer(bare, true),

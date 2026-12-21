@@ -359,6 +359,10 @@ func (sh *scriptHost) WebsocketClient() common.WebsocketClient {
 	return sh.engine.websocketClient
 }
 
+func (sh *scriptHost) HttpFeedClient() common.HttpFeedClient {
+	return sh.engine.httpFeedClient
+}
+
 func (sh *scriptHost) CanClose() bool {
 	if sh.script == nil {
 		return true
@@ -414,7 +418,7 @@ func (sh *scriptHost) pushWebhookEvent(l *openapi.HttpLog, api, webhook string) 
 		return
 	}
 
-	traits := events.NewTraits().WithNamespace("http").WithName(api).
+	traits := openapi.NewRequestTraits().WithName(api).
 		With("webhook", webhook).With("method", strings.ToUpper(l.Request.Method))
 	if err := sh.sm.Push(l, traits); err != nil {
 		log.Errorf("failed to log webhook event: %v", err)

@@ -39,6 +39,8 @@ declare interface HttpOperationInfo {
     tags: string[]
     status: string
     errors?: Error[]
+    // true if a response has a streaming media type (SSE, JSONL, JSON-seq)
+    streaming?: boolean
     metrics: {
         requests_total: number
         requests_errors_total: number
@@ -79,6 +81,8 @@ declare interface HttpEventData {
     // missing when a webhook receiver was unreachable or timed out
     response?: HttpEventResponse
     duration: number
+    // true while a feed (stream kept open by a script) is open, duration is 0 until it closes
+    open?: boolean
     deprecated: boolean
     actions: Action[]
     clientIP: string
@@ -127,6 +131,23 @@ declare interface HttpEventResponse {
     body?: string
     size: number
     headers: HttpHeader
+    // number of items sent by a streamed response (SSE, JSONL, JSON-seq), including the ones
+    // that are no longer kept; the items are events of their own, see HttpStreamEvent
+    eventCount?: number
+}
+
+// The data of a stream message event (traits type=stream-message and streamId=<request event id>)
+declare interface HttpStreamEvent {
+    // number of the message in its stream, starting at 1
+    index: number
+    // ms since the headers were sent
+    offset: number
+    event?: string
+    id?: string
+    retry?: string
+    data?: string
+    // data was cut at 1 MiB
+    truncated?: boolean
 }
 
 declare interface HttpHeader  {[name: string]: string}

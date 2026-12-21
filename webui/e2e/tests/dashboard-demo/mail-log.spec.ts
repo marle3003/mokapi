@@ -39,7 +39,7 @@ test.describe('Mail log in the demo dashboard', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(/message=/)
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
         await expect(log.panel.tabs).toHaveText(['Body', 'Attachments', 'Details'])
         await expect(log.panel.content.getByRole('heading', { level: 1 })).toHaveText('New Arrivals Just Landed!')
 

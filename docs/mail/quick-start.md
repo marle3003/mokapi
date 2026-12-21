@@ -4,8 +4,8 @@ description: Send and inspect fake emails locally using Mokapi as a mock SMTP se
 ---
 # SMTP Quick Start
 
-Quickly get up and running with Mokapi as a fake SMTP server for testing and development — no real emails are sent,
-and no risk of spamming real users.
+Run Mokapi as a fake SMTP server for testing and development. Mokapi keeps every mail it receives, so no real
+emails are sent and no real users get spammed.
 
 ## 1. Define a Mail Server Configuration
 
@@ -17,15 +17,12 @@ info:
   title: Mokapi's Mail Server
 servers:
   smtp:
-    host: localhost:25
+    host: localhost:2525
     protocol: smtp
 ```
 
-This configuration instructs Mokapi to start an SMTP server on port 25.
-
-``` box=tip
-You can use any available port if 25 requires elevated privileges on your OS, e.g., :2525.
-```
+This configuration instructs Mokapi to start an SMTP server on port 2525. Port 25 works as well, but most
+systems only allow it with elevated privileges.
 
 ## 2. Start Mokapi
 
@@ -41,26 +38,31 @@ Mokapi will start both:
 
 You can now send test emails and inspect them in real time through the web interface.
 
-## 3. Send a Test Email from Your App
+## 3. Send a Test Email
 
-```c#
-using System.Net.Mail;
+Any SMTP client can send to Mokapi. With curl, write the mail to a file `mail.txt`:
 
-string to = "alice@mokapi.io";
-string from = "bob@mokapi.io";
-string subject = "Using the new SMTP client.";
-string body = "Using Mokapi SMTP server, you can send an email message from any application very easily.";
-
-MailMessage message = new(from, to, subject, body);
-
-using SmtpClient client = new SmtpClient("127.0.0.1", 25);
-client.Send(message);
 ```
+From: bob@example.com
+To: alice@example.com
+Subject: Hello from curl
+
+Mokapi received this mail.
+```
+
+Send it to the SMTP server:
+
+```bash
+curl smtp://localhost:2525 --mail-from bob@example.com --mail-rcpt alice@example.com --upload-file mail.txt
+```
+
+In your app, point the SMTP client to host `localhost` and port `2525`.
 
 ## 4. View the Message in the Dashboard
 
-After sending the email, visit [http://localhost:8080](http://localhost:8080).
-You’ll see the received message under Mail → Messages, including its full content, headers, and metadata.
+Open [http://localhost:8080](http://localhost:8080) and click the mail service **Mokapi's Mail Server** in the
+Mail group of the sidebar. The **Mails** tab lists the mail. Click it to see its content and headers, see
+[Analyze your mocked Mail API in Dashboard](/docs/mail/dashboard.md).
 
 ## What's Next?
 
@@ -68,6 +70,3 @@ You’ll see the received message under Mail → Messages, including its full co
 - [Add recipient rules](/docs/mail/rules.md) to allow or deny specific domains
 - [Patch the config](/docs/configuration/patching.md) to test different scenarios
 - [Send, change and answer mails with scripts](/docs/mail/scripting.md)
-
-> Mokapi gives you full control over your mail simulation environment — ideal for CI pipelines, 
-> development, or demos.

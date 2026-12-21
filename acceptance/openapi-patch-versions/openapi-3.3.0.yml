@@ -3,7 +3,7 @@ info:
   title: OpenAPI 3.3.0
   version: 1.0.0
 servers:
-  - url: http://localhost:18123
+  - url: http://localhost:__PORT_3_3_0__
 paths:
   /hello:
     get:

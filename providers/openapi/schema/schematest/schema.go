@@ -429,6 +429,12 @@ func WithContentEncoding(value string) SchemaOptions {
 	}
 }
 
+func WithContentSchema(contentSchema *schema.Schema) SchemaOptions {
+	return func(s *schema.Schema) {
+		s.ContentSchema = contentSchema
+	}
+}
+
 func WithIf(condition *schema.Schema) SchemaOptions {
 	return func(s *schema.Schema) {
 		s.If = condition

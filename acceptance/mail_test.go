@@ -22,15 +22,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type MailSuite struct{ BaseSuite }
+type MailSuite struct {
+	BaseSuite
+	smtpsPort, smtpPort, imapsPort, imapsDynamicPort int
+}
 
 func (suite *MailSuite) SetupSuite() {
+	suite.smtpsPort, suite.smtpPort = try.GetFreePort(), try.GetFreePort()
+	suite.imapsPort, suite.imapsDynamicPort = try.GetFreePort(), try.GetFreePort()
+	dir := writeFixtures(suite.T(), "mail", map[string]int{
+		"SMTPS": suite.smtpsPort, "SMTP": suite.smtpPort,
+		"IMAPS": suite.imapsPort, "IMAPS_DYNAMIC": suite.imapsDynamicPort})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
 	wd, err := os.Getwd()
 	require.NoError(suite.T(), err)
 	cfg.ConfigFile = path.Join(wd, "mokapi.yaml")
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./mail"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	cfg.Certificates.Static = []static.Certificate{
 		{Cert: "./mail/mail.mokapi.local.pem"},
 	}
@@ -45,7 +54,7 @@ func (suite *MailSuite) TestSendMail() {
 
 	err := smtptest.SendMail("from@foo.bar",
 		"rcipient@foo.bar",
-		"smtps://localhost:8025",
+		fmt.Sprintf("smtps://localhost:%d", suite.smtpsPort),
 		smtptest.WithSubject("Test Mail"),
 		smtptest.WithBody("This is the body"),
 		smtptest.WithRootCa(ca),
@@ -91,7 +100,7 @@ func (suite *MailSuite) TestSendMail() {
 			m = m["data"].(map[string]any)
 
 			require.Len(t, m, 8)
-			require.Regexp(t, ".*:8025", m["server"])
+			require.Regexp(t, fmt.Sprintf(".*:%d", suite.smtpsPort), m["server"])
 			require.Equal(t, []any{map[string]any{"address": "from@foo.bar"}}, m["from"])
 			require.Equal(t, []any{map[string]any{"address": "rcipient@foo.bar"}}, m["to"])
 			require.NotContains(t, m, "attachments")
@@ -112,7 +121,7 @@ func (suite *MailSuite) TestSendMail() {
 
 	err = smtptest.SendMail("from@test.bar",
 		"rcipient@foo.bar",
-		"smtps://localhost:8025",
+		fmt.Sprintf("smtps://localhost:%d", suite.smtpsPort),
 		smtptest.WithSubject("Test Mail"),
 		smtptest.WithRootCa(ca),
 	)
@@ -143,7 +152,7 @@ func (suite *MailSuite) TestSendMail() {
 	//	},
 	//	Config: tlsConfig,
 	//}
-	//conn, err := tlsDialer.Dial("tcp", "localhost:8025")
+	//conn, err := tlsDialer.Dial("tcp", fmt.Sprintf("localhost:%d", suite.smtpsPort))
 	//require.NoError(suite.T(), err)
 	//c, err := smtp.NewClient(conn, "localhost")
 	//
@@ -181,7 +190,7 @@ func (suite *MailSuite) TestSearch() {
 func (suite *MailSuite) TestSendMail_OldFormat() {
 	err := smtptest.SendMail("from@foo.bar",
 		"rcipient@foo.bar",
-		"smtp://localhost:8030",
+		fmt.Sprintf("smtp://localhost:%d", suite.smtpPort),
 		smtptest.WithSubject("Test Mail"),
 	)
 	require.NoError(suite.T(), err)
@@ -192,7 +201,7 @@ func (suite *MailSuite) TestSendMail_Multipart() {
 
 	err := smtptest.SendMail("from@foo.bar",
 		"rcipient@foo.bar",
-		"smtp://localhost:8030",
+		fmt.Sprintf("smtp://localhost:%d", suite.smtpPort),
 		smtptest.WithSubject("Example multipart/mixed message"),
 		smtptest.WithContentType("multipart/mixed; boundary=\"simple-boundary\""),
 		smtptest.WithBody(`--simple-boundary
@@ -250,7 +259,7 @@ It can be any text data.
 			m := v.(map[string]any)
 			m = m["data"].(map[string]any)
 			assert.Len(t, m, 10)
-			assert.Regexp(t, ".*:8030", m["server"])
+			assert.Regexp(t, fmt.Sprintf(".*:%d", suite.smtpPort), m["server"])
 			assert.Equal(t, []any{map[string]any{"address": "from@foo.bar"}}, m["from"])
 			assert.Equal(t, []any{map[string]any{"address": "rcipient@foo.bar"}}, m["to"])
 			assert.Equal(t, []any{
@@ -280,7 +289,7 @@ func (suite *MailSuite) TestCustomServerCertificate() {
 	var conn net.Conn
 	var err error
 	for attempt := 1; attempt <= 10; attempt++ {
-		conn, err = net.Dial("tcp", "localhost:8993")
+		conn, err = net.Dial("tcp", fmt.Sprintf("localhost:%d", suite.imapsPort))
 		if err == nil {
 			break
 		}
@@ -309,7 +318,7 @@ func (suite *MailSuite) TestCustomServerCertificate() {
 }
 
 func (suite *MailSuite) TestDynamicServerCertificate() {
-	conn, err := net.Dial("tcp", "localhost:8994")
+	conn, err := net.Dial("tcp", fmt.Sprintf("localhost:%d", suite.imapsDynamicPort))
 	require.NoError(suite.T(), err)
 	defer func() { _ = conn.Close() }()
 

@@ -165,3 +165,80 @@ func TestConfig_NameTagsAreUniquePerStruct(t *testing.T) {
 	}
 	check(t, reflect.TypeOf(static.Config{}))
 }
+
+func TestEvent_StoreSizes(t *testing.T) {
+	testcases := []struct {
+		name       string
+		store      map[string]static.Store
+		size       int64
+		streamSize int64
+	}{
+		{
+			name:       "no entries gives built-in values",
+			store:      nil,
+			size:       100,
+			streamSize: 1000,
+		},
+		{
+			name:       "default applies to every API",
+			store:      map[string]static.Store{"default": {Size: 200, StreamSize: 2000}},
+			size:       200,
+			streamSize: 2000,
+		},
+		{
+			name: "API entry overrides default",
+			store: map[string]static.Store{
+				"default":  {Size: 200, StreamSize: 2000},
+				"Chat API": {Size: 250, StreamSize: 5000},
+			},
+			size:       250,
+			streamSize: 5000,
+		},
+		{
+			name: "partial API entry falls back per field to default",
+			store: map[string]static.Store{
+				"default":  {Size: 200, StreamSize: 2000},
+				"Chat API": {StreamSize: 5000},
+			},
+			size:       200,
+			streamSize: 5000,
+		},
+		{
+			name: "partial API entry falls back per field to built-in value",
+			store: map[string]static.Store{
+				"Chat API": {Size: 250},
+			},
+			size:       250,
+			streamSize: 1000,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := static.Event{Store: tc.store}
+			require.Equal(t, tc.size, e.SizeOf("Chat API"))
+			require.Equal(t, tc.streamSize, e.StreamSizeOf("Chat API"))
+		})
+	}
+}
+
+func TestNewConfig_EventStoreDefaults(t *testing.T) {
+	cfg := static.NewConfig()
+	require.Equal(t, static.Store{Size: 100, StreamSize: 1000}, cfg.Event.Store["default"])
+}
+
+func TestYaml_StreamSize(t *testing.T) {
+	var cfg *static.Config
+	err := yaml.Unmarshal([]byte(`
+event:
+  store:
+    default:
+      size: 100
+      streamSize: 1000
+    Chat API:
+      streamSize: 5000
+`), &cfg)
+	require.NoError(t, err)
+	require.Equal(t, static.Store{Size: 100, StreamSize: 1000}, cfg.Event.Store["default"])
+	require.Equal(t, static.Store{StreamSize: 5000}, cfg.Event.Store["Chat API"])
+}

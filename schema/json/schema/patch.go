@@ -137,6 +137,11 @@ func (s *Schema) patch(patch *Schema, copies schemaCopies, visited patchedPairs)
 	if len(patch.ContentEncoding) > 0 {
 		s.ContentEncoding = patch.ContentEncoding
 	}
+	if s.ContentSchema == nil {
+		s.ContentSchema = patch.ContentSchema.clone(copies)
+	} else {
+		s.ContentSchema.patch(patch.ContentSchema, copies, visited)
+	}
 
 	s.Definitions = patchSchemaMap(s.Definitions, patch.Definitions, copies, visited)
 	s.Defs = patchSchemaMap(s.Defs, patch.Defs, copies, visited)

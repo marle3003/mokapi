@@ -125,6 +125,6 @@ or use Mokapi’s [patching](/docs/configuration/patching.md) mechanism.
 ## Next Steps
 
 - [Quick Start Guide](/docs/kafka/quick-start.md): Run Mokapi and load your first AsyncAPI file.
-- [Mokapi CLI:](/docs/configuration/static/cli-usage.md): Command-line options and runtime configuration.
+- [Mokapi CLI](/docs/configuration/static/cli-usage.md): Command-line options and runtime configuration.
 - [Scripting Kafka with Mokapi](/docs/kafka/scripting.md): Produce, change and answer messages with a script.
 - [JavaScript API](/docs/javascript-api/overview.md): Write scripts to control mock behavior dynamically.

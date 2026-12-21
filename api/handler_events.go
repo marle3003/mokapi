@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"mokapi/media"
 	"mokapi/providers/openapi"
 	"mokapi/runtime/events"
 	"net/http"
@@ -37,6 +38,8 @@ type eventQuery struct {
 	http   map[string][]string
 	page   int
 	size   int
+	// oldestFirst reverses the default order, which is newest first
+	oldestFirst bool
 }
 
 const maxEventPageSize = 1000
@@ -64,6 +67,10 @@ func (h *handler) getEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if q.oldestFirst {
+		slices.Reverse(data)
+	}
+
 	result.Total = len(data)
 	start, end := paginate(q.page, q.size, len(data))
 
@@ -86,7 +93,16 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	writeJsonBody(w, e)
+	writeJsonBody(w, withSnapshot(e))
+}
+
+// withSnapshot replaces the HTTP log of the event by a snapshot of it, because an open feed
+// still writes to the stored log.
+func withSnapshot(e events.Event) events.Event {
+	if l, ok := e.Data.(*openapi.HttpLog); ok {
+		e.Data = l.Snapshot()
+	}
+	return e
 }
 
 func paginate(page int, size int, len int) (int, int) {
@@ -102,15 +118,13 @@ func filterEvents(data []events.Event, q eventQuery) ([]events.Event, error) {
 		return nil, err
 	}
 
-	// webhook calls are HTTP events with a webhook trait and without a path
-	withoutWebhooks := slices.Contains(q.http["webhook"], "false")
-	onlyWebhooks := slices.Contains(q.http["webhook"], "true")
-
 	for _, e := range data {
+		e = withSnapshot(e)
 		switch d := e.Data.(type) {
 		case *openapi.HttpLog:
+			// webhook calls are HTTP events with a webhook trait and without a path
 			isWebhook := e.Traits.Get("webhook") != ""
-			if (withoutWebhooks && isWebhook) || (onlyWebhooks && !isWebhook) {
+			if !includeFlag(q.http["webhook"], isWebhook) || !includeFlag(q.http["stream"], isStream(d)) {
 				continue
 			}
 			if filterHttp == nil || filterHttp(d) {
@@ -121,6 +135,47 @@ func filterEvents(data []events.Event, q eventQuery) ([]events.Event, error) {
 		}
 	}
 	return result, nil
+}
+
+// includeFlag applies a true/false query parameter to a property of an event: "true" keeps
+// events that have it, "false" keeps events that don't, without the parameter all are kept.
+func includeFlag(values []string, is bool) bool {
+	if is {
+		return !slices.Contains(values, "false")
+	}
+	return !slices.Contains(values, "true")
+}
+
+// isStream reports whether the response was sent as a sequence of items, e.g. server-sent events.
+// A call without response (a failed webhook call) is not a stream.
+func isStream(d *openapi.HttpLog) bool {
+	return d.Response != nil && media.ParseContentType(d.Response.Headers["Content-Type"]).IsStreaming()
+}
+
+// headerFilter is a parsed "name[:value]" filter. The name is compared
+// case-insensitively, the value exactly; without a value only the presence counts.
+type headerFilter struct {
+	name     string
+	value    string
+	hasValue bool
+}
+
+func parseHeaderFilters(values []string) []headerFilter {
+	filters := make([]headerFilter, 0, len(values))
+	for _, v := range values {
+		name, value, hasValue := strings.Cut(v, ":")
+		filters = append(filters, headerFilter{name: name, value: value, hasValue: hasValue})
+	}
+	return filters
+}
+
+// matches reports whether a header with the given name and value satisfies the filter.
+// A nil value is a header whose raw value was not recorded; it only matches a name-only filter.
+func (f headerFilter) matches(name string, value *string) bool {
+	if !strings.EqualFold(f.name, name) {
+		return false
+	}
+	return !f.hasValue || (value != nil && *value == f.value)
 }
 
 func matchHttpEvent(q eventQuery) (httpFilter, error) {
@@ -152,21 +207,14 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 				})
 			}
 		case "requestHeader":
-			return func(d *openapi.HttpLog) bool {
-				for _, val := range v {
-					kv := strings.SplitN(val, ":", 2)
+			headerFilters := parseHeaderFilters(v)
+			filters = append(filters, func(d *openapi.HttpLog) bool {
+				for _, hf := range headerFilters {
 					match := false
 					for _, p := range d.Request.Parameters {
-						if p.Type != string(openapi.ParameterHeader) {
-							continue
-						}
-						if p.Name == kv[0] {
-							if len(kv) > 1 {
-								if p.Raw != nil && kv[1] == *p.Raw {
-									match = true
-									break
-								}
-							}
+						if p.Type == string(openapi.ParameterHeader) && hf.matches(p.Name, p.Raw) {
+							match = true
+							break
 						}
 					}
 					if !match {
@@ -174,23 +222,27 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 					}
 				}
 				return true
-			}, nil
+			})
 		case "responseHeader":
-			return func(d *openapi.HttpLog) bool {
+			headerFilters := parseHeaderFilters(v)
+			filters = append(filters, func(d *openapi.HttpLog) bool {
 				if d.Response == nil {
 					return false
 				}
-				for _, val := range v {
-					kv := strings.SplitN(val, ":", 2)
-					hv, ok := d.Response.Headers[kv[0]]
-					if len(kv) == 1 && !ok {
-						return false
-					} else if kv[1] != hv {
+				for _, hf := range headerFilters {
+					match := false
+					for name, value := range d.Response.Headers {
+						if hf.matches(name, &value) {
+							match = true
+							break
+						}
+					}
+					if !match {
 						return false
 					}
 				}
 				return true
-			}, nil
+			})
 		case "statusCode":
 			var values []string
 			for _, val := range v {
@@ -242,7 +294,7 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 
 			}
 
-			return func(d *openapi.HttpLog) bool {
+			filters = append(filters, func(d *openapi.HttpLog) bool {
 				if d.Response == nil {
 					return false
 				}
@@ -252,7 +304,7 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 					}
 				}
 				return true
-			}, nil
+			})
 		case "clientIP":
 			var values []string
 			for _, val := range v {
@@ -277,8 +329,9 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 						return nil, fmt.Errorf("invalid prefix in '%s'", values[i])
 					}
 					checks = append(checks, func(d *openapi.HttpLog) bool {
-						ip := netip.MustParseAddr(d.ClientIP)
-						return not != prefix.Contains(ip)
+						// an event without a valid client IP (e.g. a webhook call) is in no prefix
+						ip, err := netip.ParseAddr(d.ClientIP)
+						return not != (err == nil && prefix.Contains(ip))
 					})
 				} else {
 					checks = append(checks, func(d *openapi.HttpLog) bool {
@@ -289,14 +342,14 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 
 			}
 
-			return func(d *openapi.HttpLog) bool {
+			filters = append(filters, func(d *openapi.HttpLog) bool {
 				for _, check := range checks {
 					if !check(d) {
 						return false
 					}
 				}
 				return true
-			}, nil
+			})
 		}
 	}
 	if len(filters) == 0 {
@@ -334,6 +387,14 @@ func parseEventFilter(v url.Values) (eventQuery, error) {
 		if err != nil || q.size < 1 || q.size > maxEventPageSize {
 			return q, fmt.Errorf("invalid query parameter 'size'")
 		}
+	}
+
+	switch v.Get("order") {
+	case "", "newest":
+	case "oldest":
+		q.oldestFirst = true
+	default:
+		return q, fmt.Errorf("invalid query parameter 'order'")
 	}
 
 	q.http = deepObject(v, "http")

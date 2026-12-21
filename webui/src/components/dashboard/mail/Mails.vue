@@ -73,6 +73,7 @@ function eventData(event: ServiceEvent): SmtpEventData {
 
                 <loading v-if="isLoading && events.length === 0" />
                 <Paging v-if="result"
+                    item-label="mails"
                     :count="events.length"
                     :total="result.total"
                     v-model:current="paging.current"

@@ -174,7 +174,9 @@ export default async function () {
   });
 }
 
-export const events = [
+// event data differs per type (message, request), handlers read the fields of the type they filter for
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const events: { id: string, traits: Record<string, string>, time: string, data: any }[] = [
   {
     id: '9f8bd24d-1480-4d2d-a1b4-f022aeddeaf8',
     traits: {

@@ -43,6 +43,11 @@ export default function() {
 The handler must be `async` and must `await` the call. Without `await`, the handler returns immediately and
 nothing is delayed.
 
+## Pausing a stream
+
+In a handler that streams its response with [`response.stream()`](/docs/javascript-api/mokapi/eventhandler/httpresponse.md#streaming),
+`await delay()` sets the pause between two items, see [Streaming Responses](/docs/http/streaming-responses.md).
+
 ## Script reload
 
 If you change the script file while a delay is pending, Mokapi reloads the script right away. The request

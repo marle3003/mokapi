@@ -11,8 +11,10 @@ const (
 	SourceEnum     = "enum"
 	SourceConst    = "const"
 	SourceExamples = "examples"
-	SourceContext  = "context"
-	SourceNull     = "null"
+	// SourceContentSchema is a JSON string generated from contentSchema.
+	SourceContentSchema = "contentSchema"
+	SourceContext       = "context"
+	SourceNull          = "null"
 )
 
 const (

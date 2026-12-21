@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"maps"
 	"mokapi/config/dynamic"
 	"mokapi/config/static"
 	"mokapi/safe"
@@ -128,7 +129,8 @@ func (p *Provider) Start(ch chan dynamic.ConfigEvent, pool *safe.Pool) error {
 }
 
 func (p *Provider) checkFiles(ctx context.Context, ch chan<- dynamic.ConfigEvent) {
-	for f, hash := range p.files {
+	// readUrl locks p.m and may add files (Read), so iterate a snapshot
+	for f, hash := range p.snapshotFiles() {
 		u, _ := url.Parse(f)
 		c, changed, err := p.readUrl(u)
 		if err != nil {
@@ -150,6 +152,12 @@ func (p *Provider) checkFiles(ctx context.Context, ch chan<- dynamic.ConfigEvent
 			}
 		}
 	}
+}
+
+func (p *Provider) snapshotFiles() map[string]uint64 {
+	p.m.RLock()
+	defer p.m.RUnlock()
+	return maps.Clone(p.files)
 }
 
 func (p *Provider) readUrl(u *url.URL) (c *dynamic.Config, changed bool, err error) {

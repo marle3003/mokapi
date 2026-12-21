@@ -172,3 +172,47 @@ func TestContentType_Match(t *testing.T) {
 
 	}
 }
+
+func TestContentType_IsJson(t *testing.T) {
+	testcases := []struct {
+		contentType string
+		isJson      bool
+	}{
+		{contentType: "application/json", isJson: true},
+		{contentType: "application/json; charset=utf-8", isJson: true},
+		{contentType: "application/vnd.api+json", isJson: true},
+		{contentType: "text/json", isJson: true},
+		{contentType: "text/plain", isJson: false},
+		{contentType: "application/xml", isJson: false},
+		{contentType: "", isJson: false},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.contentType, func(t *testing.T) {
+			require.Equal(t, tc.isJson, ParseContentType(tc.contentType).IsJson())
+		})
+	}
+}
+
+func TestContentType_IsStreaming(t *testing.T) {
+	testcases := []struct {
+		contentType string
+		streaming   bool
+	}{
+		{contentType: "text/event-stream", streaming: true},
+		{contentType: "text/event-stream; charset=utf-8", streaming: true},
+		{contentType: "application/jsonl", streaming: true},
+		{contentType: "application/x-ndjson", streaming: true},
+		{contentType: "application/json-seq", streaming: true},
+		{contentType: "application/json", streaming: false},
+		{contentType: "text/plain", streaming: false},
+		{contentType: "*/*", streaming: false},
+		{contentType: "", streaming: false},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.contentType, func(t *testing.T) {
+			require.Equal(t, tc.streaming, ParseContentType(tc.contentType).IsStreaming())
+		})
+	}
+}

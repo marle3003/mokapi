@@ -4,7 +4,7 @@ info:
   version: 1.0.0
 servers:
   broker:
-    host: localhost:19094
+    host: localhost:__KAFKA__
     protocol: kafka
 defaultContentType: application/json
 channels:

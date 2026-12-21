@@ -32,3 +32,16 @@ func TestTraits(t *testing.T) {
 		})
 	}
 }
+
+func TestTraits_Builders(t *testing.T) {
+	traits := events.NewTraits().
+		WithNamespace("http").
+		WithName("api").
+		WithType("request").
+		WithStreamId("s1")
+
+	require.Equal(t, "http", traits.GetNamespace())
+	require.Equal(t, "api", traits.GetName())
+	require.Equal(t, "request", traits.Get("type"))
+	require.Equal(t, "s1", traits.Get("streamId"))
+}

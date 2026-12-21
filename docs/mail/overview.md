@@ -82,8 +82,6 @@ If several files define the same mail configuration, Mokapi merges them. A serve
 a second file starts with that file and stops when you delete it. Servers with the same name in
 two files are merged into one, so give a server added by another file its own name.
 
-A folder named `inbox` in any letter case is treated as `INBOX`.
-
 ### Schema Reference
 
 #### Mail Object
@@ -232,7 +230,7 @@ folders:
 #### Folders Object
 
 The folders object is a map of folder names to Folder Objects. Folders may also contain nested folders, allowing
-deep hierarchical structures.
+deep hierarchical structures. A folder named `inbox` in any letter case is treated as `INBOX`.
 
 | Field Pattern | Type          | Description                                                          |
 |---------------|---------------|----------------------------------------------------------------------|

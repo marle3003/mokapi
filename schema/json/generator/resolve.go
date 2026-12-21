@@ -59,6 +59,10 @@ func (r *resolver) resolve(req *Request, fallback bool) (*faker, error) {
 	}
 
 	if s != nil {
+		if f, err := r.resolveContent(req); f != nil || err != nil {
+			return f, err
+		}
+
 		inferType := inferTypeFromKeywords(s)
 		switch {
 		case s.IsObject() && s.IsArray():

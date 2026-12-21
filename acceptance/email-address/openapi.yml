@@ -3,7 +3,7 @@ info:
   title: Email address
   version: 1.0.0
 servers:
-  - url: http://localhost:18093
+  - url: http://localhost:__HTTP__
 paths:
   /customer:
     get:

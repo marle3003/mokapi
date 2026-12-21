@@ -8,6 +8,8 @@ type store struct {
 	size   int
 	events []Event
 	traits Traits
+	// stream marks a store of stream messages, see StoreManager.SetStreamStore
+	stream bool
 	m      sync.RWMutex
 }
 
@@ -57,13 +59,36 @@ func (s *store) find(data EventData) (Event, bool) {
 	return Event{}, false
 }
 
-func (s *store) some(traits Traits) bool {
-	if len(traits) == 0 {
-		return true
+func (s *store) findById(id string) (Event, bool) {
+	s.m.RLock()
+	defer s.m.RUnlock()
+
+	for _, e := range s.events {
+		if e.Id == id {
+			return e, true
+		}
 	}
-	for key, value := range traits {
-		if s.traits.Has(key, value) {
-			return true
+	return Event{}, false
+}
+
+func (s *store) count() int {
+	s.m.RLock()
+	defer s.m.RUnlock()
+
+	return len(s.events)
+}
+
+// some reports whether the store can hold events for the query: none of its traits contradicts
+// the query and, for a stream store, the query names a stream.
+func (s *store) some(traits Traits) bool {
+	if s.stream {
+		if _, ok := traits[streamId]; !ok {
+			return false
+		}
+	}
+	for key, value := range s.traits {
+		if queried, ok := traits[key]; ok && queried != value {
+			return false
 		}
 	}
 	return true

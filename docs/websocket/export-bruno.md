@@ -28,7 +28,7 @@ GET /api/services/websocket/{name}/bruno.yaml?baseUrl=localhost
 Without `baseUrl`, Mokapi uses the host of the request. The API returns `404` if the service doesn't exist
 and `400` if `baseUrl` is not correctly URL-encoded.
 
-> The same menu contains **AsyncAPI specification**, which downloads the specification of the service as JSON or YAML.
+> The same menu contains **AsyncAPI specification**, which downloads the specification of the service as JSON or YAML, see [Export an AsyncAPI Specification](/docs/kafka/export-asyncapi.md).
 
 ## Import into Bruno
 

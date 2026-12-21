@@ -34,7 +34,7 @@ test.describe('Client request log in the demo dashboard', () => {
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(/request=/)
         await expect(log.panel.tabs).toHaveText(['Request', 'Response'])
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
     })
 
     test('an MQTT request opens in the panel with Request and Response', async ({ page }) => {
@@ -47,7 +47,7 @@ test.describe('Client request log in the demo dashboard', () => {
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(/request=/)
         await expect(log.panel.tabs.first()).toHaveText('Request')
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
     })
 
     test('a WebSocket connection request opens in the panel without sub tabs', async ({ page }) => {
@@ -61,7 +61,7 @@ test.describe('Client request log in the demo dashboard', () => {
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(/request=/)
         await expect(log.panel.tabs).toHaveCount(0)
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
     })
 
     test('Pause is not offered', async ({ page }) => {

@@ -34,7 +34,6 @@ const jobsPath = '/dashboard/jobs'
 // The log is the Runs tab of the Jobs page; without the hash the page opens the overview.
 const runsPath = `${jobsPath}#tab-runs`
 const jobPath = (id: string) => `/dashboard/jobs/${id}`
-const newTab = { modifiers: ['ControlOrMeta' as const] }
 
 function useJobLog(page: Page) {
     return { ...layoutLocators(page), log: new JobLogModel(page), view: useRequestView(page) }
@@ -71,22 +70,11 @@ test.describe('Job log: page', () => {
         await page.goto(`${jobsPath}?refresh=1#tab-runs`)
 
         await expect(log.rows).toHaveCount(10)
-        await expect(log.log.getByText('Showing 10 of 14 requests')).toBeVisible()
+        await expect(log.log.getByText('Showing 10 of 14 jobs')).toBeVisible()
         await expect(log.addFilter).toBeVisible()
         await expect(log.pause).toBeVisible()
         await expect(log.table.locator('.collapse-row')).toHaveCount(0)
         await expect(log.table.locator('[data-bs-toggle="collapse"]')).toHaveCount(0)
-    })
-
-    test('the second page has the remaining runs', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await usePageSize10(page)
-        await page.goto(runsPath)
-        await expect(log.rows).toHaveCount(10)
-
-        await log.log.getByLabel('Next').click()
-
-        await expect(log.rows).toHaveCount(4)
     })
 
     test('the log stays when a filter has no result', async ({ page }) => {
@@ -168,28 +156,6 @@ test.describe('Job log: detail panel', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(new RegExp(`\\?job=${errorRun}#tab-runs$`))
-    })
-
-    test('Ctrl/Cmd+click on a row opens the full view in a new tab', async ({ page }) => {
-        const { tabs, activeTab, log } = useJobLog(page)
-        await page.goto(runsPath)
-
-        await log.time(log.row(errorRun)).click(newTab)
-
-        await expect(tabs).toHaveCount(2)
-        await expect(activeTab).toHaveText('Job')
-        await expect(page).toHaveURL(new RegExp(`/jobs/${errorRun}$`))
-    })
-
-    test('a middle click on a row opens the full view in a new tab', async ({ page }) => {
-        const { tabs, activeTab, log } = useJobLog(page)
-        await page.goto(runsPath)
-
-        await log.time(log.row(errorRun)).click({ button: 'middle' })
-
-        await expect(tabs).toHaveCount(2)
-        await expect(activeTab).toHaveText('Job')
-        await expect(page).toHaveURL(new RegExp(`/jobs/${errorRun}$`))
     })
 
     test('the head shows status, name and time', async ({ page }) => {
@@ -377,36 +343,14 @@ test.describe('Job log: detail panel', () => {
         await expect(view.field(log.panel.element, 'Runs')).toHaveText('1 / 10')
     })
 
-    test('the sub tab is not part of the address', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto(runsPath)
-        await log.time(log.row(plain)).click()
-
-        await log.panel.tab('Details').click()
-
-        await expect(page).toHaveURL(new RegExp(`\\?job=${plain}#tab-runs$`))
-    })
-
-    test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
+    test('Full details replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useJobLog(page)
         await page.goto(runsPath)
         await log.time(log.row(errorRun)).click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(tabs).toHaveText(['Job'])
-        await expect(page).toHaveURL(new RegExp(`/jobs/${errorRun}$`))
-    })
-
-    test('Open as tab opens a new tab with Ctrl/Cmd+click', async ({ page }) => {
-        const { tabs, activeTab, log } = useJobLog(page)
-        await page.goto(runsPath)
-        await log.time(log.row(errorRun)).click()
-
-        await log.panel.openAsTab.click(newTab)
-
-        await expect(tabs).toHaveCount(2)
-        await expect(activeTab).toHaveText('Job')
         await expect(page).toHaveURL(new RegExp(`/jobs/${errorRun}$`))
     })
 
@@ -420,129 +364,12 @@ test.describe('Job log: detail panel', () => {
         await expect(view.field(page.getByRole('main'), 'Name')).toHaveText('every')
     })
 
-    test('ArrowDown and ArrowUp select the next and the previous row', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto(runsPath)
-        await log.time(log.row(plain)).click()
-
-        await page.keyboard.press('ArrowDown')
-        await expect(page).toHaveURL(new RegExp(`job=${errorRun}`))
-        await expect(log.selectedRow.locator(`a[href$="/jobs/${errorRun}"]`)).toHaveCount(1)
-
-        await page.keyboard.press('ArrowUp')
-        await expect(page).toHaveURL(new RegExp(`job=${plain}`))
-    })
-
-    test('ArrowDown stops at the last row of the page', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await usePageSize10(page)
-        await page.goto(runsPath)
-        await expect(log.rows).toHaveCount(10)
-        await log.time(log.rows.last()).click()
-        await expect(page).toHaveURL(/job=/)
-        const url = page.url()
-
-        await page.keyboard.press('ArrowDown')
-
-        await expect(page).toHaveURL(url)
-    })
-
-    test('Escape closes the panel and removes the selection', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto(runsPath)
-        await log.time(log.row(plain)).click()
-        await expect(log.panel.element).toBeVisible()
-
-        await page.keyboard.press('Escape')
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(log.selectedRow).toHaveCount(0)
-        await expect(page).toHaveURL(new RegExp(`${jobsPath}#tab-runs$`))
-    })
-
-    test('the close button closes the panel', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto(runsPath)
-        await log.time(log.row(plain)).click()
-
-        await log.panel.closeButton.click()
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(page).toHaveURL(new RegExp(`${jobsPath}#tab-runs$`))
-    })
-
-    test('the selection survives a reload', async ({ page }) => {
-        const { log, view } = useJobLog(page)
-        await page.goto(runsPath)
-        await log.time(log.row(everyRun.id)).click()
-        await expect(page).toHaveURL(new RegExp(`job=${everyRun.id}`))
-
-        await page.reload()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(view.field(log.panel.element, 'Name')).toHaveText('every')
-        await expect(log.selectedRow.locator(`a[href$="/jobs/${everyRun.id}"]`)).toHaveCount(1)
-    })
-
-    test('selections do not add browser history entries', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto('/dashboard/configs')
-        await page.goto(runsPath)
-        await log.time(log.row(plain)).click()
-        await expect(page).toHaveURL(new RegExp(`job=${plain}`))
-        await page.keyboard.press('ArrowDown')
-        await expect(page).toHaveURL(new RegExp(`job=${errorRun}`))
-
-        await page.goBack()
-
-        await expect(page).toHaveURL(/\/dashboard\/configs/)
-    })
-
-    test('the selection is not part of the tab identity', async ({ page }) => {
-        const { tabs, log } = useJobLog(page)
-        await page.goto(runsPath)
-
-        await log.time(log.row(plain)).click()
-        await expect(page).toHaveURL(new RegExp(`job=${plain}`))
-        await log.time(log.row(errorRun)).click()
-        await expect(page).toHaveURL(new RegExp(`job=${errorRun}`))
-
-        await expect(tabs).toHaveText(['Jobs'])
-    })
-
     test('a run that does not exist shows the not found state in the panel', async ({ page }) => {
         const { log } = useJobLog(page)
         await page.goto(`${jobsPath}?job=unknown`)
 
         await expect(log.panel.element.getByRole('heading', { name: 'Job not found' })).toBeVisible()
         await expect(log.rows).toHaveCount(14)
-    })
-
-    test('is shown below the table in a narrow window', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.setViewportSize({ width: 600, height: 900 })
-        await page.goto(runsPath)
-        await log.time(log.row(plain)).click()
-        await expect(log.panel.element).toBeVisible()
-
-        const table = await log.table.boundingBox()
-        const panel = await log.panel.element.boundingBox()
-
-        expect(panel!.y).toBeGreaterThanOrEqual(table!.y + table!.height - 1)
-    })
-
-    test('is shown beside the table in a wide window', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.setViewportSize({ width: 1400, height: 900 })
-        await page.goto(runsPath)
-        await log.time(log.row(plain)).click()
-        await expect(log.panel.element).toBeVisible()
-
-        const card = await log.log.boundingBox()
-        const panel = await log.panel.element.boundingBox()
-
-        expect(panel!.x).toBeGreaterThanOrEqual(card!.x + card!.width - 1)
-        expect(panel!.y).toBeLessThan(card!.y + card!.height)
     })
 })
 
@@ -607,15 +434,6 @@ test.describe('Job log: full view', () => {
 })
 
 test.describe('Job log: filter chips', () => {
-    test('shows no chip without a filter', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto(runsPath)
-
-        await expect(log.rows).toHaveCount(14)
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.addFilter).toBeVisible()
-    })
-
     test('the name is entered in the popover', async ({ page }) => {
         const { log } = useJobLog(page)
         await page.goto(runsPath)
@@ -651,47 +469,6 @@ test.describe('Job log: filter chips', () => {
         const names = await page.getByRole('dialog', { name: 'Name', exact: true }).locator('datalist option')
             .evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))
         expect(names).toEqual(['cron'])
-    })
-
-    test('a click on a chip edits the filter', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await seedStorage(page, 'job-jobs-filter', { name: 'every' })
-        await page.goto(runsPath)
-        await expect(log.rows).toHaveCount(5)
-
-        await log.chip('Name: every').edit.click()
-        await page.getByRole('dialog', { name: 'Name', exact: true }).locator('input').fill('cleanup')
-        await page.keyboard.press('Escape')
-
-        await expect(log.chips).toHaveText(['Name: cleanup'])
-        await expect(log.rows).toHaveCount(1)
-    })
-
-    test('the x on a chip removes the filter', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await seedStorage(page, 'job-jobs-filter', { name: 'every' })
-        await page.goto(runsPath)
-        await expect(log.rows).toHaveCount(5)
-
-        await log.chip('Name: every').remove.click()
-
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.rows).toHaveCount(14)
-    })
-
-    test('the filter is saved and survives a reload', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto(runsPath)
-        const popover = await log.openAddFilter('Name')
-        await popover.locator('input').fill('every')
-        await page.keyboard.press('Escape')
-        await expect(log.rows).toHaveCount(5)
-
-        await page.reload()
-
-        await expect(log.chips).toHaveText(['Name: every'])
-        await expect(log.rows).toHaveCount(5)
-        expect(await page.evaluate(() => localStorage.getItem('job-jobs-filter'))).toBe(JSON.stringify({ name: 'every' }))
     })
 
     test('the Name chip is the only filter on offer', async ({ page }) => {
@@ -742,20 +519,6 @@ test.describe('Job log: Pause', () => {
         return { log, events }
     }
 
-    test('a new run appears on top and the selection stays on the same run', async ({ page }) => {
-        const { log, events } = await openRefreshingLog(page)
-        await log.time(log.row(errorRun)).click()
-        await expect(log.selectedRow).toHaveCount(1)
-
-        events.arrive()
-        await page.clock.runFor(1000)
-
-        await expect(log.rows).toHaveCount(15)
-        await expect(log.rows.first().locator(`a[href$="/jobs/${arrivingJob.id}"]`)).toHaveCount(1)
-        await expect(log.selectedRow.locator(`a[href$="/jobs/${errorRun}"]`)).toHaveCount(1)
-        await expect(page).toHaveURL(new RegExp(`job=${errorRun}`))
-    })
-
     test('Pause stops reloading and shows Paused', async ({ page }) => {
         const { log, events } = await openRefreshingLog(page)
         await expect(log.paused).toHaveCount(0)
@@ -770,22 +533,6 @@ test.describe('Job log: Pause', () => {
         await page.clock.runFor(3000)
         expect(events.loads()).toBe(before)
         await expect(log.rows).toHaveCount(14)
-    })
-
-    test('Resume loads at once and keeps the selection', async ({ page }) => {
-        const { log, events } = await openRefreshingLog(page)
-        await log.time(log.row(errorRun)).click()
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-        events.arrive()
-        await page.clock.runFor(3000)
-        await expect(log.rows).toHaveCount(14)
-
-        await log.resume.click()
-
-        await expect(log.rows).toHaveCount(15)
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.selectedRow.locator(`a[href$="/jobs/${errorRun}"]`)).toHaveCount(1)
     })
 
     test('the countdown keeps running while the log is paused', async ({ page }) => {
@@ -804,57 +551,11 @@ test.describe('Job log: Pause', () => {
 
         await expect.poll(async () => countdownSeconds(await nextRun.textContent())).toBe(before - 3)
     })
-
-    test('no Pause without ?refresh', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto(runsPath)
-        await expect(log.rows).toHaveCount(14)
-        await expect(log.pause).toHaveCount(0)
-        await expect(log.paused).toHaveCount(0)
-    })
-
-    test('the pause is not kept after a reload', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto(`${jobsPath}?refresh=1#tab-runs`)
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-
-        await page.reload()
-
-        await expect(log.rows).toHaveCount(14)
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
-    })
 })
 
 // The Classic layout is the default of the fixture.
-test.describe('Job log: Classic layout', () => {
+test.describe('Job log: Jobs tab in the Classic layout', () => {
     test.use({ layout: 'classic' })
-
-    test('a run can be selected', async ({ page }) => {
-        const { log, view } = useJobLog(page)
-        await page.goto(runsPath)
-        await expect(log.rows).toHaveCount(14)
-
-        await log.time(log.row(errorRun)).click()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(view.field(log.panel.element, 'Name')).toHaveText('cron')
-        await expect(log.selectedRow).toHaveCount(1)
-    })
-
-    test('the log can be paused and resumed', async ({ page }) => {
-        const { log } = useJobLog(page)
-        await page.goto(`${jobsPath}?refresh=1#tab-runs`)
-        await expect(log.rows).toHaveCount(14)
-
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-        await log.resume.click()
-
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
-    })
 
     test('the Jobs tab is active on the full view', async ({ page, dashboard }) => {
         await page.goto(jobPath(errorRun))

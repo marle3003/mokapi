@@ -17,6 +17,7 @@ type WebsocketManager struct {
 	services map[string]*websocketService
 	emitter  common.EventEmitter
 	app      *runtime.App
+	pending  pendingFiles
 	m        sync.Mutex
 }
 
@@ -37,31 +38,50 @@ func (m *WebsocketManager) UpdateConfig(e dynamic.ConfigEvent) {
 	m.m.Lock()
 	defer m.m.Unlock()
 
+	if e.Event == dynamic.Delete {
+		m.pending.forget(e.Config)
+	}
 	cfg, mode := runtime.ShouldStartWebsocket(e.Config)
-	if cfg == nil || mode == runtime.WebsocketNone {
-		if cfg == nil || m.services == nil {
-			return
-		}
-		m.removeService(cfg.Info.Name)
+	if cfg == nil {
 		return
 	}
 
+	// A file that doesn't start a Websocket service on its own (e.g. a patch with only info) is
+	// merged into the service with the same title, see routeFile.
 	info := m.app.Websocket.Get(cfg.Info.Name)
-	if e.Event == dynamic.Delete {
-		if info == nil {
-			return
-		}
+	var files []*dynamic.Config
+	if info != nil {
+		_, files = info.Snapshot()
+	}
+	action := routeFile(e, mode != runtime.WebsocketNone, info != nil, files, isWebsocketStartable)
+	switch action {
+	case fileIgnore:
+		return
+	case fileRemember:
+		m.pending.remember(e.Config)
+		return
+	}
+
+	if action == fileRemove {
 		m.app.Websocket.Remove(e.Config)
-		if info.Config() == nil {
+		// Without a startable file the service stops, as when its only file is deleted.
+		if _, files = info.Snapshot(); !hasStartableFile(files, isWebsocketStartable) {
 			m.removeService(cfg.Info.Name)
 			return
 		}
 	} else {
+		isNewService := info == nil
 		var err error
 		info, err = m.app.Websocket.Add(e.Config, m.emitter)
 		if err != nil {
 			log.Errorf("add Websocket config %v failed: %v", e.Config.Info.Url, err)
 			return
+		}
+		if isNewService {
+			m.pending.replay(e.Config, isWebsocketStartable, func(f *dynamic.Config) error {
+				_, err := m.app.Websocket.Add(f, m.emitter)
+				return err
+			})
 		}
 	}
 
@@ -152,4 +172,9 @@ func (m *WebsocketManager) Stop() {
 	for _, c := range m.services {
 		c.close()
 	}
+}
+
+func isWebsocketStartable(c *dynamic.Config) bool {
+	cfg, mode := runtime.ShouldStartWebsocket(c)
+	return cfg != nil && mode != runtime.WebsocketNone
 }

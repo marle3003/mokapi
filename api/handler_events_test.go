@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"mokapi/api"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
@@ -12,6 +13,7 @@ import (
 	"mokapi/providers/asyncapi3/websocket"
 	"mokapi/providers/directory"
 	"mokapi/providers/openapi"
+	"mokapi/providers/openapi/openapitest"
 	"mokapi/runtime"
 	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
@@ -19,6 +21,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,6 +39,75 @@ func TestHandler_Events(t *testing.T) {
 		evts := sm.GetEvents(traits)
 		// events are LIFO
 		return evts[0]
+	}
+
+	// pushLog stores an HTTP log; a nil response stands for a failed webhook call
+	pushLog := func(t *testing.T, sm *events.StoreManager, traits events.Traits, l *openapi.HttpLog) {
+		sm.SetStore(5, traits)
+		require.NoError(t, sm.Push(l, traits))
+	}
+	respondWith := func(method, url, contentType string, open bool) *openapi.HttpLog {
+		return &openapi.HttpLog{
+			Request:  &openapi.HttpRequestLog{Method: method, Url: url},
+			Response: &openapi.HttpResponseLog{StatusCode: 200, Headers: map[string]string{"Content-Type": contentType}},
+			Open:     open,
+		}
+	}
+	// streamLogs pushes streams of each kind, a JSON response and a webhook call without response
+	streamLogs := func(t *testing.T, sm *events.StoreManager) {
+		traits := openapi.NewRequestTraits()
+		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/sse", "text/event-stream", false))
+		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/sse-charset", "text/event-stream; charset=utf-8", false))
+		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/feed", "text/event-stream", true))
+		pushLog(t, sm, traits, respondWith(http.MethodPost, "http://localhost/ndjson", "application/x-ndjson", false))
+		pushLog(t, sm, traits, respondWith(http.MethodGet, "http://localhost/json", "application/json", false))
+		hook := openapi.NewRequestTraits().With("webhook", "a")
+		pushLog(t, sm, hook, &openapi.HttpLog{
+			Request: &openapi.HttpRequestLog{Method: http.MethodPost, Url: "http://receiver/a"},
+			Error:   "connection refused",
+		})
+	}
+	// pushCalls stores one HTTP call per entry, so a test can tell which filter conditions were applied
+	pushCalls := func(t *testing.T, sm *events.StoreManager, calls ...*openapi.HttpLog) {
+		traits := openapi.NewRequestTraits()
+		for _, c := range calls {
+			pushLog(t, sm, traits, c)
+		}
+	}
+	call := func(method, url string, status int, clientIP string, headers map[string]string) *openapi.HttpLog {
+		return &openapi.HttpLog{
+			Request:  &openapi.HttpRequestLog{Method: method, Url: url},
+			Response: &openapi.HttpResponseLog{StatusCode: status, Headers: headers},
+			ClientIP: clientIP,
+		}
+	}
+	callWithRequestHeaders := func(url string, headers ...openapi.HttpParameter) *openapi.HttpLog {
+		return &openapi.HttpLog{
+			Request:  &openapi.HttpRequestLog{Method: http.MethodGet, Url: url, Parameters: headers},
+			Response: &openapi.HttpResponseLog{StatusCode: 200},
+		}
+	}
+	requestHeader := func(name, value string) openapi.HttpParameter {
+		return openapi.HttpParameter{Name: name, Type: "header", Raw: &value}
+	}
+	assertUrls := func(t *testing.T, h http.Handler, query string, expected ...string) {
+		try.Handler(t,
+			http.MethodGet,
+			"http://foo.api/api/events?traits[namespace]=http&"+query,
+			nil,
+			"",
+			h,
+			try.HasStatusCode(200),
+			try.AssertBody(func(t *testing.T, body string) {
+				var data api.EventPage
+				require.NoError(t, json.Unmarshal([]byte(body), &data))
+				var urls []string
+				for _, item := range data.Items {
+					urls = append(urls, item.Data.(map[string]any)["request"].(map[string]any)["url"].(string))
+				}
+				require.ElementsMatch(t, expected, urls)
+			}),
+		)
 	}
 
 	testcases := []struct {
@@ -63,7 +135,7 @@ func TestHandler_Events(t *testing.T) {
 				var ids []string
 				for i := 1; i <= 5; i++ {
 					r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("http://localhost/foo%v", i), nil)
-					evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
 					ids = append(ids, evt.Id)
 				}
 
@@ -93,6 +165,50 @@ func TestHandler_Events(t *testing.T) {
 						require.Contains(t, data.Items[1].Data, "response")
 					}),
 				)
+			},
+		},
+		{
+			name: "order applies to every query",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(5, events.NewTraits().WithNamespace("http"))
+				var ids []string
+				for i := 1; i <= 5; i++ {
+					r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("http://localhost/foo%v", i), nil)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
+					ids = append(ids, evt.Id)
+				}
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&order=oldest&page=2&size=2",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Equal(t, 5, data.Total)
+						require.Len(t, data.Items, 2)
+						require.Equal(t, ids[2], data.Items[0].Id)
+						require.Equal(t, ids[3], data.Items[1].Id)
+					}),
+				)
+			},
+		},
+		{
+			name: "invalid order",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				for _, order := range []string{"latest", "Oldest"} {
+					try.Handler(t,
+						http.MethodGet,
+						"http://foo.api/api/events?order="+order,
+						nil,
+						"",
+						h,
+						try.HasStatusCode(400),
+						try.HasBody(`{"message":"invalid query parameter 'order'"}`))
+				}
 			},
 		},
 		{
@@ -141,8 +257,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/foo", nil)
-				evt1 := newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				evt1 := newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 
 				try.Handler(t,
 					http.MethodGet,
@@ -158,7 +274,7 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 1)
 
 						require.Equal(t, evt1.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t,
 							data.Items[0].Data,
 							map[string]any{
@@ -178,8 +294,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/foo", nil)
-				evt1 := newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				evt1 := newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 
 				try.Handler(t,
 					http.MethodGet,
@@ -195,13 +311,13 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 2)
 
 						require.Equal(t, evt2.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t, data.Items[0].Data, map[string]any{
 							"request": map[string]any{"method": http.MethodPost},
 						})
 
 						require.Equal(t, evt1.Id, data.Items[1].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[1].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[1].Traits)
 						try.VerifySubset(t, data.Items[1].Data, map[string]any{
 							"request": map[string]any{"method": http.MethodGet},
 						})
@@ -216,8 +332,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/bar", nil)
-				newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 
 				try.Handler(t,
 					http.MethodGet,
@@ -233,7 +349,7 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 1)
 
 						require.Equal(t, evt2.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t, data.Items[0].Data, map[string]any{
 							"request": map[string]any{"url": "http://localhost/bar"},
 						})
@@ -248,8 +364,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/bar", nil)
-				newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 				log := evt2.Data.(*openapi.HttpLog)
 				log.Request.Parameters = append(log.Request.Parameters, openapi.HttpParameter{
 					Name:  "role",
@@ -272,10 +388,105 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 1)
 
 						require.Equal(t, evt2.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t, data.Items[0].Data, map[string]any{
 							"request": map[string]any{"url": "http://localhost/bar"},
 						})
+					}),
+				)
+			},
+		},
+		{
+			name: "filter http request header by name only",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(2, events.NewTraits().WithNamespace("http"))
+
+				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/without-header", nil)
+				r2 := httptest.NewRequest(http.MethodGet, "http://localhost/with-header", nil)
+				newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
+				log := evt2.Data.(*openapi.HttpLog)
+				log.Request.Parameters = append(log.Request.Parameters, openapi.HttpParameter{
+					Name: "X-Request-Id",
+					Type: "header",
+					Raw:  new("abc"),
+				})
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&http[requestHeader]=X-Request-Id",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Len(t, data.Items, 1)
+						require.Equal(t, evt2.Id, data.Items[0].Id)
+					}),
+				)
+			},
+		},
+		{
+			name: "filter http request header by name only matches parameter without raw value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(2, events.NewTraits().WithNamespace("http"))
+
+				r := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
+				evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
+				log := evt.Data.(*openapi.HttpLog)
+				log.Request.Parameters = append(log.Request.Parameters, openapi.HttpParameter{
+					Name: "X-Request-Id",
+					Type: "header",
+				})
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&http[requestHeader]=X-Request-Id",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Len(t, data.Items, 1)
+						require.Equal(t, evt.Id, data.Items[0].Id)
+					}),
+				)
+			},
+		},
+		{
+			name: "filter http request header by name only combined with name and value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(3, events.NewTraits().WithNamespace("http"))
+
+				newEvent := func(path string, headers ...openapi.HttpParameter) events.Event {
+					r := httptest.NewRequest(http.MethodGet, "http://localhost/"+path, nil)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
+					log := evt.Data.(*openapi.HttpLog)
+					log.Request.Parameters = append(log.Request.Parameters, headers...)
+					return evt
+				}
+				newEvent("only-id", openapi.HttpParameter{Name: "X-Request-Id", Type: "header", Raw: new("abc")})
+				newEvent("only-role", openapi.HttpParameter{Name: "role", Type: "header", Raw: new("admin")})
+				both := newEvent("both",
+					openapi.HttpParameter{Name: "X-Request-Id", Type: "header", Raw: new("abc")},
+					openapi.HttpParameter{Name: "role", Type: "header", Raw: new("admin")})
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&http[requestHeader]=X-Request-Id&http[requestHeader]=role:admin",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Len(t, data.Items, 1)
+						require.Equal(t, both.Id, data.Items[0].Id)
 					}),
 				)
 			},
@@ -309,7 +520,7 @@ func TestHandler_Events(t *testing.T) {
 
 				for _, d := range data {
 					r := httptest.NewRequest(d.method, d.url, nil)
-					evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
 					log := evt.Data.(*openapi.HttpLog)
 					log.Response.StatusCode = d.status
 				}
@@ -394,8 +605,8 @@ func TestHandler_Events(t *testing.T) {
 
 				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
 				r2 := httptest.NewRequest(http.MethodPost, "http://localhost/bar", nil)
-				newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
-				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				newHttpEvent(t, r1, openapi.NewRequestTraits(), sm)
+				evt2 := newHttpEvent(t, r2, openapi.NewRequestTraits(), sm)
 				log := evt2.Data.(*openapi.HttpLog)
 				log.Response.Headers = map[string]string{"role": "admin"}
 
@@ -413,7 +624,7 @@ func TestHandler_Events(t *testing.T) {
 						require.Len(t, data.Items, 1)
 
 						require.Equal(t, evt2.Id, data.Items[0].Id)
-						require.Equal(t, events.Traits{"namespace": "http"}, data.Items[0].Traits)
+						require.Equal(t, events.Traits{"namespace": "http", "type": "request"}, data.Items[0].Traits)
 						try.VerifySubset(t, data.Items[0].Data, map[string]any{
 							"request": map[string]any{"url": "http://localhost/bar"},
 						})
@@ -450,7 +661,7 @@ func TestHandler_Events(t *testing.T) {
 
 				for _, d := range data {
 					r := httptest.NewRequest(d.method, d.url, nil)
-					evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
 					log := evt.Data.(*openapi.HttpLog)
 					log.ClientIP = d.clientIP
 				}
@@ -603,6 +814,240 @@ func TestHandler_Events(t *testing.T) {
 						require.Equal(t, "http://localhost/pets", data.Items[0].Data.(map[string]any)["request"].(map[string]any)["url"])
 					}),
 				)
+			},
+		},
+		{
+			name: "filter http streams only",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "http[stream]=true",
+					"http://localhost/sse", "http://localhost/sse-charset", "http://localhost/feed", "http://localhost/ndjson")
+			},
+		},
+		{
+			name: "filter http without streams",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "http[stream]=false", "http://localhost/json", "http://receiver/a")
+			},
+		},
+		{
+			name: "http stream filter absent returns all",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "",
+					"http://localhost/sse", "http://localhost/sse-charset", "http://localhost/feed", "http://localhost/ndjson",
+					"http://localhost/json", "http://receiver/a")
+			},
+		},
+		{
+			name: "filter http streams combined with method",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "http[stream]=true&http[method]=POST", "http://localhost/ndjson")
+			},
+		},
+		{
+			name: "filter http streams combined with webhook",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				streamLogs(t, sm)
+				assertUrls(t, h, "http[stream]=true&http[webhook]=true")
+			},
+		},
+		{
+			// every filter must apply, not only the one the map iteration happens to return
+			name: "filter http method combined with status code",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/get-200", 200, "127.0.0.1", nil),
+					call(http.MethodPost, "http://localhost/post-200", 200, "127.0.0.1", nil),
+					call(http.MethodGet, "http://localhost/get-404", 404, "127.0.0.1", nil),
+				)
+				assertUrls(t, h, "http[method]=GET&http[statusCode]=200", "http://localhost/get-200")
+			},
+		},
+		{
+			name: "filter http status code combined with response header",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/both", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/status-only", 200, "127.0.0.1", map[string]string{"role": "user"}),
+					call(http.MethodGet, "http://localhost/header-only", 500, "127.0.0.1", map[string]string{"role": "admin"}),
+				)
+				assertUrls(t, h, "http[statusCode]=200&http[responseHeader]=role:admin", "http://localhost/both")
+			},
+		},
+		{
+			name: "filter http client IP combined with method",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/both", 200, "127.0.0.1", nil),
+					call(http.MethodPost, "http://localhost/ip-only", 200, "127.0.0.1", nil),
+					call(http.MethodGet, "http://localhost/method-only", 200, "192.0.2.1", nil),
+				)
+				assertUrls(t, h, "http[clientIP]=127.0.0.1&http[method]=GET", "http://localhost/both")
+			},
+		},
+		{
+			name: "filter http url combined with response header",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/pets", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/orders", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/pets/1", 200, "127.0.0.1", map[string]string{"role": "user"}),
+				)
+				assertUrls(t, h, "http[url]=pets&http[responseHeader]=role:admin", "http://localhost/pets")
+			},
+		},
+		{
+			name: "filter http response header by name only",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/with-header", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/without-header", 200, "127.0.0.1", map[string]string{"foo": "bar"}),
+				)
+				assertUrls(t, h, "http[responseHeader]=role", "http://localhost/with-header")
+			},
+		},
+		{
+			name: "filter http request header matches the exact value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					callWithRequestHeaders("http://localhost/admin", requestHeader("role", "admin")),
+					callWithRequestHeaders("http://localhost/user", requestHeader("role", "user")),
+				)
+				assertUrls(t, h, "http[requestHeader]=role:admin", "http://localhost/admin")
+			},
+		},
+		{
+			name: "filter http request header does not match part of the value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, callWithRequestHeaders("http://localhost/admin", requestHeader("role", "admin")))
+				assertUrls(t, h, "http[requestHeader]=role:adm")
+			},
+		},
+		{
+			name: "filter http request header treats regex characters literally",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					callWithRequestHeaders("http://localhost/abc", requestHeader("x", "abc")),
+					callWithRequestHeaders("http://localhost/dot", requestHeader("x", "a.c")),
+				)
+				assertUrls(t, h, "http[requestHeader]=x:a.c", "http://localhost/dot")
+			},
+		},
+		{
+			name: "filter http request header matches the name in a different case",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, callWithRequestHeaders("http://localhost/foo", requestHeader("Content-Type", "application/json")))
+				assertUrls(t, h, "http[requestHeader]=content-type:application/json", "http://localhost/foo")
+			},
+		},
+		{
+			name: "filter http request header does not match the value in a different case",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, callWithRequestHeaders("http://localhost/foo", requestHeader("Authorization", "bearer")))
+				assertUrls(t, h, "http[requestHeader]=Authorization:Bearer")
+			},
+		},
+		{
+			name: "filter http request header matches any repeated header",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					callWithRequestHeaders("http://localhost/repeated", requestHeader("Accept", "text/html"), requestHeader("Accept", "application/json")),
+					callWithRequestHeaders("http://localhost/other", requestHeader("Accept", "text/html")),
+				)
+				assertUrls(t, h, "http[requestHeader]=Accept:application/json", "http://localhost/repeated")
+			},
+		},
+		{
+			name: "filter http request header matches a name only with an empty value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					callWithRequestHeaders("http://localhost/empty", requestHeader("X-Empty", "")),
+					callWithRequestHeaders("http://localhost/without"),
+				)
+				assertUrls(t, h, "http[requestHeader]=X-Empty", "http://localhost/empty")
+			},
+		},
+		{
+			name: "filter http response header matches the exact value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/admin", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/user", 200, "127.0.0.1", map[string]string{"role": "user"}),
+				)
+				assertUrls(t, h, "http[responseHeader]=role:admin", "http://localhost/admin")
+			},
+		},
+		{
+			name: "filter http response header does not match part of the value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, call(http.MethodGet, "http://localhost/admin", 200, "127.0.0.1", map[string]string{"role": "admin"}))
+				assertUrls(t, h, "http[responseHeader]=role:adm")
+			},
+		},
+		{
+			name: "filter http response header treats regex characters literally",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/abc", 200, "127.0.0.1", map[string]string{"x": "abc"}),
+					call(http.MethodGet, "http://localhost/dot", 200, "127.0.0.1", map[string]string{"x": "a.c"}),
+				)
+				assertUrls(t, h, "http[responseHeader]=x:a.c", "http://localhost/dot")
+			},
+		},
+		{
+			name: "filter http response header matches the name in a different case",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, call(http.MethodGet, "http://localhost/foo", 200, "127.0.0.1", map[string]string{"Content-Type": "application/json"}))
+				assertUrls(t, h, "http[responseHeader]=content-type:application/json", "http://localhost/foo")
+			},
+		},
+		{
+			name: "filter http response header does not match the value in a different case",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, call(http.MethodGet, "http://localhost/foo", 200, "127.0.0.1", map[string]string{"Authorization": "bearer"}))
+				assertUrls(t, h, "http[responseHeader]=Authorization:Bearer")
+			},
+		},
+		{
+			name: "filter http response header matches a name only with an empty value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/empty", 200, "127.0.0.1", map[string]string{"X-Empty": ""}),
+					call(http.MethodGet, "http://localhost/without", 200, "127.0.0.1", map[string]string{"foo": "bar"}),
+				)
+				assertUrls(t, h, "http[responseHeader]=X-Empty", "http://localhost/empty")
+			},
+		},
+		{
+			name: "filter http response header with a trailing colon does not match a missing header",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, call(http.MethodGet, "http://localhost/without", 200, "127.0.0.1", map[string]string{"foo": "bar"}))
+				assertUrls(t, h, "http[responseHeader]=X:")
+			},
+		},
+		{
+			name: "filter http client IP prefix skips calls without client IP",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/inside", 200, "10.0.0.5", nil),
+					call(http.MethodGet, "http://localhost/outside", 200, "192.0.2.1", nil),
+					call(http.MethodGet, "http://localhost/no-ip", 200, "", nil),
+				)
+				assertUrls(t, h, "http[clientIP]=10.0.0.0/24", "http://localhost/inside")
+			},
+		},
+		{
+			name: "filter http client IP negated prefix keeps calls without client IP",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/inside", 200, "10.0.0.5", nil),
+					call(http.MethodGet, "http://localhost/outside", 200, "192.0.2.1", nil),
+					call(http.MethodGet, "http://localhost/no-ip", 200, "", nil),
+				)
+				assertUrls(t, h, "http[clientIP]=!10.0.0.0/24", "http://localhost/outside", "http://localhost/no-ip")
 			},
 		},
 		{
@@ -789,7 +1234,7 @@ func TestHandler_Events(t *testing.T) {
 			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
 				sm.SetStore(2, events.NewTraits())
 
-				newHttpEvent(t, httptest.NewRequest("get", "http://localhost/foo", nil), events.NewTraits().WithNamespace("http"), sm)
+				newHttpEvent(t, httptest.NewRequest("get", "http://localhost/foo", nil), openapi.NewRequestTraits(), sm)
 				err := sm.Push(&kafka.KafkaMessageLog{
 					Topic:   "topic",
 					Key:     &kafka.LogValue{Value: "foo"},
@@ -984,4 +1429,234 @@ func TestHandler_KafkaEvents(t *testing.T) {
 			tc.fn(t, h, app.Events)
 		})
 	}
+}
+
+// A feed writes to its HTTP log after the log was published, the handler reads a snapshot.
+func TestHandler_Events_ReadWhileFeedWrites(t *testing.T) {
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	feed := openapitest.OpenFeed(t, app.Events)
+	h := api.New(app, static.Api{})
+
+	// the feed keeps writing until the reader is done
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				feed.Send("item")
+			}
+		}
+	}()
+
+	get := func(url string) *httptest.ResponseRecorder {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, url, nil))
+		return rr
+	}
+	for i := 0; i < 30; i++ {
+		rr := get("http://foo.api/api/events?namespace=http&statusCode=200&method=GET")
+		require.Equal(t, 200, rr.Code)
+		var list struct{ Items []struct{ Id string } }
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &list))
+		require.Len(t, list.Items, 1)
+		require.Equal(t, 200, get("http://foo.api/api/events/"+list.Items[0].Id).Code)
+	}
+	close(stop)
+	wg.Wait()
+}
+
+// The messages of a stream are their own events. They are reachable through their stream id and
+// show up in no other query.
+func TestHandler_Events_StreamMessages(t *testing.T) {
+	type messageEvent struct {
+		Id     string        `json:"id"`
+		Traits events.Traits `json:"traits"`
+		Data   struct {
+			Index int    `json:"index"`
+			Data  string `json:"data"`
+		} `json:"data"`
+	}
+	type messagePage struct {
+		Items []messageEvent `json:"items"`
+		Page  int            `json:"page"`
+		Size  int            `json:"size"`
+		Total int            `json:"total"`
+	}
+
+	newApp := func(t *testing.T) (*runtime.App, http.Handler, string) {
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		app.Http.Add(dynamictest.NewConfig(openapitest.NewConfig("3.2",
+			openapitest.WithInfo("Chat API", "", ""),
+			openapitest.WithPath("/chat"),
+		), dynamictest.WithInfo(dynamictest.NewConfigInfo())))
+
+		request := openapi.NewRequestTraits().WithName("Chat API").With("path", "/chat").With("method", "GET")
+		l := &openapi.HttpLog{
+			Request:  &openapi.HttpRequestLog{Method: http.MethodGet, Url: "http://localhost/chat"},
+			Response: &openapi.HttpResponseLog{StatusCode: 200, Headers: map[string]string{"Content-Type": "text/event-stream"}, EventCount: 5},
+		}
+		evt, err := app.Events.PushEvent(l, request)
+		require.NoError(t, err)
+
+		message := maps.Clone(request).WithType(openapi.TypeStreamMessage).WithStreamId(evt.Id)
+		for i := 1; i <= 5; i++ {
+			require.NoError(t, app.Events.Push(&openapi.HttpStreamEvent{Index: i, Data: fmt.Sprintf("item %d", i)}, message))
+		}
+		return app, api.New(app, static.Api{}), evt.Id
+	}
+	get := func(t *testing.T, h http.Handler, query string, page any) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "http://foo.api/api/events?"+query, nil))
+		require.Equal(t, http.StatusOK, rr.Code)
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), page))
+	}
+	indexes := func(page messagePage) []int {
+		var result []int
+		for _, e := range page.Items {
+			result = append(result, e.Data.Index)
+		}
+		return result
+	}
+
+	t.Run("a stream id returns its messages newest first", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var page messagePage
+		get(t, h, "traits[namespace]=http&traits[type]=stream-message&traits[streamId]="+id, &page)
+
+		require.Equal(t, 5, page.Total)
+		require.Equal(t, []int{5, 4, 3, 2, 1}, indexes(page))
+		require.Equal(t, "item 5", page.Items[0].Data.Data)
+		require.Equal(t, id, page.Items[0].Traits.Get("streamId"))
+	})
+
+	t.Run("messages are paged", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var first, second messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&size=2&page=1", &first)
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&size=2&page=2", &second)
+
+		require.Equal(t, 5, first.Total)
+		require.Equal(t, []int{5, 4}, indexes(first))
+		require.Equal(t, 5, second.Total)
+		require.Equal(t, []int{3, 2}, indexes(second))
+	})
+
+	t.Run("oldest first", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var page messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=oldest", &page)
+
+		require.Equal(t, 5, page.Total)
+		require.Equal(t, []int{1, 2, 3, 4, 5}, indexes(page))
+	})
+
+	t.Run("oldest first pages from the start", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var first, second messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=oldest&size=2&page=1", &first)
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=oldest&size=2&page=2", &second)
+
+		require.Equal(t, 5, first.Total)
+		require.Equal(t, []int{1, 2}, indexes(first))
+		require.Equal(t, 5, second.Total)
+		require.Equal(t, []int{3, 4}, indexes(second))
+	})
+
+	t.Run("newest is the default", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var implicit, empty, newest messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id, &implicit)
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=", &empty)
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=newest", &newest)
+
+		require.Equal(t, []int{5, 4, 3, 2, 1}, indexes(implicit))
+		require.Equal(t, indexes(implicit), indexes(empty))
+		require.Equal(t, indexes(implicit), indexes(newest))
+	})
+
+	t.Run("another stream id returns no messages", func(t *testing.T) {
+		_, h, _ := newApp(t)
+
+		var page messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]=unknown", &page)
+
+		require.Equal(t, 0, page.Total)
+	})
+
+	t.Run("request queries never return messages", func(t *testing.T) {
+		queries := map[string]string{
+			"namespace":       "traits[namespace]=http",
+			"api":             "traits[namespace]=http&traits[name]=Chat%20API",
+			"path":            "traits[namespace]=http&traits[path]=/chat",
+			"type request":    "traits[namespace]=http&traits[type]=request",
+			"stream filter":   "traits[namespace]=http&http[stream]=true",
+			"method filter":   "traits[namespace]=http&http[method]=GET",
+			"without type":    "http[stream]=true",
+			"no trait filter": "",
+		}
+		for name, query := range queries {
+			t.Run(name, func(t *testing.T) {
+				_, h, id := newApp(t)
+
+				var page struct {
+					Items []struct {
+						Id     string        `json:"id"`
+						Traits events.Traits `json:"traits"`
+					} `json:"items"`
+				}
+				get(t, h, query, &page)
+
+				for _, e := range page.Items {
+					require.NotEqual(t, openapi.TypeStreamMessage, e.Traits.Get("type"), "event %s of stream %s", e.Id, id)
+				}
+			})
+		}
+	})
+
+	t.Run("the request event is found by traits and has the event count", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var page struct {
+			Items []struct {
+				Id   string `json:"id"`
+				Data struct {
+					Response struct {
+						EventCount int `json:"eventCount"`
+					} `json:"response"`
+				} `json:"data"`
+			} `json:"items"`
+			Total int `json:"total"`
+		}
+		get(t, h, "traits[namespace]=http&traits[type]=request&traits[path]=/chat", &page)
+
+		require.Equal(t, 1, page.Total)
+		require.Equal(t, id, page.Items[0].Id)
+		require.Equal(t, 5, page.Items[0].Data.Response.EventCount)
+	})
+
+	t.Run("a message is found by its id", func(t *testing.T) {
+		_, h, id := newApp(t)
+		var page messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&size=1", &page)
+
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "http://foo.api/api/events/"+page.Items[0].Id, nil))
+
+		require.Equal(t, http.StatusOK, rr.Code)
+		var evt messageEvent
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &evt))
+		require.Equal(t, 5, evt.Data.Index)
+		require.Equal(t, "item 5", evt.Data.Data)
+	})
 }

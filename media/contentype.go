@@ -88,6 +88,10 @@ func (c ContentType) IsXml() bool {
 	return c.Subtype == "xml" || c.Subtype == "rss+xml" || c.Subtype == "xhtml+xml" || c.Subtype == "atom+xml" || c.Subtype == "xslt+xml"
 }
 
+func (c ContentType) IsJson() bool {
+	return c.Subtype == "json" || strings.HasSuffix(c.Subtype, "+json")
+}
+
 func (c ContentType) IsDerivedFrom(contentType ContentType) bool {
 	if contentType.IsAny() {
 		return true
@@ -100,4 +104,14 @@ func (c ContentType) IsDerivedFrom(contentType ContentType) bool {
 
 func Equal(c1, c2 ContentType) bool {
 	return c1.raw == c2.raw
+}
+
+// IsStreaming reports whether the content type describes a body of sequential items
+// that is sent one by one: server-sent events and the JSON sequence formats.
+func (c ContentType) IsStreaming() bool {
+	switch c.Key() {
+	case "text/event-stream", "application/jsonl", "application/x-ndjson", "application/json-seq":
+		return true
+	}
+	return false
 }

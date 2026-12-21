@@ -3,6 +3,7 @@ package schema_test
 import (
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/providers/openapi/schema"
+	"mokapi/providers/openapi/schema/schematest"
 	jsonSchema "mokapi/schema/json/schema"
 	"testing"
 
@@ -78,6 +79,15 @@ func TestSchema_Clone(t *testing.T) {
 		require.True(t, *s.Deprecated)
 		require.True(t, s.Xml.IsWrapped())
 		require.True(t, s.Xml.IsAttribute())
+	})
+
+	t.Run("contentSchema is copied", func(t *testing.T) {
+		s := schematest.New("string", schematest.WithContentSchema(schematest.New("object")))
+
+		c := s.Clone()
+		c.ContentSchema.Type[0] = "changed"
+
+		require.Equal(t, jsonSchema.Types{"object"}, s.ContentSchema.Type)
 	})
 
 	t.Run("cyclic schema", func(t *testing.T) {

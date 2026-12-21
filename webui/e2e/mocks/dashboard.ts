@@ -10,7 +10,7 @@ import { sum, max } from './metrics'
 import { getInfo } from './helpers'
 import { jobs, jobList, config as jobConfig } from './jobs'
 import { tree as fakerTree, explain, fakeOfNode } from './faker'
-import { match, type Query } from '../../lib/events'
+import { match, pageOfEvents, type Query } from '../../lib/events'
 
 export default async function() {
     const apiBaseUrl = `http://localhost:8091/mokapi`
@@ -38,13 +38,10 @@ export default async function() {
             const page = req.query['page'] ? parseInt(req.query['page']) : 1
             const size = req.query['size'] ? parseInt(req.query['size']) : 25
 
-            const items = events.filter(x => match(x, query(req.query)))
-            res.data = {
-                items: items.slice((page - 1) * size, page * size),
-                page: page,
-                size: size,
-                total: items.length
-            }
+            const order = req.query['order'] === 'oldest' ? 'oldest' : 'newest'
+
+            const { items, total } = pageOfEvents(events.filter(x => match(x, query(req.query))), { page, size, order })
+            res.data = { items, page, size, total }
         })
         .operation('event', (req, res) => {
             const event = events.find(x => x.id === req.path['id'])
@@ -277,24 +274,32 @@ function query(q: Record<string, any>): Query {
             result.http.webhook = q.http.webhook === 'true'
         }
 
+        if (q.http.stream) {
+            result.http.stream = q.http.stream === 'true'
+        }
+
         if (q.http.method) {
             result.http.methods = q.http.method.split(',')
         }
         if (q.http.requestHeader) {
             result.http.requestHeaders = []
             for (const h of q.http.requestHeader) {
-                const kv = h.split(':', 2)
-                result.http.requestHeaders.push({ name: kv[0], value: kv.length == 1 ? '' : kv[1] })
+                result.http.requestHeaders.push(splitHeaderFilter(h))
             }
         }
         if (q.http.responseHeader) {
             result.http.responseHeaders = []
             for (const h of q.http.responseHeader) {
-                const kv = h.split(':', 2)
-                result.http.responseHeaders.push({ name: kv[0], value: kv.length == 1 ? '' : kv[1] })
+                result.http.responseHeaders.push(splitHeaderFilter(h))
             }
         }
     }
 
     return result
+}
+
+// splits at the first colon only, the value may contain more colons (like the Go API)
+function splitHeaderFilter(filter: string): { name: string, value: string } {
+    const colon = filter.indexOf(':')
+    return colon < 0 ? { name: filter, value: '' } : { name: filter.slice(0, colon), value: filter.slice(colon + 1) }
 }

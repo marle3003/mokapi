@@ -101,6 +101,7 @@ event:
     store:
         default:
             size: 100
+            streamSize: 1000
 certificates:
     static: []
 data-gen:

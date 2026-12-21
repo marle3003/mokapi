@@ -45,7 +45,7 @@ This approach ensures that you can update configurations without modifying the o
 When Mokapi applies the changes, it tries to match each element to an element
 in the existing configuration. If there is a match, Mokapi updates the existing element. If there is no match, Mokapi inserts a new element.
 
-If you delete or change a patch file while Mokapi is running, Mokapi removes only what that file added. The other files stay
+If you delete a patch file while Mokapi is running, Mokapi removes only what that file added. The other files stay
 in place, and a server that was defined only in the deleted file is stopped.
 
 A relative `$ref` in a patch file is resolved against the patch file's own location, not the base file's, so a
@@ -75,6 +75,9 @@ described on the page of each specification.
 AsyncAPI is used for Kafka and MQTT, so these rules apply to both. Mokapi merges servers, channels,
 operations and components by key, so a patch file can add operations as well. Values such as the
 `asyncapi` version, `id` and `defaultContentType` come from the first file.
+
+A patch file without a server, for example one that only changes `info.description`, must sort after the
+file that defines the server, such as `kafka.yaml` and `z-patch.yaml`. Mokapi ignores it otherwise.
 
 The `messages` list of an operation in a patch file replaces the existing list, and `messages: []` leaves the
 operation without messages. A patch without `messages` keeps the existing list.

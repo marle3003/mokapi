@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
+import { HttpRequestLogModel } from '../models/http'
 
 test.use({ layout: 'new' })
 
@@ -633,6 +634,20 @@ test.describe('Dashboard tabs: links inside a view', () => {
 
         await expect(page).toHaveURL(/#tab-paths/)
         await expect(tabs).toHaveText(['Swagger Petstore'])
+    })
+
+    test('the tab leads back to the sub tab it was left on', async ({ page }) => {
+        const { tabs } = layoutLocators(page)
+        const log = new HttpRequestLogModel(page)
+        await page.goto('/dashboard/http/services/Books%20API#tab-requests')
+        await expect(log.rows).toHaveCount(12)
+
+        await log.cell(log.rows.first(), 'Time').click({ button: 'middle' })
+        await expect(tabs).toHaveText(['Books API', 'HTTP Request'])
+        await tabs.first().getByRole('link').click()
+
+        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Books%20API#tab-requests$/)
+        await expect(page.getByRole('tab', { name: 'Requests' })).toHaveClass(/active/)
     })
 })
 

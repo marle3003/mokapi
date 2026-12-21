@@ -43,7 +43,7 @@ run your first WebSocket mock in seconds.
 ``` box=warning title="Avoid port 8080"
 Mokapi uses port `8080` by default for its dashboard, health checks, and MCP server. If your
 WebSocket server runs on the same port, these services will conflict. Choose a different port for
-your WebSocket server — `8765` is a common choice — or move Mokapi's built-in services to a
+your WebSocket server (`8765` is a common choice) or move Mokapi's built-in services to a
 different port using the following flags:
 
 | Service       | Flag                  | Default  |
@@ -78,19 +78,19 @@ Mokapi integrates with the existing WebSocket ecosystem and supports modern indu
 
 **Schema formats**: Built-in validation for JSON Schema.
 
-**WebSocket protocol**: Compatible with any standard WebSocket client — browsers, Node.js (`ws`),
-Python (`websockets`), and others — over the standard WebSocket protocol (RFC 6455).
+**WebSocket protocol**: Compatible with any standard WebSocket client such as browsers, Node.js (`ws`),
+Python (`websockets`) and others, over the standard WebSocket protocol (RFC 6455).
 
 ## Key Features of the Mokapi WebSocket Mock Server
 
 ### Automated Channel Provisioning
 
 Mokapi reads your AsyncAPI definition and automatically provisions the channels it describes.
-No manual setup required — channels are ready to connect to as soon as Mokapi starts.
+No manual setup required: channels are ready to connect to as soon as Mokapi starts.
 
 ### Channel Parameters
 
-Real-world WebSocket APIs often use dynamic paths to separate concerns — for example, a chat
+Real-world WebSocket APIs often use dynamic paths to separate concerns, for example a chat
 application where each room is a separate channel. Mokapi supports AsyncAPI channel parameters
 out of the box:
 
@@ -128,26 +128,25 @@ operations:
 
 ### Scripted Mock Behavior
 
-Use [Mokapi Scripts](/docs/javascript-api/overview.md) to implement dynamic server behavior — reply
+Use [Mokapi Scripts](/docs/javascript-api/overview.md) to implement dynamic server behavior: reply
 to a specific client, broadcast to a room, or build stateful mock logic entirely in JavaScript:
 
 ```javascript
-import { on } from 'mokapi'
+import { app } from 'mokapi'
 
 export default function() {
-  on('websocket', function(event) {
-    if (event.type === 'connect') {
-      // send a welcome message when a client connects
-      event.client.send({ userId: 'server', text: 'welcome!' })
-    }
-    if (event.type === 'message') {
-      // broadcast every message to all clients in the same channel
+  app.websocket().channel('/chat/{roomId}')
+    // send a welcome message when a client connects
+    .connect((event) => {
+      event.reply({ userId: 'server', text: 'welcome!' })
+    })
+    // broadcast every message to all clients in the same channel
+    .message((event) => {
       event.broadcast({
         userId: event.message.userId,
         text: event.message.text
       })
-    }
-  })
+    })
 }
 ```
 
@@ -156,11 +155,13 @@ See [Scripting WebSocket with Mokapi](/docs/websocket/scripting.md) for task-ori
 
 ### Error and Edge Case Simulation
 
-Use scripts to simulate conditions that are difficult to reproduce with a real backend:
+Scripts help with conditions that are hard to reproduce with a real backend:
 
-- Inject latency before responding
-- Simulate a server that closes the connection unexpectedly
-- Build stateful behavior, for example a chat room that rejects messages from banned users
+- Slow servers: call [`sleep()`](/docs/javascript-api/mokapi/sleep.md) in a handler before it replies.
+- Invalid messages: Mokapi closes the connection with code `1003` when a client sends one, and a script
+  gets an error when it tries to send one. See [Invalid messages](/docs/websocket/scripting.md#invalid-messages).
+- Stateful behavior: keep variables in your script, for example a list of users to ignore in a
+  `message` handler. Handlers of one script share them.
 
 ## Message Flow
 

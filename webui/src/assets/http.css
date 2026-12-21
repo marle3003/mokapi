@@ -13,6 +13,9 @@
 .operation.head, .operation.trace {
     background-color: var(--color-yellow);
 }
+.operation.stream {
+    background-color: var(--color-grey);
+}
 [data-theme="light"] .status-code.default {
     color: #000;
 }

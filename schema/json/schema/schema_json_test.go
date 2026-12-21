@@ -270,6 +270,14 @@ func TestSchemaJson(t *testing.T) {
 			},
 		},
 		{
+			name: "contentSchema",
+			data: `{"contentMediaType": "application/json", "contentSchema": {"type": "object"} }`,
+			test: func(t *testing.T, s *schema.Schema, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "object", s.ContentSchema.Type.String())
+			},
+		},
+		{
 			name: "not false",
 			data: `{"not": false }`,
 			test: func(t *testing.T, s *schema.Schema, err error) {

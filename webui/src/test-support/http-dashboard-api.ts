@@ -48,6 +48,7 @@ const routes = viewlessRoutes([
   { path: '/http/services/:service/webhooks/:webhook/:method', name: 'httpWebhook' },
   { path: '/http/requests/:id', name: 'httpRequest' },
   { path: '/http/log/:service', name: 'httpServiceLog' },
+  { path: '/http/log/:service/streams', name: 'httpServiceStreams' },
   { path: '/config/:id', name: 'config' },
 ])
 

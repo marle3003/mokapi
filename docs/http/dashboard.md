@@ -15,13 +15,14 @@ API in a tab.
 
 The top card shows the name, version, description and contact of the API. If the specification
 has errors, a second card lists them. **Export** downloads the API as an OpenAPI specification or
-as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has up to five sub tabs:
+as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has up to six sub tabs:
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
 | Paths    | All paths with their operations, the time of the last request and the number of requests and errors |
 | Webhooks | The webhooks of the specification and the latest calls, see [Webhooks](#webhooks). Only shown if the specification defines webhooks. |
 | Requests | The log of the incoming requests for this API, see [Request log](#request-log)   |
+| Streaming | The streamed responses of this API, see [Streaming](#streaming). Only shown if an operation can stream. |
 | Servers  | The server URLs from the specification, where the API is available              |
 | Configs  | The files Mokapi loaded for this API, for example the specification and patches  |
 
@@ -88,7 +89,7 @@ shows the parameters, the request body and the responses of the operation, with 
 of this webhook and operation. The breadcrumb reads **Webhooks**, the name of the webhook and the
 method.
 
-Click a call to open its details next to the table, or **Open as tab** to show them in the full
+Click a call to open its details next to the table, or **Full details** to show them in the full
 view. They work like the [request details](#request-details), with these differences:
 
 - The card links the **Webhook** instead of an operation and the API.
@@ -107,6 +108,13 @@ Webhook calls appear in the **Webhooks** sub tab.
 The request log lists the requests Mokapi handled for your API, newest first, with method, URL,
 status code, time and duration. The log shows the requests that Mokapi still keeps in memory.
 It contains incoming requests only, webhook calls are listed in [Webhooks](#webhooks).
+
+A stream that is still open, for example a [notification feed](/docs/http/streaming-responses.md#notification-feeds),
+shows `open` instead of a duration. Its events appear in the details while the stream is open.
+
+Requests for a streamed response (`text/event-stream`, `application/jsonl`, `application/x-ndjson`
+or `application/json-seq`) get a `stream` badge next to the method. The
+[Streaming](#streaming) sub tab lists only these requests.
 
 You find the log in these places:
 
@@ -138,7 +146,7 @@ highlighted. The panel has three sub tabs:
 The card at the top links the matched operation (method and path template, for example
 `GET /pet/{petId}`, linking to the endpoint page) and the API.
 
-Click **Open as tab** to show the request in the full view. A click replaces the active tab,
+Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the URL link of a row
 opens a browser tab this way.
@@ -169,9 +177,9 @@ click the x of a chip to remove the filter. **+ Add filter** lists the filters t
 | API Name        | Only in the log of all APIs. Select one or more APIs.                       |
 | Method          | One or more HTTP methods                                                    |
 | URL             | A regular expression matched against the request URL                        |
-| Request Header  | Header name and value, both required. The value must match exactly.         |
+| Request Header  | Header name and value, both required, see below                             |
 | Status Code     | One or more status codes, see below                                         |
-| Response Header | Header name and value, both required. The value must match exactly.         |
+| Response Header | Header name and value, both required, see below                             |
 | Client IP       | One or more client addresses, see below                                     |
 
 The Status Code field accepts:
@@ -187,6 +195,11 @@ The Client IP field accepts a comma-separated list (`192.168.0.1,10.0.0.1`), a n
 (`!127.0.0.1`) and CIDR notation (`192.168.0.0/24`). The popover shows this help text next to
 the field.
 
+Header names are case-insensitive, so `content-type` finds `Content-Type`. The value must be the
+whole header value with the same case: `application/json` finds `Content-Type: application/json`,
+but `json` or `Application/JSON` finds nothing. If you add several headers, a request must match
+all of them.
+
 Mokapi saves the filters in the browser, separately for each API, path and method, and restores them
 after a reload.
 
@@ -197,6 +210,41 @@ after a reload.
 While [auto refresh](/docs/get-started/dashboard.md#auto-refresh) is on, click **Pause** to stop
 reloading the log, for example to read a request without new ones pushing it down the table.
 Click **Resume** to reload it at once.
+
+## Streaming
+
+If an operation of the API has a streaming media type in one of its responses
+(`text/event-stream`, `application/jsonl`, `application/x-ndjson` or `application/json-seq`), the API
+view gets a **Streaming** sub tab between **Requests** and **Servers**. **Recent Streams** lists the
+requests that Mokapi answered with a [streamed response](/docs/http/streaming-responses.md), newest
+first:
+
+| Column   | Content                                                                          |
+|----------|----------------------------------------------------------------------------------|
+| Method   | The HTTP method of the request                                                   |
+| URL      | The request URL, a link to the request page                                      |
+| Format   | `SSE`, `JSONL` or `JSON-seq`. `application/x-ndjson` is shown as `JSONL`.        |
+| Events   | The number of events Mokapi sent in the stream                                   |
+| Size     | All bytes Mokapi sent, including the part that is not logged                     |
+| Time     | When the request arrived                                                         |
+| Duration | The duration of the stream, or `open` while a [notification feed](/docs/http/streaming-responses.md#notification-feeds) is open |
+
+**Events** shows the full count, also for events that Mokapi no longer keeps. The request details list the
+events of the stream, newest first, in pages. If Mokapi dropped the oldest ones, the list shows a line like
+`1200 events sent, the oldest 1170 are no longer kept`. See
+[Keeping messages](/docs/http/streaming-responses.md#keeping-messages).
+
+A select above the table switches between **Newest first** (default) and **Oldest first**. The browser remembers the
+choice like the page size, and switching goes back to page 1.
+
+Filters, **Pause** and paging work like in the [request log](#request-log). Click a row to open the
+[request details](#request-details), which list the events of the stream.
+
+Click **Open as tab** to open the streams of this API in their own dashboard tab. The tab is
+labelled "`<service>` streams" and the breadcrumb reads **HTTP**, the name of the API and
+**Streaming**.
+
+<img src="/docs/http/dashboard-streaming.png" width="700" alt="The Streaming sub tab of the Petstore API with the Recent Streams table and the order feed" />
 
 ## Find and open endpoints
 

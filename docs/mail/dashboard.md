@@ -140,9 +140,9 @@ Mokapi keeps the mails in the mailbox store, which can be smaller than the log. 
 longer in the store, for example because it was deleted, the head and the Details sub tab still
 show what the event knows. The Body sub tab shows "Mail content is no longer available".
 
-Click **Open as tab** to show the mail in the full view. A click replaces the active tab,
+Click **Full details** to show the mail in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
-on an accepted row does the same without selecting the row. A rejected mail has no **Open as tab**
+on an accepted row does the same without selecting the row. A rejected mail has no **Full details**
 link. In the Classic view, only the link in a row opens a browser tab this way. The full view
 doesn't show the event handlers.
 

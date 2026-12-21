@@ -203,6 +203,29 @@ test.describe('HTTP request log: Requests sub tab', () => {
     })
 })
 
+test.describe('HTTP request log: paging', () => {
+    test('shows how many of all requests are on the page', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await usePageSize10(page)
+        await page.goto(serviceLog)
+
+        await expect(log.rows).toHaveCount(10)
+        await expect(log.log.getByText('Showing 10 of 12 requests')).toBeVisible()
+    })
+
+    test('the next page shows the remaining requests', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await usePageSize10(page)
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(10)
+
+        await log.log.getByLabel('Next').click()
+
+        await expect(log.rows).toHaveCount(2)
+        await expect(log.log.getByText('Showing 2 of 12 requests')).toBeVisible()
+    })
+})
+
 test.describe('HTTP request log: embedded logs keep the panel', () => {
     const views = {
         'endpoint view': '/dashboard/http/services/Books%20API/paths/books/get',
@@ -274,6 +297,34 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toContainText(await log.cell(row, 'Duration').innerText())
         await expect(log.panel.element).toContainText(await log.cell(row, 'Time').innerText())
     })
+
+    test('a feed that is still open shows open instead of a duration in the list and in the panel', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto('/dashboard/http/log/Chat%20API')
+
+        const openFeed = log.row('ff000004-0000-4000-8000-000000000004')
+        await expect(log.cell(openFeed, 'Duration')).toHaveText('open')
+        await expect(log.cell(log.row('ff000001-0000-4000-8000-000000000001'), 'Duration')).toHaveText('305 [ms]')
+
+        await log.cell(openFeed, 'Time').click()
+        await expect(log.panel.element).toContainText('open')
+    })
+
+    for (const theme of ['light', 'dark']) {
+        test(`a selected row stands out from the card in the ${theme} theme`, async ({ page }) => {
+            const { log } = useRequestLog(page)
+            await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
+            await page.goto(serviceLog)
+            await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+
+            await log.cell(log.row(id(11)), 'Time').click()
+
+            const background = (el: Element) => getComputedStyle(el).backgroundColor
+            const card = await log.log.locator('xpath=ancestor-or-self::*[contains(@class, "card")][1]').evaluate(background)
+            const selected = await log.selectedRow.locator('td').first().evaluate(background)
+            expect(selected).not.toBe(card)
+        })
+    }
 
     test('the info card links the operation and the API', async ({ page }) => {
         const { log } = useRequestLog(page)
@@ -365,7 +416,7 @@ test.describe('HTTP request log: detail panel', () => {
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
         // the breadcrumb above the card has the same links
@@ -450,23 +501,23 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
     })
 
-    test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
+    test('Full details replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useRequestLog(page)
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(tabs).toHaveText(['HTTP Request'])
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
     })
 
-    test('Open as tab opens a new tab with Ctrl/Cmd+click', async ({ page }) => {
+    test('Full details opens a new tab with Ctrl/Cmd+click', async ({ page }) => {
         const { tabs, activeTab, log } = useRequestLog(page)
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
-        await log.panel.openAsTab.click(newTab)
+        await log.panel.fullDetails.click(newTab)
 
         await expect(tabs).toHaveText(['Books API requests', 'HTTP Request'])
         await expect(activeTab).toHaveText('HTTP Request')
@@ -485,9 +536,17 @@ test.describe('HTTP request log: detail panel', () => {
         await page.keyboard.press('ArrowUp')
         await page.keyboard.press('ArrowUp')
         await expect(page).toHaveURL(new RegExp(`request=${id(12)}`))
+    })
+
+    test('ArrowUp stops at the first row', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(12)), 'Time').click()
 
         await page.keyboard.press('ArrowUp')
+
         await expect(page).toHaveURL(new RegExp(`request=${id(12)}`))
+        await expect(log.panel.element).toBeVisible()
     })
 
     test('ArrowDown stops at the last row of the page', async ({ page }) => {
@@ -617,7 +676,7 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toContainText('Mokapi keeps only the latest events and loses them when it restarts.')
         await expect(log.panel.element.getByRole('link', { name: 'Event store size' }))
             .toHaveAttribute('href', '/docs/configuration/static/mokapi#event-store-default-size')
-        await expect(log.panel.openAsTab).toHaveCount(0)
+        await expect(log.panel.fullDetails).toHaveCount(0)
         await expect(log.rows).toHaveCount(12)
     })
 
@@ -639,14 +698,14 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toHaveCount(0)
     })
 
-    test('Open as tab is shown again when an existing request is selected', async ({ page }) => {
+    test('Full details is shown again when an existing request is selected', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto(`${serviceLog}?request=00000000-0000-4000-8000-000000000000`)
-        await expect(log.panel.openAsTab).toHaveCount(0)
+        await expect(log.panel.fullDetails).toHaveCount(0)
 
         await log.cell(log.row(id(11)), 'Time').click()
 
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
     })
 
     test('is shown below the table in a narrow window', async ({ page }) => {
@@ -835,6 +894,14 @@ test.describe('HTTP request log: Pause', () => {
         await expect(page).toHaveURL(new RegExp(`request=${id(11)}`))
     })
 
+    test('the Pause button is on the right, as in the other logs', async ({ page }) => {
+        const { log } = await openRefreshingLog(page)
+
+        const card = await log.log.boundingBox()
+        const pause = await log.pause.boundingBox()
+        expect(pause!.x).toBeGreaterThan(card!.x + card!.width / 2)
+    })
+
     test('Pause stops reloading and shows Paused', async ({ page }) => {
         const { log, events } = await openRefreshingLog(page)
         await expect(log.paused).toHaveCount(0)
@@ -885,6 +952,52 @@ test.describe('HTTP request log: Pause', () => {
         await page.reload()
 
         await expect(log.rows).toHaveCount(12)
+        await expect(log.paused).toHaveCount(0)
+        await expect(log.pause).toBeVisible()
+    })
+})
+
+// The Classic layout is the default of the fixture, this file uses the new one.
+test.describe('HTTP request log: Classic layout', () => {
+    test.use({ layout: 'classic' })
+
+    test('a request can be selected', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(12)
+
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        await expect(log.panel.element).toBeVisible()
+        await expect(log.panel.element).toContainText('POST')
+        await expect(log.panel.element).toContainText('http://127.0.0.1:18080/books')
+        await expect(log.selectedRow).toHaveCount(1)
+    })
+
+    test('a filter can be added and removed', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        const popover = await log.openAddFilter('Status Code')
+        await popover.getByRole('textbox', { name: 'Status Code' }).fill('404')
+        await page.keyboard.press('Escape')
+        await expect(log.chips).toHaveText(['Status: 404'])
+        await expect(log.rows).toHaveCount(2)
+
+        await log.chip('Status: 404').remove.click()
+
+        await expect(log.chips).toHaveCount(0)
+        await expect(log.rows).toHaveCount(12)
+    })
+
+    test('the log can be paused and resumed', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(`${serviceLog}?refresh=1`)
+        await expect(log.rows).toHaveCount(12)
+
+        await log.pause.click()
+        await expect(log.paused).toBeVisible()
+        await log.resume.click()
+
         await expect(log.paused).toHaveCount(0)
         await expect(log.pause).toBeVisible()
     })

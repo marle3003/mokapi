@@ -34,6 +34,14 @@ export function loadKafkaDashboard() {
   return loadDashboard(() => import('./kafka-dashboard-api'))
 }
 
+export function loadMqttDashboard() {
+  return loadDashboard(() => import('./mqtt-dashboard-api'))
+}
+
+export function loadWebsocketDashboard() {
+  return loadDashboard(() => import('./websocket-dashboard-api'))
+}
+
 export function loadHttpDashboard() {
   return loadDashboard(() => import('./http-dashboard-api'))
 }

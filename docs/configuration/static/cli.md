@@ -135,6 +135,13 @@ Some flags use a name instead of an index, such as the event store. Here `foo` i
 --event-store-foo-size 250
 ```
 
+The same works for the number of stored HTTP stream messages per path:
+
+```bash
+--event-store 'foo={"streamSize": 2000}'
+--event-store-foo-stream-size 2000
+```
+
 ### List values
 
 For a list of structures, repeat the singular flag or pass several shorthand values to the plural flag.

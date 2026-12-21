@@ -34,7 +34,7 @@ test.describe('Job log in the demo dashboard', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(/job=/)
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
         await expect(log.panel.tabs).toHaveText(['Logs', 'Details'])
         await expect(log.panel.content).toContainText('producing message 1 took longer than expected')
         await expect(log.panel.content).toContainText('could not enrich message 1 with customer data')

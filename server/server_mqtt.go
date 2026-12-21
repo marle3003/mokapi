@@ -15,6 +15,7 @@ type MqttManager struct {
 	clusters map[string]*mqttCluster
 	emitter  common.EventEmitter
 	app      *runtime.App
+	pending  pendingFiles
 	m        sync.Mutex
 }
 
@@ -34,31 +35,50 @@ func (m *MqttManager) UpdateConfig(e dynamic.ConfigEvent) {
 	m.m.Lock()
 	defer m.m.Unlock()
 
+	if e.Event == dynamic.Delete {
+		m.pending.forget(e.Config)
+	}
 	cfg, mode := runtime.ShouldStartMqtt(e.Config)
-	if cfg == nil || mode == runtime.MqttNone {
-		if cfg == nil || m.clusters == nil {
-			return
-		}
-		m.removeCluster(cfg.Info.Name)
+	if cfg == nil {
 		return
 	}
 
+	// A file that doesn't start a MQTT service on its own (e.g. a patch with only info) is
+	// merged into the service with the same title, see routeFile.
 	info := m.app.Mqtt.Get(cfg.Info.Name)
-	if e.Event == dynamic.Delete {
-		if info == nil {
-			return
-		}
+	var files []*dynamic.Config
+	if info != nil {
+		_, files = info.Snapshot()
+	}
+	action := routeFile(e, mode != runtime.MqttNone, info != nil, files, isMqttStartable)
+	switch action {
+	case fileIgnore:
+		return
+	case fileRemember:
+		m.pending.remember(e.Config)
+		return
+	}
+
+	if action == fileRemove {
 		m.app.Mqtt.Remove(e.Config)
-		if info.Config() == nil {
+		// Without a startable file the service stops, as when its only file is deleted.
+		if _, files = info.Snapshot(); !hasStartableFile(files, isMqttStartable) {
 			m.removeCluster(cfg.Info.Name)
 			return
 		}
 	} else {
+		isNewService := info == nil
 		var err error
 		info, err = m.app.Mqtt.Add(e.Config, m.emitter)
 		if err != nil {
 			log.Errorf("add MQTT config %v failed: %v", e.Config.Info.Url, err)
 			return
+		}
+		if isNewService {
+			m.pending.replay(e.Config, isMqttStartable, func(f *dynamic.Config) error {
+				_, err := m.app.Mqtt.Add(f, m.emitter)
+				return err
+			})
 		}
 	}
 
@@ -145,4 +165,9 @@ func (m *MqttManager) Stop() {
 	for _, c := range m.clusters {
 		c.close()
 	}
+}
+
+func isMqttStartable(c *dynamic.Config) bool {
+	cfg, mode := runtime.ShouldStartMqtt(c)
+	return cfg != nil && mode != runtime.MqttNone
 }

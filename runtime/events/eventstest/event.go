@@ -26,10 +26,16 @@ type Handler struct {
 }
 
 func (h *Handler) Push(data events.EventData, traits events.Traits) error {
+	_, err := h.PushEvent(data, traits)
+	return err
+}
+
+func (h *Handler) PushEvent(data events.EventData, traits events.Traits) (events.Event, error) {
 	h.m.Lock()
 	defer h.m.Unlock()
-	h.Events = append(h.Events, events.Event{Data: data, Traits: traits})
-	return nil
+	evt := events.NewEvent(data, traits)
+	h.Events = append(h.Events, evt)
+	return evt, nil
 }
 
 func (h *Handler) Update(events.EventData) {}

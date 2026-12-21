@@ -1,16 +1,12 @@
 <script setup lang="ts">
-import { onUnmounted, computed, useTemplateRef, onMounted, reactive, watch, ref } from 'vue'
+import { onUnmounted, computed, useTemplateRef, onMounted, ref } from 'vue'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyHttp } from '@/composables/http'
 import { getRouteName } from '@/composables/dashboard'
 import { usePrettyText } from '@/composables/usePrettyText'
-import {
-    filterStorageKey, loadFilter, saveFilter, toEventQuery,
-    type FilterField, type HttpRequestFilter,
-} from '@/composables/http-request-filter'
-import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
-import { useEventLog } from '@/composables/use-event-log'
-import { useServiceList } from '@/composables/use-service-list'
+import { useHttpRequestLog } from '@/composables/use-http-request-log'
+import { filterStorageKey } from '@/composables/http-request-filter'
+import { isStreamResponse } from '../../../../lib/http-stream'
 import Paging from '../Paging.vue'
 import Loading from '@/components/Loading.vue'
 import LogPauseButton from '../log/LogPauseButton.vue'
@@ -23,41 +19,20 @@ const props = defineProps({
     method: { type: String, required: false}
 })
 
-const labels = ref<Label[]>([{ name: 'namespace', value: 'http' }])
-if (props.serviceName){
-    labels.value.push({ name: 'name', value: props.serviceName })
-    if (props.path){
-        labels.value.push({ name: 'path', value: props.path })
-    }
-    if (props.method) {
-        labels.value.push({ name: 'method', value: props.method })
-    }
-}
+const table = useTemplateRef<HTMLElement>('table')
+const {
+    filter, editingFilter, serviceNames,
+    paging, result, isLoading, events, paused, canPause, togglePause,
+    selectedId, select, onRowClick, onLinkClick,
+} = useHttpRequestLog(props, table, {
+    storageKey: filterStorageKey(props.serviceName, props.path, props.method),
+    http: { webhook: false },
+})
 
-const storageKey = filterStorageKey(props.serviceName, props.path, props.method)
-const filter = reactive<HttpRequestFilter>(loadFilter(storageKey))
-const filters = computed(() => toEventQuery(filter, { serviceName: props.serviceName }))
-const editingFilter = ref<FilterField>()
-
-const { paging, result, isLoading, events, paused, canPause, togglePause } = useEventLog(() => ({
-    labels: [...labels.value, ...(filters.value.labels ?? [])],
-    http: { ...filters.value, webhook: false },
-}))
-
-const { format, duration } = usePrettyDates()
+const { format, requestDuration } = usePrettyDates()
 const { formatStatusCode } = usePrettyHttp()
 const { adaptiveTruncate } = usePrettyText()
 
-const services = useServiceList('http', !props.serviceName)
-const serviceNames = computed(() => services.value.map(s => s.name))
-// the log of all APIs starts with the first one
-watch(services, list => {
-    if (filter.service.value.length === 0 && list.length > 0) {
-        filter.service.value = [list[0].name]
-    }
-}, { immediate: true })
-
-const table = useTemplateRef<HTMLElement>('table')
 const urlCell = useTemplateRef<HTMLElement>('urlCell');
 const dynamicLimit = ref(80);
 const updateLimit = () => {
@@ -77,8 +52,6 @@ onUnmounted(() => {
     observer.disconnect()
 })
 
-watch(filter, () => saveFilter(storageKey, filter))
-
 function eventData(event: ServiceEvent): HttpEventData{
     return <HttpEventData>event.data
 }
@@ -97,13 +70,6 @@ const hasDeprecatedRequests = computed(() => {
         }
     }
     return false    
-})
-
-const { selectedId, select, onRowClick, onLinkClick } = useLogSelection('request', {
-    ids: () => events.value.map(x => x.id),
-    popoverOpen: () => editingFilter.value !== undefined,
-    closePopover: () => { editingFilter.value = undefined },
-    onMoved: () => scrollSelectedRowIntoView(table.value),
 })
 </script>
 
@@ -139,6 +105,7 @@ const { selectedId, select, onRowClick, onLinkClick } = useLogSelection('request
                                     <span class="badge operation" :class="event.traits.method.toLowerCase()">
                                         {{ event.traits.method }}
                                     </span>
+                                    <span v-if="isStreamResponse(eventData(event))" class="badge operation stream ms-1">stream</span>
                                 </td>
                                 <td>
                                     <router-link custom :to="{ name: getRouteName('httpRequest').value, params: {id: event.id} }" v-slot="{ href }">
@@ -149,7 +116,7 @@ const { selectedId, select, onRowClick, onLinkClick } = useLogSelection('request
                                 </td>
                                 <td class="text-center">{{ statusText(eventData(event)) }}</td>
                                 <td class="text-center">{{ format(event.time) }}</td>
-                                <td class="text-center">{{ duration(eventData(event).duration) }}</td>
+                                <td class="text-center">{{ requestDuration(eventData(event)) }}</td>
                             </tr>
                         </tbody>
                     </table>

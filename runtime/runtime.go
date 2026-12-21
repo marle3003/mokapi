@@ -4,6 +4,7 @@ import (
 	"mokapi/config/dynamic"
 	"mokapi/config/static"
 	"mokapi/engine/common"
+	"mokapi/providers/openapi"
 	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
 	"mokapi/runtime/search"
@@ -46,7 +47,8 @@ func New(cfg *static.Config, reader dynamic.Reader) *App {
 	configureLogging(cfg)
 
 	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits())
-	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("http"))
+	em.SetStore(int(cfg.Event.SizeOf("default")), openapi.NewRequestTraits())
+	em.SetStreamStore(int(cfg.Event.StreamSizeOf("default")), openapi.NewStreamMessageTraits())
 	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("kafka"))
 	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("mqtt"))
 	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("websocket"))

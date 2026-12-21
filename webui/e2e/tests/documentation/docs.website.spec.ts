@@ -70,6 +70,9 @@ test.describe('docs on the website', () => {
 
         test('slash opens the search', async ({ page }) => {
             await expect(page.locator('.content h1')).toBeVisible()
+            // the prerendered h1 is visible before the app mounts, and the shortcut listener only
+            // exists after the mount (Header.vue registers it in onMounted)
+            await page.waitForFunction(() => '__vue_app__' in document.getElementById('app')!)
             await page.keyboard.press('/')
             await expect(page.getByRole('textbox', { name: 'Search' })).toBeFocused()
 

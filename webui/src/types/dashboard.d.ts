@@ -1,5 +1,6 @@
 import type { Response } from "@/composables/fetch"
 import type { Ref } from "vue"
+import type { EventOrder } from "../../lib/events"
 
 export interface Dashboard {
     getAppInfo(): AppInfoResponse
@@ -165,6 +166,7 @@ export interface EventQuery {
 
     page: number
     size: number
+    order?: EventOrder
 }
 
 export interface HttpEventFilter {
@@ -176,4 +178,6 @@ export interface HttpEventFilter {
     clientIP?: string
     // false leaves out webhook calls (incoming requests only), true keeps only webhook calls
     webhook?: boolean
+    // true keeps only streamed responses, false leaves them out
+    stream?: boolean
 }

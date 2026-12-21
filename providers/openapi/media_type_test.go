@@ -506,3 +506,179 @@ func TestConfig_Patch_MediaType(t *testing.T) {
 		})
 	}
 }
+
+func TestMediaType_ItemSchema_Unmarshal(t *testing.T) {
+	t.Run("json", func(t *testing.T) {
+		mt := &openapi.MediaType{}
+		err := json.Unmarshal([]byte(`{ "itemSchema": {"type": "string"} }`), &mt)
+		require.NoError(t, err)
+		require.Equal(t, "string", mt.ItemSchema.Type.String())
+		require.Nil(t, mt.Schema)
+	})
+	t.Run("yaml", func(t *testing.T) {
+		mt := &openapi.MediaType{}
+		err := yaml.Unmarshal([]byte("itemSchema:\n  type: string"), &mt)
+		require.NoError(t, err)
+		require.Equal(t, "string", mt.ItemSchema.Type.String())
+		require.Nil(t, mt.Schema)
+	})
+}
+
+func TestMediaType_ItemSchema_Parse(t *testing.T) {
+	reader := dynamictest.ReaderFunc(func(u *url.URL, _ any) (*dynamic.Config, error) {
+		return dynamictest.NewConfig(
+			schematest.New("object", schematest.WithProperty("id", schematest.New("integer"))),
+			dynamictest.WithInfo(dynamic.ConfigInfo{Url: u}),
+		), nil
+	})
+	config := openapitest.NewConfig("3.2",
+		openapitest.WithPath("/foo",
+			openapitest.WithOperation(http.MethodGet,
+				openapitest.WithResponse(http.StatusOK,
+					openapitest.WithContent("application/jsonl", openapitest.WithItemSchemaRef("item.yml")),
+				),
+			),
+		),
+	)
+	err := config.Parse(dynamictest.NewConfig(config, dynamictest.WithInfo(dynamic.ConfigInfo{Url: &url.URL{}})), reader)
+	require.NoError(t, err)
+
+	mt := config.Paths.Lookup("/foo").Value.Get.Responses.GetResponse(http.StatusOK).Content["application/jsonl"]
+	require.Equal(t, "object", mt.ItemSchema.Type.String())
+	require.NotNil(t, mt.ItemSchema.Properties.Get("id"))
+}
+
+func TestMediaType_StreamItemSchema(t *testing.T) {
+	testcases := []struct {
+		name string
+		mt   *openapi.MediaType
+		exp  string
+	}{
+		{
+			name: "itemSchema",
+			mt:   openapitest.NewContent(openapitest.WithItemSchema(schematest.New("string"))),
+			exp:  "string",
+		},
+		{
+			name: "itemSchema wins over schema",
+			mt: openapitest.NewContent(
+				openapitest.WithItemSchema(schematest.New("string")),
+				openapitest.WithSchema(schematest.New("number")),
+			),
+			exp: "string",
+		},
+		{
+			name: "schema is the item schema",
+			mt:   openapitest.NewContent(openapitest.WithSchema(schematest.New("number"))),
+			exp:  "number",
+		},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.exp, tc.mt.StreamItemSchema().Type.String())
+		})
+	}
+
+	t.Run("none", func(t *testing.T) {
+		require.Nil(t, openapitest.NewContent().StreamItemSchema())
+	})
+}
+
+func TestConfig_Patch_ItemSchema(t *testing.T) {
+	mediaTypeOf := func(c *openapi.Config) *openapi.MediaType {
+		return c.Paths.Lookup("/foo").Value.Post.Responses.GetResponse(200).Content["application/jsonl"]
+	}
+	newConfig := func(opts ...openapitest.ContentOptions) *openapi.Config {
+		return openapitest.NewConfig("3.2", openapitest.WithPath(
+			"/foo", openapitest.WithOperation("post",
+				openapitest.WithResponse(200, openapitest.WithContent("application/jsonl", opts...)),
+			),
+		))
+	}
+
+	t.Run("add item schema", func(t *testing.T) {
+		patch := newConfig(openapitest.WithItemSchema(schematest.New("string")))
+		result := newConfig()
+		result.Patch(patch)
+		require.Equal(t, "string", mediaTypeOf(result).ItemSchema.Type.String())
+
+		// the result owns its copy
+		mediaTypeOf(result).ItemSchema.Type = nil
+		require.Equal(t, "string", mediaTypeOf(patch).ItemSchema.Type.String())
+	})
+
+	t.Run("patch item schema", func(t *testing.T) {
+		result := newConfig(openapitest.WithItemSchema(schematest.New("string")))
+		result.Patch(newConfig(openapitest.WithItemSchema(schematest.New("object"))))
+		require.Equal(t, "[string, object]", mediaTypeOf(result).ItemSchema.Type.String())
+	})
+}
+
+func TestMediaType_ExamplesOrder(t *testing.T) {
+	order := []string{"zeta", "alpha", "mid"}
+
+	t.Run("yaml", func(t *testing.T) {
+		var c openapi.Content
+		err := yaml.Unmarshal([]byte("application/jsonl:\n  examples:\n    zeta:\n      value: 1\n    alpha:\n      value: 2\n    mid:\n      value: 3"), &c)
+		require.NoError(t, err)
+		mt := c["application/jsonl"]
+		require.Equal(t, order, mt.ExamplesOrder)
+		require.Equal(t, order, mt.ExampleNames())
+	})
+	t.Run("json", func(t *testing.T) {
+		var c openapi.Content
+		err := json.Unmarshal([]byte(`{"application/jsonl": {"examples": {"zeta": {"value": {"a": 1}}, "alpha": {"value": 2}, "mid": {"value": 3}}}}`), &c)
+		require.NoError(t, err)
+		mt := c["application/jsonl"]
+		require.Equal(t, order, mt.ExamplesOrder)
+		require.Equal(t, order, mt.ExampleNames())
+	})
+	t.Run("no examples", func(t *testing.T) {
+		var y, j openapi.Content
+		require.NoError(t, yaml.Unmarshal([]byte("application/jsonl:\n  example: 1"), &y))
+		require.Empty(t, y["application/jsonl"].ExamplesOrder)
+		require.NoError(t, json.Unmarshal([]byte(`{"application/jsonl": {"example": 1}}`), &j))
+		require.Empty(t, j["application/jsonl"].ExamplesOrder)
+	})
+	t.Run("without recorded order the names are sorted", func(t *testing.T) {
+		mt := &openapi.MediaType{Examples: openapi.Examples{"zeta": {}, "alpha": {}, "mid": {}}}
+		require.Equal(t, []string{"alpha", "mid", "zeta"}, mt.ExampleNames())
+	})
+	t.Run("names without example are ignored, unrecorded ones follow", func(t *testing.T) {
+		mt := &openapi.MediaType{
+			Examples:      openapi.Examples{"zeta": {}, "alpha": {}, "mid": {}},
+			ExamplesOrder: []string{"mid", "gone", "zeta"},
+		}
+		require.Equal(t, []string{"mid", "zeta", "alpha"}, mt.ExampleNames())
+	})
+
+	mediaTypeOf := func(c *openapi.Config) *openapi.MediaType {
+		return c.Paths.Lookup("/foo").Value.Post.Responses.GetResponse(200).Content["application/jsonl"]
+	}
+	newConfig := func(names ...string) *openapi.Config {
+		mt := &openapi.MediaType{Examples: openapi.Examples{}, ExamplesOrder: names}
+		for _, n := range names {
+			mt.Examples[n] = &openapi.ExampleRef{Value: &openapi.Example{Value: n}}
+		}
+		return openapitest.NewConfig("3.2", openapitest.WithPath("/foo", openapitest.WithOperation("post",
+			openapitest.WithResponse(200, openapitest.UseContent("application/jsonl", mt)))))
+	}
+
+	t.Run("patch into empty keeps the order", func(t *testing.T) {
+		patch := newConfig(order...)
+		result := newConfig()
+		mediaTypeOf(result).Examples = nil
+		result.Patch(patch)
+		require.Equal(t, order, mediaTypeOf(result).ExamplesOrder)
+
+		// the result owns its copy
+		mediaTypeOf(result).ExamplesOrder[0] = "changed"
+		require.Equal(t, order, mediaTypeOf(patch).ExamplesOrder)
+	})
+	t.Run("patched-in examples go to the end", func(t *testing.T) {
+		result := newConfig("zeta", "alpha")
+		result.Patch(newConfig("aaa", "alpha", "mid"))
+		require.Equal(t, []string{"zeta", "alpha", "aaa", "mid"}, mediaTypeOf(result).ExamplesOrder)
+		require.Equal(t, []string{"zeta", "alpha", "aaa", "mid"}, mediaTypeOf(result).ExampleNames())
+	})
+}

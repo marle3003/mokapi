@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import Pager from './Pager.vue';
 
-defineProps<{
+const { itemLabel = 'requests' } = defineProps<{
     count: number
     total: number
     options?: number[]
+    itemLabel?: string
 }>()
 
 const defaultOptions = [10, 25, 50, 100]
@@ -19,7 +20,7 @@ const current = defineModel<number>('current', { required: true })
         <div class="d-flex justify-content-between align-items-center mb-3">
 
             <div class="small text-muted">
-                Showing {{ count }} of {{ total }} requests
+                Showing {{ count }} of {{ total }} {{ itemLabel }}
             </div>
 
             <Pager :current="current" :size="size" :total="total" @page:changed="(index: number) => current = index" />

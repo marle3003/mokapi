@@ -1,5 +1,6 @@
 import { app } from 'mokapi'
 import { metrics, sum, max} from './metrics'
+import { streamFormat } from '../../lib/http-stream'
 
 export default function () {
     app.http()
@@ -45,6 +46,7 @@ export default function () {
                                     ...('tags' in o ? { tags: o.tags } : {}),
                                     status: o.status,
                                     ...('errors' in o ? { errors: o.errors } : {}),
+                                    ...(hasStreamingResponse(o) ? { streaming: true } : {}),
                                     metrics: {
                                         requests_total: sum('http_requests_total', { name: 'service', value: service.name }, { name: 'endpoint', value: p.path }, { name: 'method', value: o.method.toUpperCase() }),
                                         requests_errors_total: sum('http_requests_errors_total', { name: 'service', value: service.name }, { name: 'endpoint', value: p.path }, { name: 'method', value: o.method.toUpperCase() }),
@@ -127,6 +129,11 @@ export default function () {
                     throw new Error(`Unsupported format: ${format}`)
             }
         })
+}
+
+// Like `Operation.HasStreamingResponse()` of the backend: a response has a streaming media type.
+function hasStreamingResponse(operation: { method: string, responses?: { statusCode: number | string, contents?: { type: string }[] }[] }): boolean {
+    return (operation.responses ?? []).some(r => (r.contents ?? []).some(c => streamFormat(c.type) !== undefined))
 }
 
 const category = {
@@ -223,6 +230,53 @@ const book = {
         }
     },
     required: ["id", "title", "author"]
+}
+
+// Mock service of the stream events below. The operations stream SSE and NDJSON, the Books API is
+// the service without streaming operations.
+const chatChunk = {
+    type: "object",
+    properties: {
+        content: {
+            type: "string",
+            example: "Hello"
+        }
+    }
+}
+
+const chatLogEntry = {
+    type: "object",
+    properties: {
+        level: {
+            type: "string",
+            example: "info"
+        },
+        message: {
+            type: "string",
+            example: "started"
+        }
+    }
+}
+
+function streamOperation(summary: string, operationId: string, type: string, schema: object) {
+    return {
+        method: "get",
+        summary,
+        operationId,
+        status: 'valid',
+        responses: [
+            {
+                statusCode: 200,
+                description: "A stream of events",
+                contents: [
+                    {
+                        type,
+                        schema
+                    }
+                ]
+            }
+        ]
+    }
 }
 
 export const configs = {
@@ -914,6 +968,39 @@ export const apps = [
                 description: "Manage the books of the library"
             }
         ]
+    },
+    {
+        name: "Chat API",
+        description: "Streams chat completions, logs and notifications",
+        version: "1.0.0",
+        servers: [
+            {
+                url: "http://127.0.0.1:18083",
+            }
+        ],
+        status: 'valid',
+        paths: [
+            {
+                path: "/chat",
+                status: 'valid',
+                operations: [streamOperation("Stream a chat completion", "streamChat", "text/event-stream", chatChunk)]
+            },
+            {
+                path: "/chat/cut",
+                status: 'valid',
+                operations: [streamOperation("Stream a long chat completion", "streamChatCut", "text/event-stream", chatChunk)]
+            },
+            {
+                path: "/logs",
+                status: 'valid',
+                operations: [streamOperation("Stream log entries", "streamLogs", "application/x-ndjson", chatLogEntry)]
+            },
+            {
+                path: "/notifications",
+                status: 'valid',
+                operations: [streamOperation("Stream notifications", "streamNotifications", "text/event-stream", chatChunk)]
+            }
+        ]
     }
 ]
 
@@ -922,6 +1009,7 @@ const petstoreEvents = [
         id: "9e058601-562a-4063-a3b2-066ba624893a",
         traits: {
             namespace: "http",
+            type: 'request',
             name: "Swagger Petstore",
             path: "/pet",
             method: 'POST'
@@ -1001,6 +1089,7 @@ const petstoreEvents = [
         id: "a5348a42-b69d-409f-8698-044d2ba845a3",
         traits: {
             namespace: "http",
+            type: 'request',
             name: "Swagger Petstore",
             path: "/pet/findByStatus",
             method: 'GET'
@@ -1051,6 +1140,7 @@ const petstoreEvents = [
         id: "a5348a42-b69d-409f-8600-044d2ba845a3",
         traits: {
             namespace: "http",
+            type: 'request',
             name: "Swagger Petstore",
             path: "/pet/findByStatus",
             method: 'GET'
@@ -1096,6 +1186,7 @@ const petstoreEvents = [
         id: "ac509b4f-9254-4bb7-abbb-90c100310ad7",
         traits: {
             namespace: "http",
+            type: 'request',
             name: "Swagger Petstore",
             path: "/pet",
             method: 'POST'
@@ -1135,6 +1226,7 @@ const petstoreEvents = [
         id: "a5409fc1-6a5a-4c0b-be39-a6b80885e41b",
         traits: {
             namespace: "http",
+            type: 'request',
             name: "Swagger Petstore",
             path: "/requestWithParams",
             method: 'GET'
@@ -1181,6 +1273,7 @@ const petstoreEvents = [
         id: "6f954c79-c8ff-45bb-bddf-c88da57d53d9",
         traits: {
             namespace: "http",
+            type: 'request',
             name: "Swagger Petstore",
             path: "/requestWithParams",
             method: 'GET'
@@ -1259,7 +1352,7 @@ function booksEvent(n: number, method: 'GET' | 'POST', path: string, statusCode:
     const nn = String(n).padStart(2, '0')
     return {
         id: `dd0000${nn}-0000-4000-8000-0000000000${nn}`,
-        traits: { namespace: 'http', name: 'Books API', path, method },
+        traits: { namespace: 'http', name: 'Books API', path, method, type: 'request' },
         time: `2023-02-14T10:${nn}:00.000000+01:00`,
         data: {
             request: { method, url: `http://127.0.0.1:18080${path}`, ...details.request },
@@ -1300,13 +1393,93 @@ const booksEvents = [
     booksEvent(1, 'GET', '/users', 200, 11)
 ]
 
+// Streamed responses (SSE and NDJSON) of an LLM chat API, newest first. The request event has
+// `eventCount`, the number of all messages sent. The messages are events of their own (type
+// `stream-message`, `streamId` is the id of the request event) and are only listed for a query with
+// a `streamId`. 3: the store kept only the newest 30 of 1200 messages, one of them is truncated.
+// 4: a feed that is still open (`open: true`, no duration yet).
+function streamEvent(n: number, path: string, contentType: string, response: object, data: object = {}) {
+    return {
+        id: `ff00000${n}-0000-4000-8000-00000000000${n}`,
+        traits: { namespace: 'http', type: 'request', name: 'Chat API', path, method: 'GET' },
+        time: `2023-02-14T12:0${n}:00.000000+01:00`,
+        data: {
+            request: { method: 'GET', url: `http://127.0.0.1:18083${path}` },
+            response: { statusCode: 200, headers: { 'Content-Type': contentType }, ...response },
+            duration: 305,
+            clientIP: '10.0.0.5',
+            ...data
+        }
+    }
+}
+
+const streamEvents = [
+    streamEvent(4, '/notifications', 'text/event-stream', {
+        body: 'data: {"message":"order created"}\n\n',
+        size: 35,
+        eventCount: 1
+    }, { duration: 0, open: true }),
+    streamEvent(3, '/chat/cut', 'text/event-stream', {
+        body: 'data: {"content":"one"}\n\ndata: {"content":"two"}\n\n',
+        size: 1048900,
+        eventCount: 1200
+    }),
+    streamEvent(2, '/logs', 'application/x-ndjson', {
+        body: '{"level":"info","message":"started"}\n{"level":"warn","message":"slow"}\n',
+        size: 71,
+        eventCount: 2
+    }),
+    streamEvent(1, '/chat', 'text/event-stream', {
+        body: 'event: chunk\nid: 1\nretry: 3000\ndata: {"content":"Hello"}\n\ndata: {"content":" world"}\n\ndata: [DONE]\n\n',
+        size: 100,
+        eventCount: 3
+    })
+]
+
+const streamStart = Date.parse('2023-02-14T12:00:00+01:00')
+
+function streamMessage(n: number, path: string, data: { index: number, offset: number, data: string, event?: string, id?: string, retry?: string, truncated?: boolean }) {
+    return {
+        id: `fa00000${n}-0000-4000-8000-${String(data.index).padStart(12, '0')}`,
+        traits: { namespace: 'http', name: 'Chat API', path, type: 'stream-message', streamId: `ff00000${n}-0000-4000-8000-00000000000${n}` },
+        time: new Date(streamStart + n * 60000 + data.offset).toISOString(),
+        data
+    }
+}
+
+const evictedMessages = Array.from({ length: 30 }, (_, i) => {
+    const index = 1200 - i
+    const truncated = index === 1185
+    // the newest message is long: it must stay on one line in the narrow request panel
+    const long = index === 1200
+    return streamMessage(3, '/chat/cut', {
+        index,
+        offset: index * 50,
+        data: truncated ? '{"content":"A very long answer that was cut at 1 MiB'
+            : long ? `{"content":"${'a long answer that does not fit into the request panel '.repeat(6)}"}`
+            : `{"content":"token ${index}"}`,
+        ...(truncated ? { truncated: true } : {})
+    })
+})
+
+// Messages of the four streams, newest first like the real API
+const streamMessages = [
+    streamMessage(4, '/notifications', { index: 1, offset: 0, data: '{"message":"order created"}' }),
+    ...evictedMessages,
+    streamMessage(2, '/logs', { index: 2, offset: 51, data: '{"level":"warn","message":"slow"}' }),
+    streamMessage(2, '/logs', { index: 1, offset: 3, data: '{"level":"info","message":"started"}' }),
+    streamMessage(1, '/chat', { index: 3, offset: 205, data: '[DONE]' }),
+    streamMessage(1, '/chat', { index: 2, offset: 102, data: '{"content":" world"}' }),
+    streamMessage(1, '/chat', { index: 1, offset: 0, event: 'chunk', id: '1', retry: '3000', data: '{"content":"Hello"}' })
+]
+
 // Calls of the Petstore webhooks, newest first. A webhook call has no path and no client IP.
 // 1: delivered, 2: receiver unreachable (no response), 3: response not matching the spec.
 const webhookScript = 'b6fea8ac-56c7-4e73-a9c0-6887640bdca8'
 const webhookEvents = [
     {
         id: 'ee000003-0000-4000-8000-000000000003',
-        traits: { namespace: 'http', name: 'Swagger Petstore', webhook: 'petUpdated', method: 'PUT' },
+        traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', webhook: 'petUpdated', method: 'PUT' },
         time: '2023-02-14T11:03:00.000000+01:00',
         data: {
             request: {
@@ -1328,7 +1501,7 @@ const webhookEvents = [
     },
     {
         id: 'ee000002-0000-4000-8000-000000000002',
-        traits: { namespace: 'http', name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' },
+        traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' },
         time: '2023-02-14T11:02:00.000000+01:00',
         data: {
             request: {
@@ -1347,7 +1520,7 @@ const webhookEvents = [
     },
     {
         id: 'ee000001-0000-4000-8000-000000000001',
-        traits: { namespace: 'http', name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' },
+        traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' },
         time: '2023-02-14T11:01:00.000000+01:00',
         data: {
             request: {
@@ -1375,5 +1548,7 @@ const webhookEvents = [
 export const events = [
     ...webhookEvents,
     ...petstoreEvents,
-    ...booksEvents
+    ...booksEvents,
+    ...streamEvents,
+    ...streamMessages
 ]

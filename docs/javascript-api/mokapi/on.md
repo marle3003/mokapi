@@ -1,6 +1,6 @@
 ---
 title: on( event, handler, [args] )
-description: Use on() in a Mokapi script to attach a handler to http, kafka, ldap or smtp events, change responses and react to incoming requests.
+description: Use on() in a Mokapi script to attach a handler to http, kafka, mqtt, ldap or smtp events, change responses and react to incoming requests.
 ---
 # on( event, handler, [args] )
 
@@ -8,7 +8,7 @@ Attaches an event handler for the given event.
 
 | Parameter        | Type     | Description                                                                                                        |
 |------------------|----------|--------------------------------------------------------------------------------------------------------------------|
-| event            | string   | Event type such as `http`, `kafka`, `ldap` or `smtp`                                                               |
+| event            | string   | Event type such as `http`, `kafka`, `mqtt`, `ldap` or `smtp`                                                       |
 | handler          | function | An [EventHandler](/docs/javascript-api/mokapi/eventhandler/eventhandler.md) to execute when the event is triggered |
 | args (optional)  | object   | [EventArgs](/docs/javascript-api/mokapi/eventhandler/eventargs.md) object contains additional event arguments.     | 
 
@@ -16,6 +16,53 @@ Attaches an event handler for the given event.
 To handle specific paths, operations, topics or channels, the `app` routers are often shorter:
 `app.http().get('/echo', handler)` instead of checking `request.url.path` inside an `on('http')` handler.
 ```
+
+## Event mqtt
+
+`on('mqtt', handler)` runs for every message that is published to a topic of an MQTT API, whether a client
+sent it or a script published it with [`publish()`](/docs/javascript-api/mokapi-mqtt/publish.md) or
+[`app.mqtt().publish()`](/docs/javascript-api/mokapi/app/mqtt-router.md#publish). The handler runs before Mokapi
+retains the message and delivers it to the subscribers. The message has these fields:
+
+| Name                  | Type           | Description                                                                                                  |
+|-----------------------|----------------|--------------------------------------------------------------------------------------------------------------|
+| api                   | string         | Name of the MQTT API (`info.title`). Read-only                                                               |
+| topic                 | string         | Topic the message was published to. Read-only                                                                |
+| value                 | string         | Message payload                                                                                              |
+| retain                | boolean        | Whether the broker retains the message                                                                       |
+| qos                   | number         | Quality of service of the message (0, 1 or 2). Read-only, changing it has no effect                          |
+| contentType           | string         | MQTT 5 content type. An empty string means not set                                                           |
+| responseTopic         | string         | MQTT 5 response topic. An empty string means not set                                                         |
+| correlationData       | string         | MQTT 5 correlation data as UTF-8 string. An empty string means not set                                       |
+| messageExpiryInterval | number or null | Lifetime of the message in seconds as received, `null` if not set. Set `null` to remove it                   |
+
+Mokapi applies the changes to `value`, `retain`, `contentType`, `responseTopic`, `correlationData` and
+`messageExpiryInterval` to the message. After the handlers ran, Mokapi validates `value` against the message
+schemas of the topic. A message that no longer matches is rejected and not delivered. The exception is a
+message that a script published with `value`, which Mokapi never validates.
+
+The handler can return a boolean: Mokapi logs the execution of the handler in the dashboard if it returns `true`.
+Without a return value, Mokapi logs it when the handler changed the message. A handler that returns `false`
+(and writes nothing with `console.log`) is not logged, and Mokapi discards its changes to the message.
+
+```javascript
+import { on } from 'mokapi'
+
+export default function() {
+    on('mqtt', (message) => {
+        if (message.topic !== 'home/request') {
+            return
+        }
+        console.log(`QoS ${message.qos}, reply to ${message.responseTopic}`)
+        message.responseTopic = 'home/reply'
+    })
+}
+```
+
+To handle the messages of one topic or one MQTT API, use the
+[MqttRouter](/docs/javascript-api/mokapi/app/mqtt-router.md): `app.api('Smart Home').mqtt().topic('home/request').message(handler)`.
+The bytes of `correlationData` that aren't valid UTF-8 don't survive a round trip through JavaScript unchanged,
+see [MQTT bindings](/docs/mqtt/bindings.md#correlationdata-is-a-string).
 
 ## Event smtp
 

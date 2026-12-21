@@ -13,7 +13,7 @@ Mocked MQTT clusters are listed in the MQTT group of the sidebar. Click the entr
 of the cluster in a tab.
 
 The top card shows the name, version, description and contact of the cluster. **Export** opens a
-dialog to download the cluster as an AsyncAPI specification in JSON or YAML, or to copy its URL.
+dialog to download the cluster as an [AsyncAPI specification](/docs/kafka/export-asyncapi.md) in JSON or YAML, or to copy its URL.
 Below, the view has five sub tabs:
 
 | Sub tab  | Content                                                                              |
@@ -107,7 +107,7 @@ The dashboard shows `correlationData` as text. If the bytes aren't valid UTF-8, 
 The client in Details links to the client view. For a message that a script published, it links
 to the script file instead.
 
-Click **Open as tab** to show the message in the full view. A click replaces the active tab,
+Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 opens a browser tab this way.
@@ -155,7 +155,7 @@ Two cases to keep in mind:
 - For a topic with a template name such as `sensors/{sensorId}/data`, the Topic filter takes the
   template name and matches the messages of all its instances. A concrete name like
   `sensors/12345/data` matches nothing.
-- Messages that a script published, for example with `publish()` from `mokapi/mqtt`, have the
+- Messages that a script published, for example with [`publish()` from `mokapi/mqtt`](/docs/javascript-api/mokapi-mqtt/publish.md), have the
   client `mokapi-script`. Use it as the value of the Client filter to find them.
 
 Mokapi saves the filters in the browser, separately for the log of all clusters, for each
@@ -184,7 +184,7 @@ type, for example `Connect`, and the time. Below it, the panel has the sub tabs 
 (the default) and **Response**. A `Disconnect` request has no response, so the panel shows only
 the Request sub tab. The sub tab stays the same when you select the next request.
 
-Click **Open as tab** to show the request in the full view. A click replaces the active tab,
+Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 opens a browser tab this way. Arrow keys up and down and `Escape` work as in the

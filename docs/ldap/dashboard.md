@@ -92,7 +92,7 @@ If the response of a failed request has a message or a matched DN, the Details s
 as **Message** and **Matched DN**. Requests without them, and an Unbind, which has no response,
 show neither field. The Event Handlers section only appears if a handler ran for the request.
 
-Click **Open as tab** to show the request in the full view. A click replaces the active tab,
+Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 opens a browser tab this way.

@@ -62,6 +62,19 @@ func TestFileDecoder_Decode(t *testing.T) {
 				require.Equal(t, path, cfg.ConfigFile)
 			},
 		},
+		{
+			name: "event store streamSize",
+			test: func(t *testing.T) {
+				path := createTempFile(t, "test.yml", "event:\n  store:\n    default:\n      size: 100\n      streamSize: 3000\n    Chat API:\n      streamSize: 5000\n")
+
+				c := newCmd([]string{"--config-file", path})
+				err := c.Execute()
+				cfg := c.Config.(*static.Config)
+				require.NoError(t, err)
+				require.Equal(t, int64(3000), cfg.Event.Store["default"].StreamSize)
+				require.Equal(t, int64(5000), cfg.Event.Store["Chat API"].StreamSize)
+			},
+		},
 	}
 
 	for _, tc := range testcases {

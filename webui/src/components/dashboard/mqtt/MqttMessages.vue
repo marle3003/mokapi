@@ -75,6 +75,7 @@ const messages = computed(() => events.value.map(event => {
 
                 <loading v-if="isLoading && events.length === 0" />
                 <Paging v-if="result"
+                    item-label="messages"
                     :count="events.length"
                     :total="result.total"
                     v-model:current="paging.current"
@@ -95,7 +96,7 @@ const messages = computed(() => events.value.map(event => {
     max-width: 0;
 }
 /* beside the panel the cells of a table wrap (dashboard.css), a message value stays on one line */
-.log-layout.has-panel .table-responsive table.dataTable td.message {
+.log-layout.has-panel > .card .table-responsive table.dataTable td.message {
     white-space: nowrap;
 }
 </style>

@@ -1,7 +1,6 @@
 package acceptance
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"mokapi/config/static"
@@ -9,8 +8,6 @@ import (
 	"mokapi/try"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 
 	"github.com/stretchr/testify/require"
 )
@@ -45,15 +42,7 @@ func (suite *LdapScriptSuite) SetupSuite() {
 	ports := map[string]int{"HTTP": suite.httpPort, "LDAP_COMPANY": suite.companyPort, "LDAP_OTHER": suite.otherPort}
 
 	// the ports are only known at runtime
-	dir := t.TempDir()
-	for _, file := range []string{"api.yml", "ldap-company.yml", "ldap-other.yml", "script.js"} {
-		content, err := os.ReadFile(filepath.Join("ldap-script", file))
-		require.NoError(t, err)
-		for name, port := range ports {
-			content = bytes.ReplaceAll(content, []byte("__"+name+"__"), []byte(fmt.Sprint(port)))
-		}
-		require.NoError(t, os.WriteFile(filepath.Join(dir, file), content, 0o600))
-	}
+	dir := writeFixtures(t, "ldap-script", ports)
 
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()

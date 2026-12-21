@@ -1,7 +1,32 @@
-import { on } from 'mokapi';
+import { app, delay, on } from 'mokapi';
 import { fake } from 'mokapi/faker'
 
 export default function() {
+    // a separate async handler: the synchronous on('http') handler below can't await delay()
+    app.api('Swagger Petstore').http().get('/store/order/{orderId}/events', async (request, response) => {
+        const orderId = request.path.orderId;
+        const stream = response.stream();
+        const statusUpdates = [
+            { status: 'placed', pause: 400 },
+            { status: 'approved', pause: 300 },
+            { status: 'shipped', pause: 500, carrier: 'DHL', trackingNumber: '00340434292135100186' },
+            { status: 'delivered' },
+        ];
+
+        for (const [index, { pause, ...update }] of statusUpdates.entries()) {
+            stream.send({
+                event: 'status',
+                id: String(index + 1),
+                // the stream asks the client to reconnect after 3 s, once is enough
+                ...(index === 0 && { retry: 3000 }),
+                data: { orderId, ...update, timestamp: new Date().toISOString() }
+            });
+            if (pause) {
+                await delay(pause);
+            }
+        }
+    });
+
     on('http', (request, response) => {
         if (request.operationId === 'getUserByName') {
             const username = request.path.username;

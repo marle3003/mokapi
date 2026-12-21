@@ -3,22 +3,33 @@ package openapi
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"mokapi/engine/common"
 	"mokapi/lib"
 	"mokapi/runtime/events"
 	"net/http"
 	"net/textproto"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode/utf8"
+
+	log "github.com/sirupsen/logrus"
 )
 
 const logKey = "http_log"
 const defaultBodyLimit = 1024 << 10
 
+// HttpLog is the log entry of an HTTP request. A request normally finishes before the entry is
+// published. The entry of a stream is published when the stream starts and the stream still writes
+// to it, so after publishing it is changed with modify and read with Snapshot only.
 type HttpLog struct {
-	Request    *HttpRequestLog  `json:"request"`
-	Response   *HttpResponseLog `json:"response"`
-	Duration   int64            `json:"duration"`
+	Request  *HttpRequestLog  `json:"request"`
+	Response *HttpResponseLog `json:"response"`
+	// Duration is 0 while the stream is open
+	Duration int64 `json:"duration"`
+	// Open is true while a stream that was published at its start has not ended
+	Open       bool             `json:"open,omitempty"`
 	Deprecated bool             `json:"deprecated"`
 	Actions    []*common.Action `json:"actions"`
 	Api        string           `json:"api"`
@@ -28,6 +39,20 @@ type HttpLog struct {
 	Script string `json:"script,omitempty"`
 	// Error is why a webhook request failed after it was sent
 	Error string `json:"error,omitempty"`
+
+	mu        sync.RWMutex
+	publisher *logPublisher
+}
+
+// logPublisher pushes a log to the event store once and updates it there when it has changed
+// after that. The stream messages of the log are pushed to the store as their own events.
+type logPublisher struct {
+	eh     events.Handler
+	traits events.Traits
+	once   sync.Once
+	// id is the id of the event of the log, it is set before published
+	id        string
+	published atomic.Bool
 }
 
 type HttpLogInfo struct {
@@ -50,6 +75,33 @@ type HttpResponseLog struct {
 	Headers    map[string]string `json:"headers,omitempty"`
 	Body       string            `json:"body,omitempty"`
 	Size       int               `json:"size"`
+	// EventCount is the number of items sent in a streamed response, including those that are no
+	// longer kept as stream messages
+	EventCount int `json:"eventCount,omitempty"`
+}
+
+// HttpStreamEvent is one item of a streamed response, the data of a stream message event. Event,
+// Id and Retry are fields of a server-sent event and only set if the event has them, Data is the
+// text of the item without line feed or record separator.
+type HttpStreamEvent struct {
+	// Index is the number of the item in its stream, starting with 1
+	Index int `json:"index"`
+	// Offset is the time in milliseconds since status code and headers were sent
+	Offset int64  `json:"offset"`
+	Event  string `json:"event,omitempty"`
+	Id     string `json:"id,omitempty"`
+	Retry  string `json:"retry,omitempty"`
+	Data   string `json:"data,omitempty"`
+	// Truncated is true if Data was cut to defaultBodyLimit
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// Title is the event name of a server-sent event, otherwise the start of its data.
+func (e *HttpStreamEvent) Title() string {
+	if e.Event != "" {
+		return e.Event
+	}
+	return truncate(e.Data, 100)
 }
 
 type HttpParameter struct {
@@ -118,6 +170,94 @@ func LogEventFromContext(ctx context.Context) (*HttpLog, bool) {
 	return l, ok
 }
 
+// modify changes the log under its write lock.
+func (l *HttpLog) modify(fn func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	fn()
+}
+
+// Snapshot returns a copy of the log that the caller can read and change without a lock, while
+// the log is still written to. The request is shared, it does not change after the request started.
+func (l *HttpLog) Snapshot() *HttpLog {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
+	s := &HttpLog{
+		Request:    l.Request,
+		Duration:   l.Duration,
+		Open:       l.Open,
+		Deprecated: l.Deprecated,
+		Actions:    l.Actions,
+		Api:        l.Api,
+		Path:       l.Path,
+		ClientIP:   l.ClientIP,
+		Script:     l.Script,
+		Error:      l.Error,
+	}
+	if l.Response != nil {
+		response := *l.Response
+		response.Headers = maps.Clone(l.Response.Headers)
+		s.Response = &response
+	}
+	return s
+}
+
+// publishTo sets where publish and republish send the log.
+func (l *HttpLog) publishTo(eh events.Handler, traits events.Traits) {
+	l.publisher = &logPublisher{eh: eh, traits: traits}
+}
+
+// publish pushes the log to the event store, only the first call does. A stream publishes
+// its log when it starts, any other request when it ends.
+func (l *HttpLog) publish() {
+	if l == nil || l.publisher == nil {
+		return
+	}
+	l.publisher.once.Do(func() {
+		evt, err := l.publisher.eh.PushEvent(l, l.publisher.traits)
+		if err != nil {
+			log.Errorf("failed to log http event: %v", err)
+		}
+		l.publisher.id = evt.Id
+		l.publisher.published.Store(true)
+	})
+}
+
+// publishMessage pushes an item of the stream as its own event, linked to the log by the stream id.
+// The data of an item over defaultBodyLimit is cut. It does nothing if the log was not published.
+func (l *HttpLog) publishMessage(msg HttpStreamEvent) {
+	if l == nil || l.publisher == nil || !l.publisher.published.Load() || l.publisher.id == "" {
+		return
+	}
+	if len(msg.Data) > defaultBodyLimit {
+		msg.Data = truncate(msg.Data, defaultBodyLimit)
+		msg.Truncated = true
+	}
+	traits := maps.Clone(l.publisher.traits).WithType(TypeStreamMessage).WithStreamId(l.publisher.id)
+	if err := l.publisher.eh.Push(&msg, traits); err != nil {
+		log.Debugf("failed to log stream message: %v", err)
+	}
+}
+
+// republish makes the event store aware of changes after the log was published. It does nothing
+// for a log that was not published yet, which includes every request that is not a feed.
+func (l *HttpLog) republish() {
+	if l == nil || l.publisher == nil || !l.publisher.published.Load() {
+		return
+	}
+	l.publisher.eh.Update(l)
+}
+
+// publishOpen publishes the log of a stream that was just started.
+func (l *HttpLog) publishOpen() {
+	if l == nil {
+		return
+	}
+	l.modify(func() { l.Open = true })
+	l.publish()
+}
+
 func (l *HttpLog) Title() string {
 	if l.Request == nil {
 		return ""
@@ -126,6 +266,7 @@ func (l *HttpLog) Title() string {
 }
 
 func (l *HttpLog) IndexFields() map[string]any {
+	l = l.Snapshot()
 	var req map[string]any
 	if l.Request != nil {
 		body := l.Request.Body
@@ -168,6 +309,15 @@ func (l *HttpLog) IndexFields() map[string]any {
 		m["statusCode"] = l.Response.StatusCode
 	}
 	return m
+}
+
+// addMissingHeaders adds the headers that are not in the log yet.
+func (r *HttpResponseLog) addMissingHeaders(headers http.Header) {
+	for k, v := range headers {
+		if _, ok := r.Headers[k]; !ok {
+			r.Headers[k] = strings.Join(v, ",")
+		}
+	}
 }
 
 func (l *HttpRequestLog) setParams(name string, params map[string]RequestParameterValue) {

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MockEvent } from '@/test-support/dashboard-api'
 
+// the response body is shown through SourceView, which pulls in ace
+vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
+
 let mountForTail: typeof import('@/test-support/breadcrumb-host').mountForTail
 let tailTexts: typeof import('@/test-support/breadcrumb-host').tailTexts
 let tailOf: typeof import('@/test-support/breadcrumb-host').tailOf
@@ -20,8 +23,8 @@ function httpEvent(traits: Record<string, string>): MockEvent {
   } as MockEvent
 }
 
-async function mountRequest(event: MockEvent) {
-  return mountForTail(Request, { name: 'httpRequest', params: { id: 'e1' } }, [event])
+async function mountRequest(event: MockEvent, ...more: MockEvent[]) {
+  return mountForTail(Request, { name: 'httpRequest', params: { id: event.id } }, [event, ...more])
 }
 
 describe('http Request breadcrumb', () => {
@@ -65,6 +68,15 @@ describe('http Request breadcrumb', () => {
     expect(view.text()).not.toContain('Client IP')
   })
 
+  it('shows no body card for a streamed request without a response', async () => {
+    const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'GET' })
+    event.data = { request: { method: 'GET', url: 'http://localhost/pet' }, duration: 5, error: 'stream aborted' }
+    const view = await mountRequest(event)
+
+    expect(view.get('section[aria-labelledby="response"]').text()).toContain('No response was received.')
+    expect(view.find('section[aria-label="Body"]').exists()).toBe(false)
+  })
+
   it('leaves out path and method of a request that matched no operation', async () => {
     const view = await mountRequest(httpEvent({ name: 'Swagger Petstore' }))
 
@@ -81,5 +93,94 @@ describe('http Request breadcrumb', () => {
     const view = await mountForTail(Request, { name: 'httpRequest', params: { id: 'unknown' } })
 
     expect(tailTexts(view)).toEqual([])
+  })
+})
+
+// the messages of a stream are events of their own, found by the id of the request event
+function messagesOf(events: { traits: Record<string, string> }[], streamId: string) {
+  return events.filter(e => e.traits.streamId === streamId) as MockEvent[]
+}
+
+describe('http Request response body', () => {
+  beforeEach(async () => {
+    vi.resetModules()
+    ;({ mountForTail } = await import('@/test-support/breadcrumb-host'))
+    Request = (await import('./Request.vue')).default
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  const chatStream = 'ff000001-0000-4000-8000-000000000001'
+  const openFeed = 'ff000004-0000-4000-8000-000000000004'
+
+  it('shows the events of a streamed response and the raw body as second view', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
+
+    const body = view.get('section[aria-label="Body"]')
+    expect(body.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
+    expect(body.findAll('table[aria-label="Events"] tbody tr')).toHaveLength(3)
+    expect(body.text()).toContain('+102 ms')
+  })
+
+  it('keeps all columns of an SSE stream on the page of the request', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
+
+    const headers = view.get('table[aria-label="Events"]').findAll('thead th').map(th => th.text())
+    expect(headers).toEqual(['#', 'Offset', 'Event', 'Id', 'Data'])
+  })
+
+  it('shows open and the events so far for a feed that is still open', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === openFeed) as MockEvent, ...messagesOf(events, openFeed))
+
+    expect(view.text()).toContain('open')
+    expect(view.text()).not.toContain('[ms]')
+    expect(view.get('section[aria-label="Body"]').findAll('table[aria-label="Events"] tbody tr')).toHaveLength(1)
+  })
+
+  it('shows the stream body in a card of its own with the tabs at the top', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
+
+    const body = view.find('section[aria-label="Body"]')
+    expect(body.exists()).toBe(true)
+    expect(body.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
+    expect(body.find('table[aria-label="Events"]').exists()).toBe(true)
+    expect(view.get('section[aria-labelledby="response"]').find('[role="tablist"]').exists()).toBe(false)
+  })
+
+  it('puts the content of the stream tabs into a tab-pane', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
+
+    expect(view.get('section[aria-label="Body"] [role="tabpanel"]').classes()).toContain('tab-pane')
+  })
+
+  it('keeps the headers of a streamed response in the Response card', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
+
+    expect(view.get('section[aria-labelledby="response"]').text()).toContain('text/event-stream')
+  })
+
+  it('has no separate body card for a response that is not a stream', async () => {
+    const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'GET' })
+    event.data = { ...event.data, response: { statusCode: 200, headers: { 'Content-Type': 'application/json' }, size: 9, body: '{"id":42}' } }
+    const view = await mountRequest(event)
+
+    expect(view.find('section[aria-label="Body"]').exists()).toBe(false)
+    expect(view.get('section[aria-labelledby="response"]').find('pre').exists()).toBe(true)
+  })
+
+  it('shows the body of a response without events as before', async () => {
+    const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'GET' })
+    event.data = { ...event.data, response: { statusCode: 200, headers: { 'Content-Type': 'application/json' }, size: 9, body: '{"id":42}' } }
+    const view = await mountRequest(event)
+
+    const response = view.get('section[aria-labelledby="response"]')
+    expect(response.find('[role="tab"]').exists()).toBe(false)
+    expect(response.get('pre').element.textContent).toBe('{\n  "id": 42\n}')
   })
 })

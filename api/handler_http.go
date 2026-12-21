@@ -59,15 +59,17 @@ type pathItem struct {
 }
 
 type operationInfo struct {
-	Method      string      `json:"method"`
-	Summary     string      `json:"summary,omitempty"`
-	Description string      `json:"description,omitempty"`
-	OperationId string      `json:"operationId,omitempty"`
-	Deprecated  bool        `json:"deprecated"`
-	Tags        []string    `json:"tags,omitempty"`
-	Status      string      `json:"status"`
-	Errors      []errorData `json:"errors,omitempty"`
-	Metrics     httpMetrics `json:"metrics"`
+	Method      string   `json:"method"`
+	Summary     string   `json:"summary,omitempty"`
+	Description string   `json:"description,omitempty"`
+	OperationId string   `json:"operationId,omitempty"`
+	Deprecated  bool     `json:"deprecated"`
+	Tags        []string `json:"tags,omitempty"`
+	// Streaming is true if a response is sent as a sequence of items, e.g. server-sent events
+	Streaming bool        `json:"streaming,omitempty"`
+	Status    string      `json:"status"`
+	Errors    []errorData `json:"errors,omitempty"`
+	Metrics   httpMetrics `json:"metrics"`
 }
 
 type operation struct {
@@ -341,6 +343,7 @@ func (h *handler) getHttpService(s *openapi.Config, configs []*dynamic.Config) h
 					OperationId: o.OperationId,
 					Deprecated:  o.IsDeprecated(),
 					Tags:        o.Tags,
+					Streaming:   o.HasStreamingResponse(),
 					Status:      o.Status.String(),
 					Errors:      getErrors(o.Errors),
 					Metrics:     data,

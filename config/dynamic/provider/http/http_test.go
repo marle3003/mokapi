@@ -11,8 +11,10 @@ import (
 	"mokapi/safe"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -514,4 +516,120 @@ Loop:
 			server.Listener.Addr(),
 			server.Listener.Addr()),
 		hook.LastEntry().Message)
+}
+
+// serveContent serves the current value of content on every path.
+func serveContent(t *testing.T, content *atomic.Value) *httptest.Server {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(content.Load().(string)))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func startPolling(t *testing.T, urls ...string) (*Provider, chan dynamic.ConfigEvent) {
+	pool := safe.NewPool(context.Background())
+	t.Cleanup(pool.Stop)
+
+	ch := make(chan dynamic.ConfigEvent)
+	p := New(static.HttpProvider{Urls: urls, PollInterval: "10ms"})
+	require.NoError(t, p.Start(ch, pool))
+	return p, ch
+}
+
+func nextEvent(t *testing.T, ch chan dynamic.ConfigEvent) dynamic.ConfigEvent {
+	select {
+	case e := <-ch:
+		return e
+	case <-time.After(2 * time.Second):
+		require.FailNow(t, "timeout waiting for config event")
+		return dynamic.ConfigEvent{}
+	}
+}
+
+func requireNoEvent(t *testing.T, ch chan dynamic.ConfigEvent) {
+	select {
+	case e := <-ch:
+		require.FailNow(t, "unexpected config event", "%v %v", e.Event, e.Name)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// A $ref to a URL is read by the config watcher while the poll loop iterates the known files.
+func TestProvider_ReadWhilePolling(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	var content atomic.Value
+	content.Store("foo: bar")
+	server := serveContent(t, &content)
+
+	p, ch := startPolling(t, server.URL)
+	go func() {
+		for range ch {
+		}
+	}()
+
+	for i := 0; i < 200; i++ {
+		u, err := url.Parse(fmt.Sprintf("%v/ref-%d", server.URL, i))
+		require.NoError(t, err)
+		c, err := p.Read(u)
+		require.NoError(t, err)
+		require.NotNil(t, c)
+	}
+}
+
+// A URL that was first read via Read is polled afterwards. It was already
+// delivered to the reader, so the poll reports only later changes (as update).
+func TestProvider_ReadUrlIsPolledAfterwards(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	var content atomic.Value
+	content.Store("foo: bar")
+	server := serveContent(t, &content)
+
+	p, ch := startPolling(t, server.URL+"/main")
+	require.Equal(t, dynamic.Create, nextEvent(t, ch).Event)
+
+	ref, err := url.Parse(server.URL + "/ref")
+	require.NoError(t, err)
+	c, err := p.Read(ref)
+	require.NoError(t, err)
+	require.Equal(t, dynamic.SourceReference, c.SourceType)
+	requireNoEvent(t, ch)
+
+	content.Store("foo: changed")
+	var names []string
+	for len(names) < 2 {
+		e := nextEvent(t, ch)
+		require.Equal(t, dynamic.Update, e.Event)
+		names = append(names, e.Name)
+	}
+	require.ElementsMatch(t, []string{server.URL + "/main", server.URL + "/ref"}, names)
+}
+
+// Read of a URL the provider already polls returns no config while the content
+// is unchanged and does not disturb the events of the poll loop.
+func TestProvider_ReadPolledUrl(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	var content atomic.Value
+	content.Store("foo: bar")
+	server := serveContent(t, &content)
+
+	p, ch := startPolling(t, server.URL)
+	e := nextEvent(t, ch)
+	require.Equal(t, dynamic.Create, e.Event)
+	require.Equal(t, server.URL, e.Name)
+
+	u, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	for i := 0; i < 50; i++ {
+		c, err := p.Read(u)
+		require.NoError(t, err)
+		require.Nil(t, c)
+	}
+	requireNoEvent(t, ch)
+
+	content.Store("foo: changed")
+	e = nextEvent(t, ch)
+	require.Equal(t, dynamic.Update, e.Event)
+	require.Equal(t, server.URL, e.Name)
+	requireNoEvent(t, ch)
 }

@@ -4,6 +4,7 @@
 // The runtime types these values by the OpenAPI operation; handlers compare them with numbers.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface HttpRequest {
+  operationId: string
   path: Record<string, any>
   query: Record<string, any>
   header: Record<string, any>
@@ -21,6 +22,8 @@ type HttpHandler = (request: HttpRequest, response: HttpResponse) => void
 interface HttpApi {
   operation(operationId: string, handler: HttpHandler): HttpApi
 }
+
+export const on: (event: 'http', handler: HttpHandler) => void = () => undefined
 
 const noop: HttpApi = { operation: () => noop }
 

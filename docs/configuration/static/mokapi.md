@@ -123,6 +123,7 @@ mokapi [flags] [CONFIG-URL|DIRECTORY|FILE]...
 | Flag | Description |
 |------|-------------|
 | --[event-store-default-size](#event-store-default-size) | Default maximum number of stored events per API |
+| --[event-store-default-stream-size](#event-store-default-stream-size) | Default maximum number of stored HTTP stream messages per path |
 | --[event-store](#event-store) | Configure event store using shorthand syntax |
 
 ### Data Generator
@@ -1544,6 +1545,28 @@ event:
       size: 500
 ```
 
+## <a id="event-store-default-stream-size" name="event-store-default-stream-size"></a>event-store-default-stream-size
+
+Defines the default maximum number of stream messages (server-sent events, JSON lines) stored per HTTP path.
+When the limit is reached, the oldest message of that path is discarded, whichever stream it belongs to. Each message is kept up to 1 MiB.
+
+| Flag | Env | Config file | Type | Default |
+|------|------|-------------|:----:|:-------:|
+| --event-store-default-stream-size | MOKAPI_EVENT_STORE_DEFAULT_STREAM_SIZE | event.store.default.streamSize | int | 1000 |
+
+```bash tab=CLI
+--event-store-default-stream-size 2000
+```
+```bash tab=Env
+MOKAPI_EVENT_STORE_DEFAULT_STREAM_SIZE=2000
+```
+```yaml tab=File
+event:
+  store:
+    default:
+      streamSize: 2000
+```
+
 ## <a id="event-store" name="event-store"></a>event-store
 
 Configures the event store using a shorthand syntax.
@@ -1571,6 +1594,7 @@ event:
 | Flag | Config file | Type | Description |
 |------|-------------|:----:|-------------|
 | <a id="event-store-name-size" name="event-store-name-size"></a>`--event-store-<name>-size` | event.store.&lt;name&gt;.size | int | Sets event store size for a specific API |
+| <a id="event-store-name-stream-size" name="event-store-name-stream-size"></a>`--event-store-<name>-stream-size` | event.store.&lt;name&gt;.streamSize | int | Sets stream message store size for a specific API |
 
 #### `--event-store-<name>-size`
 
@@ -1588,6 +1612,24 @@ event:
   store:
     foo:
       size: 500
+```
+
+#### `--event-store-<name>-stream-size`
+
+Configures how many HTTP stream messages are stored per path of an API.
+Without it, the default stream size applies to the API.
+
+```bash tab=CLI
+--event-store-foo-stream-size 5000
+```
+```bash tab=Env
+MOKAPI_EVENT_STORE_FOO_STREAM_SIZE=5000
+```
+```yaml tab=File
+event:
+  store:
+    foo:
+      streamSize: 5000
 ```
 
 ## <a id="data-gen-optional-properties" name="data-gen-optional-properties"></a>data-gen-optional-properties

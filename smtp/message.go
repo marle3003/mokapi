@@ -263,6 +263,15 @@ func headerLineSize(key, value string) int {
 	return len(key) + 2 + len(value) + 2 // "Key: Value\r\n"
 }
 
+// DateOrNow returns t, or the current time if t is not set. RFC 5322 requires
+// every message to have an origination date.
+func DateOrNow(t time.Time) time.Time {
+	if t.IsZero() {
+		return time.Now()
+	}
+	return t
+}
+
 func (m *Message) WriteTo(w io.WriteCloser) error {
 	text := textproto.NewWriter(bufio.NewWriter(w))
 	var err error
@@ -273,52 +282,27 @@ func (m *Message) WriteTo(w io.WriteCloser) error {
 			return err
 		}
 	}
-	if len(m.Sender.Address) > 0 {
+	if m.Sender != nil && len(m.Sender.Address) > 0 {
 		err = text.PrintfLine("Sender: %s", m.Sender.Address)
 		if err != nil {
 			return err
 		}
 	}
 
-	var to []string
-	for _, addr := range m.To {
-		to = append(to, addr.String())
-	}
-	if len(to) > 0 {
-		err = text.PrintfLine("From: %s", strings.Join(to, ","))
-		if err != nil {
-			return err
+	for _, h := range []struct {
+		name      string
+		addresses []Address
+	}{
+		{"From", m.From},
+		{"To", m.To},
+		{"Cc", m.Cc},
+		{"Bcc", m.Bcc},
+		{"Reply-To", m.ReplyTo},
+	} {
+		if len(h.addresses) == 0 {
+			continue
 		}
-	}
-
-	var cc []string
-	for _, addr := range m.Cc {
-		cc = append(cc, addr.String())
-	}
-	if len(cc) > 0 {
-		err = text.PrintfLine("From: %s", strings.Join(cc, ","))
-		if err != nil {
-			return err
-		}
-	}
-
-	var bcc []string
-	for _, addr := range m.Bcc {
-		bcc = append(bcc, addr.String())
-	}
-	if len(bcc) > 0 {
-		err = text.PrintfLine("From: %s", strings.Join(bcc, ","))
-		if err != nil {
-			return err
-		}
-	}
-
-	var replyTo []string
-	for _, addr := range m.ReplyTo {
-		replyTo = append(replyTo, addr.String())
-	}
-	if len(replyTo) > 0 {
-		err = text.PrintfLine("From: %s", strings.Join(replyTo, ","))
+		err = text.PrintfLine("%s: %s", h.name, joinAddresses(h.addresses))
 		if err != nil {
 			return err
 		}
@@ -329,6 +313,11 @@ func (m *Message) WriteTo(w io.WriteCloser) error {
 		if err != nil {
 			return err
 		}
+	}
+
+	err = text.PrintfLine("Date: %s", DateOrNow(m.Date).Format(time.RFC1123Z))
+	if err != nil {
+		return err
 	}
 
 	err = text.PrintfLine("Subject: %v", m.Subject)
@@ -357,11 +346,9 @@ func (m *Message) WriteTo(w io.WriteCloser) error {
 			return err
 		}
 	} else {
-		for _, att := range m.Attachments {
-			err = att.WriteTo(text, m)
-			if err != nil {
-				return err
-			}
+		err = m.writeMultipart(text)
+		if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -465,7 +452,8 @@ func (a *Address) String() string {
 	return fmt.Sprintf("%s %s", mime.QEncoding.Encode("utf-8", a.Name), s)
 }
 
-func (a *Attachment) WriteTo(w *textproto.Writer, m *Message) error {
+// writeMultipart writes the body and all attachments of m as one multipart/mixed document.
+func (m *Message) writeMultipart(w *textproto.Writer) error {
 	boundary := fmt.Sprintf("boundary_%v", uuid.New().String())
 	err := w.PrintfLine("Content-Type: multipart/mixed; boundary=%v", boundary)
 	if err != nil {

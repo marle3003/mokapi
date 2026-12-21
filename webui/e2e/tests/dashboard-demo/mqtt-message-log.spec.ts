@@ -40,7 +40,7 @@ test.describe('MQTT message log in the demo dashboard', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(log.panel.element.getByLabel('Topic', { exact: true })).toHaveText('sensors/12345/data')
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
         await expect(page).toHaveURL(/message=/)
     })
 

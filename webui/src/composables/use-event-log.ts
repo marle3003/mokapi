@@ -5,8 +5,9 @@ import { useDashboard } from '@/composables/dashboard'
 import { useLogPause } from '@/composables/log-pause'
 import { usePageSize } from '@/composables/paging'
 import type { HttpEventFilter } from '@/types/dashboard'
+import type { EventOrder } from '../../lib/events'
 
-type LogQuery = { labels: Label[], http?: HttpEventFilter }
+type LogQuery = { labels: Label[], http?: HttpEventFilter, order?: EventOrder }
 
 // The recorded events of a log (requests, messages): the current page, reloaded while the log is
 // shown, and the Pause that stops the reload. `query` is what the log asks for besides the page.
@@ -39,6 +40,10 @@ export function useEventLog(askedFor: () => LogQuery) {
     const isLoading = ref(true)
     const events = computed(() => result.value?.items ?? [])
 
+    // Another query is another result, so it starts on page 1. 'sync' sets the page in the same tick as
+    // the change: the request below then sees query and page together and sends one request, not one
+    // with the old page first.
+    watch(query, () => { paging.current = 1 }, { flush: 'sync' })
     // A new query or page asks for other events, which ends the pause.
     watch([() => paging.current, () => paging.size, query], resume)
     watch(

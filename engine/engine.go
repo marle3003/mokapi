@@ -25,6 +25,7 @@ type Engine struct {
 	mqttClient      common.MqttClient
 	mailClient      common.MailClient
 	websocketClient common.WebsocketClient
+	httpFeedClient  common.HttpFeedClient
 	m               sync.Mutex
 	loader          ScriptLoader
 	parallel        bool
@@ -48,6 +49,7 @@ func New(reader dynamic.Reader, app *runtime.App, config *static.Config, paralle
 		kafkaClient:     NewKafkaClient(app),
 		mqttClient:      NewMqttClient(app),
 		websocketClient: NewWebsocketClient(app),
+		httpFeedClient:  NewHttpFeedClient(app),
 		parallel:        parallel,
 		loader:          NewDefaultScriptLoader(config),
 		cfgEvent:        config.Event,

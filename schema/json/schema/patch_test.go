@@ -355,6 +355,29 @@ func TestSchema_Patch(t *testing.T) {
 			},
 		},
 		{
+			name: "patch contentSchema into empty schema",
+			schemas: []*schema.Schema{
+				schematest.New("string"),
+				schematest.New("string", schematest.WithContentSchema(schematest.New("object"))),
+			},
+			test: func(t *testing.T, result *schema.Schema) {
+				require.Equal(t, "object", result.ContentSchema.Type.String())
+			},
+		},
+		{
+			name: "patch contentSchema merges",
+			schemas: []*schema.Schema{
+				schematest.New("string", schematest.WithContentSchema(
+					schematest.New("object", schematest.WithProperty("id", schematest.New("integer"))))),
+				schematest.New("string", schematest.WithContentSchema(
+					schematest.New("object", schematest.WithProperty("name", schematest.New("string"))))),
+			},
+			test: func(t *testing.T, result *schema.Schema) {
+				require.Equal(t, "integer", result.ContentSchema.Properties.Get("id").Type.String())
+				require.Equal(t, "string", result.ContentSchema.Properties.Get("name").Type.String())
+			},
+		},
+		{
 			name: "patch exclusive uniqueItems",
 			schemas: []*schema.Schema{
 				{},
@@ -771,6 +794,7 @@ func TestSchema_Patch_DoesNotShareWithPatch(t *testing.T) {
 			schematest.WithProperty("foo", schematest.New("string")),
 			schematest.WithItemsNew(schematest.New("string")),
 			schematest.WithAdditionalProperties(schematest.New("string")),
+			schematest.WithContentSchema(schematest.New("object", schematest.WithProperty("id", schematest.New("integer")))),
 			schematest.WithRequired("foo"),
 			func(s *schema.Schema) {
 				s.Definitions = map[string]*schema.Schema{"def": schematest.New("string")}
@@ -785,6 +809,8 @@ func TestSchema_Patch_DoesNotShareWithPatch(t *testing.T) {
 		s.Properties.Get("foo").Type[0] = "changed"
 		s.Properties.Set("added", schematest.New("string"))
 		s.AdditionalProperties.Type[0] = "changed"
+		s.ContentSchema.Type[0] = "changed"
+		s.ContentSchema.Properties.Get("id").Type[0] = "changed"
 		s.Required[0] = "changed"
 		s.Definitions["def"].Type[0] = "changed"
 		s.Definitions["added"] = schematest.New("string")
@@ -803,6 +829,7 @@ func TestSchema_Patch_DoesNotShareWithPatch(t *testing.T) {
 				schematest.WithProperty("other", schematest.New("string")),
 				schematest.WithItemsNew(schematest.New("string")),
 				schematest.WithAdditionalProperties(schematest.New("string")),
+				schematest.WithContentSchema(schematest.New("object", schematest.WithProperty("other", schematest.New("string")))),
 				func(s *schema.Schema) {
 					s.Definitions = map[string]*schema.Schema{"other": schematest.New("string")}
 					s.Defs = map[string]*schema.Schema{"other": schematest.New("string")}

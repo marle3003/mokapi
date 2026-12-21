@@ -15,7 +15,7 @@ Mocked WebSocket APIs are listed in the WebSocket group of the sidebar. Click th
 the view of the API in a tab.
 
 The top card shows the name, version and contact of the API. **Export** downloads the API as an
-AsyncAPI specification (JSON or YAML) or as a [Bruno collection](/docs/websocket/export-bruno.md). Below, the view has five sub tabs:
+[AsyncAPI specification](/docs/kafka/export-asyncapi.md) (JSON or YAML) or as a [Bruno collection](/docs/websocket/export-bruno.md). Below, the view has five sub tabs:
 
 | Sub tab  | Content                                                                              |
 |----------|--------------------------------------------------------------------------------------|
@@ -109,7 +109,7 @@ The Details sub tab also shows a **Script** field for messages that a script sen
 `client.send`, `reply` or `broadcast` have no Script field. The Event Handlers section only appears
 if a handler ran for the message.
 
-Click **Open as tab** to show the message in the full view. A click replaces the active tab,
+Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 opens a browser tab this way.
@@ -178,7 +178,7 @@ type as a badge, for example `Connect`, and the time. Below it, the panel shows:
 - for a `Close` event, the reason and who closed the connection (**Closed By**)
 - the event handlers that ran, if there are any
 
-Click **Open as tab** to show the request in the full view. A click replaces the active tab,
+Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click, Cmd+click or middle click opens a new one. In the new layout, Ctrl+click, Cmd+click or
 middle click on a row does the same without selecting the row. In the Classic view, only the link
 in a row opens a browser tab this way. Arrow keys up and down and `Escape` work as in the

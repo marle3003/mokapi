@@ -3,13 +3,33 @@ info:
   title: Sensor Simulation
   version: 1.0.0
 servers:
-  - url: http://localhost:18095
+  - url: http://localhost:__HTTP__
 paths:
   /sim/ready:
     get:
       responses:
         '200':
           description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-forward:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the forward handler is registered
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-rewrite:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the rewrite handler is registered
           content:
             text/plain:
               schema:

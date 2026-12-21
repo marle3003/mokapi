@@ -3,7 +3,7 @@ info:
   title: Faker common fields
   version: 1.0.0
 servers:
-  - url: http://localhost:18114
+  - url: http://localhost:__HTTP__
 paths:
   /user:
     get:

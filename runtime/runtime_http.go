@@ -30,6 +30,8 @@ type HttpInfo struct {
 	configSnapshot[openapi.Config]
 	seenPaths    map[string]bool
 	seenWebhooks map[string]bool
+	// feeds lives as long as the API, so open feeds survive a reload of scripts and specs
+	feeds *openapi.FeedRegistry
 }
 
 type httpHandler struct {
@@ -66,6 +68,7 @@ func NewHttpInfo(cfg *openapi.Config) *HttpInfo {
 	hi := &HttpInfo{
 		seenPaths:    map[string]bool{},
 		seenWebhooks: map[string]bool{},
+		feeds:        openapi.NewFeedRegistry(),
 	}
 	hi.publish(cfg)
 	return hi
@@ -86,19 +89,18 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 		s.infos[name] = hc
 	}
 
-	store, hasStoreConfig := s.cfg.Event.Store[name]
-	if !hasStoreConfig {
-		store = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(name))
+	streamSize := int(s.cfg.Event.StreamSizeOf(name))
 
 	if !ok {
-		s.events.ResetStores(events.NewTraits().WithNamespace("http").WithName(name))
-		s.events.SetStore(int(store.Size), events.NewTraits().WithNamespace("http").WithName(name))
+		s.events.ResetStores(httpApiTraits(name))
+		s.events.SetStore(size, openapi.NewRequestTraits().WithName(name))
 	}
 	if s.cfg.Api.Search.Enabled {
 		s.removeFromIndex(cfg)
 	}
 	hc.add(c, mergeHttpConfigs(s.reader))
+	hc.feeds.CloseUnlessIn(hc.Config())
 
 	if cfg.Paths != nil {
 		for it := cfg.Paths.Iter(); it.Next(); {
@@ -106,7 +108,8 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 			if _, ok := hc.seenPaths[path]; ok {
 				continue
 			}
-			s.events.SetStore(int(store.Size), events.NewTraits().WithNamespace("http").WithName(name).With("path", path))
+			s.events.SetStore(size, openapi.NewRequestTraits().WithName(name).With("path", path))
+			s.events.SetStreamStore(streamSize, openapi.NewStreamMessageTraits().WithName(name).With("path", path))
 			hc.seenPaths[path] = true
 		}
 	}
@@ -115,7 +118,7 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 		if hc.seenWebhooks[webhook] {
 			continue
 		}
-		s.events.SetStore(int(store.Size), events.NewTraits().WithNamespace("http").WithName(name).With("webhook", webhook))
+		s.events.SetStore(size, openapi.NewRequestTraits().WithName(name).With("webhook", webhook))
 		hc.seenWebhooks[webhook] = true
 	}
 
@@ -124,6 +127,10 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 	}
 
 	return hc
+}
+
+func httpApiTraits(api string) events.Traits {
+	return events.NewTraits().WithNamespace("http").WithName(api)
 }
 
 func (s *HttpStore) Set(name string, hi *HttpInfo) {
@@ -156,16 +163,29 @@ func (s *HttpStore) Remove(c *dynamic.Config) {
 		s.addToIndex(hc.Config())
 	}
 
-	if hc.Config() == nil {
+	if remaining := hc.Config(); remaining != nil {
+		hc.feeds.CloseUnlessIn(remaining)
+	} else {
+		hc.feeds.CloseAll()
 		delete(s.infos, name)
-		s.events.ResetStores(events.NewTraits().WithNamespace("http").WithName(name))
+		s.events.ResetStores(httpApiTraits(name))
 	}
 }
 
 // Handler serves requests with cfg, the snapshot the caller already holds.
 func (c *HttpInfo) Handler(cfg *openapi.Config, http *monitor.Http, emitter common.HttpEventEmitter, eh events.Handler) openapi.Handler {
-	h := openapi.NewHandler(cfg, emitter, eh)
+	h := openapi.NewHandler(cfg, emitter, eh, c.feeds)
 	return &httpHandler{http: http, next: h}
+}
+
+// SendToFeeds sends item to the open feeds of the API that path addresses and returns how many
+// received it, see openapi.FeedRegistry.Send.
+func (c *HttpInfo) SendToFeeds(path string, item any) (int, error) {
+	cfg := c.Config()
+	if cfg == nil {
+		return 0, fmt.Errorf("API has no configuration")
+	}
+	return c.feeds.Send(cfg, path, item)
 }
 
 // mergeHttpConfigs patches the OpenAPI files, ordered by file name, into a new config and adds

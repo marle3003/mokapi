@@ -69,6 +69,7 @@ func (s *Schema) clone(copies schemaCopies) *Schema {
 	c.AnyOf = cloneSchemas(s.AnyOf, copies)
 	c.OneOf = cloneSchemas(s.OneOf, copies)
 	c.Not = s.Not.clone(copies)
+	c.ContentSchema = s.ContentSchema.clone(copies)
 
 	c.If = s.If.clone(copies)
 	c.Then = s.Then.clone(copies)

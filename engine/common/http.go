@@ -17,6 +17,25 @@ type HttpEventResponse struct {
 	StopPropagation bool           `json:"-"`
 
 	Rebuild func(statusCode int, contentType string) `json:"-"`
+	// Stream commits status code and headers and returns the stream of the response.
+	// It is nil if the response cannot be streamed, e.g. in tests.
+	Stream func(opts HttpStreamOptions) (HttpStream, error) `json:"-"`
+	// Streaming is true once a handler has called Stream.
+	Streaming bool `json:"-"`
+}
+
+// HttpStreamOptions are the options of HttpEventResponse.Stream.
+type HttpStreamOptions struct {
+	// KeepOpen keeps the stream open after the handlers returned, until the client disconnects,
+	// Mokapi stops or the route is gone. A later call with true turns a finite stream into
+	// an open one, a call with false never turns it back.
+	KeepOpen bool
+}
+
+// HttpStream writes the items of a streaming response one by one, e.g. server-sent events.
+type HttpStream interface {
+	// Send validates, encodes, writes and flushes one item.
+	Send(item any) error
 }
 
 type HttpEventRequest struct {
@@ -150,4 +169,11 @@ type HttpFilter struct {
 	Method      string
 	Path        string
 	OperationId string
+}
+
+// HttpFeedClient pushes items to the open feeds of HTTP APIs, see HttpEventResponse.Stream.
+type HttpFeedClient interface {
+	// Send sends item to the feeds that path addresses and returns how many received it.
+	// api is optional if only one API has a route for path.
+	Send(api, path string, item any) (int, error)
 }

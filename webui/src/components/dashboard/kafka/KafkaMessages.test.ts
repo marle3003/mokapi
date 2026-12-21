@@ -79,7 +79,7 @@ describe('KafkaMessages', () => {
     const panelText = text(messages.get('[aria-label="Message details"]').element)
     expect(panelText).toContain('Kafka message not found')
     expect(panelText).toContain('Event store size')
-    expect(panelText).not.toContain('Open as tab')
+    expect(panelText).not.toContain('Full details')
     expect(rows()).toHaveLength(12)
   })
 })

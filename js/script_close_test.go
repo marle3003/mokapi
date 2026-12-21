@@ -1,0 +1,91 @@
+package js_test
+
+import (
+	"mokapi/engine/enginetest"
+	"mokapi/js"
+	"mokapi/js/jstest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	r "github.com/stretchr/testify/require"
+)
+
+// TestScript_CloseWhileLoading closes a script from another goroutine while its
+// top-level code is still running, as Engine.Close does on shutdown.
+func TestScript_CloseWhileLoading(t *testing.T) {
+	s, err := jstest.New(
+		jstest.WithSource(`
+			const end = Date.now() + 200;
+			while (Date.now() < end) {}
+			export default function() {}
+		`),
+		js.WithHost(&enginetest.Host{}),
+	)
+	r.NoError(t, err)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = s.Run()
+	}()
+
+	// close while ensureRuntime is still setting up the runtime and loop
+	time.Sleep(5 * time.Millisecond)
+	s.Close()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Close")
+	}
+}
+
+func TestScript_CloseBeforeRun(t *testing.T) {
+	testClosedScriptDoesNotRun(t, "closed before Run", func(s *jstest.Script) {
+		s.Close()
+		r.NoError(t, s.Run())
+		r.True(t, s.CanClose())
+	})
+}
+
+func TestScript_CloseWhileLoading_NoLateStart(t *testing.T) {
+	testClosedScriptDoesNotRun(t, "closed while loading", func(s *jstest.Script) {
+		done := make(chan error)
+		go func() { done <- s.Run() }()
+		time.Sleep(5 * time.Millisecond)
+		s.Close()
+		r.NoError(t, <-done)
+	})
+}
+
+func TestScript_RunDefaultAfterClose(t *testing.T) {
+	testClosedScriptDoesNotRun(t, "RunDefault after Close", func(s *jstest.Script) {
+		r.NoError(t, s.Run())
+		s.Close()
+		_, err := s.RunDefault()
+		r.Error(t, err)
+	})
+}
+
+// testClosedScriptDoesNotRun runs a script that starts an interval after 50 ms of
+// top-level code and expects that the interval never ticks once the script is closed.
+func testClosedScriptDoesNotRun(t *testing.T, name string, run func(s *jstest.Script)) {
+	t.Helper()
+	var ticks atomic.Int32
+	s, err := jstest.New(
+		jstest.WithSource(`
+			const end = Date.now() + 50;
+			while (Date.now() < end) {}
+			setInterval(() => console.log('tick'), 5);
+			export default function() {}
+		`),
+		js.WithHost(&enginetest.Host{InfoFunc: func(args ...interface{}) { ticks.Add(1) }}),
+	)
+	r.NoError(t, err)
+
+	run(s)
+
+	time.Sleep(100 * time.Millisecond)
+	r.Equal(t, int32(0), ticks.Load(), name)
+}

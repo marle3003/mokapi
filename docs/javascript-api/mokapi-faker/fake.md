@@ -1,11 +1,15 @@
 ---
 title: fake( schema )
-description: Use fake() from mokapi/faker in a Mokapi script to generate random test data that is valid against an OpenAPI or JSON Schema, such as names and dates.
+description: Use fake() or fakeAsync() from mokapi/faker in a Mokapi script to generate random test data that is valid against an OpenAPI or JSON Schema.
 ---
 # fake( schema )
 
 Generates a random value (a fake) that is valid against the given schema. Mokapi uses the same data generator
 to build responses for your mocked APIs, so fake is useful whenever a script needs realistic test data.
+
+`fakeAsync( schema )` takes the same argument and returns a `Promise` with the generated value. It reads the schema
+when you call it, so an invalid schema throws an error at the call and changing the schema object afterwards doesn't
+affect the result. An error while generating, such as a `minimum` greater than `maximum`, rejects the promise.
 
 | Parameter       | Type   | Description                                                                                                                                                 |
 |-----------------|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -58,6 +62,60 @@ export default function() {
         required: ['id', 'firstname', 'lastname', 'email']
     })
     console.log(user)
+}
+```
+
+### JSON inside a string
+
+A string schema with a JSON `contentMediaType` and a `contentSchema` produces a string that contains JSON generated from `contentSchema`. The media type counts as JSON if its subtype is `json` or its suffix is `+json`, such as `application/json` or `application/vnd.api+json`. Parameters like `charset` are ignored.
+
+```javascript
+import { fake } from 'mokapi/faker'
+
+export default function() {
+    const payload = fake({
+        type: 'string',
+        contentMediaType: 'application/json',
+        contentSchema: {
+            type: 'object',
+            properties: {
+                id: { type: 'integer' }
+            }
+        }
+    })
+    console.log(payload) // {"id":42}
+}
+```
+
+Properties appear in the order of the schema. `const`, `enum` and `examples` of the string schema take precedence over `contentSchema`. `contentSchema` itself takes precedence over property-name rules (a property named `email`, for example) and over `format` when choosing what to generate.
+
+Mokapi uses `contentSchema` only to generate data and doesn't validate strings against it, because JSON Schema 2020-12 treats it as an annotation. `contentEncoding` (such as `base64`) isn't supported: if it is set, the string is generated as if there were no `contentSchema`.
+
+The JSON string must still satisfy `pattern`, `minLength`, `maxLength` and asserted formats such as `email`. Mokapi retries a few times. If the JSON still doesn't fit, `fake()` fails with an error such as `generated JSON for contentSchema does not satisfy maxLength 50`.
+
+### Generating data asynchronously
+
+`fake()` blocks the script until the value is generated. `fakeAsync()` generates it in the background, so other
+handlers of the same script keep running in the meantime. This helps with large values, for example a long list
+of objects. Custom nodes added with [findByName()](./findbyname.md) are used by both.
+
+```javascript
+import { fakeAsync } from 'mokapi/faker'
+
+export default async function() {
+    const users = await fakeAsync({
+        type: 'array',
+        items: {
+            type: 'object',
+            properties: {
+                firstname: { type: 'string' },
+                email: { type: 'string', format: 'email' }
+            }
+        },
+        minItems: 1000,
+        maxItems: 1000
+    })
+    console.log(users.length) // 1000
 }
 ```
 

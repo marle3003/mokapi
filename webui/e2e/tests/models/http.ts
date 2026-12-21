@@ -143,6 +143,29 @@ export class HttpRequestLogModel extends LogModel<'API Name' | 'Method' | 'URL' 
     }
 }
 
+type StreamColumn = 'Method' | 'URL' | 'Format' | 'Events' | 'Size' | 'Time' | 'Duration'
+const streamColumns: StreamColumn[] = ['Method', 'URL', 'Format', 'Events', 'Size', 'Time', 'Duration']
+
+// The streams log of an API (Streaming tab and its own dashboard tab): region "Recent Streams",
+// panel "Request details".
+export class HttpStreamLogModel extends LogModel<'Method' | 'URL' | 'Request Header' | 'Status Code' | 'Response Header' | 'Client IP'> {
+    readonly tab: Locator
+
+    constructor(page: Page) {
+        super(page, { log: 'Recent Streams', panel: 'Request details' })
+        this.tab = page.getByRole('tab', { name: 'Streaming', exact: true })
+    }
+
+    // The row of a stream, found by the link to its full view.
+    row(id: string): Locator {
+        return this.rows.filter({ has: this.page.locator(`a[href$="/requests/${id}"]`) })
+    }
+
+    cell(row: Locator, column: StreamColumn): Locator {
+        return row.getByRole('cell').nth(streamColumns.indexOf(column))
+    }
+}
+
 type WebhookCallColumn = 'Webhook' | 'Method' | 'URL' | 'Status Code' | 'Time' | 'Duration'
 
 // The webhook calls of an API (with a Webhook column) or of one webhook operation (without it):

@@ -30,6 +30,7 @@ type KafkaManager struct {
 	clusters map[string]*kafkaCluster
 	emitter  common.EventEmitter
 	app      *runtime.App
+	pending  pendingFiles
 	m        sync.Mutex
 }
 
@@ -45,16 +46,29 @@ func (m *KafkaManager) UpdateConfig(e dynamic.ConfigEvent) {
 	m.m.Lock()
 	defer m.m.Unlock()
 
+	if e.Event == dynamic.Delete {
+		m.pending.forget(e.Config)
+	}
 	cfg, mode := runtime.ShouldStartKafka(e.Config)
-	if cfg == nil || mode == runtime.KafkaNone {
-		if cfg == nil || m.clusters == nil {
-			return
-		}
-		m.removeCluster(cfg.Info.Name)
+	if cfg == nil {
 		return
 	}
 
+	// A file that doesn't start a kafka service on its own (e.g. a patch with only info) is
+	// merged into the service with the same title, see routeFile.
 	info := m.app.Kafka.Get(cfg.Info.Name)
+	var files []*dynamic.Config
+	if info != nil {
+		_, files = info.Snapshot()
+	}
+	action := routeFile(e, mode != runtime.KafkaNone, info != nil, files, isKafkaStartable)
+	switch action {
+	case fileIgnore:
+		return
+	case fileRemember:
+		m.pending.remember(e.Config)
+		return
+	}
 	var servers *sortedmap.LinkedHashMap[string, *asyncapi3.ServerRef]
 	if info != nil {
 		if old := info.Config(); old != nil {
@@ -62,21 +76,26 @@ func (m *KafkaManager) UpdateConfig(e dynamic.ConfigEvent) {
 		}
 	}
 
-	if e.Event == dynamic.Delete {
-		if info == nil {
-			return
-		}
+	if action == fileRemove {
 		m.app.Kafka.Remove(e.Config)
-		if info.Config() == nil {
+		// Without a startable file the service stops, as when its only file is deleted.
+		if _, files = info.Snapshot(); !hasStartableFile(files, isKafkaStartable) {
 			m.removeCluster(cfg.Info.Name)
 			return
 		}
 	} else {
+		isNewService := info == nil
 		var err error
 		info, err = m.app.Kafka.Add(e.Config, m.emitter)
 		if err != nil {
 			log.Errorf("add kafka config %v failed: %v", e.Config.Info.Url, err)
 			return
+		}
+		if isNewService {
+			m.pending.replay(e.Config, isKafkaStartable, func(f *dynamic.Config) error {
+				_, err := m.app.Kafka.Add(f, m.emitter)
+				return err
+			})
 		}
 	}
 
@@ -181,4 +200,9 @@ func getPortFromUrl(urlString, defaultPort string) (string, error) {
 	}
 
 	return port, nil
+}
+
+func isKafkaStartable(c *dynamic.Config) bool {
+	cfg, mode := runtime.ShouldStartKafka(c)
+	return cfg != nil && mode != runtime.KafkaNone
 }

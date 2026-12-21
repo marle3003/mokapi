@@ -100,20 +100,20 @@ export function useKafkaMessages(page: Page) {
             })
         },
 
-        // A click selects the row and shows the message beside the log, the full view opens with "Open as tab".
+        // A click selects the row and shows the message beside the log, the full view opens with "Full details".
         async openFullView(row: Locator) {
             await row.click()
-            await page.getByRole('region', { name: 'Message details' }).getByRole('link', { name: 'Open as tab' }).click()
+            await page.getByRole('region', { name: 'Message details' }).getByRole('link', { name: 'Full details' }).click()
             // the panel beside the log shows the same labels as the full view, so wait for the full view
             await expect(page).toHaveURL(/\/kafka\/messages\//)
         }
     }
 }
 export function useKafkaRequests(page: Page) {
-    // A click selects the row and shows the request beside the log, the full view opens with "Open as tab".
+    // A click selects the row and shows the request beside the log, the full view opens with "Full details".
     async function openFullView(row: Locator) {
         await row.click()
-        await page.getByRole('region', { name: 'Request details' }).getByRole('link', { name: 'Open as tab' }).click()
+        await page.getByRole('region', { name: 'Request details' }).getByRole('link', { name: 'Full details' }).click()
     }
 
     return { openFullView }

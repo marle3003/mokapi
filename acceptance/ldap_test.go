@@ -21,18 +21,23 @@ import (
 type LdapSuite struct {
 	BaseSuite
 	Client *ldap.Client
+	addr   string
 }
 
 func (suite *LdapSuite) SetupSuite() {
+	port := try.GetFreePort()
+	suite.addr = fmt.Sprintf("127.0.0.1:%d", port)
+	dir := writeFixtures(suite.T(), "ldap", map[string]int{"LDAP": port})
+
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()
-	cfg.Providers.File.Directories = []static.FileConfig{{Path: "./ldap"}}
+	cfg.Providers.File.Directories = []static.FileConfig{{Path: dir}}
 	cfg.Api.Search.Enabled = true
 	cfg.Api.Search.InMemory = true
 	suite.initCmd(cfg)
 	// ensure scripts are executed
 	time.Sleep(2 * time.Second)
-	suite.Client = ldap.NewClient("127.0.0.1:8389")
+	suite.Client = ldap.NewClient(suite.addr)
 	err := suite.Client.Dial()
 	require.NoError(suite.T(), err)
 }
@@ -90,7 +95,7 @@ func (suite *LdapSuite) TestSearchEventIsFoundByResultInDashboardSearch() {
 // Notice of Disconnection (unsolicited ExtendedResponse, messageID 0, protocolError)
 // and the server closes the connection.
 func (suite *LdapSuite) TestMalformedSearchRequestSendsNoticeOfDisconnection() {
-	conn, err := net.DialTimeout("tcp", "127.0.0.1:8389", 2*time.Second)
+	conn, err := net.DialTimeout("tcp", suite.addr, 2*time.Second)
 	require.NoError(suite.T(), err)
 	defer conn.Close()
 	require.NoError(suite.T(), conn.SetDeadline(time.Now().Add(3*time.Second)))

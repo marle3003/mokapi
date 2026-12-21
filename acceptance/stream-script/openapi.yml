@@ -1,0 +1,70 @@
+openapi: 3.2.0
+info:
+  title: Chat API
+  version: 1.0.0
+servers:
+  - url: http://localhost:__HTTP__
+paths:
+  /chat/completions:
+    post:
+      responses:
+        '200':
+          description: streamed completion
+          content:
+            text/event-stream:
+              itemSchema:
+                type: object
+                required: [data]
+                properties:
+                  event:
+                    type: string
+                  data:
+                    type: string
+  /users/{userId}/events:
+    get:
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: notification feed of a user
+          content:
+            text/event-stream:
+              itemSchema:
+                type: object
+                required: [data]
+                properties:
+                  event:
+                    type: string
+                  data:
+                    type: string
+  /users/{userId}/orders:
+    post:
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Number of feeds that were notified about the order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notified:
+                    type: integer
+  /sim/ready:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string

@@ -1,14 +1,11 @@
 package acceptance
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -35,13 +32,7 @@ func (suite *HttpScriptingSuite) SetupSuite() {
 	suite.baseUrl = fmt.Sprintf("http://127.0.0.1:%d", httpPort)
 
 	// the port is only known at runtime
-	dir := t.TempDir()
-	for _, file := range []string{"openapi.yml", "script.js"} {
-		content, err := os.ReadFile(filepath.Join("http-scripting", file))
-		require.NoError(t, err)
-		content = bytes.ReplaceAll(content, []byte("__HTTP__"), []byte(fmt.Sprint(httpPort)))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, file), content, 0o600))
-	}
+	dir := writeFixtures(t, "http-scripting", map[string]int{"HTTP": httpPort})
 
 	cfg := static.NewConfig()
 	cfg.Api.Port = try.GetFreePort()

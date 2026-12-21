@@ -86,6 +86,42 @@ interface HttpEvent extends Event {
         headers?: Record<string, string>
         body: string
         size: number
+        /**
+         * Number of items sent in a streamed response, including those that are no longer kept in events.
+         */
+        eventCount?: number
+        /**
+         * Items of a streamed response that are still kept, oldest first. offset is the time in
+         * milliseconds since status and headers were sent. Only returned by getEvent(), not by getEvents().
+         */
+        events?: {
+            index: number
+            offset: number
+            event?: string
+            id?: string
+            retry?: string
+            data?: string
+            /**
+             * true if data was cut off at 1 MiB
+             */
+            truncated?: boolean
+        }[]
+    }
+}
+
+/**
+ * One item of a streamed response. Its streamId is the ID of the HttpEvent of the request.
+ */
+interface HttpStreamMessageEvent extends Event {
+    streamId: string
+    message: {
+        index: number
+        offset: number
+        event?: string
+        id?: string
+        retry?: string
+        data?: string
+        truncated?: boolean
     }
 }
 

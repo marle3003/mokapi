@@ -88,6 +88,16 @@ async function directoryExists(path: string) {
 
 async function fetchEvents(url: string, key: string, snapshot: Record<string, unknown>) {
   const page = await fetchJson(url);
+
+  // the list omits stream messages, they are only returned when asked for by the id of their request
+  const messages = [];
+  for (const event of page.items) {
+    if (event.traits.namespace === 'http' && event.data.response?.eventCount > 0) {
+      const stream = await fetchJson(`${baseUrl}/api/events?size=1000&traits[streamId]=${event.id}`);
+      messages.push(...stream.items)
+    }
+  }
+  page.items.push(...messages)
   snapshot[key] = page.items
 
   const mails = [];

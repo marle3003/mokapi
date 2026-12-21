@@ -48,7 +48,7 @@ no path, because the route already defines it.
 | `query( handler, [opts] )`    | Registers a handler for `QUERY` requests on this route        |
 | `use( handler, [opts] )`      | Registers middleware that runs for all methods on this route  |
 
-All methods return the route, so calls can be chained.
+All of them return the route, so calls can be chained. [`send( item )`](#send) is the exception.
 
 ### Parameters
 
@@ -73,6 +73,36 @@ app.api('Petstore').http()
         .get((request, response) => {
             response.data = { id: request.path.petId, requestedAt: response.context.requestedAt }
         })
+```
+
+## send
+
+```typescript tab=Definition
+send(item: any): number
+```
+
+Sends an item to the open [notification feeds](/docs/http/streaming-responses.md#notification-feeds) of this
+route. It works like [`HttpRouter.send()`](/docs/javascript-api/mokapi/app/http-router.md#send) with the path of
+the route: a route created with a template reaches all feeds of that route.
+
+| Parameter | Type | Description                                                                 |
+|-----------|------|-----------------------------------------------------------------------------|
+| item      | any  | The item, validated against the item schema of each feed                    |
+
+It returns the number of feeds that received the item, `0` if none is open, and throws the same errors as
+`HttpRouter.send()`.
+
+```javascript
+import { app, every } from 'mokapi'
+
+export default function() {
+    const route = app.api('Shop API').http().route('/users/{userId}/events')
+
+    every('30s', () => {
+        const count = route.send({ event: 'ping', data: {} })
+        console.log(`ping sent to ${count} feeds`)
+    })
+}
 ```
 
 Custom HTTP methods such as `PURGE` can be registered the same way as on

@@ -2,9 +2,11 @@ package openapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"iter"
 	"maps"
 	"mokapi/engine/common"
 	"mokapi/lib"
@@ -15,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -33,14 +36,22 @@ type operationHandler struct {
 type responseHandler struct {
 	config       *Config
 	eventEmitter common.HttpEventEmitter
+	feeds        *FeedRegistry
 }
 
-func NewHandler(config *Config, eventEmitter common.HttpEventEmitter, eh events.Handler) Handler {
+// NewHandler returns the handler of an API. Its feeds are registered in the first registry
+// of feeds; without one, the handler keeps its own.
+func NewHandler(config *Config, eventEmitter common.HttpEventEmitter, eh events.Handler, feeds ...*FeedRegistry) Handler {
+	registry := NewFeedRegistry()
+	if len(feeds) > 0 {
+		registry = feeds[0]
+	}
 	return &operationHandler{
 		config: config,
 		next: &responseHandler{
 			config:       config,
 			eventEmitter: eventEmitter,
+			feeds:        registry,
 		},
 		eh: eh,
 	}
@@ -54,16 +65,14 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	logHttp, ok := LogEventFromContext(r.Context())
 	if logHttp != nil {
 		defer func() {
-			i := r.Context().Value("time")
-			if i != nil {
-				t := i.(time.Time)
-				logHttp.Duration = time.Now().Sub(t).Milliseconds()
-			}
-			for k, v := range rw.Header() {
-				if _, ok := logHttp.Response.Headers[k]; !ok {
-					logHttp.Response.Headers[k] = strings.Join(v, ",")
+			logHttp.modify(func() {
+				if t, ok := r.Context().Value("time").(time.Time); ok {
+					logHttp.Duration = time.Since(t).Milliseconds()
 				}
-			}
+				logHttp.Open = false
+				logHttp.Response.addMissingHeaders(rw.Header())
+			})
+			logHttp.republish()
 		}()
 	}
 
@@ -131,6 +140,8 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 
 	response := NewEventResponse(status, contentType)
 	setResponseRebuild(response, request, op)
+	scripted := &scriptedStream{}
+	h.setResponseStream(response, scripted, rw, r, op, status, res, logHttp)
 
 	err = setResponseData(response, mediaType, request)
 	if err != nil {
@@ -146,27 +157,19 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 
 	actions := h.eventEmitter.EmitHttp(request, response)
 	if logHttp != nil {
-		logHttp.Actions = actions
-	}
-
-	if status != response.StatusCode {
-		res = op.getResponse(response.StatusCode)
-		if res == nil {
-			// try to get "default" response
-			res = op.getResponse(0)
-			if res == nil {
-				writeError(rw, r,
-					fmt.Errorf(
-						"no configuration was found for HTTP status code %v, https://swagger.io/docs/specification/describing-responses",
-						response.StatusCode),
-					h.config.Info.Name)
-				return
-			}
+		logHttp.modify(func() { logHttp.Actions = actions })
+		if len(actions) > 0 {
+			// a feed is already published when its handler returns
+			logHttp.republish()
 		}
 	}
 
-	// todo: only specified headers should be written
-	err = setHeaders(response.Headers, res.Headers, rw)
+	if scripted.finish(response, actions) {
+		scripted.holdOpen(r.Context(), h.feeds)
+		return
+	}
+
+	res, contentType, mediaType, err = h.resolveEmittedResponse(rw, r, op, status, res, response)
 	if err != nil {
 		writeError(rw, r, err, h.config.Info.Name)
 		return
@@ -199,24 +202,23 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if ct, err := getContentType(response.Headers); ct != "" && err == nil {
-		contentType = media.ParseContentType(ct)
-	} else if err != nil {
-		writeError(rw, r, err, h.config.Info.Name)
-		return
-	} else {
-		contentType, _, err = ContentTypeFromRequest(r, res)
-		if err != nil {
-			writeError(rw, r, err, h.config.Info.Name)
+	if contentType.IsStreaming() {
+		if response.Data != nil {
+			log.Warnf("response.data is ignored for %v, use response.stream()", contentType.Key())
+		}
+		if len(response.Body) == 0 {
+			items, err := streamItems(mediaType, request)
+			if err != nil {
+				writeError(rw, r, err, h.config.Info.Name)
+				return
+			}
+			stream := startResponseStream(rw, r, logHttp, contentType, mediaType, response.StatusCode)
+			defer stream.Close()
+			stream.sendAll(items, generatedItemInterval)
 			return
 		}
 	}
 
-	mediaType = res.GetContent(contentType)
-	if mediaType == nil {
-		writeError(rw, r, fmt.Errorf("response has no definition for content type: %v", contentType), h.config.Info.Name)
-		return
-	}
 	var body []byte
 
 	if len(response.Body) > 0 {
@@ -231,7 +233,7 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		} else {
 			body, err = mediaType.Schema.Marshal(response.Data, contentType)
 			if err != nil {
-				err = fmt.Errorf("HTTP body marshalling failed.\n\nBody: %v\n\n%w", lib.PrettyPrint(response.Data), err)
+				err = newMarshalError(response.Data, err)
 				writeError(rw, r, err, h.config.Info.Name)
 				return
 			}
@@ -255,13 +257,152 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *HttpError {
-	requestPath := trimTrailingSlash(r.URL.Path)
+// setResponseStream lets a handler take over the stream with response.stream(): it commits
+// status code and headers and returns the stream. Further calls return the same stream.
+func (h *responseHandler) setResponseStream(response *common.HttpEventResponse, scripted *scriptedStream, rw http.ResponseWriter, r *http.Request, op *Operation, status int, res *Response, logHttp *HttpLog) {
+	response.Stream = func(opts common.HttpStreamOptions) (common.HttpStream, error) {
+		scripted.mu.Lock()
+		defer scripted.mu.Unlock()
+		if scripted.stream == nil {
+			if scripted.finished {
+				// the handler returned already, the response is complete
+				return nil, errStreamClosed
+			}
 
-	if servicePath, ok := r.Context().Value("servicePath").(string); ok {
-		requestPath = stripBasePath(requestPath, servicePath)
+			_, contentType, mediaType, err := h.resolveEmittedResponse(rw, r, op, status, res, response)
+			if err != nil {
+				return nil, err
+			}
+			if !contentType.IsStreaming() {
+				return nil, newNotStreamingError(contentType)
+			}
+
+			scripted.stream = startResponseStream(rw, r, logHttp, contentType, mediaType, response.StatusCode)
+			scripted.statusCode = response.StatusCode
+			scripted.headers = headersSnapshot(response.Headers)
+			response.Streaming = true
+		}
+		if opts.KeepOpen {
+			scripted.keepOpen(h.feeds, op.Path.Path, requestPath(r))
+		}
+		return scripted.stream, nil
 	}
-	op, errOpResolve := findOperation(r.Method, requestPath, h.config.Paths)
+}
+
+// scriptedStream is the stream a handler took over with response.stream().
+type scriptedStream struct {
+	mu         sync.Mutex
+	finished   bool
+	stream     *responseStream
+	statusCode int
+	headers    string
+	// feed is set if the stream stays open after the handlers returned
+	feed *feed
+}
+
+// keepOpen registers the stream as a feed. A stream that was finished already cannot be
+// opened again, and a feed does not turn back into a finite stream. It must be called with the lock held.
+func (s *scriptedStream) keepOpen(feeds *FeedRegistry, route, path string) {
+	if s.feed == nil && !s.finished {
+		s.feed = feeds.add(route, path, s.stream)
+	}
+}
+
+// holdOpen blocks while the stream is a feed: until the client disconnects, the server stops or
+// the feed is closed, e.g. because its route is gone. Then it removes the feed and closes the stream.
+func (s *scriptedStream) holdOpen(ctx context.Context, feeds *FeedRegistry) {
+	s.mu.Lock()
+	f := s.feed
+	s.mu.Unlock()
+	if f == nil {
+		return
+	}
+	select {
+	case <-ctx.Done():
+	case <-f.done:
+	}
+	feeds.remove(f)
+	s.stream.Close()
+}
+
+// finish ends the stream after the last handler has run and reports whether there was one.
+// Changes the handlers made to the response after the commit can't be applied anymore. If an
+// action failed, e.g. because the event loop stopped, its handler may still run and change the
+// response, so the response is not read for the warnings.
+func (s *scriptedStream) finish(response *common.HttpEventResponse, actions []*common.Action) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.finished = true
+	if s.stream == nil {
+		return false
+	}
+	if s.feed == nil {
+		s.stream.Close()
+	}
+	if slices.ContainsFunc(actions, func(a *common.Action) bool { return a.Error != nil }) {
+		return true
+	}
+	if response.StatusCode != s.statusCode {
+		log.Warn("response already streaming, statusCode change ignored")
+	}
+	if headersSnapshot(response.Headers) != s.headers {
+		log.Warn("response already streaming, headers change ignored")
+	}
+	return true
+}
+
+func headersSnapshot(headers map[string]any) string {
+	b, _ := json.Marshal(headers)
+	return string(b)
+}
+
+// resolveEmittedResponse applies what the event handlers did to the response: it looks up the
+// response definition of a changed status code (falling back to "default"), sets the headers and
+// returns the content type and media type of the response. A response without content has no media type.
+func (h *responseHandler) resolveEmittedResponse(rw http.ResponseWriter, r *http.Request, op *Operation, status int, res *Response, response *common.HttpEventResponse) (*Response, media.ContentType, *MediaType, error) {
+	if status != response.StatusCode {
+		res = op.getResponse(response.StatusCode)
+		if res == nil {
+			// try to get "default" response
+			res = op.getResponse(0)
+			if res == nil {
+				return nil, media.Empty, nil, fmt.Errorf(
+					"no configuration was found for HTTP status code %v, https://swagger.io/docs/specification/describing-responses",
+					response.StatusCode)
+			}
+		}
+	}
+
+	// todo: only specified headers should be written
+	if err := setHeaders(response.Headers, res.Headers, rw); err != nil {
+		return nil, media.Empty, nil, err
+	}
+
+	if len(res.Content) == 0 {
+		return res, media.Empty, nil, nil
+	}
+
+	var contentType media.ContentType
+	if ct, err := getContentType(response.Headers); ct != "" && err == nil {
+		contentType = media.ParseContentType(ct)
+	} else if err != nil {
+		return nil, media.Empty, nil, err
+	} else {
+		contentType, _, err = ContentTypeFromRequest(r, res)
+		if err != nil {
+			return nil, media.Empty, nil, err
+		}
+	}
+
+	mediaType := res.GetContent(contentType)
+	if mediaType == nil {
+		return nil, media.Empty, nil, fmt.Errorf("response has no definition for content type: %v", contentType)
+	}
+	return res, contentType, mediaType, nil
+}
+
+func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *HttpError {
+	op, errOpResolve := findOperation(r.Method, requestPath(r), h.config.Paths)
 	if op != nil {
 		var params Parameters
 		if op.Path != nil {
@@ -283,7 +424,7 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 				m.RequestCounter.WithLabel(h.config.Info.Name, op.Path.Path, r.Method).Add(1)
 			}
 
-			traits := events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method)
+			traits := NewRequestTraits().WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method)
 			if ctx, err := NewLogEventContext(
 				r,
 				op.IsDeprecated(),
@@ -291,20 +432,16 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 			); err != nil {
 				log.Errorf("failed to log http event: %v", err)
 			} else {
-				defer func() {
-					l, _ := LogEventFromContext(ctx)
-					err = h.eh.Push(l, traits)
-					if err != nil {
-						log.Errorf("failed to log http event: %v", err)
-					}
-				}()
+				l, _ := LogEventFromContext(ctx)
+				l.publishTo(h.eh, traits)
+				defer l.publish()
 				r = r.WithContext(ctx)
 			}
 
 			h.next.ServeHTTP(rw, r)
 			return nil
 		} else {
-			errOpResolve = newHttpError(http.StatusBadRequest, errOpResolve.Error()).WithTraits(events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method))
+			errOpResolve = newHttpError(http.StatusBadRequest, errOpResolve.Error()).WithTraits(NewRequestTraits().WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method))
 		}
 	}
 
@@ -320,17 +457,17 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 
 	if errOpResolve == nil {
 		return newHttpErrorf(http.StatusNotFound, "no matching endpoint found: %v %v", strings.ToUpper(r.Method), lib.GetUrl(r)).
-			WithTraits(events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name)).
+			WithTraits(NewRequestTraits().WithName(h.config.Info.Name)).
 			WithRecorder(record)
 	} else {
 		var httpError *HttpError
 		if errors.As(errOpResolve, &httpError) {
 			if httpError.Traits.IsEmpty() {
-				httpError.Traits = events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name)
+				httpError.Traits = NewRequestTraits().WithName(h.config.Info.Name)
 			}
 			return httpError.WithRecorder(record)
 		}
-		return newHttpErrorf(http.StatusInternalServerError, "%s", errOpResolve.Error()).WithTraits(events.NewTraits().WithNamespace("http").WithName(h.config.Info.Name)).WithRecorder(record)
+		return newHttpErrorf(http.StatusInternalServerError, "%s", errOpResolve.Error()).WithTraits(NewRequestTraits().WithName(h.config.Info.Name)).WithRecorder(record)
 	}
 }
 
@@ -415,6 +552,16 @@ func trimTrailingSlash(path string) string {
 	return path
 }
 
+// requestPath returns the path of the request relative to the base path of the server, as
+// the paths of the specification and the paths of feeds are written.
+func requestPath(r *http.Request) string {
+	path := trimTrailingSlash(r.URL.Path)
+	if servicePath, ok := r.Context().Value("servicePath").(string); ok {
+		path = stripBasePath(path, servicePath)
+	}
+	return path
+}
+
 // stripBasePath removes the base path of the matched server from the request path.
 func stripBasePath(requestPath, basePath string) string {
 	basePath = strings.TrimRight(basePath, "/")
@@ -433,36 +580,65 @@ func findOperation(method, requestPath string, paths *PathItems) (*Operation, er
 	var selectedOperation *Operation
 	var numParams int
 
-	if paths != nil {
-		for it := paths.Iter(); it.Next(); {
-			route := it.Key()
-			ref := it.Value()
-			if ref.Value == nil {
-				continue
-			}
+	for m := range matchingPaths(requestPath, paths) {
+		op := m.path.Operation(method)
+		if op == nil {
+			allowed := slices.Collect(maps.Keys(m.path.Operations()))
+			lastError = newMethodNotAllowedErrorf(allowed, "Method %s not defined for path %s", method, m.route)
+		}
 
-			origRoute := route
-			route = trimTrailingSlash(route)
-
-			params, err := extractPathParams(route, requestPath)
-			if err != nil {
-				continue
-			}
-			op := ref.Value.Operation(method)
-			if op == nil {
-				allowed := slices.Collect(maps.Keys(ref.Value.Operations()))
-				lastError = newMethodNotAllowedErrorf(allowed, "Method %s not defined for path %s", method, origRoute)
-			}
-
-			// Literal/static paths have higher priority than parameterized paths.
-			if selectedOperation == nil || numParams > len(params) {
-				selectedOperation = op
-				numParams = len(params)
-			}
+		// Literal/static paths have higher priority than parameterized paths.
+		if selectedOperation == nil || numParams > m.numParams {
+			selectedOperation = op
+			numParams = m.numParams
 		}
 	}
 
 	return selectedOperation, lastError
+}
+
+// pathMatch is a route of the API that matches a request path.
+type pathMatch struct {
+	// route is the key of the path in the API specification
+	route     string
+	path      *Path
+	numParams int
+}
+
+// matchingPaths lists the routes that match requestPath in the order of the specification.
+func matchingPaths(requestPath string, paths *PathItems) iter.Seq[pathMatch] {
+	return func(yield func(pathMatch) bool) {
+		if paths == nil {
+			return
+		}
+		for it := paths.Iter(); it.Next(); {
+			ref := it.Value()
+			if ref.Value == nil {
+				continue
+			}
+			params, err := extractPathParams(trimTrailingSlash(it.Key()), requestPath)
+			if err != nil {
+				continue
+			}
+			if !yield(pathMatch{route: it.Key(), path: ref.Value, numParams: len(params)}) {
+				return
+			}
+		}
+	}
+}
+
+// findPath returns the route that matches requestPath, ignoring the HTTP method. A route with
+// fewer parameters wins over one with more parameters.
+func findPath(requestPath string, paths *PathItems) (pathMatch, bool) {
+	var best pathMatch
+	found := false
+	for m := range matchingPaths(requestPath, paths) {
+		if !found || best.numParams > m.numParams {
+			best = m
+			found = true
+		}
+	}
+	return best, found
 }
 
 func extractPathParams(route, path string) (map[string]string, error) {
@@ -507,6 +683,10 @@ func drainRequestBody(r *http.Request) {
 
 func setResponseRebuild(response *common.HttpEventResponse, request *common.HttpEventRequest, op *Operation) {
 	response.Rebuild = func(statusCode int, contentType string) {
+		if response.Streaming {
+			log.Warn("response already streaming, rebuild ignored")
+			return
+		}
 		res := op.Responses.GetResponse(statusCode)
 		if res == nil {
 			res = op.getResponse(0)

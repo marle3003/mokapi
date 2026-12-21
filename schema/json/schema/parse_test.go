@@ -75,6 +75,41 @@ $ref: '#/$defs/a'
 			},
 		},
 		{
+			name: "$ref inside contentSchema is resolved",
+			test: func(t *testing.T) {
+				s := parse(t, `
+type: string
+contentMediaType: application/json
+contentSchema:
+  $ref: '#/$defs/chunk'
+$defs:
+  chunk:
+    type: object
+    properties:
+      content:
+        type: string
+`)
+
+				require.Equal(t, "object", s.ContentSchema.Type.String())
+				require.Equal(t, "string", s.ContentSchema.Properties.Get("content").Type.String())
+			},
+		},
+		{
+			name: "unresolvable $ref inside contentSchema returns error",
+			test: func(t *testing.T) {
+				s := schematest.New("string",
+					schematest.WithContentMediaType("application/json"),
+					schematest.WithContentSchema(&schema.Schema{
+						Reference: dynamic.Reference[*schema.Schema]{Ref: "https://example.com/schemas/missing"},
+					}),
+				)
+
+				err := s.Parse(dynamictest.NewConfig(s), &dynamictest.Reader{})
+				require.Error(t, err)
+				require.Contains(t, err.Error(), "https://example.com/schemas/missing")
+			},
+		},
+		{
 			name: "parsing twice with $refs",
 			test: func(t *testing.T) {
 				reader := &dynamictest.Reader{

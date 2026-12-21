@@ -56,7 +56,7 @@ func NewConfig() *Config {
 	}
 
 	cfg.Providers.File.SkipPrefix = []string{"_"}
-	cfg.Event.Store = map[string]Store{"default": {Size: 100}}
+	cfg.Event.Store = map[string]Store{"default": {Size: defaultEventStoreSize, StreamSize: defaultEventStoreStreamSize}}
 	cfg.DataGen.OptionalProperties = "0.85"
 	return cfg
 }
@@ -152,12 +152,43 @@ type NpmPackage struct {
 	Include []string
 }
 
+const (
+	defaultEventStoreSize       = 100
+	defaultEventStoreStreamSize = 1000
+)
+
 type Event struct {
 	Store map[string]Store
 }
 
 type Store struct {
+	// Size is the maximum number of events per API and per path
 	Size int64
+	// StreamSize is the maximum number of HTTP stream messages kept per path
+	StreamSize int64 `yaml:"streamSize" json:"streamSize" name:"stream-size"`
+}
+
+// SizeOf returns the event store size of an API: its own entry, else the default entry, else the
+// built-in value.
+func (e Event) SizeOf(api string) int64 {
+	return e.sizeOf(api, func(s Store) int64 { return s.Size }, defaultEventStoreSize)
+}
+
+// StreamSizeOf returns the stream message store size of an API, resolved like SizeOf.
+func (e Event) StreamSizeOf(api string) int64 {
+	return e.sizeOf(api, func(s Store) int64 { return s.StreamSize }, defaultEventStoreStreamSize)
+}
+
+// sizeOf resolves each field of a store entry on its own, so an entry that sets only one of them
+// takes the other from the default entry.
+func (e Event) sizeOf(api string, field func(Store) int64, builtIn int64) int64 {
+	if v := field(e.Store[api]); v > 0 {
+		return v
+	}
+	if v := field(e.Store["default"]); v > 0 {
+		return v
+	}
+	return builtIn
 }
 
 type Configs []string

@@ -45,6 +45,9 @@ export async function driveHttp() {
       status: 'placed'
     })
   })
+  // reading the body to the end keeps the request open until the stream is closed and logged
+  const feed = await fetch('http://localhost/v2/store/order/2/events', { headers: { Accept: 'text/event-stream' } })
+  await feed.text()
   await fetch('http://localhost/v2/store/order/2', {
     method: 'DELETE',
   })

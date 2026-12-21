@@ -3,7 +3,7 @@ import { useFetch } from "./fetch";
 import { transformPath } from "./site-base";
 import type { AppInfoResponse, EventQuery, Dashboard, ExampleResult, MailboxMessagesResult, MailboxResult } from "@/types/dashboard";
 import type { Response } from "./fetch";
-import { match, matchTraits } from '../../lib/events'
+import { match, matchTraits, pageOfEvents } from '../../lib/events'
 
 export function useDemoDashboard() {
 
@@ -191,8 +191,9 @@ export function useDemoDashboard() {
                     }
                 }
 
-                data.value.items = result.slice((page - 1) * size, page * size)
-                data.value.total = result.length
+                const { items, total } = pageOfEvents(result, { page, size, order: query?.order })
+                data.value.items = items
+                data.value.total = total
             })
             return { data, isLoading, close: () => {} }
         },

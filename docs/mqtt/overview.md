@@ -87,7 +87,7 @@ trigger with real devices:
 ## Next Steps
 
 - [Quick Start Guide](/docs/mqtt/quick-start.md): Run Mokapi and load your first AsyncAPI file.
-- [Mokapi CLI:](/docs/configuration/static/cli-usage.md): Command-line options and runtime configuration.
+- [Mokapi CLI](/docs/configuration/static/cli-usage.md): Command-line options and runtime configuration.
 - [Scripting MQTT with Mokapi](/docs/mqtt/scripting.md): Publish, change and react to messages with a script.
 - [MQTT bindings](/docs/mqtt/bindings.md): Set QoS, retain and MQTT 5 properties in the specification.
 - [JavaScript API](/docs/javascript-api/overview.md): Write scripts to control mock behavior dynamically.
