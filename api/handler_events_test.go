@@ -343,6 +343,101 @@ func TestHandler_Events(t *testing.T) {
 			},
 		},
 		{
+			name: "filter http request header by name only",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(2, events.NewTraits().WithNamespace("http"))
+
+				r1 := httptest.NewRequest(http.MethodGet, "http://localhost/without-header", nil)
+				r2 := httptest.NewRequest(http.MethodGet, "http://localhost/with-header", nil)
+				newHttpEvent(t, r1, events.NewTraits().WithNamespace("http"), sm)
+				evt2 := newHttpEvent(t, r2, events.NewTraits().WithNamespace("http"), sm)
+				log := evt2.Data.(*openapi.HttpLog)
+				log.Request.Parameters = append(log.Request.Parameters, openapi.HttpParameter{
+					Name: "X-Request-Id",
+					Type: "header",
+					Raw:  new("abc"),
+				})
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&http[requestHeader]=X-Request-Id",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Len(t, data.Items, 1)
+						require.Equal(t, evt2.Id, data.Items[0].Id)
+					}),
+				)
+			},
+		},
+		{
+			name: "filter http request header by name only matches parameter without raw value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(2, events.NewTraits().WithNamespace("http"))
+
+				r := httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)
+				evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+				log := evt.Data.(*openapi.HttpLog)
+				log.Request.Parameters = append(log.Request.Parameters, openapi.HttpParameter{
+					Name: "X-Request-Id",
+					Type: "header",
+				})
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&http[requestHeader]=X-Request-Id",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Len(t, data.Items, 1)
+						require.Equal(t, evt.Id, data.Items[0].Id)
+					}),
+				)
+			},
+		},
+		{
+			name: "filter http request header by name only combined with name and value",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(3, events.NewTraits().WithNamespace("http"))
+
+				newEvent := func(path string, headers ...openapi.HttpParameter) events.Event {
+					r := httptest.NewRequest(http.MethodGet, "http://localhost/"+path, nil)
+					evt := newHttpEvent(t, r, events.NewTraits().WithNamespace("http"), sm)
+					log := evt.Data.(*openapi.HttpLog)
+					log.Request.Parameters = append(log.Request.Parameters, headers...)
+					return evt
+				}
+				newEvent("only-id", openapi.HttpParameter{Name: "X-Request-Id", Type: "header", Raw: new("abc")})
+				newEvent("only-role", openapi.HttpParameter{Name: "role", Type: "header", Raw: new("admin")})
+				both := newEvent("both",
+					openapi.HttpParameter{Name: "X-Request-Id", Type: "header", Raw: new("abc")},
+					openapi.HttpParameter{Name: "role", Type: "header", Raw: new("admin")})
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&http[requestHeader]=X-Request-Id&http[requestHeader]=role:admin",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Len(t, data.Items, 1)
+						require.Equal(t, both.Id, data.Items[0].Id)
+					}),
+				)
+			},
+		},
+		{
 			name: "filter http status code",
 			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
 				sm.SetStore(2, events.NewTraits().WithNamespace("http"))

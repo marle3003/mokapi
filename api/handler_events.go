@@ -183,13 +183,9 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 						if p.Type != string(openapi.ParameterHeader) {
 							continue
 						}
-						if p.Name == kv[0] {
-							if len(kv) > 1 {
-								if p.Raw != nil && kv[1] == *p.Raw {
-									match = true
-									break
-								}
-							}
+						if p.Name == kv[0] && (len(kv) == 1 || (p.Raw != nil && kv[1] == *p.Raw)) {
+							match = true
+							break
 						}
 					}
 					if !match {
