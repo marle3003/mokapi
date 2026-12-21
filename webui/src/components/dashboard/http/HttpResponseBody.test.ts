@@ -84,10 +84,10 @@ describe('HttpResponseBody', () => {
     expect(numbers[24]).toBe('1176')
   })
 
-  it('pages the messages like the request log', async () => {
+  it('pages the messages and counts them as events', async () => {
     const { wrapper } = await mountStream(evictedStream)
 
-    expect(text(wrapper.get('.small.text-muted').element)).toBe('Showing 25 of 30 requests')
+    expect(text(wrapper.get('.small.text-muted').element)).toBe('Showing 25 of 30 events')
   })
 
   it('says how many of the oldest messages are no longer kept', async () => {

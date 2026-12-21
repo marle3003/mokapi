@@ -83,6 +83,7 @@ function goToChannel(instance: string, openInNewTab = false) {
             </div>
             
             <Paging v-if="instances"
+                :item-label="instancesLabel.toLowerCase()"
                 :count="data.length"
                 :total="instances.length"
                 v-model:current="paging.current"

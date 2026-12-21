@@ -90,6 +90,7 @@ const messages = computed(() => events.value.map(event => {
 
                 <loading v-if="isLoading && events.length === 0" />
                 <Paging v-if="result"
+                    item-label="messages"
                     :count="events.length"
                     :total="result.total"
                     v-model:current="paging.current"

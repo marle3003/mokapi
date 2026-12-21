@@ -148,7 +148,7 @@ test.describe('Mail log: table', () => {
         await page.goto(serviceLog)
 
         await expect(log.rows).toHaveCount(8)
-        await expect(log.log.getByText('Showing 8 of 8 requests')).toBeVisible()
+        await expect(log.log.getByText('Showing 8 of 8 mails')).toBeVisible()
     })
 })
 

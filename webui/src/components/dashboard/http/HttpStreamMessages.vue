@@ -82,6 +82,7 @@ function message(event: ServiceEvent): HttpStreamEvent {
   </div>
   <loading v-if="isLoading && events.length === 0" />
   <Paging v-if="result"
+    item-label="events"
     :count="events.length"
     :total="result.total"
     v-model:current="paging.current"

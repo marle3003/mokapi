@@ -98,6 +98,7 @@ const { selectedId, select, onRowClick, onLinkClick } = useLogSelection('request
 
                 <loading v-if="isLoading && events.length === 0" />
                 <Paging v-if="result"
+                    item-label="calls"
                     :count="events.length"
                     :total="result.total"
                     v-model:current="paging.current"

@@ -70,7 +70,7 @@ test.describe('Job log: page', () => {
         await page.goto(`${jobsPath}?refresh=1#tab-runs`)
 
         await expect(log.rows).toHaveCount(10)
-        await expect(log.log.getByText('Showing 10 of 14 requests')).toBeVisible()
+        await expect(log.log.getByText('Showing 10 of 14 jobs')).toBeVisible()
         await expect(log.addFilter).toBeVisible()
         await expect(log.pause).toBeVisible()
         await expect(log.table.locator('.collapse-row')).toHaveCount(0)

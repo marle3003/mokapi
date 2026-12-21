@@ -64,6 +64,7 @@ function eventData(event: ServiceEvent): JobExecution {
 
                 <loading v-if="isLoading && events.length === 0" />
                 <Paging v-if="result"
+                    item-label="jobs"
                     :count="events.length"
                     :total="result.total"
                     v-model:current="paging.current"
