@@ -150,6 +150,21 @@ func (suite *StreamSuite) TestLongStreamKeepsNewestMessages() {
 	suite.Equal(3, messages.Total, "the stream store keeps streamSize messages per path")
 	suite.Require().Len(messages.Items, 3)
 	suite.Equal([]int{5, 4, 3}, []int{messages.Items[0].Data.Index, messages.Items[1].Data.Index, messages.Items[2].Data.Index}, "newest first")
+
+	// order=oldest reads the kept messages from the start, page by page
+	oldestFirst := func(page int) loggedStreamMessagePage {
+		var result loggedStreamMessagePage
+		suite.getEvents(fmt.Sprintf("traits[namespace]=http&traits[type]=stream-message&traits[streamId]=%s&order=oldest&size=2&page=%d", url.QueryEscape(stream.Id), page), &result)
+		return result
+	}
+	first := oldestFirst(1)
+	suite.Equal(3, first.Total, "the order does not change the total")
+	suite.Require().Len(first.Items, 2)
+	suite.Equal([]int{3, 4}, []int{first.Items[0].Data.Index, first.Items[1].Data.Index}, "oldest first, page 1")
+	second := oldestFirst(2)
+	suite.Equal(3, second.Total)
+	suite.Require().Len(second.Items, 1)
+	suite.Equal(5, second.Items[0].Data.Index, "oldest first, page 2")
 }
 
 type StreamScriptSuite struct {

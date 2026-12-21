@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { selectedTab, tabNames, tableRows, text } from '@/test-support/dom-queries'
 
@@ -149,6 +149,61 @@ describe('HttpResponseBody', () => {
     expect(selectedTab(wrapper)).toEqual(['Raw'])
     expect(wrapper.find('table').exists()).toBe(false)
     expect(wrapper.get('pre').element.textContent).toBe(response.body)
+  })
+
+  describe('order of the Events view', () => {
+    const select = (wrapper: ReturnType<typeof mount>) => wrapper.get('select[aria-label="Order"]')
+    const numbers = (wrapper: ReturnType<typeof mount>) => rows(wrapper).map(r => r[0])
+    const eventRequests = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter(url => url.startsWith('/api/events?'))
+
+    async function chooseOrder(wrapper: ReturnType<typeof mount>, order: 'newest' | 'oldest') {
+      await select(wrapper).setValue(order)
+      await flushPromises()
+    }
+
+    it('offers Newest first and Oldest first, newest first by default', async () => {
+      const { wrapper } = await mountStream(evictedStream)
+
+      expect(select(wrapper).findAll('option').map(o => o.text())).toEqual(['Newest first', 'Oldest first'])
+      expect((select(wrapper).element as HTMLSelectElement).selectedOptions[0].text).toBe('Newest first')
+    })
+
+    it('lists the oldest kept message first with Oldest first and keeps the eviction line', async () => {
+      const { wrapper } = await mountStream(evictedStream)
+
+      await chooseOrder(wrapper, 'oldest')
+
+      const shown = numbers(wrapper)
+      expect(shown).toHaveLength(25)
+      expect(shown[0]).toBe('1171')
+      expect(shown[24]).toBe('1195')
+      expect(wrapper.text()).toContain('1200 events sent, the oldest 1170 are no longer kept')
+    })
+
+    it('goes back to page 1 with one request when the order changes on page 2', async () => {
+      const { wrapper } = await mountStream(evictedStream)
+      await wrapper.findAll('.page-link').find(a => a.text() === '2')!.trigger('click')
+      await flushPromises()
+      expect(numbers(wrapper)).toEqual(['1175', '1174', '1173', '1172', '1171'])
+      const before = eventRequests().length
+
+      await chooseOrder(wrapper, 'oldest')
+
+      const sent = eventRequests().slice(before)
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toContain('page=1')
+      expect(sent[0]).toContain('order=oldest')
+      expect(numbers(wrapper)[0]).toBe('1171')
+    })
+
+    it('uses the stored order when it opens', async () => {
+      localStorage.setItem('dashboard-stream-events-order', JSON.stringify('oldest'))
+
+      const { wrapper } = await mountStream(evictedStream)
+
+      expect((select(wrapper).element as HTMLSelectElement).selectedOptions[0].text).toBe('Oldest first')
+      expect(numbers(wrapper)[0]).toBe('1171')
+    })
   })
 
   it('looks like HttpBody for a response that is not a stream', () => {

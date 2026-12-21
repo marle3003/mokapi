@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { match, type Query } from '../../lib/events'
+import { match, pageOfEvents, type Query } from '../../lib/events'
 
 const incoming = { id: '1', traits: { namespace: 'http', name: 'Petstore', path: '/pet', method: 'POST' }, time: '', data: { request: { method: 'POST', url: '/pet' }, response: { statusCode: 200 } } }
 const webhook = { id: '2', traits: { namespace: 'http', name: 'Petstore', webhook: 'newPet', method: 'POST' }, time: '', data: { request: { method: 'POST', url: 'http://receiver/pets' }, response: { statusCode: 200 } } }
@@ -174,5 +174,39 @@ describe('match', () => {
       expect(match(responseWith({ 'X-Empty': '' }), responseHeaders('X-Empty', ''))).toBe(true)
       expect(match(responseWith({ foo: 'bar' }), responseHeaders('X-Empty', ''))).toBe(false)
     })
+  })
+})
+
+describe('pageOfEvents', () => {
+  // stored newest first, like the dashboard API returns them
+  const events = [5, 4, 3, 2, 1].map(n => ({ id: String(n) }))
+  const ids = (items: { id: string }[]) => items.map(e => e.id)
+
+  it('lists the newest first by default', () => {
+    const page = pageOfEvents(events, { page: 1, size: 2 })
+
+    expect(ids(page.items)).toEqual(['5', '4'])
+    expect(page.total).toBe(5)
+  })
+
+  it('lists the newest first for newest', () => {
+    expect(ids(pageOfEvents(events, { page: 1, size: 2, order: 'newest' }).items)).toEqual(['5', '4'])
+  })
+
+  it('reverses before it pages for oldest', () => {
+    expect(ids(pageOfEvents(events, { page: 1, size: 2, order: 'oldest' }).items)).toEqual(['1', '2'])
+    expect(ids(pageOfEvents(events, { page: 2, size: 2, order: 'oldest' }).items)).toEqual(['3', '4'])
+    expect(ids(pageOfEvents(events, { page: 3, size: 2, order: 'oldest' }).items)).toEqual(['5'])
+  })
+
+  it('counts the same total in both orders', () => {
+    expect(pageOfEvents(events, { page: 1, size: 2, order: 'oldest' }).total).toBe(5)
+    expect(pageOfEvents(events, { page: 1, size: 2, order: 'newest' }).total).toBe(5)
+  })
+
+  it('does not change the given events', () => {
+    pageOfEvents(events, { page: 1, size: 2, order: 'oldest' })
+
+    expect(ids(events)).toEqual(['5', '4', '3', '2', '1'])
   })
 })

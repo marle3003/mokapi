@@ -5,8 +5,9 @@ import { useDashboard } from '@/composables/dashboard'
 import { useLogPause } from '@/composables/log-pause'
 import { usePageSize } from '@/composables/paging'
 import type { HttpEventFilter } from '@/types/dashboard'
+import type { EventOrder } from '../../lib/events'
 
-type LogQuery = { labels: Label[], http?: HttpEventFilter }
+type LogQuery = { labels: Label[], http?: HttpEventFilter, order?: EventOrder }
 
 // The recorded events of a log (requests, messages): the current page, reloaded while the log is
 // shown, and the Pause that stops the reload. `query` is what the log asks for besides the page.

@@ -174,6 +174,9 @@ export const dashboard: Dashboard = {
             if (query.size !== undefined) {
                 params.append('size', query.size.toString())
             }
+            if (query.order !== undefined) {
+                params.append('order', query.order)
+            }
 
             url += `?${params.toString()}`
         }

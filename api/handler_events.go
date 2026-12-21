@@ -38,6 +38,8 @@ type eventQuery struct {
 	http   map[string][]string
 	page   int
 	size   int
+	// oldestFirst reverses the default order, which is newest first
+	oldestFirst bool
 }
 
 const maxEventPageSize = 1000
@@ -63,6 +65,10 @@ func (h *handler) getEvents(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err, http.StatusBadRequest)
 		return
+	}
+
+	if q.oldestFirst {
+		slices.Reverse(data)
 	}
 
 	result.Total = len(data)
@@ -381,6 +387,14 @@ func parseEventFilter(v url.Values) (eventQuery, error) {
 		if err != nil || q.size < 1 || q.size > maxEventPageSize {
 			return q, fmt.Errorf("invalid query parameter 'size'")
 		}
+	}
+
+	switch v.Get("order") {
+	case "", "newest":
+	case "oldest":
+		q.oldestFirst = true
+	default:
+		return q, fmt.Errorf("invalid query parameter 'order'")
 	}
 
 	q.http = deepObject(v, "http")

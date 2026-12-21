@@ -4,11 +4,13 @@ import HttpBody from './HttpBody.vue'
 import Paging from '../Paging.vue'
 import Loading from '@/components/Loading.vue'
 import { useEventLog } from '@/composables/use-event-log'
+import { useStreamEventsOrder } from '@/composables/paging'
 import { evictionText, expandedContentType, formatOffset, oneLine } from '@/composables/http-stream-events'
 import { streamFormat } from '../../../../lib/http-stream'
 
-// The messages of a stream, newest first. Each message is an event of its own that points to the
-// request event by `streamId`; the store of the path keeps only the newest ones.
+// The messages of a stream, newest first unless the order is switched. Each message is an event
+// of its own that points to the request event by `streamId`; the store of the path keeps only the
+// newest ones.
 const props = defineProps<{
   requestId: string
   contentType: string
@@ -16,13 +18,26 @@ const props = defineProps<{
   eventCount?: number
 }>()
 
+const storedOrder = useStreamEventsOrder()
+
 const { paging, result, isLoading, events } = useEventLog(() => ({
   labels: [
     { name: 'namespace', value: 'http' },
     { name: 'type', value: 'stream-message' },
     { name: 'streamId', value: props.requestId },
   ],
+  order: storedOrder.value,
 }))
+
+// Page 1 is set together with the order, so only one request goes out (a watch would send one
+// for the old page first).
+const order = computed({
+  get: () => storedOrder.value,
+  set: value => {
+    storedOrder.value = value
+    paging.current = 1
+  },
+})
 
 // Decided by the content type, so the columns don't change from page to page.
 const showSseColumns = computed(() => streamFormat(props.contentType) === 'SSE')
@@ -43,7 +58,13 @@ function message(event: ServiceEvent): HttpStreamEvent {
 </script>
 
 <template>
-  <p v-if="dropped" class="mb-2 text-secondary">{{ dropped }}</p>
+  <div class="d-flex align-items-center mb-2">
+    <p v-if="dropped" class="mb-0 text-secondary">{{ dropped }}</p>
+    <select class="form-select form-select-sm ms-auto" style="width:auto" aria-label="Order" v-model="order">
+      <option value="newest">Newest first</option>
+      <option value="oldest">Oldest first</option>
+    </select>
+  </div>
   <div class="table-responsive">
     <table class="table dataTable selectable" aria-label="Events">
       <thead>

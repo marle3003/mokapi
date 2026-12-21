@@ -573,6 +573,9 @@ The request page (Response card) and the Response tab of the request log panel s
 If Mokapi dropped messages of the stream, the Events view shows a line like
 `1200 events sent, the oldest 1170 are no longer kept`.
 
+A select above the table switches between **Newest first** (default) and **Oldest first**. The browser remembers the
+choice like the page size, and switching goes back to page 1.
+
 ### Keeping messages
 
 Mokapi keeps the messages of all streams of a path in one store per path. When the store is full, it drops the

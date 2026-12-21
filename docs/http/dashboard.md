@@ -234,6 +234,9 @@ events of the stream, newest first, in pages. If Mokapi dropped the oldest ones,
 `1200 events sent, the oldest 1170 are no longer kept`. See
 [Keeping messages](/docs/http/streaming-responses.md#keeping-messages).
 
+A select above the table switches between **Newest first** (default) and **Oldest first**. The browser remembers the
+choice like the page size, and switching goes back to page 1.
+
 Filters, **Pause** and paging work like in the [request log](#request-log). Click a row to open the
 [request details](#request-details), which list the events of the stream.
 

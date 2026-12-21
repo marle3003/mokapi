@@ -17,6 +17,12 @@ components:
             schema:
               type: integer
               default: 25
+          - name: order
+            in: query
+            schema:
+              type: string
+              enum: [newest, oldest]
+              default: newest
         responses:
           "200":
             description: name of kafka cluster

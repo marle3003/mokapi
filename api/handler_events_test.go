@@ -168,6 +168,50 @@ func TestHandler_Events(t *testing.T) {
 			},
 		},
 		{
+			name: "order applies to every query",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(5, events.NewTraits().WithNamespace("http"))
+				var ids []string
+				for i := 1; i <= 5; i++ {
+					r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("http://localhost/foo%v", i), nil)
+					evt := newHttpEvent(t, r, openapi.NewRequestTraits(), sm)
+					ids = append(ids, evt.Id)
+				}
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events?traits[namespace]=http&order=oldest&page=2&size=2",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Equal(t, 5, data.Total)
+						require.Len(t, data.Items, 2)
+						require.Equal(t, ids[2], data.Items[0].Id)
+						require.Equal(t, ids[3], data.Items[1].Id)
+					}),
+				)
+			},
+		},
+		{
+			name: "invalid order",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				for _, order := range []string{"latest", "Oldest"} {
+					try.Handler(t,
+						http.MethodGet,
+						"http://foo.api/api/events?order="+order,
+						nil,
+						"",
+						h,
+						try.HasStatusCode(400),
+						try.HasBody(`{"message":"invalid query parameter 'order'"}`))
+				}
+			},
+		},
+		{
 			name: "filter http events",
 			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
 				sm.SetStore(1, events.NewTraits().WithNamespace("http"))
@@ -1503,6 +1547,42 @@ func TestHandler_Events_StreamMessages(t *testing.T) {
 		require.Equal(t, []int{5, 4}, indexes(first))
 		require.Equal(t, 5, second.Total)
 		require.Equal(t, []int{3, 2}, indexes(second))
+	})
+
+	t.Run("oldest first", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var page messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=oldest", &page)
+
+		require.Equal(t, 5, page.Total)
+		require.Equal(t, []int{1, 2, 3, 4, 5}, indexes(page))
+	})
+
+	t.Run("oldest first pages from the start", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var first, second messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=oldest&size=2&page=1", &first)
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=oldest&size=2&page=2", &second)
+
+		require.Equal(t, 5, first.Total)
+		require.Equal(t, []int{1, 2}, indexes(first))
+		require.Equal(t, 5, second.Total)
+		require.Equal(t, []int{3, 4}, indexes(second))
+	})
+
+	t.Run("newest is the default", func(t *testing.T) {
+		_, h, id := newApp(t)
+
+		var implicit, empty, newest messagePage
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id, &implicit)
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=", &empty)
+		get(t, h, "traits[namespace]=http&traits[streamId]="+id+"&order=newest", &newest)
+
+		require.Equal(t, []int{5, 4, 3, 2, 1}, indexes(implicit))
+		require.Equal(t, indexes(implicit), indexes(empty))
+		require.Equal(t, indexes(implicit), indexes(newest))
 	})
 
 	t.Run("another stream id returns no messages", func(t *testing.T) {

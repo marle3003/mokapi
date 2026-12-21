@@ -2,7 +2,7 @@ import { defineComponent, type Component } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, type RouteLocationRaw, type RouteRecordRaw } from 'vue-router'
 import { vi } from 'vitest'
-import { match } from '../../lib/events'
+import { match, pageOfEvents } from '../../lib/events'
 
 // The protocol independent part of the mock dashboard API for component tests. A protocol adapter
 // (mail-dashboard-api.ts, ldap-dashboard-api.ts) adds its data and routes. Load the adapter with
@@ -38,8 +38,9 @@ export function stubFetch(events: MockEvent[], extra: (url: URL) => Promise<Resp
       const http = webhook || stream
         ? { ...(webhook ? { webhook: webhook === 'true' } : {}), ...(stream ? { stream: stream === 'true' } : {}) }
         : undefined
-      const items = events.filter(e => match(e, { labels, http }))
-      return json({ items: items.slice((page - 1) * size, page * size), page, size, total: items.length })
+      const order = url.searchParams.get('order') === 'oldest' ? 'oldest' : 'newest'
+      const { items, total } = pageOfEvents(events.filter(e => match(e, { labels, http })), { page, size, order })
+      return json({ items, page, size, total })
     }
 
     const eventId = path.match(/^\/api\/events\/(.+)$/)?.[1]

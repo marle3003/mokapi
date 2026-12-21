@@ -10,7 +10,7 @@ import { sum, max } from './metrics'
 import { getInfo } from './helpers'
 import { jobs, jobList, config as jobConfig } from './jobs'
 import { tree as fakerTree, explain, fakeOfNode } from './faker'
-import { match, type Query } from '../../lib/events'
+import { match, pageOfEvents, type Query } from '../../lib/events'
 
 export default async function() {
     const apiBaseUrl = `http://localhost:8091/mokapi`
@@ -38,13 +38,10 @@ export default async function() {
             const page = req.query['page'] ? parseInt(req.query['page']) : 1
             const size = req.query['size'] ? parseInt(req.query['size']) : 25
 
-            const items = events.filter(x => match(x, query(req.query)))
-            res.data = {
-                items: items.slice((page - 1) * size, page * size),
-                page: page,
-                size: size,
-                total: items.length
-            }
+            const order = req.query['order'] === 'oldest' ? 'oldest' : 'newest'
+
+            const { items, total } = pageOfEvents(events.filter(x => match(x, query(req.query))), { page, size, order })
+            res.data = { items, page, size, total }
         })
         .operation('event', (req, res) => {
             const event = events.find(x => x.id === req.path['id'])

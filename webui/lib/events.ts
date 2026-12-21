@@ -31,6 +31,16 @@ export interface HttpEventFilter {
     stream?: boolean
 }
 
+export type EventOrder = 'newest' | 'oldest'
+
+// The events are stored newest first, like the dashboard API lists them. The order is applied
+// before the page is cut, so `total` and the page boundaries are the same rule as in the API.
+// Not toReversed(): the E2E mock runs in goja, which has no ES2023.
+export function pageOfEvents<T>(matching: T[], { page, size, order }: { page: number, size: number, order?: EventOrder }): { items: T[], total: number } {
+    const ordered = order === 'oldest' ? matching.slice().reverse() : matching
+    return { items: ordered.slice((page - 1) * size, page * size), total: matching.length }
+}
+
 export function match(e: Event, q?: Query): boolean {
     if (isStreamMessage(e) && !q?.labels.some(l => l.name === 'streamId')) {
         return false

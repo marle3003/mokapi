@@ -62,6 +62,34 @@ test.describe('HTTP streamed response', () => {
         await expect(events.getByRole('row').nth(5).getByRole('cell').first()).toHaveText('1171')
     })
 
+    test('Oldest first starts with the oldest kept message, page 2 continues forward, the choice stays after a reload', async ({ page }) => {
+        await page.goto(evictedStream)
+
+        const response = page.getByRole('region', { name: 'Response' })
+        const events = response.getByRole('table', { name: 'Events' })
+        const firstCell = (row: number) => events.getByRole('row').nth(row).getByRole('cell').first()
+        await expect(response.getByLabel('Order')).toHaveValue('newest')
+
+        await response.getByLabel('Order').selectOption('Oldest first')
+
+        await expect(events.getByRole('row')).toHaveCount(26)
+        await expect(firstCell(1)).toHaveText('1171')
+        await expect(firstCell(25)).toHaveText('1195')
+        await expect(response).toContainText('1200 events sent, the oldest 1170 are no longer kept')
+
+        await response.getByLabel('Next').click()
+
+        await expect(events.getByRole('row')).toHaveCount(6)
+        await expect(firstCell(1)).toHaveText('1196')
+        await expect(firstCell(5)).toHaveText('1200')
+
+        await page.reload()
+
+        await expect(response.getByLabel('Order')).toHaveValue('oldest')
+        await expect(response.getByLabel('Order')).toContainText('Oldest first')
+        await expect(firstCell(1)).toHaveText('1171')
+    })
+
     test('says how many of the oldest messages are no longer kept', async ({ page }) => {
         await page.goto(evictedStream)
 
