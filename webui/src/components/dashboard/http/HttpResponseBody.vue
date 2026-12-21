@@ -27,7 +27,7 @@ const isStream = computed(() => streamFormat(props.contentType) !== undefined)
         {{ tab }}
       </button>
     </div>
-    <div role="tabpanel">
+    <div role="tabpanel" :class="{ 'tab-pane': !compact }">
       <http-stream-messages v-if="activeTab === 'Events'" :key="requestId" :request-id="requestId" :content-type="contentType"
         :event-count="response.eventCount" :compact="compact" />
       <http-body v-else :content-type="contentType" :body="response.body" :size="response.size" />

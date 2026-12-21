@@ -11,11 +11,15 @@ import { computed } from 'vue'
 import Actions from '../Actions.vue'
 import { useHttpEvent } from '@/composables/http-event'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
+import { streamFormat } from '../../../../lib/http-stream'
 
 const route = useRoute()
 const { event, eventData, isLoading, operation, responseContentType } = useHttpEvent(() => route.params.id as string)
 
 useBreadcrumb(() => event.value ? eventBreadcrumb('http', event.value.traits, route, 'Request') : [])
+
+// A stream's body has tabs, so it is a card of its own like the tabs of a service.
+const hasStreamBody = computed(() => !!eventData.value?.response && streamFormat(responseContentType.value) !== undefined)
 
 const hasActions = computed(() => {
     if (!eventData.value) {
@@ -56,8 +60,15 @@ const hasActions = computed(() => {
                     <h2 id="response" class="card-title text-center">Response</h2>
                     <template v-if="eventData.response">
                         <http-header :headers="eventData.response.headers ?? {}"></http-header>
-                        <p class="label">Body</p>
+                        <p v-if="!hasStreamBody" class="label">Body</p>
                     </template>
+                    <http-response-body v-if="!hasStreamBody" :request-id="event.id" :content-type="responseContentType" :response="eventData.response"></http-response-body>
+                </div>
+            </section>
+        </div>
+        <div class="card-group" v-if="hasStreamBody">
+            <section class="card" aria-label="Body">
+                <div class="card-body">
                     <http-response-body :request-id="event.id" :content-type="responseContentType" :response="eventData.response"></http-response-body>
                 </div>
             </section>

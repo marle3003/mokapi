@@ -17,10 +17,10 @@ test.describe('HTTP streamed response', () => {
     test('shows the events of the stream, a click expands one and Raw shows the body', async ({ page }) => {
         await page.goto(chatStream)
 
-        const response = page.getByRole('region', { name: 'Response' })
-        await expect(response.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true')
+        const body = page.getByRole('region', { name: 'Body' })
+        await expect(body.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true')
 
-        const events = response.getByRole('table', { name: 'Events' })
+        const events = body.getByRole('table', { name: 'Events' })
         await expect(events.getByRole('row')).toHaveCount(4)
         await expect(events.getByRole('row').nth(1)).toContainText('[DONE]')
         await expect(events.getByRole('row').nth(2)).toContainText('+102 ms')
@@ -31,16 +31,29 @@ test.describe('HTTP streamed response', () => {
         await expect(events).toContainText('3000')
         await expect(events.getByRole('row').nth(4)).toContainText('"content": "Hello"')
 
-        await response.getByRole('tab', { name: 'Raw' }).click()
+        await body.getByRole('tab', { name: 'Raw' }).click()
         await expect(events).toHaveCount(0)
-        await expect(response).toContainText('data: [DONE]')
+        await expect(body).toContainText('data: [DONE]')
+    })
+
+    test('the Events table gives Data the width the short columns leave over', async ({ page }) => {
+        await page.goto(chatStream)
+
+        const events = page.getByRole('table', { name: 'Events' })
+        await expect(events.getByRole('row')).toHaveCount(4)
+        const widths: Record<string, number> = {}
+        for (const name of ['#', 'Offset', 'Event', 'Id', 'Data']) {
+            widths[name] = (await events.getByRole('columnheader', { name, exact: true }).boundingBox())!.width
+        }
+        const others = widths['#'] + widths['Offset'] + widths['Event'] + widths['Id']
+        expect(widths['Data']).toBeGreaterThan(others * 2)
     })
 
     test('a feed that is still open shows open as duration and the events so far', async ({ page }) => {
         await page.goto(openFeed)
 
         await expect(page.getByRole('main').getByText('open', { exact: true })).toBeVisible()
-        const events = page.getByRole('region', { name: 'Response' }).getByRole('table', { name: 'Events' })
+        const events = page.getByRole('region', { name: 'Body' }).getByRole('table', { name: 'Events' })
         await expect(events.getByRole('row')).toHaveCount(2)
         await expect(events).toContainText('order created')
     })
@@ -48,14 +61,14 @@ test.describe('HTTP streamed response', () => {
     test('a long stream is paged, page 2 shows the older messages', async ({ page }) => {
         await page.goto(evictedStream)
 
-        const response = page.getByRole('region', { name: 'Response' })
-        const events = response.getByRole('table', { name: 'Events' })
+        const body = page.getByRole('region', { name: 'Body' })
+        const events = body.getByRole('table', { name: 'Events' })
         await expect(events.getByRole('row')).toHaveCount(26)
         await expect(events.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('1200')
         await expect(events.getByRole('row').nth(25).getByRole('cell').first()).toHaveText('1176')
-        await expect(response).toContainText('Showing 25 of 30')
+        await expect(body).toContainText('Showing 25 of 30')
 
-        await response.getByLabel('Next').click()
+        await body.getByLabel('Next').click()
 
         await expect(events.getByRole('row')).toHaveCount(6)
         await expect(events.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('1175')
@@ -65,19 +78,19 @@ test.describe('HTTP streamed response', () => {
     test('Oldest first starts with the oldest kept message, page 2 continues forward, the choice stays after a reload', async ({ page }) => {
         await page.goto(evictedStream)
 
-        const response = page.getByRole('region', { name: 'Response' })
-        const events = response.getByRole('table', { name: 'Events' })
+        const body = page.getByRole('region', { name: 'Body' })
+        const events = body.getByRole('table', { name: 'Events' })
         const firstCell = (row: number) => events.getByRole('row').nth(row).getByRole('cell').first()
-        await expect(response.getByLabel('Order')).toHaveValue('newest')
+        await expect(body.getByLabel('Order')).toHaveValue('newest')
 
-        await response.getByLabel('Order').selectOption('Oldest first')
+        await body.getByLabel('Order').selectOption('Oldest first')
 
         await expect(events.getByRole('row')).toHaveCount(26)
         await expect(firstCell(1)).toHaveText('1171')
         await expect(firstCell(25)).toHaveText('1195')
-        await expect(response).toContainText('1200 events sent, the oldest 1170 are no longer kept')
+        await expect(body).toContainText('1200 events sent, the oldest 1170 are no longer kept')
 
-        await response.getByLabel('Next').click()
+        await body.getByLabel('Next').click()
 
         await expect(events.getByRole('row')).toHaveCount(6)
         await expect(firstCell(1)).toHaveText('1196')
@@ -85,27 +98,27 @@ test.describe('HTTP streamed response', () => {
 
         await page.reload()
 
-        await expect(response.getByLabel('Order')).toHaveValue('oldest')
-        await expect(response.getByLabel('Order')).toContainText('Oldest first')
+        await expect(body.getByLabel('Order')).toHaveValue('oldest')
+        await expect(body.getByLabel('Order')).toContainText('Oldest first')
         await expect(firstCell(1)).toHaveText('1171')
     })
 
     test('says how many of the oldest messages are no longer kept', async ({ page }) => {
         await page.goto(evictedStream)
 
-        const response = page.getByRole('region', { name: 'Response' })
-        await expect(response).toContainText('1200 events sent, the oldest 1170 are no longer kept')
+        const body = page.getByRole('region', { name: 'Body' })
+        await expect(body).toContainText('1200 events sent, the oldest 1170 are no longer kept')
 
         await page.goto(chatStream)
 
-        await expect(page.getByRole('region', { name: 'Response' }).getByRole('table', { name: 'Events' })).toBeVisible()
+        await expect(page.getByRole('region', { name: 'Body' }).getByRole('table', { name: 'Events' })).toBeVisible()
         await expect(page.getByText('no longer kept')).toHaveCount(0)
     })
 
     test('marks a message that was cut at 1 MiB', async ({ page }) => {
         await page.goto(evictedStream)
 
-        const events = page.getByRole('region', { name: 'Response' }).getByRole('table', { name: 'Events' })
+        const events = page.getByRole('region', { name: 'Body' }).getByRole('table', { name: 'Events' })
         await expect(events.getByText('truncated')).toHaveCount(1)
         await expect(events.getByRole('row').filter({ hasText: 'truncated' })).toContainText('1185')
     })
@@ -116,7 +129,7 @@ test.describe('HTTP streamed response', () => {
         const feed = await serveArrivingFeedMessage(page)
         await page.clock.install()
         await page.goto(`${openFeed}?refresh=1`)
-        const events = page.getByRole('region', { name: 'Response' }).getByRole('table', { name: 'Events' })
+        const events = page.getByRole('region', { name: 'Body' }).getByRole('table', { name: 'Events' })
         await expect(events.getByRole('row')).toHaveCount(2)
         await pauseClock(page)
 

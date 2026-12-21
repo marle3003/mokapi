@@ -65,20 +65,20 @@ function message(event: ServiceEvent): HttpStreamEvent {
     <table class="table dataTable selectable" aria-label="Events">
       <thead>
         <tr>
-          <th scope="col" class="text-left" v-if="showIndexAndOffset">#</th>
-          <th scope="col" class="text-left" v-if="showIndexAndOffset">Offset</th>
-          <th scope="col" class="text-left" :class="{ 'fit-content': compact }" v-if="showSseColumns">Event</th>
-          <th scope="col" class="text-left" v-if="showId">Id</th>
-          <th scope="col" class="text-left" :class="{ 'col-6': !compact }">Data</th>
+          <th scope="col" class="text-left fit-content" v-if="showIndexAndOffset">#</th>
+          <th scope="col" class="text-left fit-content" v-if="showIndexAndOffset">Offset</th>
+          <th scope="col" class="text-left fit-content" v-if="showSseColumns">Event</th>
+          <th scope="col" class="text-left fit-content" v-if="showId">Id</th>
+          <th scope="col" class="text-left">Data</th>
         </tr>
       </thead>
       <tbody>
         <template v-for="e in events" :key="e.id">
           <tr :aria-expanded="expanded.has(e.id)" @click="toggle(e.id)">
-            <td v-if="showIndexAndOffset">{{ message(e).index }}</td>
-            <td v-if="showIndexAndOffset">{{ formatOffset(message(e).offset) }}</td>
-            <td v-if="showSseColumns" :class="{ 'fit-content': compact }">{{ message(e).event }}</td>
-            <td v-if="showId">{{ message(e).id }}</td>
+            <td class="fit-content" v-if="showIndexAndOffset">{{ message(e).index }}</td>
+            <td class="fit-content" v-if="showIndexAndOffset">{{ formatOffset(message(e).offset) }}</td>
+            <td class="fit-content" v-if="showSseColumns">{{ message(e).event }}</td>
+            <td class="fit-content" v-if="showId">{{ message(e).id }}</td>
             <td class="data">
               <span v-if="message(e).truncated" class="badge bg-secondary me-2" title="Cut at 1 MiB">truncated</span>
               {{ oneLine(message(e).data) }}
@@ -118,7 +118,7 @@ function message(event: ServiceEvent): HttpStreamEvent {
 </template>
 
 <style scoped>
-/* Event stays as narrow as its content, so Data gets the rest of the panel. */
+/* The short columns stay as narrow as their content, so Data gets the rest. */
 .fit-content {
   width: 1%;
   white-space: nowrap;

@@ -53,6 +53,15 @@ describe('http RequestDetailPanel response', () => {
       expect(headers(panel)).toEqual(['Event', 'Data'])
     })
 
+    it('keeps the plain panel layout: no tab-pane, no Body card, no fixed width for Data', async () => {
+      const panel = await mountPanel(chatStream)
+
+      expect(content(panel).querySelector('[role="tabpanel"]')?.classList.contains('tab-pane')).toBe(false)
+      expect(panel.element.querySelector('section[aria-label="Body"]')).toBeNull()
+      const data = [...content(panel).querySelectorAll('thead th')].find(th => th.textContent?.trim() === 'Data')
+      expect(data?.classList.contains('col-6')).toBe(false)
+    })
+
     it('shows number, offset and id of an SSE message in its expanded row', async () => {
       const panel = await mountPanel(chatStream)
 

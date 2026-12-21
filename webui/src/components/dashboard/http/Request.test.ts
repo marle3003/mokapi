@@ -68,6 +68,15 @@ describe('http Request breadcrumb', () => {
     expect(view.text()).not.toContain('Client IP')
   })
 
+  it('shows no body card for a streamed request without a response', async () => {
+    const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'GET' })
+    event.data = { request: { method: 'GET', url: 'http://localhost/pet' }, duration: 5, error: 'stream aborted' }
+    const view = await mountRequest(event)
+
+    expect(view.get('section[aria-labelledby="response"]').text()).toContain('No response was received.')
+    expect(view.find('section[aria-label="Body"]').exists()).toBe(false)
+  })
+
   it('leaves out path and method of a request that matched no operation', async () => {
     const view = await mountRequest(httpEvent({ name: 'Swagger Petstore' }))
 
@@ -108,10 +117,10 @@ describe('http Request response body', () => {
     const { events } = await import('@/test-support/http-dashboard-api')
     const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
 
-    const response = view.get('section[aria-labelledby="response"]')
-    expect(response.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
-    expect(response.findAll('table[aria-label="Events"] tbody tr')).toHaveLength(3)
-    expect(response.text()).toContain('+102 ms')
+    const body = view.get('section[aria-label="Body"]')
+    expect(body.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
+    expect(body.findAll('table[aria-label="Events"] tbody tr')).toHaveLength(3)
+    expect(body.text()).toContain('+102 ms')
   })
 
   it('keeps all columns of an SSE stream on the page of the request', async () => {
@@ -128,7 +137,41 @@ describe('http Request response body', () => {
 
     expect(view.text()).toContain('open')
     expect(view.text()).not.toContain('[ms]')
-    expect(view.get('section[aria-labelledby="response"]').findAll('table[aria-label="Events"] tbody tr')).toHaveLength(1)
+    expect(view.get('section[aria-label="Body"]').findAll('table[aria-label="Events"] tbody tr')).toHaveLength(1)
+  })
+
+  it('shows the stream body in a card of its own with the tabs at the top', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
+
+    const body = view.find('section[aria-label="Body"]')
+    expect(body.exists()).toBe(true)
+    expect(body.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
+    expect(body.find('table[aria-label="Events"]').exists()).toBe(true)
+    expect(view.get('section[aria-labelledby="response"]').find('[role="tablist"]').exists()).toBe(false)
+  })
+
+  it('puts the content of the stream tabs into a tab-pane', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
+
+    expect(view.get('section[aria-label="Body"] [role="tabpanel"]').classes()).toContain('tab-pane')
+  })
+
+  it('keeps the headers of a streamed response in the Response card', async () => {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
+
+    expect(view.get('section[aria-labelledby="response"]').text()).toContain('text/event-stream')
+  })
+
+  it('has no separate body card for a response that is not a stream', async () => {
+    const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'GET' })
+    event.data = { ...event.data, response: { statusCode: 200, headers: { 'Content-Type': 'application/json' }, size: 9, body: '{"id":42}' } }
+    const view = await mountRequest(event)
+
+    expect(view.find('section[aria-label="Body"]').exists()).toBe(false)
+    expect(view.get('section[aria-labelledby="response"]').find('pre').exists()).toBe(true)
   })
 
   it('shows the body of a response without events as before', async () => {
