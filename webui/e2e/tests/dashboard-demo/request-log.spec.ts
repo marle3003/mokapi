@@ -38,7 +38,7 @@ test.describe('Request log in the demo dashboard', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(log.panel.element).toContainText('http://localhost/v2/pet/10')
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
     })
 
     test('the order status feed opens on Events with four events', async ({ page }) => {
@@ -84,7 +84,7 @@ test.describe('Request log in the demo dashboard', () => {
         await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toBeVisible()
         await expect(log.panel.element.getByRole('link', { name: 'Event store size' }))
             .toHaveAttribute('href', '/docs/configuration/static/mokapi#event-store-default-size')
-        await expect(log.panel.openAsTab).toHaveCount(0)
+        await expect(log.panel.fullDetails).toHaveCount(0)
     })
 
     test('Pause is not offered', async ({ page }) => {

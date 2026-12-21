@@ -89,7 +89,7 @@ shows the parameters, the request body and the responses of the operation, with 
 of this webhook and operation. The breadcrumb reads **Webhooks**, the name of the webhook and the
 method.
 
-Click a call to open its details next to the table, or **Open as tab** to show them in the full
+Click a call to open its details next to the table, or **Full details** to show them in the full
 view. They work like the [request details](#request-details), with these differences:
 
 - The card links the **Webhook** instead of an operation and the API.
@@ -146,7 +146,7 @@ highlighted. The panel has three sub tabs:
 The card at the top links the matched operation (method and path template, for example
 `GET /pet/{petId}`, linking to the endpoint page) and the API.
 
-Click **Open as tab** to show the request in the full view. A click replaces the active tab,
+Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the URL link of a row
 opens a browser tab this way.

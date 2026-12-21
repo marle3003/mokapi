@@ -297,7 +297,7 @@ from `security` schemes or to return `401` for invalid ones, see
 
 ## See it in the dashboard
 
-Select a request in the request log and click **Open as tab** to open the full view of the request, see
+Select a request in the request log and click **Full details** to open the full view of the request, see
 [Request details](/docs/http/dashboard.md#request-details). The **Event Handlers** card lists the handlers that
 ran for the request. A handler appears only if it changed something or wrote a log entry. For `GET /pet/12`,
 that's the handler from the first task and the middleware. For `GET /pet/13`, only the middleware is listed,

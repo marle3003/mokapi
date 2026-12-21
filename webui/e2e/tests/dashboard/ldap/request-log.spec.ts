@@ -197,12 +197,12 @@ test.describe('LDAP request log: detail panel', () => {
         await expect(log.panel.tab('Details')).toHaveAttribute('aria-selected', 'true')
     })
 
-    test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
+    test('Full details replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useRequestLog(page)
         await page.goto(serviceLog)
         await log.time(log.row(search)).click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(tabs).toHaveText(['LDAP Request'])
         await expect(page).toHaveURL(new RegExp(`/requests/${search}$`))

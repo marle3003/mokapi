@@ -169,7 +169,7 @@ to inspect Kafka traffic directly. This is often the fastest way to debug messag
 2. Click **Kafka** in the sidebar and then the mocked Kafka API.
 3. Open the **Messages** sub tab to see the messages produced to the cluster, or select the
    `orders` topic and open its **Messages** tab to see only the messages of this topic.
-4. Click a message to see its value, headers and details next to the table. Click **Open as tab**
+4. Click a message to see its value, headers and details next to the table. Click **Full details**
    to show it in the full view.
 
 Filter by topic, partition or client with **+ Add filter**. See

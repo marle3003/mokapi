@@ -56,12 +56,12 @@ test.describe('WebSocket connection request log', () => {
             await expect(page).toHaveURL(new RegExp(`\\?request=${close}$`))
         })
 
-        test('Open as tab replaces the client tab with a plain click', async ({ page }) => {
+        test('Full details replaces the client tab with a plain click', async ({ page }) => {
             const { tabs, log, view } = useRequestLog(page)
             await page.goto(client)
             await log.time(log.row(connect)).click()
 
-            await log.panel.openAsTab.click()
+            await log.panel.fullDetails.click()
 
             await expect(tabs).toHaveText(['Websocket Event'])
             await expect(page).toHaveURL(new RegExp(`/events/${connect}$`))

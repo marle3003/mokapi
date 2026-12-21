@@ -13,11 +13,11 @@ function mountPanel(props: { notFound?: string } = {}) {
 }
 
 describe('LogDetailPanel', () => {
-  it('shows the slot and Open as tab for an existing event', () => {
+  it('shows the slot and Full details for an existing event', () => {
     const panel = mountPanel()
 
     expect(panel.text()).toContain('panel content')
-    expect(panel.text()).toContain('Open as tab')
+    expect(panel.text()).toContain('Full details')
     expect(panel.find('.log-detail-not-found').exists()).toBe(false)
   })
 
@@ -32,11 +32,11 @@ describe('LogDetailPanel', () => {
       expect(link.attributes('href')).toBe('/docs/configuration/static/mokapi#event-store-default-size')
     })
 
-    it('replaces the slot and hides Open as tab', () => {
+    it('replaces the slot and hides Full details', () => {
       const panel = mountPanel({ notFound: 'HTTP request' })
 
       expect(panel.text()).not.toContain('panel content')
-      expect(panel.text()).not.toContain('Open as tab')
+      expect(panel.text()).not.toContain('Full details')
     })
 
     it('still closes the panel', async () => {

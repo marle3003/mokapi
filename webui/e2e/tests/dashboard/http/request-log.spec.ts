@@ -416,7 +416,7 @@ test.describe('HTTP request log: detail panel', () => {
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
         // the breadcrumb above the card has the same links
@@ -501,23 +501,23 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
     })
 
-    test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
+    test('Full details replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useRequestLog(page)
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(tabs).toHaveText(['HTTP Request'])
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
     })
 
-    test('Open as tab opens a new tab with Ctrl/Cmd+click', async ({ page }) => {
+    test('Full details opens a new tab with Ctrl/Cmd+click', async ({ page }) => {
         const { tabs, activeTab, log } = useRequestLog(page)
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
-        await log.panel.openAsTab.click(newTab)
+        await log.panel.fullDetails.click(newTab)
 
         await expect(tabs).toHaveText(['Books API requests', 'HTTP Request'])
         await expect(activeTab).toHaveText('HTTP Request')
@@ -676,7 +676,7 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toContainText('Mokapi keeps only the latest events and loses them when it restarts.')
         await expect(log.panel.element.getByRole('link', { name: 'Event store size' }))
             .toHaveAttribute('href', '/docs/configuration/static/mokapi#event-store-default-size')
-        await expect(log.panel.openAsTab).toHaveCount(0)
+        await expect(log.panel.fullDetails).toHaveCount(0)
         await expect(log.rows).toHaveCount(12)
     })
 
@@ -698,14 +698,14 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toHaveCount(0)
     })
 
-    test('Open as tab is shown again when an existing request is selected', async ({ page }) => {
+    test('Full details is shown again when an existing request is selected', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto(`${serviceLog}?request=00000000-0000-4000-8000-000000000000`)
-        await expect(log.panel.openAsTab).toHaveCount(0)
+        await expect(log.panel.fullDetails).toHaveCount(0)
 
         await log.cell(log.row(id(11)), 'Time').click()
 
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
     })
 
     test('is shown below the table in a narrow window', async ({ page }) => {

@@ -50,12 +50,12 @@ test.describe('Kafka request log', () => {
             await expect(page).toHaveURL(new RegExp(`\\?request=${syncGroup.id}$`))
         })
 
-        test('Open as tab replaces the client tab with a plain click', async ({ page }) => {
+        test('Full details replaces the client tab with a plain click', async ({ page }) => {
             const { tabs, log, view } = useRequestLog(page)
             await page.goto(client)
             await log.time(log.row(joinGroup.id)).click()
 
-            await log.panel.openAsTab.click()
+            await log.panel.fullDetails.click()
 
             await expect(tabs).toHaveText(['Kafka Request'])
             await expect(page).toHaveURL(new RegExp(`/requests/${joinGroup.id}$`))

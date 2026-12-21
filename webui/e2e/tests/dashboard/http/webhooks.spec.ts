@@ -232,7 +232,7 @@ test.describe('HTTP webhooks: call details', () => {
         await expect(calls.panel.element).toContainText('connection refused')
         await calls.panel.tab('Response').click()
         await expect(calls.panel.element).toContainText('No response was received.')
-        await calls.panel.openAsTab.click()
+        await calls.panel.fullDetails.click()
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${unreachable}$`))
     })
 })

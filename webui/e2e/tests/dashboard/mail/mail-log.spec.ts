@@ -283,25 +283,25 @@ test.describe('Mail log: detail panel', () => {
         await expect(tabs).toHaveCount(1)
     })
 
-    test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
+    test('Full details replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useMailLog(page)
         await page.goto(serviceLog)
         await log.time(log.row(testMail.messageId)).click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(tabs).toHaveText(['Mail'])
         await expect(page).toHaveURL(new RegExp(`/mails/${testMail.messageId}$`))
     })
 
-    test('a rejected mail has no Open as tab link', async ({ page }) => {
+    test('a rejected mail has no Full details link', async ({ page }) => {
         const { log } = useMailLog(page)
         await page.goto(serviceLog)
 
         await log.time(log.rejectedRow(rejectedSender.error)).click()
 
         await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.openAsTab).toHaveCount(0)
+        await expect(log.panel.fullDetails).toHaveCount(0)
     })
 
     test('the full view opens from a row with the helper', async ({ page }) => {

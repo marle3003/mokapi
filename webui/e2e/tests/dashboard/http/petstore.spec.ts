@@ -169,7 +169,7 @@ test.describe('Visit Swagger Petstore', () => {
 
         const log = new HttpRequestLogModel(page)
         await log.rows.filter({ hasText: 'requestWithParams' }).first().click()
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         const table = page.getByRole('table').filter({ hasText: 'OpenAPI Defined' })
         const parameters = useTable(table, ['Switcher', 'Type', 'Name', 'Value', 'OpenAPI Defined'])

@@ -945,7 +945,7 @@ a.search-result:focus-visible {
   align-items: center;
   margin-bottom: 0.5rem;
 }
-/* stays on the right, also when "Open as tab" is left out */
+/* stays on the right, also when "Full details" is left out */
 .log-detail-actions .btn-close {
   margin-left: auto;
 }

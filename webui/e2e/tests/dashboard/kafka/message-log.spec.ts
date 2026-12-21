@@ -211,12 +211,12 @@ test.describe('Kafka message log: detail panel', () => {
         await expect(page).toHaveURL(new RegExp(`/dashboard/kafka/log/Kafka%20World\\?message=${newId(2)}`))
     })
 
-    test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
+    test('Full details replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)
         await page.goto(serviceLog)
         await log.time(log.row(newId(1))).click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(tabs).toHaveText(['Kafka Message'])
         await expect(page).toHaveURL(new RegExp(`/dashboard/kafka/messages/${newId(1)}$`))

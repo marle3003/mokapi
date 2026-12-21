@@ -111,7 +111,7 @@ partition and the time. Below it, the panel has three sub tabs:
 | Headers | The headers of the message                                                                   |
 | Details | Key type, client, content type and, if set, producer id, epoch and sequence number. Also the event handlers that ran for the message |
 
-Click **Open as tab** to show the message in the full view. A click replaces the active tab,
+Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 (the topic or the key) opens a browser tab this way.
@@ -180,7 +180,7 @@ API key with its number, the version and the time. Below it, the panel has the s
 **Request** (the default) and **Response**. The sub tab stays the same when you select the next
 request.
 
-Click **Open as tab** to show the request in the full view. A click replaces the active tab,
+Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click, Cmd+click or middle click opens a new one. In the new layout, Ctrl+click, Cmd+click or
 middle click on a row does the same without selecting the row. Arrow keys up and down and `Escape`
 work as in the [message details](#message-details).

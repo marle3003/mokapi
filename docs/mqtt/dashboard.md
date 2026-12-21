@@ -107,7 +107,7 @@ The dashboard shows `correlationData` as text. If the bytes aren't valid UTF-8, 
 The client in Details links to the client view. For a message that a script published, it links
 to the script file instead.
 
-Click **Open as tab** to show the message in the full view. A click replaces the active tab,
+Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 opens a browser tab this way.
@@ -184,7 +184,7 @@ type, for example `Connect`, and the time. Below it, the panel has the sub tabs 
 (the default) and **Response**. A `Disconnect` request has no response, so the panel shows only
 the Request sub tab. The sub tab stays the same when you select the next request.
 
-Click **Open as tab** to show the request in the full view. A click replaces the active tab,
+Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 opens a browser tab this way. Arrow keys up and down and `Escape` work as in the

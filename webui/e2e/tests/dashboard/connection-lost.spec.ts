@@ -124,7 +124,7 @@ test.describe('Connection lost', () => {
 
         await page.route('**/api/events/*', connectionRefused)
         await selectFirstRequest(page)
-        await new HttpRequestLogModel(page).panel.openAsTab.click()
+        await new HttpRequestLogModel(page).panel.fullDetails.click()
 
         await expect(dashboard.connectionLostBanner).toBeVisible()
         await expect(loadingSpinner(page)).toBeVisible()
@@ -153,7 +153,7 @@ test.describe('Connection lost', () => {
     test('event that no longer exists after reconnect shows not found', async ({ page, dashboard }) => {
         await openHttpRequests(page)
         await selectFirstRequest(page)
-        await new HttpRequestLogModel(page).panel.openAsTab.click()
+        await new HttpRequestLogModel(page).panel.fullDetails.click()
         await expect(page.getByRole('heading', { name: 'Request', exact: true })).toBeVisible()
 
         await disconnect(page)
@@ -342,7 +342,7 @@ test.describe('Connection lost: stale data is dimmed', () => {
     test('values of a detail card are dimmed, their labels are not', async ({ page }) => {
         await openHttpRequests(page)
         await selectFirstRequest(page)
-        await new HttpRequestLogModel(page).panel.openAsTab.click()
+        await new HttpRequestLogModel(page).panel.fullDetails.click()
         const label = page.locator('main .card .label').first()
         await expect(label).toBeVisible()
 

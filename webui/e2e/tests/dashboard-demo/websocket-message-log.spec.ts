@@ -40,7 +40,7 @@ test.describe('WebSocket message log in the demo dashboard', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(log.panel.element.getByLabel('Path', { exact: true })).toHaveText('/chats/general')
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
         await expect(page).toHaveURL(/message=/)
     })
 

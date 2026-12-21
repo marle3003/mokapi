@@ -17,7 +17,7 @@ defineEmits<{ close: [] }>()
 <template>
     <section class="log-detail-panel" :aria-label="label">
         <div class="log-detail-actions">
-            <router-link v-if="fullView && !notFound" :to="fullView">Open as tab</router-link>
+            <router-link v-if="fullView && !notFound" :to="fullView">Full details</router-link>
             <button type="button" class="btn-close" aria-label="Close" @click="$emit('close')"></button>
         </div>
         <div v-if="notFound" class="log-detail-not-found">

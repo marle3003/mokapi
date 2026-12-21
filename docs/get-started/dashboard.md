@@ -319,7 +319,7 @@ is `-` if the job has no further run. The tag `file` links to the configuration 
 
 <img src="/docs/get-started/dashboard-job-details.png" width="700" alt="The detail panel of a job run on the Details sub tab with the countdown in Next Run" />
 
-Click **Open as tab** to show the run in the full view, `/dashboard/jobs/<id>`. A click replaces the
+Click **Full details** to show the run in the full view, `/dashboard/jobs/<id>`. A click replaces the
 active tab, Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or
 middle click on the name does the same without selecting the row. The full view shows the same
 information one below the other.

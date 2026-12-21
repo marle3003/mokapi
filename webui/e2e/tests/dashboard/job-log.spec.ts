@@ -343,12 +343,12 @@ test.describe('Job log: detail panel', () => {
         await expect(view.field(log.panel.element, 'Runs')).toHaveText('1 / 10')
     })
 
-    test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
+    test('Full details replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useJobLog(page)
         await page.goto(runsPath)
         await log.time(log.row(errorRun)).click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(tabs).toHaveText(['Job'])
         await expect(page).toHaveURL(new RegExp(`/jobs/${errorRun}$`))

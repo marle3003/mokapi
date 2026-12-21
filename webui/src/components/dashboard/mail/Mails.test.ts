@@ -86,7 +86,7 @@ describe('Mails', () => {
     const panelText = text(mails.get('[aria-label="Mail details"]').element)
     expect(panelText).toContain('Mail not found')
     expect(panelText).toContain('Event store size')
-    expect(panelText).not.toContain('Open as tab')
+    expect(panelText).not.toContain('Full details')
     expect(rows()).toHaveLength(8)
   })
 })

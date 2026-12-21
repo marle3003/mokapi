@@ -40,7 +40,7 @@ test.describe('LDAP request log in the demo dashboard', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(/request=/)
-        await expect(log.panel.openAsTab).toBeVisible()
+        await expect(log.panel.fullDetails).toBeVisible()
 
         await log.panel.tab('Response').click()
         const results = log.panel.content.getByRole('table', { name: 'Results' })

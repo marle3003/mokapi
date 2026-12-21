@@ -158,12 +158,12 @@ test.describe('WebSocket message log: detail panel', () => {
         await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/log/${servicePath}\\?message=${m(5)}`))
     })
 
-    test('Open as tab replaces the log tab with a plain click', async ({ page }) => {
+    test('Full details replaces the log tab with a plain click', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)
         await page.goto(serviceLog)
         await log.time(log.row(first)).click()
 
-        await log.panel.openAsTab.click()
+        await log.panel.fullDetails.click()
 
         await expect(tabs).toHaveText(['Websocket Message'])
         await expect(page).toHaveURL(new RegExp(`/dashboard/websocket/messages/${first}$`))

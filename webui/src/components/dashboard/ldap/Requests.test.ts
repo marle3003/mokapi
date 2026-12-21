@@ -46,7 +46,7 @@ describe('Requests', () => {
     const panelText = text(requests.get('[aria-label="Request details"]').element)
     expect(panelText).toContain('LDAP request not found')
     expect(panelText).toContain('Event store size')
-    expect(panelText).not.toContain('Open as tab')
+    expect(panelText).not.toContain('Full details')
     expect(rows()).toHaveLength(12)
   })
 })

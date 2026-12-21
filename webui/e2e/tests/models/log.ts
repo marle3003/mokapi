@@ -51,13 +51,13 @@ export class LogModel<Field extends string = string> {
 
 export class LogPanelModel {
     readonly closeButton: Locator
-    readonly openAsTab: Locator
+    readonly fullDetails: Locator
     readonly tabs: Locator
     readonly content: Locator
 
     constructor(readonly element: Locator) {
         this.closeButton = element.getByRole('button', { name: 'Close', exact: true })
-        this.openAsTab = element.getByRole('link', { name: 'Open as tab' })
+        this.fullDetails = element.getByRole('link', { name: 'Full details' })
         this.tabs = element.getByRole('tab')
         this.content = element.getByRole('tabpanel')
     }
