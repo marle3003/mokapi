@@ -175,7 +175,7 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 				})
 			}
 		case "requestHeader":
-			return func(d *openapi.HttpLog) bool {
+			filters = append(filters, func(d *openapi.HttpLog) bool {
 				for _, val := range v {
 					kv := strings.SplitN(val, ":", 2)
 					match := false
@@ -197,23 +197,25 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 					}
 				}
 				return true
-			}, nil
+			})
 		case "responseHeader":
-			return func(d *openapi.HttpLog) bool {
+			filters = append(filters, func(d *openapi.HttpLog) bool {
 				if d.Response == nil {
 					return false
 				}
 				for _, val := range v {
 					kv := strings.SplitN(val, ":", 2)
 					hv, ok := d.Response.Headers[kv[0]]
-					if len(kv) == 1 && !ok {
-						return false
+					if len(kv) == 1 {
+						if !ok {
+							return false
+						}
 					} else if kv[1] != hv {
 						return false
 					}
 				}
 				return true
-			}, nil
+			})
 		case "statusCode":
 			var values []string
 			for _, val := range v {
@@ -265,7 +267,7 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 
 			}
 
-			return func(d *openapi.HttpLog) bool {
+			filters = append(filters, func(d *openapi.HttpLog) bool {
 				if d.Response == nil {
 					return false
 				}
@@ -275,7 +277,7 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 					}
 				}
 				return true
-			}, nil
+			})
 		case "clientIP":
 			var values []string
 			for _, val := range v {
@@ -300,8 +302,9 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 						return nil, fmt.Errorf("invalid prefix in '%s'", values[i])
 					}
 					checks = append(checks, func(d *openapi.HttpLog) bool {
-						ip := netip.MustParseAddr(d.ClientIP)
-						return not != prefix.Contains(ip)
+						// an event without a valid client IP (e.g. a webhook call) is in no prefix
+						ip, err := netip.ParseAddr(d.ClientIP)
+						return not != (err == nil && prefix.Contains(ip))
 					})
 				} else {
 					checks = append(checks, func(d *openapi.HttpLog) bool {
@@ -312,14 +315,14 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 
 			}
 
-			return func(d *openapi.HttpLog) bool {
+			filters = append(filters, func(d *openapi.HttpLog) bool {
 				for _, check := range checks {
 					if !check(d) {
 						return false
 					}
 				}
 				return true
-			}, nil
+			})
 		}
 	}
 	if len(filters) == 0 {

@@ -66,6 +66,20 @@ func TestHandler_Events(t *testing.T) {
 			Error:   "connection refused",
 		})
 	}
+	// pushCalls stores one HTTP call per entry, so a test can tell which filter conditions were applied
+	pushCalls := func(t *testing.T, sm *events.StoreManager, calls ...*openapi.HttpLog) {
+		traits := events.NewTraits().WithNamespace("http")
+		for _, c := range calls {
+			pushLog(t, sm, traits, c)
+		}
+	}
+	call := func(method, url string, status int, clientIP string, headers map[string]string) *openapi.HttpLog {
+		return &openapi.HttpLog{
+			Request:  &openapi.HttpRequestLog{Method: method, Url: url},
+			Response: &openapi.HttpResponseLog{StatusCode: status, Headers: headers},
+			ClientIP: clientIP,
+		}
+	}
 	assertUrls := func(t *testing.T, h http.Handler, query string, expected ...string) {
 		try.Handler(t,
 			http.MethodGet,
@@ -689,6 +703,83 @@ func TestHandler_Events(t *testing.T) {
 			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
 				streamLogs(t, sm)
 				assertUrls(t, h, "http[stream]=true&http[webhook]=true")
+			},
+		},
+		{
+			// every filter must apply, not only the one the map iteration happens to return
+			name: "filter http method combined with status code",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/get-200", 200, "127.0.0.1", nil),
+					call(http.MethodPost, "http://localhost/post-200", 200, "127.0.0.1", nil),
+					call(http.MethodGet, "http://localhost/get-404", 404, "127.0.0.1", nil),
+				)
+				assertUrls(t, h, "http[method]=GET&http[statusCode]=200", "http://localhost/get-200")
+			},
+		},
+		{
+			name: "filter http status code combined with response header",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/both", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/status-only", 200, "127.0.0.1", map[string]string{"role": "user"}),
+					call(http.MethodGet, "http://localhost/header-only", 500, "127.0.0.1", map[string]string{"role": "admin"}),
+				)
+				assertUrls(t, h, "http[statusCode]=200&http[responseHeader]=role:admin", "http://localhost/both")
+			},
+		},
+		{
+			name: "filter http client IP combined with method",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/both", 200, "127.0.0.1", nil),
+					call(http.MethodPost, "http://localhost/ip-only", 200, "127.0.0.1", nil),
+					call(http.MethodGet, "http://localhost/method-only", 200, "192.0.2.1", nil),
+				)
+				assertUrls(t, h, "http[clientIP]=127.0.0.1&http[method]=GET", "http://localhost/both")
+			},
+		},
+		{
+			name: "filter http url combined with response header",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/pets", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/orders", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/pets/1", 200, "127.0.0.1", map[string]string{"role": "user"}),
+				)
+				assertUrls(t, h, "http[url]=pets&http[responseHeader]=role:admin", "http://localhost/pets")
+			},
+		},
+		{
+			name: "filter http response header by name only",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/with-header", 200, "127.0.0.1", map[string]string{"role": "admin"}),
+					call(http.MethodGet, "http://localhost/without-header", 200, "127.0.0.1", map[string]string{"foo": "bar"}),
+				)
+				assertUrls(t, h, "http[responseHeader]=role", "http://localhost/with-header")
+			},
+		},
+		{
+			name: "filter http client IP prefix skips calls without client IP",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/inside", 200, "10.0.0.5", nil),
+					call(http.MethodGet, "http://localhost/outside", 200, "192.0.2.1", nil),
+					call(http.MethodGet, "http://localhost/no-ip", 200, "", nil),
+				)
+				assertUrls(t, h, "http[clientIP]=10.0.0.0/24", "http://localhost/inside")
+			},
+		},
+		{
+			name: "filter http client IP negated prefix keeps calls without client IP",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/inside", 200, "10.0.0.5", nil),
+					call(http.MethodGet, "http://localhost/outside", 200, "192.0.2.1", nil),
+					call(http.MethodGet, "http://localhost/no-ip", 200, "", nil),
+				)
+				assertUrls(t, h, "http[clientIP]=!10.0.0.0/24", "http://localhost/outside", "http://localhost/no-ip")
 			},
 		},
 		{
