@@ -9,6 +9,7 @@ import {
   restoreTabs,
   showPath,
   tabIdentity,
+  tabTarget,
   viewKey,
   tabTitle,
   type TabsState,
@@ -180,6 +181,124 @@ describe('dashboard tabs', () => {
       const state = showPath({ tabs: [{ id: 1, path: '/a', lastActive: 1 }], active: 99 }, '/b')
 
       expect(tabPaths(state)).toEqual(['/a', '/b'])
+    })
+  })
+
+  describe('returning to a tab with a sub tab of its view', () => {
+    const service = '/dashboard/http/services/Petstore'
+    const requests = '#tab-requests'
+
+    function targetOf(state: TabsState, index: number): string {
+      return tabTarget(state.tabs[index])
+    }
+
+    it('leads back to the sub tab that was selected when another tab is opened', () => {
+      let state = showPath(emptyTabs(), service)
+      state = showPath(state, `${service}${requests}`)
+
+      state = openTab(state, `${service}/paths/pet`)
+
+      expect(targetOf(state, 0)).toBe(`${service}${requests}`)
+    })
+
+    it('leads back to the sub tab, not to the selected row, when another tab is activated', () => {
+      let state = withTabs('/dashboard', service)
+      state = showPath(state, `${service}?request=abc${requests}`)
+
+      state = showPath(state, '/dashboard')
+
+      expect(targetOf(state, 1)).toBe(`${service}${requests}`)
+    })
+
+    it('keeps the identity of the tab when only the sub tab changes', () => {
+      let state = showPath(emptyTabs(), service)
+
+      state = showPath(state, `${service}${requests}`)
+
+      expect(tabPaths(state)).toEqual([service])
+      expect(state.tabs).toHaveLength(1)
+    })
+
+    it('forgets the sub tab when the view is shown without one', () => {
+      let state = showPath(showPath(emptyTabs(), service), `${service}${requests}`)
+
+      state = showPath(state, service)
+
+      expect(targetOf(state, 0)).toBe(service)
+    })
+
+    it('records the sub tab of a tab opened with it, also with Ctrl+click', () => {
+      const state = openTab(withTabs('/dashboard'), `${service}${requests}`)
+
+      expect(targetOf(state, 1)).toBe(`${service}${requests}`)
+    })
+
+    it('records the sub tab when the path takes the place of the active tab', () => {
+      const state = showPath(withTabs('/dashboard'), `${service}${requests}`)
+
+      expect(tabPaths(state)).toEqual([service])
+      expect(targetOf(state, 0)).toBe(`${service}${requests}`)
+    })
+
+    it('records the new sub tab when the URL activates a tab that is open with another sub tab', () => {
+      let state = showPath(emptyTabs(), `${service}${requests}`)
+      state = openTab(state, '/dashboard')
+
+      state = showPath(state, `${service}#tab-servers`)
+
+      expect(state.active).toBe(idOf(state, 0))
+      expect(targetOf(state, 0)).toBe(`${service}#tab-servers`)
+    })
+
+    it('leads to the neighbor with its sub tab when the active tab is closed', () => {
+      let state = showPath(emptyTabs(), `${service}${requests}`)
+      state = openTab(state, '/dashboard')
+
+      state = closeTab(state, idOf(state, 1))
+
+      expect(state.active).toBe(idOf(state, 0))
+      expect(targetOf(state, 0)).toBe(`${service}${requests}`)
+    })
+
+    it('restores the sub tab of saved tabs', () => {
+      const saved = showPath(showPath(emptyTabs(), service), `${service}${requests}`)
+
+      const state = restoreTabs(JSON.parse(JSON.stringify(saved)), '/dashboard')
+
+      expect(targetOf(state, 0)).toBe(`${service}${requests}`)
+    })
+
+    it('restores saved tabs without a sub tab as before', () => {
+      const saved = { tabs: [{ id: 1, path: service, lastActive: 1 }], active: 1 }
+
+      const state = restoreTabs(saved, service)
+
+      expect(targetOf(state, 0)).toBe(service)
+    })
+
+    it('records the sub tab of the URL when a saved tab shows the page', () => {
+      const saved = { tabs: [{ id: 1, path: service, lastActive: 1 }, { id: 2, path: '/dashboard', lastActive: 2 }], active: 2 }
+
+      const state = restoreTabs(saved, `${service}${requests}`)
+
+      expect(state.active).toBe(1)
+      expect(targetOf(state, 0)).toBe(`${service}${requests}`)
+    })
+
+    it('forgets the saved sub tab when the URL shows the page without one', () => {
+      const saved = { tabs: [{ id: 1, path: service, hash: requests, lastActive: 1 }], active: 1 }
+
+      const state = restoreTabs(saved, service)
+
+      expect(targetOf(state, 0)).toBe(service)
+    })
+
+    it('ignores a saved sub tab that is not text', () => {
+      const saved = { tabs: [{ id: 1, path: service, hash: 5, lastActive: 1 }], active: 1 }
+
+      const state = restoreTabs(saved, service)
+
+      expect(targetOf(state, 0)).toBe(service)
     })
   })
 

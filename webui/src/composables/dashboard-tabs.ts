@@ -10,6 +10,8 @@ export interface Tab {
     // several tabs can show the same path, so a tab is identified by its own id
     id: number
     path: string
+    // the sub tab of the view (`#tab-requests`), so the tab leads back to it; the selected row is not kept
+    hash?: string
     // the higher, the more recently the tab was active
     lastActive: number
 }
@@ -37,6 +39,16 @@ export function tabIdentity(fullPath: string): string {
     return withoutParameters(fullPath.split('#')[0], viewStateParameters)
 }
 
+// Where the tab leads to: its path and the sub tab it was left on.
+export function tabTarget(tab: Pick<Tab, 'path' | 'hash'>): string {
+    return tab.path + (tab.hash ?? '')
+}
+
+function hashOf(fullPath: string): string | undefined {
+    const [, hash] = splitAt(fullPath, '#')
+    return hash ? `#${hash}` : undefined
+}
+
 // Identifies the rendered view: a new key mounts the view again. The selected row is state of
 // the view, so selecting it must keep the view (and the log with its pause and filters, the Faker
 // tree with its filter) mounted.
@@ -59,7 +71,7 @@ export function openTab(state: TabsState, fullPath: string, capacity = maxTabs):
     while (tabs.length > keep) {
         tabs.splice(tabs.indexOf(leastRecentlyActive(tabs)), 1)
     }
-    const tab = { id: nextId(state), path: tabIdentity(fullPath), lastActive: nextActivity(state) }
+    const tab = { id: nextId(state), path: tabIdentity(fullPath), hash: hashOf(fullPath), lastActive: nextActivity(state) }
     return { tabs: [...tabs, tab], active: tab.id }
 }
 
@@ -76,15 +88,24 @@ export function activateTab(state: TabsState, id: number): TabsState {
 export function showPath(state: TabsState, fullPath: string): TabsState {
     const open = findTabShowing(state, fullPath)
     if (open) {
-        return open.id === state.active ? state : activateTab(state, open.id)
+        const shown = open.id === state.active ? state : activateTab(state, open.id)
+        return withHash(shown, open, hashOf(fullPath))
     }
 
     const index = state.tabs.findIndex(t => t.id === state.active)
     if (index < 0) {
         return openTab(state, fullPath)
     }
-    const tabs = state.tabs.map((t, i) => i === index ? { ...t, path: tabIdentity(fullPath), lastActive: nextActivity(state) } : t)
+    const tabs = state.tabs.map((t, i) => i === index ? { ...t, path: tabIdentity(fullPath), hash: hashOf(fullPath), lastActive: nextActivity(state) } : t)
     return { tabs, active: state.active }
+}
+
+// Another sub tab of the view is selected: the tab leads back to it.
+function withHash(state: TabsState, tab: Tab, hash: string | undefined): TabsState {
+    if (tab.hash === hash) {
+        return state
+    }
+    return { ...state, tabs: state.tabs.map(t => t.id === tab.id ? { ...t, hash } : t) }
 }
 
 // Closing the last tab opens `whenEmpty` (the dashboard always shows something).
@@ -113,7 +134,7 @@ export function restoreTabs(saved: unknown, urlFullPath: string, capacity = maxT
         return state.active === null ? activateTab(state, mostRecentlyActive(state.tabs).id) : state
     }
     const open = findTabShowing(state, urlFullPath)
-    return open ? activateTab(state, open.id) : openTab(state, urlFullPath, capacity)
+    return open ? withHash(activateTab(state, open.id), open, hashOf(urlFullPath)) : openTab(state, urlFullPath, capacity)
 }
 
 // "Dashboard - HTTP Endpoint – Petstore/pet" is shown as "HTTP Endpoint – Petstore/pet".
@@ -164,6 +185,7 @@ function splitAt(value: string, separator: string): [string, string | undefined]
 interface SavedTab {
     id?: unknown
     path: string
+    hash?: unknown
     lastActive: number
 }
 
@@ -185,7 +207,7 @@ function withUniqueIds(saved: unknown): TabsState {
         if (active === null && (t.id === candidate.active || t.path === candidate.active)) {
             active = id
         }
-        return { id, path: t.path, lastActive: t.lastActive }
+        return { id, path: t.path, hash: typeof t.hash === 'string' ? t.hash : undefined, lastActive: t.lastActive }
     })
     return { tabs, active }
 }

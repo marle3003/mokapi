@@ -6,7 +6,7 @@ import { routeTitle } from '@/composables/route-title'
 import { routeLabel, routeMethod } from '@/composables/route-label'
 import { useLocalStorage } from '@/composables/local-storage'
 import {
-    activateTab, closeTab, emptyTabs, maxTabs, openTab, restoreTabs, showPath, tabIdentity, tabTitle, type Tab, type TabsState,
+    activateTab, closeTab, emptyTabs, maxTabs, openTab, restoreTabs, showPath, tabIdentity, tabTarget, tabTitle, type Tab, type TabsState,
 } from '@/composables/dashboard-tabs'
 import { maxTabsThatFit } from '@/composables/tabs-fit'
 
@@ -44,7 +44,7 @@ function createTabs() {
     state.value = restoreTabs(state.value, current.fullPath, capacity.value, overviewPath())
     // The start URL shows the tab that was active last time, so the address bar has to follow.
     if (activeTab.value && activeTab.value.path !== tabIdentity(current.fullPath)) {
-        void router.replace(activeTab.value.path)
+        void router.replace(tabTarget(activeTab.value))
     }
 
     router.afterEach((to, _from, failure) => {
@@ -73,7 +73,7 @@ function createTabs() {
         const wasActive = state.value.active === id
         state.value = closeTab(state.value, id, overviewPath())
         if (wasActive) {
-            await router.push(activeTab.value!.path)
+            await router.push(tabTarget(activeTab.value!))
         }
     }
 
@@ -98,8 +98,10 @@ function createTabs() {
         }
     }
 
-    function describeTab({ id, path }: Tab): TabInfo {
-        return { id, path, ...describe(path) }
+    // `path` is where the tab leads to, including its sub tab; label and title only depend on the route.
+    function describeTab(tab: Tab): TabInfo {
+        const path = tabTarget(tab)
+        return { id: tab.id, path, ...describe(path) }
     }
 
     return {
