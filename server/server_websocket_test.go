@@ -11,6 +11,7 @@ import (
 	"mokapi/schema/json/schema"
 	"mokapi/server"
 	"mokapi/try"
+	"net"
 	"net/http"
 	"testing"
 	"time"
@@ -193,4 +194,22 @@ func TestWebsocketManager_DeleteOfUnknownConfigDoesNotPanic(t *testing.T) {
 	e.Event = dynamic.Delete
 
 	require.NotPanics(t, func() { m.UpdateConfig(e) })
+}
+
+func TestWebsocketManager_ServerWithoutPortUsesHttpDefaultPort(t *testing.T) {
+	port := server.DefaultHttpPort
+	defer func() { server.DefaultHttpPort = port }()
+	server.DefaultHttpPort = try.GetFreePort()
+	m := server.NewWebsocketManager(nil, runtime.New(&static.Config{}, &dynamictest.Reader{}))
+	defer m.Stop()
+
+	cfg := asyncapi3test.NewConfig(
+		asyncapi3test.WithTitle("foo"),
+		asyncapi3test.WithServer("ws", "ws", "127.0.0.1"),
+	)
+	m.UpdateConfig(dynamic.ConfigEvent{Config: dynamictest.NewConfig(cfg, dynamictest.WithInfo(dynamic.ConfigInfo{Url: try.MustUrl("foo.yml")}))})
+
+	conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", server.DefaultHttpPort))
+	require.NoError(t, err)
+	_ = conn.Close()
 }

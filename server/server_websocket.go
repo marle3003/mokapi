@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"mokapi/config/dynamic"
 	"mokapi/engine/common"
 	"mokapi/providers/asyncapi3/websocket"
@@ -132,7 +133,7 @@ func (c *websocketService) updateServers(info *runtime.WebsocketInfo, monitor *m
 		if server == nil || server.Value == nil || server.Value.Protocol != "ws" {
 			continue
 		}
-		port, err := getPortFromUrl(server.Value.Host, "1883")
+		port, err := getPortFromUrl(server.Value.Host, fmt.Sprint(DefaultHttpPort))
 		if err != nil {
 			log.Errorf("unable to start Websocket server %v for service %v: ", server.Value.Host, cfg.Info.Name)
 			continue
