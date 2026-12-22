@@ -8,6 +8,9 @@ The dashboard and its [API](/docs/configuration/dashboard-api.md) share one serv
 port 8080 and serves the dashboard at `/dashboard` and the API under `/api`. See
 [Using Mokapi Dashboard](/docs/get-started/dashboard.md) for how to use the dashboard.
 
+`--api-dashboard=false` removes only the web UI. The REST API keeps running on the same port. Neither has
+authentication, see [Local Setup and Defaults](/docs/configuration/local-setup.md#what-is-on-by-default).
+
 ## Port
 
 To use another port:

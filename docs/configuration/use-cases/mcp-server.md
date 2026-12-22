@@ -129,4 +129,5 @@ the API. The same material is available as MCP resources with the URIs `mokapi:/
 The MCP server has no authentication of its own, and Mokapi binds it to all interfaces, like the dashboard.
 Anyone who can reach the port can ask it to run code with `mokapi_execute_code`, including calls to your mocked
 operations. Use it on a developer machine or in a trusted network. In shared environments, disable it with
-`--mcp-server-enabled=false` or don't publish its port.
+`--mcp-server-enabled=false` or don't publish its port. See [Local Setup and Defaults](/docs/configuration/local-setup.md#shared-machines-and-ci)
+for the other interfaces.

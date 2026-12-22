@@ -139,6 +139,7 @@ More at [mokapi.io/resources](https://mokapi.io/resources)
 - [SMTP/Mail Documentation](https://mokapi.io/docs/mail/overview)
 - [JavaScript API Reference](https://mokapi.io/docs/javascript-api/overview)
 - [Configuration Guide](https://mokapi.io/docs/configuration/overview)
+- [Local Setup and Defaults](https://mokapi.io/docs/configuration/local-setup)
 
 ## Support the Project
 

@@ -16,6 +16,9 @@ cards:
     - title: Configure Mokapi
       href: /docs/configuration/overview
       description: Customize ports, providers, and other settings
+    - title: Local Setup and Defaults
+      href: /docs/configuration/local-setup
+      description: Check ports, network interfaces and what is on by default
 ---
 # Install Mokapi
 

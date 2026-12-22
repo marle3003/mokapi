@@ -9,6 +9,9 @@ for the dashboard and may change between releases. These are useful on their own
 a test or a script. To change the port or the path prefix, see
 [Dashboard Configuration](/docs/configuration/dashboard.md).
 
+The API has no authentication and answers with `Access-Control-Allow-Origin: *`. You can't turn it off, see
+[Local Setup and Defaults](/docs/configuration/local-setup.md#what-is-on-by-default).
+
 The endpoints:
 
 | Path                              | Description                                               |

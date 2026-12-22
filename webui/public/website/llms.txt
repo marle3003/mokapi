@@ -51,6 +51,7 @@ Mokapi is an open-source tool that turns OpenAPI and AsyncAPI specifications int
 - [Storybook Addon](https://mokapi.io/docs/integrations/storybook)
 - [MCP Server](https://mokapi.io/resources/blogs/mock-apis-with-mcp)
 - [CLI Reference](https://mokapi.io/docs/configuration/static/cli-flags)
+- [Local Setup and Defaults](https://mokapi.io/docs/configuration/local-setup)
 
 ## Links
 

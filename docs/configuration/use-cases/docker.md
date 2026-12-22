@@ -45,17 +45,15 @@ notifications can be missing and Mokapi doesn't reload changed files. Restart th
 
 ## Ports
 
-Mokapi doesn't have one port for everything. The ports depend on what you mock:
-
-| Port | What listens there | Source of the port |
-|------|--------------------|--------------------|
-| 8080 | Dashboard, REST API, [health check](/docs/configuration/health-check) and MCP server | [`--api-port`](/docs/configuration/static/cli-flags#api-port) |
-| 80 | HTTP mocks whose server URL in the OpenAPI spec has no port | `servers` of the spec |
-| other | Any port that a spec defines, for example `8081` for `http://localhost:8081`, `9092` for a Kafka broker | `servers` of the spec |
+The ports depend on what you mock, see [Local Setup and Defaults](/docs/configuration/local-setup.md#ports) for
+the list.
 
 Mokapi listens on all interfaces inside the container, so you only need to publish the ports that you reach from
 outside the container. Publish exactly the ports of your specs. If a spec defines `http://localhost:8081/petstore`,
 add `-p 8081:8081`.
+
+Docker publishes a port on all interfaces of the host. To reach it only from your machine, add the loopback
+address: `-p 127.0.0.1:8080:8080`.
 
 You can move the dashboard with `--api-port`. Health check and MCP server use the same port as the dashboard
 unless you change [`--health-port`](/docs/configuration/health-check) or `--mcp-server-port`.

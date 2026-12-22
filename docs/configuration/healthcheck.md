@@ -15,7 +15,8 @@ Mokapi provides a simple health endpoint to monitor service availability. This e
 - **Kubernetes probes:** Liveness and readiness probes for pod management
 - **CI/CD validation:** Verify Mokapi started successfully before running tests (see [Start Mokapi in CI and Wait for the Health Check](/docs/configuration/use-cases/ci-health-check.md))
 
-By default, the health check listens on `http://localhost:8080/health` but can be fully customized.
+By default, the health check is on and listens on `http://localhost:8080/health` but can be fully customized.
+It has no authentication, see [Local Setup and Defaults](/docs/configuration/local-setup.md#what-is-on-by-default).
 
 ``` box=info title"Simple Health Check"
 The health endpoint is minimal and does not perform checks of external dependencies. It simply indicates that Mokapi is up and listening. A 200 OK response means Mokapi is ready to accept requests.

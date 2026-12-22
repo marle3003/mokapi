@@ -240,6 +240,11 @@
             "path": "/docs/configuration/running-mokapi"
           },
           {
+            "label": "Local Setup and Defaults",
+            "source": "configuration/local-setup.md",
+            "path": "/docs/configuration/local-setup"
+          },
+          {
             "label": "Patching",
             "source": "configuration/patching.md",
             "path": "/docs/configuration/patching"
