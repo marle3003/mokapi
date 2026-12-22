@@ -62,10 +62,25 @@ Everything else needs another layer:
 `--api-dashboard=false` removes only the web UI. The REST API keeps running, because Mokapi always starts
 it. You can move it with `--api-port` and `--api-path`, but not switch it off.
 
-None of these interfaces checks credentials. The REST API answers with `Access-Control-Allow-Origin: *`, so a
-web page opened in any browser on your machine can read from it, including the contents of your configuration
-files. It can also write, for example produce Kafka messages. If the health check or the MCP
-server share the port of the REST API, they get the same CORS header.
+None of these interfaces checks credentials. By default the REST API answers with
+`Access-Control-Allow-Origin: *`, so a web page opened in any browser on your machine can read from it,
+including the contents of your configuration files. It can also write, for example produce Kafka messages. If
+the health check or the MCP server share the port of the REST API, they get the same CORS header.
+
+[`--api-cors-origins`](/docs/configuration/static/cli-flags#api-cors-origins) restricts this. It defaults to
+`*`, so nothing changes until you set it. With a list of origins, Mokapi answers a request with any other
+`Origin` header with `403` before it runs, also a preflight request, for the dashboard, the REST API and for
+the health check and MCP server on the same port. A request from the dashboard itself (same origin) and a
+request without an `Origin` header, such as curl, a script or the health check of an orchestrator, still pass.
+
+```bash
+mokapi --api-cors-origins http://localhost:6006
+```
+
+Entries are compared case-insensitively. Leave out default ports, because browsers don't send them.
+Behind a reverse proxy that rewrites the `Host` header or terminates TLS, the dashboard no longer looks like
+the same origin, so add its origin to the list, see
+[Dashboard behind a reverse proxy](/docs/configuration/use-cases/reverse-proxy.md#cors-and-the-dashboard-origin).
 
 ## Changes while running
 
@@ -91,8 +106,12 @@ Treat the defaults as meant for a developer machine. On a shared host, a build a
   your orchestrator needs it) and `--api-dashboard=false`.
 - Don't publish or expose port 8080. The REST API stays reachable on it, even without the dashboard.
 - Block the other mock ports with the firewall if only local tests use them.
-- Remember that a browser can call the REST API of a Mokapi on `localhost` from any web page because of the
-  CORS header.
+- Set `--api-cors-origins` to the origins you trust, for example `http://localhost:6006`. Without it, a browser
+  can call the REST API of a Mokapi on `localhost` from any web page because of the CORS header.
+
+The origin check is no replacement for the firewall. A request without an `Origin` header always passes, and a
+page can still send one that the browser treats as the same origin (DNS rebinding). Not publishing the port and
+a firewall still matter.
 
 ## Next steps
 

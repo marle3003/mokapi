@@ -242,3 +242,84 @@ event:
 	require.Equal(t, static.Store{Size: 100, StreamSize: 1000}, cfg.Event.Store["default"])
 	require.Equal(t, static.Store{StreamSize: 5000}, cfg.Event.Store["Chat API"])
 }
+
+func TestNewConfig_ApiCorsOriginsDefault(t *testing.T) {
+	require.Equal(t, []string{"*"}, static.NewConfig().Api.Cors.Origins)
+}
+
+func TestConfig_Parse_ApiCorsOrigins(t *testing.T) {
+	testcases := []struct {
+		name    string
+		origins []string
+		want    []string
+		err     string
+	}{
+		{name: "default", origins: []string{"*"}, want: []string{"*"}},
+		{name: "origin with port", origins: []string{"http://localhost:6006"}, want: []string{"http://localhost:6006"}},
+		{name: "https without port", origins: []string{"https://storybook.example.com"}, want: []string{"https://storybook.example.com"}},
+		{name: "trailing slash is removed", origins: []string{"http://localhost:6006/"}, want: []string{"http://localhost:6006"}},
+		{name: "wildcard mixed with entries", origins: []string{"http://localhost:6006", "*"}, want: []string{"http://localhost:6006", "*"}},
+		{name: "empty list stays empty", origins: []string{}, want: []string{}},
+		{
+			name:    "path",
+			origins: []string{"http://localhost:6006/storybook"},
+			err:     "invalid api cors origin 'http://localhost:6006/storybook': expected scheme://host[:port]",
+		},
+		{
+			name:    "query",
+			origins: []string{"http://localhost:6006?a=b"},
+			err:     "invalid api cors origin 'http://localhost:6006?a=b': expected scheme://host[:port]",
+		},
+		{
+			name:    "user info",
+			origins: []string{"http://user@localhost:6006"},
+			err:     "invalid api cors origin 'http://user@localhost:6006': expected scheme://host[:port]",
+		},
+		{
+			name:    "missing scheme",
+			origins: []string{"localhost:6006"},
+			err:     "invalid api cors origin 'localhost:6006': expected scheme://host[:port]",
+		},
+		{
+			name:    "missing host",
+			origins: []string{"http://"},
+			err:     "invalid api cors origin 'http://': expected scheme://host[:port]",
+		},
+		{
+			name:    "null",
+			origins: []string{"null"},
+			err:     "invalid api cors origin 'null': expected scheme://host[:port]",
+		},
+		{
+			name:    "host wildcard",
+			origins: []string{"http://*.example.com"},
+			err:     "invalid api cors origin 'http://*.example.com': expected scheme://host[:port]",
+		},
+		{
+			name:    "list passed as one value with a space after the comma",
+			origins: []string{"http://a,"},
+			err:     "invalid api cors origin 'http://a,': expected scheme://host[:port]",
+		},
+		{
+			name:    "invalid entry next to valid entry",
+			origins: []string{"http://localhost:6006", "foo"},
+			err:     "invalid api cors origin 'foo': expected scheme://host[:port]",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := static.NewConfig()
+			cfg.Api.Cors.Origins = tc.origins
+
+			err := cfg.Parse()
+
+			if tc.err != "" {
+				require.EqualError(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, cfg.Api.Cors.Origins)
+		})
+	}
+}

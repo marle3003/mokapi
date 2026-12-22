@@ -156,8 +156,11 @@ The browser calls Mokapi directly. The addon sets up no proxy, so `storybook dev
 and `storybook build` use the same `dashboardUrl`. It must be an address that the
 browser of every viewer can reach, not only the machine that builds Storybook.
 
-Mokapi answers the request with `Access-Control-Allow-Origin: *`, so no CORS
-setup is needed.
+By default, Mokapi answers the request with `Access-Control-Allow-Origin: *`, so no CORS
+setup is needed. If you start Mokapi with
+[`--api-cors-origins`](/docs/configuration/static/cli-flags#api-cors-origins), list the origin of
+Storybook, for example `--api-cors-origins http://localhost:6006`. Mokapi answers a request
+from any other origin with `403`, and the addon can't validate.
 
 A Storybook served over HTTPS can't call Mokapi on a plain `http://` address other
 than `localhost`: browsers block this as mixed content. Chrome and Firefox allow

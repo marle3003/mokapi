@@ -39,6 +39,7 @@ type handler struct {
 	mcpPath       string
 	mcpHandler    http.Handler
 	router        *mux.Router
+	cors          corsPolicy
 }
 
 type info struct {
@@ -92,6 +93,7 @@ func New(app *runtime.App, config static.Api) Handler {
 		base:   config.Base,
 		app:    app,
 		router: mux.NewRouter(),
+		cors:   newCorsPolicy(config.Cors),
 	}
 
 	if config.Dashboard {
@@ -146,20 +148,27 @@ func (h *handler) RegisterMcpHandler(path string, handler http.Handler) {
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.cors.guard(w, r) {
+		h.route(w, r)
+	}
+}
+
+func (h *handler) route(w http.ResponseWriter, r *http.Request) {
+	origin := r.Header.Get("Origin")
 	if h.isApiPreflight(r) {
-		h.servePreflight(w)
+		h.servePreflight(w, origin)
 		return
 	}
 	if r.Method != "GET" && r.Method != "POST" {
 		http.Error(w, fmt.Sprintf("method %v is not allowed", r.Method), http.StatusMethodNotAllowed)
 		return
 	}
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	h.cors.allowOrigin(w, origin)
 
 	switch p := r.URL.Path; {
 	case len(h.path) > 0 && strings.HasPrefix(p, h.path):
 		r.URL.Path = r.URL.Path[len(h.path):]
-		h.ServeHTTP(w, r)
+		h.route(w, r)
 	case p == "/api/info":
 		h.getInfo(w, r)
 	case p == "/api/services":
@@ -234,8 +243,8 @@ func (h *handler) isApiPreflight(r *http.Request) bool {
 	return r.Method == http.MethodOptions && strings.HasPrefix(strings.TrimPrefix(r.URL.Path, h.path), "/api/")
 }
 
-func (h *handler) servePreflight(w http.ResponseWriter) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+func (h *handler) servePreflight(w http.ResponseWriter, origin string) {
+	h.cors.allowOrigin(w, origin)
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 	w.WriteHeader(http.StatusNoContent)

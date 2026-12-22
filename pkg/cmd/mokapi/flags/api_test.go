@@ -4,6 +4,8 @@ import (
 	"mokapi/config/static"
 	"mokapi/pkg/cli"
 	"mokapi/pkg/cmd/mokapi"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -46,6 +48,54 @@ func TestRoot_Api(t *testing.T) {
 			},
 			test: func(t *testing.T, cfg *static.Config, flags *cli.FlagSet) {
 				require.Equal(t, false, cfg.Api.Search.Enabled)
+			},
+		},
+		{
+			name: "cors origins default",
+			cmd: func(t *testing.T) *cli.Command {
+				cmd := mokapi.NewCmdMokapi()
+				cmd.SetArgs([]string{})
+				return cmd
+			},
+			test: func(t *testing.T, cfg *static.Config, flags *cli.FlagSet) {
+				require.Equal(t, []string{"*"}, cfg.Api.Cors.Origins)
+			},
+		},
+		{
+			name: "cors origins cli",
+			cmd: func(t *testing.T) *cli.Command {
+				cmd := mokapi.NewCmdMokapi()
+				cmd.SetArgs([]string{"--api-cors-origins", "http://localhost:6006,https://storybook.example.com"})
+				return cmd
+			},
+			test: func(t *testing.T, cfg *static.Config, flags *cli.FlagSet) {
+				require.Equal(t, []string{"http://localhost:6006", "https://storybook.example.com"}, cfg.Api.Cors.Origins)
+			},
+		},
+		{
+			name: "cors origins env",
+			cmd: func(t *testing.T) *cli.Command {
+				t.Setenv("MOKAPI_API_CORS_ORIGINS", "http://localhost:6006,https://storybook.example.com")
+				cmd := mokapi.NewCmdMokapi()
+				cmd.SetArgs([]string{})
+				return cmd
+			},
+			test: func(t *testing.T, cfg *static.Config, flags *cli.FlagSet) {
+				require.Equal(t, []string{"http://localhost:6006", "https://storybook.example.com"}, cfg.Api.Cors.Origins)
+			},
+		},
+		{
+			name: "cors origins file",
+			cmd: func(t *testing.T) *cli.Command {
+				f := filepath.Join(t.TempDir(), "mokapi.yaml")
+				data := "api:\n  cors:\n    origins:\n      - http://localhost:6006\n      - https://storybook.example.com\n"
+				require.NoError(t, os.WriteFile(f, []byte(data), 0644))
+				cmd := mokapi.NewCmdMokapi()
+				cmd.SetArgs([]string{"--config-file", f})
+				return cmd
+			},
+			test: func(t *testing.T, cfg *static.Config, flags *cli.FlagSet) {
+				require.Equal(t, []string{"http://localhost:6006", "https://storybook.example.com"}, cfg.Api.Cors.Origins)
 			},
 		},
 	}

@@ -84,6 +84,9 @@ api:
         enabled: true
         indexPath: ""
         inMemory: false
+    cors:
+        origins:
+            - '*'
 health:
     enabled: true
     path: /health

@@ -121,6 +121,21 @@ MOKAPI_API_PATH=/mokapi/dashboard
 MOKAPI_API_BASE=/app/mokapi
 ```
 
+## CORS and the dashboard origin
+
+If you restrict the origins with [`--api-cors-origins`](/docs/configuration/static/cli-flags#api-cors-origins),
+Mokapi accepts a request from the dashboard only if its `Origin` equals `http://` plus the `Host` header
+that Mokapi receives. Behind a proxy that rewrites `Host` or terminates TLS, that is not the case: the
+browser sends `Origin: https://example.com`, Mokapi sees `mokapi:8080`, and every call of the dashboard gets
+`403`. Add the public origin of the dashboard to the list:
+
+```bash
+--api-cors-origins https://example.com
+```
+
+The origin has no path, so `https://example.com`, not `https://example.com/mokapi`. Without the option,
+Mokapi allows every origin and you don't need this.
+
 ## Choosing the wrong option
 
 The dashboard is served, but its calls go to the wrong address. The typical case is a proxy that forwards the

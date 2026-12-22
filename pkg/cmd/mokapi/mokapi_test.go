@@ -687,6 +687,14 @@ func TestPositionalArg_Error(t *testing.T) {
 	require.EqualError(t, err, "positional argument is not supported: foo://bar")
 }
 
+func TestApiCorsOrigins_InvalidOriginStopsStartup(t *testing.T) {
+	cmd := mokapi.NewCmdMokapi()
+	cmd.SetArgs([]string{"--api-cors-origins", "localhost:6006"})
+
+	err := cmd.Execute()
+	require.ErrorContains(t, err, "invalid api cors origin 'localhost:6006': expected scheme://host[:port]")
+}
+
 func createTempFile(t *testing.T, filename, data string) string {
 	path := filepath.Join(t.TempDir(), filename)
 	file, err := os.Create(path)

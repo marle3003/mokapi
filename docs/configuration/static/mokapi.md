@@ -42,6 +42,7 @@ mokapi [flags] [CONFIG-URL|DIRECTORY|FILE]...
 | --[api-path](#api-path) | Path prefix for the API and dashboard |
 | --[api-base](#api-base) | Base path used when the API is behind a reverse proxy |
 | --[api-dashboard](#api-dashboard) | Enable the web dashboard |
+| --[api-cors-origins](#api-cors-origins) | Origins that may call the API server from a browser |
 | --[api-search-enabled](#api-search-enabled) | Enable search functionality in the dashboard |
 | --[api-search-index-path](#api-search-index-path) | Set storage location for the dashboard search index |
 | --[api-search-in-memory](#api-search-in-memory) | Store the dashboard search index entirely in memory |
@@ -278,6 +279,33 @@ MOKAPI_API_DASHBOARD=false
 ```yaml tab=File
 api:
   dashboard: false
+```
+
+## <a id="api-cors-origins" name="api-cors-origins"></a>api-cors-origins
+
+Lists the origins (scheme://host[:port]) allowed to use the API server, including the dashboard, health check and MCP server on the same port.
+By default, every origin is allowed ("*"). When the list doesn't contain "*", Mokapi answers a request with another Origin header with 403 before it runs, also a preflight request. A listed origin gets Access-Control-Allow-Origin with its own value and Vary: Origin.
+Requests from the same origin as the API server and requests without an Origin header (curl, scripts, health checks) always pass. An empty list allows only these two.
+Entries are compared case-insensitively, a trailing "/" is removed. An entry with a path or without a scheme stops Mokapi at startup.
+Behind a reverse proxy that rewrites the Host header or terminates TLS, add the origin of the dashboard to the list.
+
+| Flag | Env | Config file | Type | Default |
+|------|------|-------------|:----:|:-------:|
+| --api-cors-origins | MOKAPI_API_CORS_ORIGINS | api.cors.origins | list | * |
+
+```bash tab=CLI
+--api-cors-origins http://localhost:6006,https://storybook.example.com
+--api-cors-origins "*"
+```
+```bash tab=Env
+MOKAPI_API_CORS_ORIGINS=http://localhost:6006,https://storybook.example.com
+```
+```yaml tab=File
+api:
+  cors:
+    origins:
+      - http://localhost:6006
+      - https://storybook.example.com
 ```
 
 ## <a id="api-search-enabled" name="api-search-enabled"></a>api-search-enabled

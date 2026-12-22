@@ -8,6 +8,7 @@ func RegisterApiFlags(cmd *cli.Command) {
 	cmd.Flags().String("api-path", "", apiPath)
 	cmd.Flags().String("api-base", "", apiBase)
 	cmd.Flags().Bool("api-dashboard", true, apiDashboard)
+	cmd.Flags().StringSlice("api-cors-origins", []string{"*"}, false, apiCorsOrigins)
 	cmd.Flags().Bool("api-search-enabled", true, apiSearch)
 	cmd.Flags().String("api-search-index-path", "", apiSearchIndexPath)
 	cmd.Flags().Bool("api-search-in-memory", false, apiSearchInMemory)
@@ -71,6 +72,24 @@ When disabled, the API server continues to run, but the dashboard UI is not expo
 				{Title: "CLI", Source: "--api-dashboard true\n--api-dashboard\n--no-api-dashboard"},
 				{Title: "Env", Source: "MOKAPI_API_DASHBOARD=false"},
 				{Title: "File", Source: "api:\n  dashboard: false", Language: "yaml"},
+			},
+		},
+	},
+}
+
+var apiCorsOrigins = cli.FlagDoc{
+	Short: "Origins that may call the API server from a browser",
+	Long: `Lists the origins (scheme://host[:port]) allowed to use the API server, including the dashboard, health check and MCP server on the same port.
+By default, every origin is allowed ("*"). When the list doesn't contain "*", Mokapi answers a request with another Origin header with 403 before it runs, also a preflight request. A listed origin gets Access-Control-Allow-Origin with its own value and Vary: Origin.
+Requests from the same origin as the API server and requests without an Origin header (curl, scripts, health checks) always pass. An empty list allows only these two.
+Entries are compared case-insensitively, a trailing "/" is removed. An entry with a path or without a scheme stops Mokapi at startup.
+Behind a reverse proxy that rewrites the Host header or terminates TLS, add the origin of the dashboard to the list.`,
+	Examples: []cli.Example{
+		{
+			Codes: []cli.Code{
+				{Title: "CLI", Source: "--api-cors-origins http://localhost:6006,https://storybook.example.com\n--api-cors-origins \"*\""},
+				{Title: "Env", Source: "MOKAPI_API_CORS_ORIGINS=http://localhost:6006,https://storybook.example.com"},
+				{Title: "File", Source: "api:\n  cors:\n    origins:\n      - http://localhost:6006\n      - https://storybook.example.com", Language: "yaml"},
 			},
 		},
 	},

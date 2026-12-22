@@ -84,7 +84,7 @@ func TestHandler_ServeHTTP(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			h := api.New(runtime.New(&static.Config{}, &dynamictest.Reader{}), static.Api{Dashboard: true})
+			h := api.New(runtime.New(&static.Config{}, &dynamictest.Reader{}), static.Api{Dashboard: true, Cors: static.Cors{Origins: []string{"*"}}})
 			tc.test(t, h)
 		})
 	}
@@ -280,7 +280,7 @@ func TestHandler_Health(t *testing.T) {
 
 func TestHandler_CorsPreflight(t *testing.T) {
 	newHandler := func(path string) http.Handler {
-		return api.New(runtime.New(&static.Config{}, &dynamictest.Reader{}), static.Api{Dashboard: true, Path: path})
+		return api.New(runtime.New(&static.Config{}, &dynamictest.Reader{}), static.Api{Dashboard: true, Path: path, Cors: static.Cors{Origins: []string{"*"}}})
 	}
 
 	testcases := []struct {

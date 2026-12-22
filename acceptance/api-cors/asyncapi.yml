@@ -1,0 +1,20 @@
+asyncapi: 2.0.0
+info:
+  title: Api Cors Orders
+  version: 1.0.0
+servers:
+  broker:
+    url: 127.0.0.1:__KAFKA__
+    protocol: kafka
+channels:
+  orders:
+    subscribe:
+      message:
+        contentType: application/json
+        payload:
+          type: object
+    publish:
+      message:
+        contentType: application/json
+        payload:
+          type: object

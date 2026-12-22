@@ -9,7 +9,8 @@ for the dashboard and may change between releases. These are useful on their own
 a test or a script. To change the port or the path prefix, see
 [Dashboard Configuration](/docs/configuration/dashboard.md).
 
-The API has no authentication and answers with `Access-Control-Allow-Origin: *`. You can't turn it off, see
+The API has no authentication and by default answers with `Access-Control-Allow-Origin: *`. You can't turn it
+off, but you can restrict the origins that may call it, see [CORS](#cors) and
 [Local Setup and Defaults](/docs/configuration/local-setup.md#what-is-on-by-default).
 
 The endpoints:
@@ -199,7 +200,7 @@ Errors use the format `{ "message": "api 'Petstore' not found" }`.
 
 ### CORS
 
-The API allows requests from any origin, so a browser application on another origin, for
+By default, the API allows requests from any origin, so a browser application on another origin, for
 example Storybook, can call the endpoint. An `OPTIONS` request to any `/api/...` path
 answers with `204` and these headers:
 
@@ -208,6 +209,31 @@ Access-Control-Allow-Origin: *
 Access-Control-Allow-Methods: GET, POST
 Access-Control-Allow-Headers: Content-Type
 ```
+
+To allow only the origins you trust, set
+[`--api-cors-origins`](/docs/configuration/static/cli-flags#api-cors-origins):
+
+```yaml
+api:
+  cors:
+    origins:
+      - http://localhost:6006
+```
+
+With a list that doesn't contain `*`, the API behaves as follows:
+
+- A request with a listed `Origin` runs as usual. The response has `Access-Control-Allow-Origin` with that
+  origin and `Vary: Origin`. The preflight answer is the same as above, with the origin instead of `*`.
+- A request from the same origin, such as the dashboard's own calls, and a request without an `Origin`
+  header, such as curl or a script, run as usual.
+- Any other `Origin`, including `null`, gets `403` with a plain-text message before a handler runs. This also
+  applies to `OPTIONS` requests, the dashboard files, and the health check and MCP server on the same port.
+- An empty list allows only same-origin requests and requests without an `Origin` header.
+
+Mokapi treats `Origin` equal to `http://` plus the `Host` header as same-origin. Behind a reverse proxy that
+rewrites `Host` or terminates TLS, list the origin that the browser uses for the dashboard, see
+[Running the Dashboard Behind a Reverse Proxy](/docs/configuration/use-cases/reverse-proxy.md#cors-and-the-dashboard-origin).
+An entry without a scheme or with a path stops Mokapi at startup.
 
 ## Validate a WebSocket message
 
@@ -308,7 +334,7 @@ errors, the first one if several are equally close.
 | 405    | The HTTP method is not `POST`                                                 |
 
 Errors use the format `{ "message": "api 'Chat API' not found" }`. The endpoint allows requests
-from any origin, see [CORS](#cors).
+from any origin unless you restrict them, see [CORS](#cors).
 
 ## Stream messages
 

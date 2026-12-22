@@ -42,6 +42,7 @@ func NewConfig() *Config {
 	cfg.Api.Dashboard = true
 	cfg.Api.Search.Enabled = true
 	cfg.Api.Search.NumIndexWorker = 2
+	cfg.Api.Cors.Origins = []string{"*"}
 
 	cfg.Health.Enabled = true
 	cfg.Health.Port = 8080
@@ -79,6 +80,13 @@ type Api struct {
 	Base      string
 	Dashboard bool
 	Search    Search
+	Cors      Cors
+}
+
+// Cors restricts which web pages may use the API server from a browser.
+type Cors struct {
+	// Origins lists the allowed origins as scheme://host[:port]. "*" allows all.
+	Origins []string
 }
 
 type Search struct {
@@ -235,6 +243,9 @@ func (c *Configs) UnmarshalJSON(b []byte) error {
 }
 
 func (c *Config) Parse() error {
+	if err := c.Api.Cors.parse(); err != nil {
+		return err
+	}
 	for _, arg := range c.Args {
 		u, err := url.Parse(arg)
 		if err != nil {
@@ -258,6 +269,30 @@ func (c *Config) Parse() error {
 		}
 	}
 	return nil
+}
+
+// parse removes a trailing slash from each origin and rejects entries that are not of the
+// form scheme://host[:port]. A browser sends exactly this form in the Origin header.
+func (c *Cors) parse() error {
+	origins := make([]string, 0, len(c.Origins))
+	for _, origin := range c.Origins {
+		normalized := strings.TrimSuffix(origin, "/")
+		if normalized != "*" && !isOrigin(normalized) {
+			return fmt.Errorf("invalid api cors origin '%v': expected scheme://host[:port]", origin)
+		}
+		origins = append(origins, normalized)
+	}
+	c.Origins = origins
+	return nil
+}
+
+func isOrigin(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return false
+	}
+	// a host with '*' or ',' would only match by accident, e.g. "a, b" in an environment variable
+	return strings.EqualFold(s, u.Scheme+"://"+u.Host) && !strings.ContainsAny(u.Host, "*,")
 }
 
 func (d *DataGen) OptionalPropertiesProbability() float64 {
