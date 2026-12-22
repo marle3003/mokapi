@@ -298,10 +298,15 @@ from `security` schemes or to return `401` for invalid ones, see
 ## See it in the dashboard
 
 Select a request in the request log and click **Full details** to open the full view of the request, see
-[Request details](/docs/http/dashboard.md#request-details). The **Event Handlers** card lists the handlers that
-ran for the request. A handler appears only if it changed something or wrote a log entry. For `GET /pet/12`,
-that's the handler from the first task and the middleware. For `GET /pet/13`, only the middleware is listed,
-because the other handlers did nothing for this pet.
+[Request details](/docs/http/dashboard.md#request-details). The **Trace** card lists every step on the way to the
+response, including each handler that ran, see [Trace](/docs/http/dashboard.md#trace). The same Trace is a sub
+tab in the detail panel of the request log.
+
+A handler step shows what it changed: in the Trace card a diff of the response before and after the handler,
+in the detail panel a short summary such as `statusCode 200 → 404` and `data: 2 changes`. A handler that changed nothing is listed too, as `no changes`. For `GET /pet/12`, you see the handler from the
+first task and the middleware with their changes. For `GET /pet/13`, the first handler shows `no changes`, which
+tells you that it ran but its condition didn't match this pet. Use this to debug a handler that doesn't seem
+to do anything.
 
 Each handler lists its tags. Mokapi sets `name`, `file`, `fileKey` and `event` itself, and you can add your
 own with the `tags` option, for example `app.http().get('/pet/{petId}', handler, { tags: { owner: 'pets' } })`.

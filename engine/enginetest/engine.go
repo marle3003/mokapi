@@ -34,7 +34,7 @@ func NewEngine(opts ...engine.Options) *engine.Engine {
 
 type HttpEventHandlerFunc func(request *common.HttpEventRequest, response *common.HttpEventResponse) []*common.Action
 
-func (f HttpEventHandlerFunc) EmitHttp(request *common.HttpEventRequest, response *common.HttpEventResponse) []*common.Action {
+func (f HttpEventHandlerFunc) EmitHttp(request *common.HttpEventRequest, response *common.HttpEventResponse, _ ...common.HandlerObserver) []*common.Action {
 	if f == nil {
 		return nil
 	}

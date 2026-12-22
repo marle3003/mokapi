@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"io"
 	"mokapi/config/static"
+	"mokapi/engine/enginetest"
 	"mokapi/lib"
 	"mokapi/providers/openapi"
+	"mokapi/providers/openapi/openapitest"
+	"mokapi/providers/openapi/schema/schematest"
 	"mokapi/runtime/events"
 	"mokapi/server/cert"
 	"mokapi/server/service"
@@ -262,6 +265,33 @@ func TestHttpServer_AddOrUpdate(t *testing.T) {
 				require.Equal(t, "/foo", d.Path)
 				require.Equal(t, map[string]string{"Content-Type": "text/plain; charset=utf-8", "Foo": "bar"}, d.Response.Headers)
 				require.Equal(t, "Test Error", d.Response.Body)
+			},
+		},
+		{
+			name: "invalid path parameter ends the trace with the failed request step",
+			test: func(t *testing.T, s *service.HttpServer, port string, sm *events.StoreManager) {
+				cfg := openapitest.NewConfig("3.0", openapitest.WithInfo("Pets", "", ""),
+					openapitest.WithPath("/pets/{petId}", openapitest.WithOperation(http.MethodGet,
+						openapitest.WithOperationId("getPetById"),
+						openapitest.WithOperationParam("petId", true, openapitest.WithParamSchema(schematest.New("integer"))),
+						openapitest.WithResponse(http.StatusOK),
+					)))
+				err := s.AddOrUpdate(&service.HttpService{
+					Url:     mustParseUrl(""),
+					Handler: openapi.NewHandler(cfg, enginetest.HttpEventHandlerFunc(nil), sm),
+					Name:    "Pets",
+				})
+				require.NoError(t, err)
+
+				try.GetRequest(t, fmt.Sprintf("http://localhost:%v/pets/abc", port), nil, try.HasStatusCode(http.StatusBadRequest))
+
+				evts := sm.GetEvents(events.NewTraits())
+				require.Len(t, evts, 1)
+				trace := evts[0].Data.(*openapi.HttpLog).Trace
+				require.Len(t, trace, 2)
+				require.Equal(t, openapi.TraceStep{Kind: openapi.TraceOperation, Method: "GET", Path: "/pets/{petId}", OperationId: "getPetById"}, trace[0])
+				require.Equal(t, openapi.TraceRequest, trace[1].Kind)
+				require.Contains(t, trace[1].Error, "petId")
 			},
 		},
 		{

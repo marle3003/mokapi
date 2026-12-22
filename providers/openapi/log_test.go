@@ -162,6 +162,23 @@ func TestHttpLog_Snapshot(t *testing.T) {
 	})
 }
 
+func TestHttpLog_TraceJson(t *testing.T) {
+	t.Run("a log without trace has no trace field", func(t *testing.T) {
+		b, err := json.Marshal(&openapi.HttpLog{})
+		require.NoError(t, err)
+		require.NotContains(t, string(b), `"trace"`)
+	})
+
+	t.Run("steps are written with their kind", func(t *testing.T) {
+		l := &openapi.HttpLog{Trace: []openapi.TraceStep{
+			{Kind: openapi.TraceOperation, Method: "GET", Path: "/pets/{petId}"},
+		}}
+		b, err := json.Marshal(l)
+		require.NoError(t, err)
+		require.Contains(t, string(b), `"trace":[{"kind":"operation","method":"GET","path":"/pets/{petId}"}]`)
+	})
+}
+
 // A feed writes to its log after the log was published, readers must not race with it.
 func TestHttpLog_ReadWhileFeedWrites(t *testing.T) {
 	feed, l := openFeedLog(t)

@@ -378,6 +378,7 @@ func serveError(w http.ResponseWriter, r *http.Request, err error, eh events.Han
 		traits = hErr.Traits
 		l.Api = traits.GetName()
 		l.Path = traits.Get("path")
+		l.Trace = hErr.Trace
 		for k, v := range hErr.Header {
 			l.Response.Headers[k] = strings.Join(v, ",")
 		}

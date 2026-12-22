@@ -8,7 +8,7 @@ import HttpHeader from './HttpEventHeader.vue'
 import Loading from '@/components/Loading.vue'
 import Message from '@/components/Message.vue'
 import { computed } from 'vue'
-import Actions from '../Actions.vue'
+import HttpTrace from './HttpTrace.vue'
 import { useHttpEvent } from '@/composables/http-event'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 import { streamFormat } from '../../../../lib/http-stream'
@@ -21,12 +21,6 @@ useBreadcrumb(() => event.value ? eventBreadcrumb('http', event.value.traits, ro
 // A stream's body has tabs, so it is a card of its own like the tabs of a service.
 const hasStreamBody = computed(() => !!eventData.value?.response && streamFormat(responseContentType.value) !== undefined)
 
-const hasActions = computed(() => {
-    if (!eventData.value) {
-        return false
-    }
-    return eventData.value.actions?.length > 0
-})
 </script>
 
 <template>
@@ -34,11 +28,11 @@ const hasActions = computed(() => {
         <div class="card-group">
             <request-info-card :event="event"></request-info-card>
         </div>
-        <div class="card-group" v-if="hasActions">
-            <section class="card" aria-labelledby="actions">
+        <div class="card-group" v-if="eventData.trace">
+            <section class="card" aria-labelledby="trace">
                 <div class="card-body">
-                    <h2 id="actions" class="card-title text-center">Event Handlers</h2>
-                    <actions :actions="eventData.actions" />
+                    <h2 id="trace" class="card-title text-center">Trace</h2>
+                    <http-trace :event="event" />
                 </div>
             </section>
         </div>

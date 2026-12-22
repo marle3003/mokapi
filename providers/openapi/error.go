@@ -12,6 +12,9 @@ type HttpError struct {
 	Message    string
 
 	Traits events.Traits
+	// Trace is the trace of the request up to the failing step, for errors that happen before
+	// the request has a log.
+	Trace []TraceStep
 
 	record func(err *HttpError)
 }
@@ -46,6 +49,11 @@ func newMethodNotAllowedErrorf(methods []string, format string, args ...interfac
 
 func (h *HttpError) WithTraits(t events.Traits) *HttpError {
 	h.Traits = t
+	return h
+}
+
+func (h *HttpError) WithTrace(steps ...TraceStep) *HttpError {
+	h.Trace = steps
 	return h
 }
 

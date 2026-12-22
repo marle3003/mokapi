@@ -56,7 +56,7 @@ const getStarted: Shot[] = [
     name: 'search',
     file: 'get-started/dashboard-search.png',
     url: dashboard,
-    viewport: { width: 1400, height: 1500 },
+    viewport: { width: 1400, height: 1320 },
     steps: async (page) => {
       await page.getByRole('navigation', { name: 'Activity bar' }).getByRole('button', { name: 'Search' }).click()
       const panel = page.getByRole('complementary', { name: 'Search' })
@@ -70,7 +70,7 @@ const getStarted: Shot[] = [
     name: 'http-endpoints-by-tag',
     file: 'get-started/dashboard-http-endpoints-by-tag.png',
     url: petstoreUrl,
-    viewport: { width: 1400, height: 1500 },
+    viewport: { width: 1400, height: 1320 },
     steps: async (page) => {
       await openTab(page, 'Paths')
       await page.getByRole('button', { name: 'By tag' }).click()
@@ -174,6 +174,18 @@ const http: Shot[] = [
     steps: async (page) => {
       // Mokapi keeps the body of a response only for an error
       await openRow(page, httpLog, (rows) => rows.filter({ hasText: '400 Bad Request' }), 3)
+    },
+  },
+  {
+    name: 'http-request-trace',
+    file: 'http/dashboard-request-trace.png',
+    url: `${dashboard}/http/log/${petstore}`,
+    viewport: { width: 1800, height: 1400 },
+    steps: async (page) => {
+      // the Petstore script of the demo answers this request and writes logs
+      const { panel } = await openRow(page, httpLog, (rows) => rows.filter({ hasText: '/user/bmiller' }), 3)
+      await panel.getByRole('tab', { name: 'Trace', exact: true }).click()
+      await panel.getByRole('list', { name: 'Trace' }).waitFor()
     },
   },
   {

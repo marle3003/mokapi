@@ -6,6 +6,7 @@ import (
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -127,4 +128,102 @@ func (suite *HttpScriptingSuite) TestMiddlewareAppliesToAllEndpoints() {
 	suite.getPet(999, try.HasStatusCode(http.StatusNotFound), try.HasHeader("Cache-Control", "no-store"))
 	suite.postPet(`{"id": 43, "name": "Odie", "photoUrls": []}`,
 		try.HasStatusCode(http.StatusCreated), try.HasHeader("Cache-Control", "no-store"))
+}
+
+// TestTraceShowsEveryHandlerThatRan verifies that the event data of a request lists every handler
+// that was called in call order, also those that changed nothing, plus the decisions of Mokapi.
+func (suite *HttpScriptingSuite) TestTraceShowsEveryHandlerThatRan() {
+	t := suite.T()
+	suite.getPet(13, try.HasStatusCode(http.StatusOK))
+
+	data := suite.eventData("/pet/13")
+
+	// actions stays as before: only the handler that changed something is listed
+	require.Len(t, data["actions"], 1)
+
+	trace, ok := data["trace"].([]any)
+	require.True(t, ok, "event data has no trace: %v", data)
+	var kinds []string
+	var handlers []map[string]any
+	for _, s := range trace {
+		step := s.(map[string]any)
+		kinds = append(kinds, step["kind"].(string))
+		if step["kind"] == "handler" {
+			handlers = append(handlers, step)
+		}
+	}
+	require.Contains(t, kinds, "status")
+	require.Contains(t, kinds, "data")
+	require.Equal(t, "response", kinds[len(kinds)-1])
+
+	status := firstStep(trace, "status")
+	require.Equal(t, "firstSuccess", status["reason"])
+	require.Equal(t, float64(200), status["statusCode"])
+
+	// five handlers of GET /pet/{petId} and the middleware, in registration order
+	require.Len(t, handlers, 6)
+	for _, h := range handlers[:5] {
+		require.Empty(t, h["changes"], "handler %v", h)
+		require.NotContains(t, h, "action")
+	}
+	// the response before the first handler is stored once, like the response of an action
+	require.Contains(t, handlers[0]["before"], `"statusCode":200`)
+	for _, h := range handlers[1:] {
+		require.NotContains(t, h, "before")
+	}
+	use := handlers[5]
+	require.Equal(t, float64(0), use["action"])
+	require.Equal(t, []any{map[string]any{
+		"path": "headers.Cache-Control",
+		"kind": "added",
+		"new":  `"no-store"`,
+	}}, use["changes"])
+}
+
+func firstStep(trace []any, kind string) map[string]any {
+	for _, s := range trace {
+		if step := s.(map[string]any); step["kind"] == kind {
+			return step
+		}
+	}
+	return nil
+}
+
+// eventData returns the data of the dashboard event of the GET request for a path of /pet/{petId}.
+func (suite *HttpScriptingSuite) eventData(path string) map[string]any {
+	t := suite.T()
+	t.Helper()
+	var page struct {
+		Items []struct {
+			Id   string `json:"id"`
+			Data struct {
+				Request struct {
+					Url string `json:"url"`
+				} `json:"request"`
+			} `json:"data"`
+		} `json:"items"`
+	}
+	suite.getJSON(fmt.Sprintf("http://127.0.0.1:%d/api/events?traits[namespace]=http&traits[path]=%s&size=1000",
+		suite.cfg.Api.Port, url.QueryEscape("/pet/{petId}")), &page)
+	for _, e := range page.Items {
+		if strings.HasSuffix(e.Data.Request.Url, path) {
+			var event struct {
+				Data map[string]any `json:"data"`
+			}
+			suite.getJSON(fmt.Sprintf("http://127.0.0.1:%d/api/events/%s", suite.cfg.Api.Port, e.Id), &event)
+			return event.Data
+		}
+	}
+	t.Fatalf("no event for %s", path)
+	return nil
+}
+
+func (suite *HttpScriptingSuite) getJSON(url string, v any) {
+	t := suite.T()
+	t.Helper()
+	res, err := http.Get(url)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	require.Equal(t, http.StatusOK, res.StatusCode, url)
+	require.NoError(t, json.NewDecoder(res.Body).Decode(v))
 }

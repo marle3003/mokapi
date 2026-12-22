@@ -48,6 +48,8 @@ func (d *dispatcher[F]) Has(key string) bool {
 type emitOptions[F any] struct {
 	shouldEmit func(F) bool
 	stop       func() bool
+	// observer is told about every handler that is called, nil for protocols that don't trace
+	observer common.HandlerObserver
 }
 
 func (d *dispatcher[F]) emit(opts emitOptions[F], params ...any) []*common.Action {
@@ -65,11 +67,26 @@ func (d *dispatcher[F]) emit(opts emitOptions[F], params ...any) []*common.Actio
 		if opts.shouldEmit != nil && !opts.shouldEmit(h.Filter) {
 			continue
 		}
-		a := runEventHandler(h.Execute, h.Args, params...)
+		if h.Execute == nil {
+			continue
+		}
+		if opts.observer != nil {
+			opts.observer.BeforeHandler()
+		}
+		a, duration := runEventHandler(h.Execute, h.Args, params...)
 		if a != nil {
 			result = append(result, a)
 		}
-		if opts.stop != nil && opts.stop() {
+		stopped := opts.stop != nil && opts.stop()
+		if opts.observer != nil {
+			opts.observer.AfterHandler(common.HandlerCall{
+				Tags:               h.Args.Tags,
+				Duration:           duration.Milliseconds(),
+				Action:             a,
+				StoppedPropagation: stopped,
+			})
+		}
+		if stopped {
 			break
 		}
 	}
@@ -77,11 +94,9 @@ func (d *dispatcher[F]) emit(opts emitOptions[F], params ...any) []*common.Actio
 	return result
 }
 
-func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, params ...any) *common.Action {
-	if f == nil {
-		return nil
-	}
-
+// runEventHandler returns the action of the handler, nil if the handler is not recorded, and how
+// long it ran.
+func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, params ...any) (*common.Action, time.Duration) {
 	action := &common.Action{
 		Tags: args.Tags,
 	}
@@ -97,13 +112,14 @@ func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, params ..
 		log.Errorf("unable to execute event handler: %v", err)
 		action.Error = &common.Error{Message: err.Error()}
 	} else if !b && logs == len(action.Logs) {
-		return nil
+		return nil, time.Since(start)
 	}
 	log.WithField("handler", action).Debug("processed event handler")
 
 	action.Parameters = getDeepCopy(params)
-	action.Duration = time.Now().Sub(start).Milliseconds()
-	return action
+	duration := time.Since(start)
+	action.Duration = duration.Milliseconds()
+	return action, duration
 }
 
 func newEventHandler[F any](sh *scriptHost, event string, filter F, f common.EventHandlerFunc, args common.EventArgs) *eventHandler[F] {

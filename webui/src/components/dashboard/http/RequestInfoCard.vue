@@ -4,7 +4,7 @@ import { usePrettyBytes } from '@/composables/usePrettyBytes'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyHttp } from '@/composables/http'
 import { useRoute } from 'vue-router';
-import { configLabel, httpOperationRoute, httpServiceRoute, httpWebhookRoute } from '@/composables/breadcrumb';
+import { configLabel, httpEventOperationRoute, httpServiceRoute, httpWebhookRoute } from '@/composables/breadcrumb';
 import { getRouteName, useDashboard } from '@/composables/dashboard'
 
 const prop = defineProps({
@@ -39,13 +39,7 @@ const webhookRoute = computed(() => {
     }
     return httpWebhookRoute(name, webhook, method)
 })
-const operationRoute = computed(() => {
-    const { name, path, method } = prop.event.traits
-    if (!path || !method) {
-        return undefined
-    }
-    return httpOperationRoute(name, path, method)
-})
+const operationRoute = computed(() => httpEventOperationRoute(prop.event.traits))
 const apiRoute = computed(() => {
     if (isWebhook.value || !prop.event.traits.name) {
         return undefined

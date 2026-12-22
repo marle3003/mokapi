@@ -1347,8 +1347,10 @@ const petstoreEvents = [
 
 // Twelve requests of the Books API, newest first like the real API. More than one page at page
 // size 10, with GET and POST, status 200, 201, 400, 404 and 500 and two client IPs. The request
-// dd000011-0000-4000-8000-000000000011 has parameters, a body and response headers.
-function booksEvent(n: number, method: 'GET' | 'POST', path: string, statusCode: number, duration: number, clientIP = '10.0.0.5', details: { request?: object, response?: object } = {}) {
+// dd000011-0000-4000-8000-000000000011 has parameters, a body, response headers and a full trace with
+// two recorded handlers; dd000007-0000-4000-8000-000000000007 (400) has a trace that ends with a
+// failed Request step.
+function booksEvent(n: number, method: 'GET' | 'POST', path: string, statusCode: number, duration: number, clientIP = '10.0.0.5', details: { request?: object, response?: object, data?: object } = {}) {
     const nn = String(n).padStart(2, '0')
     return {
         id: `dd0000${nn}-0000-4000-8000-0000000000${nn}`,
@@ -1358,10 +1360,72 @@ function booksEvent(n: number, method: 'GET' | 'POST', path: string, statusCode:
             request: { method, url: `http://127.0.0.1:18080${path}`, ...details.request },
             response: { statusCode, headers: { 'Content-Type': 'application/json' }, size: 64, ...details.response },
             duration,
-            clientIP
+            clientIP,
+            ...details.data
         }
     }
 }
+
+const booksHandlerFile = 'examples/mokapi/books.js'
+const booksHandlerKey = 'b6fea8ac-56c7-4e73-a9c0-6887640bdca8'
+
+function booksAction(name: string, duration: number, request: object, response: object, logs: { level: string, message: string }[] = []) {
+    return {
+        duration,
+        tags: { name, file: booksHandlerFile, fileKey: booksHandlerKey, event: 'http' },
+        logs,
+        parameters: [JSON.stringify(request), JSON.stringify(response)]
+    }
+}
+
+// The response Mokapi built before the first handler ran: the generated book is a draft
+const bookBefore = { id: 42, title: 'Untitled', author: 'Unknown', isbn: '978-0135957059', year: 2019, pages: 352, publisher: 'Addison-Wesley', language: 'en', edition: 2, format: 'paperback', series: 'Classics', price: 39.99, rating: 4.8, draft: true }
+// The handler `cors` adds 64 tags, more changes than a step lists (50 and 14 more)
+const corsChanges = Array.from({ length: 50 }, (_, i): HttpTraceChange => ({ path: `data.tags[${i}]`, kind: 'added', new: `"tag-${i}"` }))
+
+// no longer a draft: JSON leaves out the undefined field
+const bookCreated = { ...bookBefore, title: 'The Pragmatic Programmer', author: 'Andrew Hunt', draft: undefined }
+const bookWithTags = { ...bookCreated, tags: Array.from({ length: 64 }, (_, i) => `tag-${i}`) }
+
+const addBookActions = [
+    booksAction('addBook', 3,
+        { method: 'POST', url: 'http://127.0.0.1:18080/books', body: { title: 'The Pragmatic Programmer' } },
+        { statusCode: 201, headers: { Location: '/books/42' }, body: '', data: bookCreated },
+        [{ level: 'info', message: 'book 42 created' }]),
+    booksAction('cors', 1,
+        { method: 'POST', url: 'http://127.0.0.1:18080/books' },
+        { statusCode: 201, headers: { Location: '/books/42' }, body: '', data: bookWithTags })
+]
+
+const addBookTrace: HttpTraceStep[] = [
+    { kind: 'operation', method: 'POST', path: '/books', operationId: 'addBook' },
+    { kind: 'request' },
+    { kind: 'status', statusCode: 201, reason: 'firstSuccess' },
+    { kind: 'contentType', contentType: 'application/json', reason: 'accept', accept: 'application/json', matched: 'application/json' },
+    { kind: 'data', source: 'examples', example: 'classic', examples: 3 },
+    {
+        kind: 'handler', tags: { name: 'addBook', file: booksHandlerFile, fileKey: booksHandlerKey }, duration: 3, action: 0,
+        before: JSON.stringify({ statusCode: 200, headers: {}, body: '', data: bookBefore, schema: { type: 'object' }, context: {} }),
+        changes: [
+            { path: 'statusCode', kind: 'changed', old: '200', new: '201' },
+            { path: 'headers.Location', kind: 'added', new: '"/books/42"' },
+            { path: 'data.author', kind: 'changed', old: '"Unknown"', new: '"Andrew Hunt"' },
+            { path: 'data.title', kind: 'changed', old: '"Untitled"', new: '"The Pragmatic Programmer"' },
+            { path: 'data.draft', kind: 'removed', old: 'true' }
+        ]
+    },
+    { kind: 'handler', tags: { name: 'audit', file: 'examples/mokapi/audit.js' }, duration: 0 },
+    {
+        kind: 'handler', tags: { name: 'cors', file: booksHandlerFile, fileKey: booksHandlerKey }, duration: 1, action: 1,
+        changes: corsChanges, moreChanges: 14, stoppedPropagation: true
+    },
+    { kind: 'response', response: '201', contentTypeSource: 'negotiated', bodySource: 'data' }
+]
+
+const invalidBookTrace: HttpTraceStep[] = [
+    { kind: 'operation', method: 'POST', path: '/books', operationId: 'addBook' },
+    { kind: 'request', error: 'parameter dryRun: expected boolean, got "maybe"' }
+]
 
 const booksEvents = [
     booksEvent(12, 'GET', '/books', 200, 25),
@@ -1379,12 +1443,13 @@ const booksEvents = [
             headers: { 'Content-Type': 'application/json', 'Location': '/books/42', 'X-Request-Id': 'req-11' },
             body: '{"id":42,"title":"The Pragmatic Programmer"}',
             size: 44
-        }
+        },
+        data: { actions: addBookActions, trace: addBookTrace }
     }),
     booksEvent(10, 'GET', '/books', 200, 21),
     booksEvent(9, 'GET', '/users', 200, 12),
     booksEvent(8, 'GET', '/books', 404, 8, '10.0.0.9'),
-    booksEvent(7, 'POST', '/books', 400, 15),
+    booksEvent(7, 'POST', '/books', 400, 15, '10.0.0.5', { data: { trace: invalidBookTrace } }),
     booksEvent(6, 'GET', '/books', 200, 19),
     booksEvent(5, 'GET', '/users', 500, 230, '10.0.0.9'),
     booksEvent(4, 'POST', '/books', 201, 52),

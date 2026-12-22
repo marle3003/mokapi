@@ -1494,8 +1494,9 @@ func TestHandler_Feed_Log(t *testing.T) {
 	t.Run("pushed items are added to the entry and logged as messages, not indexed", func(t *testing.T) {
 		c, reg, idx := cfg(), openapi.NewFeedRegistry(), &countingIndex{}
 		f := open(t, idx, c, reg)
-		// published once at start, items are no reason to index the entry again
-		require.Equal(t, int32(1), idx.adds.Load())
+		// published at start and indexed again when the handler returned, because the trace
+		// then has the handler and response steps. Items are no reason to index the entry again.
+		require.Eventually(t, func() bool { return idx.adds.Load() == 2 }, 2*time.Second, 5*time.Millisecond)
 
 		_, err := reg.Send(c, "/chat", map[string]any{"data": "pushed"})
 		require.NoError(t, err)
@@ -1508,7 +1509,7 @@ func TestHandler_Feed_Log(t *testing.T) {
 		require.Equal(t, 2, messages[1].Index)
 		require.Equal(t, "data: hello\n\ndata: pushed\n\n", l.Response.Body)
 		require.Equal(t, len(l.Response.Body), l.Response.Size)
-		require.Equal(t, int32(1), idx.adds.Load())
+		require.Equal(t, int32(2), idx.adds.Load())
 	})
 
 	t.Run("the feed is published once", func(t *testing.T) {
@@ -1585,6 +1586,90 @@ func TestHandler_Feed_Log(t *testing.T) {
 		require.Len(t, logs, 1)
 		require.False(t, logs[0].Data.(*openapi.HttpLog).Open)
 		require.Equal(t, 1, logs[0].Data.(*openapi.HttpLog).Response.EventCount)
-		require.Equal(t, int32(2), idx.adds.Load())
+		// at start, when the handler returned (handler and response step) and when it ends
+		require.Equal(t, int32(3), idx.adds.Load())
+	})
+}
+
+func TestHandler_Stream_Trace(t *testing.T) {
+	streamTrace := func(t *testing.T, config *openapi.Config, handler enginetest.HttpEventHandlerFunc) []openapi.TraceStep {
+		return streamTest{config: config, handler: handler}.serve(t, newStreamRecorder()).Trace
+	}
+	lastStep := func(trace []openapi.TraceStep) openapi.TraceStep { return trace[len(trace)-1] }
+
+	t.Run("generated items", func(t *testing.T) {
+		trace := streamTrace(t, streamConfig("3.2", "text/event-stream", openapitest.WithItemSchema(eventSchema())), nil)
+
+		require.Equal(t, []openapi.TraceStepKind{
+			openapi.TraceOperation, openapi.TraceRequest, openapi.TraceStatus, openapi.TraceContentType,
+			openapi.TraceData, openapi.TraceResponse,
+		}, kinds(trace))
+		data := step(t, trace, openapi.TraceData)
+		require.Equal(t, "schema", data.Source)
+		require.Equal(t, 5, data.Items)
+		require.Equal(t, openapi.TraceStep{Kind: openapi.TraceResponse, Response: "200", ContentTypeSource: "negotiated", BodySource: "stream"}, lastStep(trace))
+	})
+
+	t.Run("items from examples", func(t *testing.T) {
+		trace := streamTrace(t, streamConfig("3.2", "text/event-stream",
+			openapitest.WithItemSchema(eventSchema()),
+			examples(map[string]any{"data": "one"}, map[string]any{"data": "two"})), nil)
+
+		data := step(t, trace, openapi.TraceData)
+		require.Equal(t, "examples", data.Source)
+		require.Equal(t, 2, data.Items)
+	})
+
+	t.Run("item from the example", func(t *testing.T) {
+		trace := streamTrace(t, streamConfig("3.2", "text/event-stream",
+			openapitest.WithItemSchema(eventSchema()),
+			openapitest.WithExampleValue(map[string]any{"data": "one"})), nil)
+
+		data := step(t, trace, openapi.TraceData)
+		require.Equal(t, "example", data.Source)
+		require.Equal(t, 1, data.Items)
+	})
+
+	t.Run("scripted stream has no data step", func(t *testing.T) {
+		trace := streamTrace(t, streamConfig("3.2", "text/event-stream", openapitest.WithItemSchema(eventSchema())),
+			func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+				s, err := res.Stream(common.HttpStreamOptions{})
+				require.NoError(t, err)
+				require.NoError(t, s.Send(map[string]any{"data": "hello"}))
+				return nil
+			})
+
+		require.NotContains(t, kinds(trace), openapi.TraceData)
+		require.Equal(t, openapi.TraceStep{Kind: openapi.TraceResponse, Response: "200", ContentTypeSource: "negotiated", BodySource: "stream"}, lastStep(trace))
+	})
+
+	t.Run("the trace of a feed is visible while it is open", func(t *testing.T) {
+		feed, l := openFeedLog(t)
+		defer feed.Close()
+
+		trace := l.Snapshot().Trace
+
+		require.Equal(t, openapi.TraceResponse, lastStep(trace).Kind)
+		require.Equal(t, "stream", lastStep(trace).BodySource)
+		require.True(t, l.Snapshot().Open)
+	})
+
+	t.Run("a handler that starts the stream says so", func(t *testing.T) {
+		e := scriptEngine(t, `
+app.http().get('/chat', (req, res) => {}, { tags: { name: 'before' } })
+app.http().get('/chat', (req, res) => { res.stream().send({ data: 'hello' }) }, { tags: { name: 'start' } })
+app.http().get('/chat', (req, res) => {}, { tags: { name: 'after' } })`)
+
+		_, trace := serveTraced(t, streamConfig("3.2", "text/event-stream", openapitest.WithItemSchema(eventSchema())),
+			httptest.NewRequest(http.MethodGet, "http://localhost/chat", nil), e)
+
+		var started []string
+		for _, s := range handlerSteps(trace) {
+			if s.StartedStream {
+				started = append(started, s.Tags["name"])
+			}
+		}
+		require.Equal(t, []string{"start"}, started)
+		require.Len(t, handlerSteps(trace), 3)
 	})
 }

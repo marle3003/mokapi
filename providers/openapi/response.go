@@ -150,23 +150,29 @@ func (r *Responses) Resolve(token string) (interface{}, error) {
 }
 
 func (r *Responses) GetResponse(httpStatus int) *Response {
-	if r == nil {
+	_, res := r.lookup(httpStatus)
+	if res == nil {
 		return nil
 	}
-	res, _ := r.Get(fmt.Sprintf("%v", httpStatus))
+	return res.Value
+}
+
+// lookup finds the response of a status code and the key it is defined under: the status code
+// itself, its range (4XX) or default.
+func (r *Responses) lookup(httpStatus int) (string, *ResponseRef) {
+	if r == nil {
+		return "", nil
+	}
+	key := fmt.Sprintf("%v", httpStatus)
+	res, _ := r.Get(key)
 	if res == nil {
-		digit := httpStatus / 100
-		rangeStatus := fmt.Sprintf("%vXX", digit)
-		if res, _ = r.Get(rangeStatus); res == nil {
-			res, _ = r.Get("default")
+		key = fmt.Sprintf("%vXX", httpStatus/100)
+		if res, _ = r.Get(key); res == nil {
+			key = "default"
+			res, _ = r.Get(key)
 		}
 	}
-
-	if res == nil {
-		return nil
-	}
-
-	return res.Value
+	return key, res
 }
 
 func (r *Response) GetContent(contentType media.ContentType) *MediaType {

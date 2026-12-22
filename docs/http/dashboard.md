@@ -135,13 +135,14 @@ always in the **Pinned** section of the sidebar. The tab shows "Requests" for th
 ### Request details
 
 Click a row to open the details of the request next to the table. The selected row is
-highlighted. The panel has three sub tabs:
+highlighted. The panel has up to four sub tabs:
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
 | Response | Status and body of the response. This is the default.                            |
 | Request  | The parameters (except headers) and the body of the request                      |
 | Headers  | The request headers and the response headers                                     |
+| Trace    | How Mokapi built the response, see [Trace](#trace). Only shown if Mokapi recorded a trace. |
 
 The card at the top links the matched operation (method and path template, for example
 `GET /pet/{petId}`, linking to the endpoint page) and the API.
@@ -151,8 +152,7 @@ Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+clic
 on a row does the same without selecting the row. In the Classic view, only the URL link of a row
 opens a browser tab this way.
 
-The full view has an **Event Handlers** card with the handlers of your [Mokapi Scripts](/docs/http/scripting.md#see-it-in-the-dashboard)
-that ran for the request. It lists only handlers that changed something or wrote a log entry.
+The full view shows a **Trace** card instead of the sub tab, see [Trace](#trace).
 
 Use the arrow keys up and down to select the previous or next request of the current page. Press
 `Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
@@ -166,6 +166,76 @@ If Mokapi has dropped the request, the panel shows "HTTP request not found".
 In windows narrower than 768 px, the panel is shown below the table.
 
 <img src="/docs/http/dashboard-request-log-panel.png" width="700" alt="The request log with the detail panel open on the Response sub tab of a failed request" />
+
+### Trace
+
+The **Trace** shows how Mokapi came to the response of a request, step by step. Use it when a
+response isn't what you expected: which status Mokapi chose, why it picked a content type, where the
+data came from and what your [Mokapi Scripts](/docs/http/scripting.md#see-it-in-the-dashboard) changed.
+Mokapi records a trace for every request to an OpenAPI mock, including failed ones. It has no
+setting to turn it off. Requests without a matching operation and [webhook calls](#webhooks) have no
+trace.
+
+The steps appear in the order Mokapi runs them:
+
+| Step         | Content                                                                           |
+|--------------|-----------------------------------------------------------------------------------|
+| Operation    | Method and path of the matched operation, with its `operationId` if set. A link opens the endpoint page. |
+| Request      | `valid` with a summary of the request (the values of path and query parameters, the number of header and cookie parameters, and the content type of the body), or `invalid:` with the validation error |
+| Status       | The status code and why Mokapi chose it: the first 2xx response in the specification, or `default` if there is none |
+| Content type | The chosen type and why: the `Accept` header and the entry it matched, no `Accept` header, or a random type for a wildcard entry |
+| Data         | Where the data came from: a named example (`random, 1 of N`), an example, generated from the schema or no content defined. For an array, the number of items. |
+| Handler      | One step for each event handler that Mokapi called, in call order                 |
+| Response     | The response of the specification that Mokapi used after the handlers, where the content type came from (the `Content-Type` header or negotiated) and where the body came from (data, set by a script, a stream or no body) |
+
+A trace can be shorter. A request that is invalid ends the trace at the Request step.
+
+A handler step shows the file of the script, its `name` tag if you set one, and the duration in
+milliseconds. It also tells you if the handler started a stream or stopped propagation. Below it, the
+handler lists what it changed in the response:
+
+| Change                | Example                                           |
+|-----------------------|---------------------------------------------------|
+| `statusCode`          | `statusCode 200 → 404`                            |
+| `headers.<name>`      | `headers.X-Request-Id + "abc"`                    |
+| `body`                | `body set "..."`                                  |
+| `data` by JSON path   | `data.items[0].name "Bob" → "Alice"`              |
+
+How much of this you see depends on the space. The detail panel of the request log lists `statusCode`
+and header changes. It collapses all changes of `body` and `data` into one line without values, for
+example `data: 8 changes`, `data replaced`, `body changed` or `body set`. That keeps a handler step short,
+even if the handler changed a large object.
+
+The Trace card of the full view shows a handler with changes as a diff. It compares the response before
+and after the handler and highlights the changed lines. "Before" is the response after the previous
+handler. For the first handler, it is the response Mokapi built before any handler ran. Runs of four or
+more unchanged lines are collapsed.
+
+Arrays are compared by index. If the type of `data` changes at the root, the trace shows
+`data replaced`. Mokapi records at most 50 changes for a handler, followed by `… and N more`. Each old or
+new value is cut to 100 characters.
+
+If a handler changed something but Mokapi didn't record it (you set [`track`](/docs/javascript-api/mokapi/eventhandler/eventargs.md)
+to `false`), the full view lists its changes by path instead of showing the diff.
+
+A handler that changed nothing shows `no changes`. This is the quickest way to
+see that a handler ran but its condition didn't match. If Mokapi recorded the handler (it
+changed something, wrote a log entry or you enabled [`track`](/docs/javascript-api/mokapi/eventhandler/eventargs.md)),
+the step also lists its log entries, and **Show request/response** expands the request and response.
+
+If a step fails, the trace ends with that step. The step shows the error and, for a failed request,
+the status code the client got:
+
+```
+1  Operation     GET /pet/{petId} · operationId getPetById
+2  Request       invalid: parameter petId: expected integer, got "abc"  → 400
+```
+
+Mokapi compares the response of a handler on a preview of the data. If `data` or `body` is larger
+than 256 KB, a change beyond the first 256 KB isn't detected, and a handler step can show
+`no changes` although it changed the end of a large body.
+
+<img src="/docs/http/dashboard-request-trace.png" width="700" alt="The Trace of a request with the steps from the operation to the response and the changes of an event handler" />
 
 ### Filter requests
 

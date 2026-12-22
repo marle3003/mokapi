@@ -14,7 +14,7 @@ func (sh *scriptHost) OnHttp(filter common.HttpFilter, do common.EventHandlerFun
 	sh.engine.HttpEventDispatcher.Register(sh.name, newEventHandler[common.HttpFilter](sh, "http", filter, do, args))
 }
 
-func (e *HttpEventDispatcher) EmitHttp(req *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+func (e *HttpEventDispatcher) EmitHttp(req *common.HttpEventRequest, res *common.HttpEventResponse, observers ...common.HandlerObserver) []*common.Action {
 	return e.emit(emitOptions[common.HttpFilter]{
 		shouldEmit: func(f common.HttpFilter) bool {
 			return matchesIfPresent(f.Method, req.Method) &&
@@ -22,6 +22,15 @@ func (e *HttpEventDispatcher) EmitHttp(req *common.HttpEventRequest, res *common
 				matchesIfPresent(f.Path, req.Key) &&
 				matchesIfPresent(f.Api, req.Api)
 		},
-		stop: func() bool { return res.StopPropagation },
+		stop:     func() bool { return res.StopPropagation },
+		observer: firstObserver(observers),
 	}, req, res)
+}
+
+// firstObserver returns the only observer of an EmitHttp call, nil if there is none.
+func firstObserver(observers []common.HandlerObserver) common.HandlerObserver {
+	if len(observers) == 0 {
+		return nil
+	}
+	return observers[0]
 }

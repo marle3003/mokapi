@@ -1,12 +1,11 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { content, openTab, tabNames } from '@/test-support/dom-queries'
+import { content, openTab, selectedTab, tabNames } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the response body is shown through SourceView, which pulls in ace
 vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
-vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
 
 let api: typeof import('@/test-support/http-dashboard-api')
 let RequestDetailPanel: typeof import('./RequestDetailPanel.vue').default
@@ -15,6 +14,9 @@ let RequestDetailPanel: typeof import('./RequestDetailPanel.vue').default
 const chatStream = 'ff000001-0000-4000-8000-000000000001'
 const logsStream = 'ff000002-0000-4000-8000-000000000002'
 const booksPost = 'dd000011-0000-4000-8000-000000000011'
+// POST /books answered 400 because of a parameter, GET /books without a trace
+const booksInvalid = 'dd000007-0000-4000-8000-000000000007'
+const booksGet = 'dd000012-0000-4000-8000-000000000012'
 
 async function mountPanel(requestId: string) {
   const { wrapper } = await api.mountAt(RequestDetailPanel, { requestId }, '/http/log/Books API')
@@ -114,7 +116,111 @@ describe('http RequestDetailPanel response', () => {
   it('shows the body of a response without events as before', async () => {
     const panel = await mountPanel(booksPost)
 
-    expect(tabNames(panel)).toEqual(['Response', 'Request', 'Headers'])
+    expect(tabNames(panel)).toEqual(['Response', 'Request', 'Headers', 'Trace'])
     expect(content(panel).querySelector('pre')?.textContent).toContain('"title": "The Pragmatic Programmer"')
+  })
+
+  describe('Trace', () => {
+    const steps = (panel: Awaited<ReturnType<typeof mountPanel>>) => [...content(panel).querySelectorAll('ol > li')]
+    // number, title and the parts of the summary, separated like the layout separates them
+    const stepTexts = (panel: Awaited<ReturnType<typeof mountPanel>>) => steps(panel).map(li =>
+      [li.querySelector('.number'), ...li.querySelector('.summary')!.children].map(e => e?.textContent?.replace(/\s+/g, ' ').trim()).join(' '))
+    const handlerStep = (panel: Awaited<ReturnType<typeof mountPanel>>, name: string) =>
+      steps(panel).find(li => li.getAttribute('data-kind') === 'handler' && li.textContent?.includes(name))!
+
+    it('opens on Response and shows no Trace tab for a request without a trace', async () => {
+      const withTrace = await mountPanel(booksPost)
+      expect(selectedTab(withTrace)).toEqual(['Response'])
+
+      const withoutTrace = await mountPanel(booksGet)
+      expect(tabNames(withoutTrace)).toEqual(['Response', 'Request', 'Headers'])
+    })
+
+    it('lists the steps in order, numbered', async () => {
+      const panel = await mountPanel(booksPost)
+      await openTab(panel, 'Trace')
+
+      const texts = stepTexts(panel)
+      expect(texts).toHaveLength(9)
+      expect(texts[0]).toBe('1 Operation POST /books operationId addBook')
+      expect(texts[1]).toBe('2 Request valid · path - · query dryRun=false · 2 headers · body application/json')
+      expect(texts[2]).toContain('3 Status 201 · first 2xx response in the spec')
+      expect(texts[3]).toContain('4 Content type application/json · Accept "application/json", matched "application/json"')
+      expect(texts[4]).toContain('5 Data example "classic" (random, 1 of 3)')
+      expect(texts[8]).toContain('9 Response spec response "201" · content type negotiated · body from data')
+    })
+
+    it('links the operation', async () => {
+      const panel = await mountPanel(booksPost)
+      await openTab(panel, 'Trace')
+
+      expect(steps(panel)[0].querySelector('a')).not.toBeNull()
+    })
+
+    it('lists the changes of a handler', async () => {
+      const panel = await mountPanel(booksPost)
+      await openTab(panel, 'Trace')
+
+      const handler = handlerStep(panel, 'addBook')
+      expect(handler.textContent).toContain('3 ms')
+      const changes = [...handler.querySelectorAll('ul.changes li')].map(li => li.textContent?.replace(/\s+/g, ' ').trim())
+      expect(changes).toEqual([
+        'statusCode 200 → 201',
+        'headers.Location + "/books/42"',
+        'data: 3 changes',
+      ])
+      expect(handler.querySelector('.diff')).toBeNull()
+      expect(handler.textContent).toContain('book 42 created')
+    })
+
+    it('says "no changes" for a handler that changed nothing', async () => {
+      const panel = await mountPanel(booksPost)
+      await openTab(panel, 'Trace')
+
+      const handler = handlerStep(panel, 'audit')
+      expect(handler.textContent).toContain('no changes')
+      expect(handler.querySelector('button')).toBeNull()
+    })
+
+    it('counts the changes that are not listed with the data changes, and says "stopped propagation"', async () => {
+      const panel = await mountPanel(booksPost)
+      await openTab(panel, 'Trace')
+
+      const handler = handlerStep(panel, 'cors')
+      expect([...handler.querySelectorAll('ul.changes li')].map(li => li.textContent?.trim())).toEqual(['data: 64 changes'])
+      expect(handler.textContent).not.toContain('more')
+      expect(handler.textContent).toContain('stopped propagation')
+    })
+
+    it('ends the trace with the failing step and the status of the response', async () => {
+      const panel = await mountPanel(booksInvalid)
+      await openTab(panel, 'Trace')
+
+      expect(stepTexts(panel)).toEqual([
+        '1 Operation POST /books operationId addBook',
+        '2 Request invalid: parameter dryRun: expected boolean, got "maybe" → 400',
+      ])
+      expect(steps(panel)[1].querySelector('.text-danger')).not.toBeNull()
+    })
+
+    it('shows the request and response of a handler on demand', async () => {
+      const panel = await mountPanel(booksPost)
+      await openTab(panel, 'Trace')
+      const handler = handlerStep(panel, 'addBook')
+      expect(handler.querySelector('pre')).toBeNull()
+
+      ;(handler.querySelector('button') as HTMLElement).click()
+      await flushPromises()
+
+      expect(handler.querySelector('button')?.textContent).toContain('Hide request/response')
+      const sources = [...handler.querySelectorAll('pre')].map(pre => pre.textContent)
+      expect(sources).toHaveLength(2)
+      expect(sources[0]).toContain('"title": "The Pragmatic Programmer"')
+      expect(sources[1]).toContain('"Location": "/books/42"')
+
+      ;(handler.querySelector('button') as HTMLElement).click()
+      await flushPromises()
+      expect(handler.querySelector('pre')).toBeNull()
+    })
   })
 })

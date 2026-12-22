@@ -77,6 +77,22 @@ test.describe('Request log in the demo dashboard', () => {
             .toHaveAttribute('href', `${dashboardPath}/http/services/Swagger%20Petstore`)
     })
 
+    test('the Trace of GET /user/bmiller shows the Petstore handler with its logs', async ({ page }) => {
+        await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
+
+        const log = new HttpRequestLogModel(page)
+        await log.rows.filter({ hasText: 'http://localhost/v2/user/bmiller' }).first().click()
+        await log.panel.tab('Trace').click()
+
+        const steps = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li')
+        await expect(steps.first()).toContainText('GET /user/{username}')
+        const handler = steps.filter({ hasText: 'petstore.ts' })
+        await expect(handler).toHaveCount(1)
+        await expect(handler).toContainText('data')
+        await expect(handler).toContainText('Looking up user: "bmiller"')
+        await expect(handler).toContainText('User found')
+    })
+
     test('an unknown request id shows that the request is not found', async ({ page }) => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore?request=00000000-0000-4000-8000-000000000000`)
 

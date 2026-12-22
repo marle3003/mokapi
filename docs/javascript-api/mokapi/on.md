@@ -17,6 +17,13 @@ To handle specific paths, operations, topics or channels, the `app` routers are 
 `app.http().get('/echo', handler)` instead of checking `request.url.path` inside an `on('http')` handler.
 ```
 
+## Return value and the dashboard
+
+An HTTP handler can return a boolean. The return value and the
+[`track`](/docs/javascript-api/mokapi/eventhandler/eventargs.md) option decide whether Mokapi records the
+handler with **Show request/response** in the dashboard. The [Trace](/docs/http/dashboard.md#trace) of the
+request lists every handler that was called, whether Mokapi recorded it or not.
+
 ## Event mqtt
 
 `on('mqtt', handler)` runs for every message that is published to a topic of an MQTT API, whether a client

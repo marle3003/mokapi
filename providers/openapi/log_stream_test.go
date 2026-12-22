@@ -3,6 +3,7 @@ package openapi
 import (
 	"mokapi/runtime/events/eventstest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -126,5 +127,62 @@ func TestHttpLog_PublishStream(t *testing.T) {
 		l.publish()
 
 		require.Len(t, eh.Events, 1)
+	})
+}
+
+func TestHttpLog_Trace(t *testing.T) {
+	t.Run("adding a step to a nil log does nothing", func(t *testing.T) {
+		var l *HttpLog
+		l.addTrace(TraceStep{Kind: TraceOperation})
+	})
+
+	t.Run("steps keep their order", func(t *testing.T) {
+		l := &HttpLog{}
+
+		l.addTrace(TraceStep{Kind: TraceOperation})
+		l.addTrace(TraceStep{Kind: TraceStatus})
+
+		require.Equal(t, []TraceStep{{Kind: TraceOperation}, {Kind: TraceStatus}}, l.Snapshot().Trace)
+	})
+
+	t.Run("snapshot is not changed by steps added later", func(t *testing.T) {
+		l := &HttpLog{}
+		l.addTrace(TraceStep{Kind: TraceOperation})
+
+		snapshot := l.Snapshot()
+		l.addTrace(TraceStep{Kind: TraceStatus})
+
+		require.Len(t, snapshot.Trace, 1)
+		require.Len(t, l.Snapshot().Trace, 2)
+	})
+
+	t.Run("a step added to the snapshot does not reach the log", func(t *testing.T) {
+		l := &HttpLog{Trace: make([]TraceStep, 1, 10)}
+
+		snapshot := l.Snapshot()
+		snapshot.Trace = append(snapshot.Trace, TraceStep{Kind: TraceStatus})
+
+		require.Len(t, l.Snapshot().Trace, 1)
+	})
+
+	t.Run("steps can be added while the log is read", func(t *testing.T) {
+		l := &HttpLog{}
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 200; i++ {
+				l.addTrace(TraceStep{Kind: TraceHandler})
+			}
+		}()
+
+		seen := 0
+		for i := 0; i < 200; i++ {
+			n := len(l.Snapshot().Trace)
+			require.GreaterOrEqual(t, n, seen)
+			seen = n
+		}
+		wg.Wait()
+		require.Len(t, l.Snapshot().Trace, 200)
 	})
 }

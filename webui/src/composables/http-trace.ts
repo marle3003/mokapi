@@ -1,0 +1,259 @@
+import { formatParameter } from '@/composables/action-parameter'
+import { collapseUnchanged, diffLines, type DiffRow } from '@/composables/line-diff'
+
+// The wording of the trace of an HTTP request. Mokapi sends reason codes (providers/openapi/trace.go),
+// the texts belong to the dashboard.
+
+const titles: Record<HttpTraceStep['kind'], string> = {
+    operation: 'Operation',
+    request: 'Request',
+    status: 'Status',
+    contentType: 'Content type',
+    data: 'Data',
+    handler: 'Handler',
+    response: 'Response',
+}
+
+export function traceStepTitle(step: HttpTraceStep): string {
+    return titles[step.kind]
+}
+
+// The name of an event handler: the file name of its script and its `name` tag. A handler without a
+// name tag is named after its file URL by Mokapi, which would only repeat the file.
+export function handlerName(step: HttpTraceHandlerStep): string {
+    const { file, name } = step.tags ?? {}
+    return [file?.split(/[/\\]/).pop(), name && name !== file ? `"${name}"` : undefined].filter(Boolean).join(' · ')
+}
+
+// What a step says after its title, in the order the parts are shown (joined with " · ").
+// The failure of a step is not part of it, see traceStepError. The request step summarizes the
+// `request` of the event, it has no values of its own.
+export function traceStepParts(step: HttpTraceStep, request?: HttpEventRequest): string[] {
+    switch (step.kind) {
+        case 'operation':
+            return step.operationId ? [`operationId ${step.operationId}`] : []
+        case 'request':
+            return step.error ? [] : ['valid', ...requestParts(request)]
+        case 'status':
+            return step.statusCode ? [String(step.statusCode), statusReason(step)] : []
+        case 'contentType':
+            return [step.contentType, contentTypeReason(step)].filter(isPresent)
+        case 'data':
+            return dataParts(step)
+        case 'handler':
+            return handlerParts(step)
+        case 'response':
+            return responseParts(step)
+    }
+}
+
+// The message of a failing step, the step is always the last one of the trace.
+export function traceStepError(step: HttpTraceStep): string | undefined {
+    if (!step.error) {
+        return undefined
+    }
+    return step.kind === 'request' ? `invalid: ${step.error}` : step.error
+}
+
+// The old and new value of a change, as it is shown after its path.
+export function changeText(change: HttpTraceChange): string {
+    switch (change.kind) {
+        case 'added':
+            return `+ ${change.new}`
+        case 'set':
+            return `set ${change.new}`
+        case 'changed':
+            return `${change.old} → ${change.new}`
+        case 'removed':
+            return 'removed'
+        case 'replaced':
+            return 'replaced'
+    }
+}
+
+export function moreChangesText(count: number): string {
+    return `… and ${count} more`
+}
+
+const isBodyChange = (change: HttpTraceChange) => change.path === 'body'
+const isDataChange = (change: HttpTraceChange) => change.path === 'data' || /^data[.[]/.test(change.path)
+
+// The changes of a handler that a narrow view shows one by one: status code and headers. The
+// changes of body and data are summarized, see bodyChangesText.
+export function listedChanges(step: HttpTraceHandlerStep): HttpTraceChange[] {
+    return (step.changes ?? []).filter(c => !isBodyChange(c) && !isDataChange(c))
+}
+
+// The changes that are not listed (moreChanges) are data changes when the last listed change is
+// one, because the changes are listed in the order status code, headers, body, data.
+function moreChangesAreData(step: HttpTraceHandlerStep): boolean {
+    const last = step.changes?.[step.changes.length - 1]
+    return !!last && isDataChange(last)
+}
+
+// One line for all changes of body and data of a handler, without their values: `body changed`,
+// `data: 7 changes` or `data replaced`. Undefined if the handler changed neither.
+export function bodyChangesText(step: HttpTraceHandlerStep): string | undefined {
+    const changes = step.changes ?? []
+    const parts: string[] = []
+
+    const body = changes.find(isBodyChange)
+    if (body) {
+        parts.push(body.kind === 'set' ? 'body set' : 'body changed')
+    }
+
+    const data = changes.filter(isDataChange)
+    if (data.length > 0) {
+        const count = data.length + (moreChangesAreData(step) ? step.moreChanges ?? 0 : 0)
+        parts.push(data[0].kind === 'replaced' ? 'data replaced' : `data: ${count} ${count === 1 ? 'change' : 'changes'}`)
+    }
+    return parts.length > 0 ? parts.join(', ') : undefined
+}
+
+// The changes that neither listedChanges nor bodyChangesText account for.
+export function unlistedChanges(step: HttpTraceHandlerStep): number {
+    return moreChangesAreData(step) ? 0 : step.moreChanges ?? 0
+}
+
+// What a response diff compares of a response: the fields a handler can change. The schema and
+// the context of the response are not part of it.
+interface HandlerResponse { statusCode: number, headers?: object | null, body?: string, data?: unknown }
+
+const responseView = (value: unknown) => {
+    const response = value as HandlerResponse
+    return {
+        statusCode: response.statusCode,
+        headers: response.headers ?? undefined,
+        body: response.body || undefined,
+        data: response.data ?? undefined,
+    }
+}
+
+function responseText(raw: string): string | undefined {
+    try {
+        return formatParameter(raw, responseView)
+    } catch {
+        return undefined
+    }
+}
+
+// The response before and after each handler that changed it, as diff rows, by step index. The
+// response before the first handler is stored in its step, the response after a handler is the
+// second parameter of its action. A handler without action (`track: false`) has no response to
+// show, so the diff of the next handler with an action includes its changes. A handler without
+// diff has no entry.
+export function handlerDiffs(trace: HttpTraceStep[], actions: Action[]): Map<number, DiffRow[]> {
+    const diffs = new Map<number, DiffRow[]>()
+    let before: string | undefined
+    trace.forEach((step, index) => {
+        if (step.kind !== 'handler') {
+            return
+        }
+        if (step.before && before === undefined) {
+            before = responseText(step.before)
+        }
+        const raw = step.action === undefined ? undefined : actions[step.action]?.parameters?.[1]
+        const after = raw === undefined ? undefined : responseText(raw)
+        if (after === undefined) {
+            return
+        }
+        if (before !== undefined && (step.changes?.length || step.moreChanges)) {
+            diffs.set(index, collapseUnchanged(diffLines(before.split('\n'), after.split('\n'))))
+        }
+        before = after
+    })
+    return diffs
+}
+
+function isPresent(value: string | undefined): value is string {
+    return !!value
+}
+
+const maxValueLength = 30
+
+// Path and query values, only the number of headers and cookies (a browser sends many, they can be
+// long or secret), and whether there is a body, not the body itself.
+function requestParts(request?: HttpEventRequest): string[] {
+    if (!request) {
+        return []
+    }
+    const named = (type: string) => (request.parameters ?? []).filter(p => p.type === type)
+    const values = (type: string) => named(type).map(p => `${p.name}=${cut(p.raw)}`).join(', ') || '-'
+    const count = (type: string, noun: string) => {
+        const n = named(type).length
+        return n > 0 ? `${n} ${noun}${n > 1 ? 's' : ''}` : undefined
+    }
+    return [
+        `path ${values('path')}`,
+        `query ${values('query')}`,
+        count('header', 'header'),
+        count('cookie', 'cookie'),
+        request.body ? `body ${request.contentType || 'yes'}` : 'body -',
+    ].filter(isPresent)
+}
+
+function cut(value: string): string {
+    return value.length > maxValueLength ? `${value.slice(0, maxValueLength)}…` : value
+}
+
+function statusReason(step: HttpTraceStatusStep): string {
+    return step.reason === 'default' ? 'no 2xx response in the spec, using default' : 'first 2xx response in the spec'
+}
+
+function contentTypeReason(step: HttpTraceContentTypeStep): string {
+    switch (step.reason) {
+        case 'noAccept':
+            return 'no Accept header'
+        case 'wildcard':
+            return `Accept "${step.accept}", random type for "${step.matched}"`
+        case 'accept':
+            return `Accept "${step.accept}", matched "${step.matched}"`
+    }
+}
+
+function dataParts(step: HttpTraceDataStep): string[] {
+    const parts: string[] = []
+    switch (step.source) {
+        case 'examples':
+            parts.push(step.example ? `example "${step.example}" (random, 1 of ${step.examples})` : 'example')
+            break
+        case 'example':
+            parts.push('example')
+            break
+        case 'schema':
+            parts.push('generated from schema')
+            break
+        case 'none':
+            parts.push('no content defined')
+            break
+    }
+    if (step.items) {
+        parts.push(`${step.items} ${step.items === 1 ? 'item' : 'items'}`)
+    }
+    return parts
+}
+
+function handlerParts(step: HttpTraceHandlerStep): string[] {
+    const parts = [handlerName(step), `${step.duration ?? 0} ms`]
+    if (step.startedStream) {
+        parts.push('started a stream')
+    }
+    if (step.stoppedPropagation) {
+        parts.push('stopped propagation')
+    }
+    if (!step.changes?.length && !step.moreChanges && !step.startedStream) {
+        parts.push('no changes')
+    }
+    return parts.filter(Boolean)
+}
+
+const contentTypeSources = { header: 'content type from Content-Type header', negotiated: 'content type negotiated' }
+const bodySources = { data: 'body from data', body: 'body set by script', stream: 'body is a stream', none: 'no body' }
+
+function responseParts(step: HttpTraceResponseStep): string[] {
+    return [
+        step.response ? `spec response "${step.response}"` : undefined,
+        step.contentTypeSource ? contentTypeSources[step.contentTypeSource] : undefined,
+        step.bodySource ? bodySources[step.bodySource] : undefined,
+    ].filter(isPresent)
+}

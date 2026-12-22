@@ -24,19 +24,51 @@ func ContentTypeFromRequest(r *http.Request, res *Response) (media.ContentType, 
 }
 
 func NegotiateContentType(accept string, res *Response) (media.ContentType, *MediaType, error) {
+	n, err := negotiate(accept, res)
+	return n.contentType, n.mediaType, err
+}
+
+// negotiation is the content type chosen for an Accept header and why.
+type negotiation struct {
+	contentType media.ContentType
+	mediaType   *MediaType
+	// reason is one of the Trace reasons of a content type step
+	reason string
+}
+
+// Reasons of a content type step
+const (
+	reasonAccept   = "accept"
+	reasonNoAccept = "noAccept"
+	reasonWildcard = "wildcard"
+)
+
+func negotiate(accept string, res *Response) (negotiation, error) {
 	if len(res.Content) == 0 {
-		return media.Empty, nil, nil
+		return negotiation{contentType: media.Empty}, nil
 	}
 
 	ct, mt := negotiateContentType(accept, res)
-	if ct.IsEmpty() {
-		return media.Empty, nil, newHttpErrorf(http.StatusUnsupportedMediaType,
+	switch {
+	case ct.IsEmpty():
+		return negotiation{contentType: media.Empty}, newHttpErrorf(http.StatusUnsupportedMediaType,
 			"none of requests content type(s) are supported: %q", accept)
-	} else if !ct.IsPrecise() {
-		return media.GetRandom(ct.String()), mt, nil
+	case !ct.IsPrecise():
+		return negotiation{contentType: media.GetRandom(ct.String()), mediaType: mt, reason: reasonWildcard}, nil
+	case accept == "" || accept == "*":
+		return negotiation{contentType: ct, mediaType: mt, reason: reasonNoAccept}, nil
 	}
 
-	return ct, mt, nil
+	return negotiation{contentType: ct, mediaType: mt, reason: reasonAccept}, nil
+}
+
+// step describes the choice as a trace step
+func (n negotiation) step(accept string) TraceStep {
+	step := TraceStep{Kind: TraceContentType, ContentType: n.contentType.String(), Reason: n.reason, Accept: accept}
+	if n.mediaType != nil {
+		step.Matched = n.mediaType.ContentType.String()
+	}
+	return step
 }
 
 func negotiateContentType(accept string, res *Response) (media.ContentType, *MediaType) {

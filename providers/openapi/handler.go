@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +77,7 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
+	opStep := operationStep(r, op)
 	if op.Status == StatusInvalid {
 		msg := "operation status invalid"
 		if len(op.Errors) > 1 {
@@ -85,48 +87,22 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		} else if len(op.Errors) > 0 {
 			msg = op.Errors[0].Message
 		}
-		writeError(
-			rw,
-			r,
-			fmt.Errorf("operation could not be executed due to parsing errors: %s", msg),
-			h.config.Info.Name,
-		)
+		h.fail(rw, r, opStep, fmt.Errorf("operation could not be executed due to parsing errors: %s", msg))
 		return
 	}
+	logHttp.addTrace(opStep)
 
-	status, res, err := op.getFirstSuccessResponse()
-	if err != nil {
-		writeError(
-			rw,
-			r,
-			fmt.Errorf("resolve success response failed for '%s %s': %w", r.Method, op.Path.Path, err),
-			h.config.Info.Name,
-		)
-		return
-	} else if res == nil {
-		writeError(rw, r, fmt.Errorf("response not defined for HTTP status %v", status), h.config.Info.Name)
-		return
-	}
-
-	contentType, mediaType, err := ContentTypeFromRequest(r, res)
-	if err != nil {
-		writeError(rw, r, err, h.config.Info.Name)
-		return
-	}
-
-	request, ctx := NewEventRequest(r, contentType, h.config.Info.Name)
-	r = r.WithContext(ctx)
-
+	// The request is validated before the response is chosen, so a request that is wrong is
+	// answered with that error, whatever the specification says about the response.
+	var requestBody *Body
 	if op.RequestBody != nil {
-		body, err := BodyFromRequest(r, op)
-		if body != nil {
-			if logHttp != nil {
-				logHttp.Request.Body = body.Raw
-			}
-			request.Body = body.Value
+		var err error
+		requestBody, err = BodyFromRequest(r, op)
+		if requestBody != nil && logHttp != nil {
+			logHttp.Request.Body = requestBody.Raw
 		}
 		if err != nil {
-			writeError(rw, r, err, h.config.Info.Name)
+			h.fail(rw, r, TraceStep{Kind: TraceRequest}, err)
 			return
 		}
 	} else {
@@ -135,48 +111,96 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		// If you don’t read and fully consume (or close) the request body, the remaining unread bytes will stay in the TCP buffer.
 		drainRequestBody(r)
 	}
+	logHttp.addTrace(TraceStep{Kind: TraceRequest})
+
+	status, res, reason, err := op.getFirstSuccessResponse()
+	if err != nil {
+		h.fail(rw, r, TraceStep{Kind: TraceStatus},
+			fmt.Errorf("resolve success response failed for '%s %s': %w", r.Method, op.Path.Path, err))
+		return
+	} else if res == nil {
+		h.fail(rw, r, TraceStep{Kind: TraceStatus, StatusCode: status, Reason: reason},
+			fmt.Errorf("response not defined for HTTP status %v", status))
+		return
+	}
+	logHttp.addTrace(TraceStep{Kind: TraceStatus, StatusCode: status, Reason: reason})
+	chosen := chosenResponse{status: status, key: strconv.Itoa(status), res: res}
+	if reason == reasonDefault {
+		chosen.key = "default"
+	}
+
+	accept := r.Header.Get("accept")
+	negotiated, err := negotiate(accept, res)
+	if err != nil {
+		h.fail(rw, r, TraceStep{Kind: TraceContentType, Accept: accept}, err)
+		return
+	}
+	contentType, mediaType := negotiated.contentType, negotiated.mediaType
+	chosen.contentType = contentType
+	if len(res.Content) > 0 {
+		logHttp.addTrace(negotiated.step(accept))
+	}
+
+	request, ctx := NewEventRequest(r, contentType, h.config.Info.Name)
+	r = r.WithContext(ctx)
+	if requestBody != nil {
+		request.Body = requestBody.Value
+	}
 
 	h.serveSecurity(r, h.config.SecurityOf(op))
 
 	response := NewEventResponse(status, contentType)
 	setResponseRebuild(response, request, op)
 	scripted := &scriptedStream{}
-	h.setResponseStream(response, scripted, rw, r, op, status, res, logHttp)
+	h.setResponseStream(response, scripted, rw, r, op, chosen, logHttp)
 
-	err = setResponseData(response, mediaType, request)
+	dataStep, err := setResponseData(response, mediaType, request)
 	if err != nil {
-		writeError(rw, r, err, h.config.Info.Name)
+		h.fail(rw, r, dataStep, err)
 		return
+	}
+	if mediaType == nil || !mediaType.ContentType.IsStreaming() {
+		logHttp.addTrace(dataStep)
 	}
 
 	err = setResponseHeader(response, res.Headers)
 	if err != nil {
-		writeError(rw, r, err, h.config.Info.Name)
+		h.fail(rw, r, TraceStep{Kind: TraceResponse}, err)
 		return
 	}
 
-	actions := h.eventEmitter.EmitHttp(request, response)
+	actions := h.eventEmitter.EmitHttp(request, response, newHandlerTracer(logHttp, response))
 	if logHttp != nil {
 		logHttp.modify(func() { logHttp.Actions = actions })
-		if len(actions) > 0 {
-			// a feed is already published when its handler returns
-			logHttp.republish()
-		}
 	}
 
-	if scripted.finish(response, actions) {
+	streamed := scripted.finish(response, actions)
+	if streamed {
+		// the stream is committed already, so the response is complete while a feed is open
+		logHttp.addTrace(scripted.responseStep)
+	}
+	// a feed is already published when its handler returns
+	logHttp.republish()
+	if streamed {
 		scripted.holdOpen(r.Context(), h.feeds)
 		return
 	}
 
-	res, contentType, mediaType, err = h.resolveEmittedResponse(rw, r, op, status, res, response)
+	emitted, err := h.resolveEmittedResponse(rw, r, op, chosen, response)
 	if err != nil {
-		writeError(rw, r, err, h.config.Info.Name)
+		h.fail(rw, r, TraceStep{Kind: TraceResponse}, err)
 		return
+	}
+	res, contentType, mediaType = emitted.res, emitted.contentType, emitted.mediaType
+	traceResponse := func(bodySource string) {
+		step := emitted.step()
+		step.BodySource = bodySource
+		logHttp.addTrace(step)
 	}
 
 	if len(res.Content) == 0 {
 		if response.Body == "" {
+			traceResponse(bodyNone)
 			// no response content and no response body is defined which means body is empty
 			rw.Header().Del("Content-Type")
 			rw.Header().Set("Content-Length", "0")
@@ -188,6 +212,7 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if response.Body != "" {
+			traceResponse(bodyScript)
 			// Write body even specification defines no content.
 			// Useful for development, UI testing, or when working with incomplete specs.
 			_, err = rw.Write([]byte(response.Body))
@@ -207,11 +232,13 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			log.Warnf("response.data is ignored for %v, use response.stream()", contentType.Key())
 		}
 		if len(response.Body) == 0 {
-			items, err := streamItems(mediaType, request)
+			items, itemsStep, err := streamItems(mediaType, request)
 			if err != nil {
-				writeError(rw, r, err, h.config.Info.Name)
+				h.fail(rw, r, itemsStep, err)
 				return
 			}
+			logHttp.addTrace(itemsStep)
+			traceResponse(bodyStream)
 			stream := startResponseStream(rw, r, logHttp, contentType, mediaType, response.StatusCode)
 			defer stream.Close()
 			stream.sendAll(items, generatedItemInterval)
@@ -220,11 +247,14 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 
 	var body []byte
+	bodySource := bodyNone
 
 	if len(response.Body) > 0 {
 		// we do not validate body against schema
 		body = []byte(response.Body)
+		bodySource = bodyScript
 	} else if response.Data != nil {
+		bodySource = bodyData
 		if b, ok := response.Data.([]byte); ok {
 			body = b
 			if contentType.Subtype == "*" {
@@ -234,12 +264,13 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			body, err = mediaType.Schema.Marshal(response.Data, contentType)
 			if err != nil {
 				err = newMarshalError(response.Data, err)
-				writeError(rw, r, err, h.config.Info.Name)
+				h.fail(rw, r, TraceStep{Kind: TraceResponse}, err)
 				return
 			}
 		}
 	}
 
+	traceResponse(bodySource)
 	if response.StatusCode > 0 {
 		rw.WriteHeader(response.StatusCode)
 		if logHttp != nil {
@@ -257,9 +288,17 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// fail ends the trace with the failing step and answers with the error.
+func (h *responseHandler) fail(rw http.ResponseWriter, r *http.Request, step TraceStep, err error) {
+	step.Error = err.Error()
+	logHttp, _ := LogEventFromContext(r.Context())
+	logHttp.addTrace(step)
+	writeError(rw, r, err, h.config.Info.Name)
+}
+
 // setResponseStream lets a handler take over the stream with response.stream(): it commits
 // status code and headers and returns the stream. Further calls return the same stream.
-func (h *responseHandler) setResponseStream(response *common.HttpEventResponse, scripted *scriptedStream, rw http.ResponseWriter, r *http.Request, op *Operation, status int, res *Response, logHttp *HttpLog) {
+func (h *responseHandler) setResponseStream(response *common.HttpEventResponse, scripted *scriptedStream, rw http.ResponseWriter, r *http.Request, op *Operation, chosen chosenResponse, logHttp *HttpLog) {
 	response.Stream = func(opts common.HttpStreamOptions) (common.HttpStream, error) {
 		scripted.mu.Lock()
 		defer scripted.mu.Unlock()
@@ -269,15 +308,17 @@ func (h *responseHandler) setResponseStream(response *common.HttpEventResponse, 
 				return nil, errStreamClosed
 			}
 
-			_, contentType, mediaType, err := h.resolveEmittedResponse(rw, r, op, status, res, response)
+			emitted, err := h.resolveEmittedResponse(rw, r, op, chosen, response)
 			if err != nil {
 				return nil, err
 			}
-			if !contentType.IsStreaming() {
-				return nil, newNotStreamingError(contentType)
+			if !emitted.contentType.IsStreaming() {
+				return nil, newNotStreamingError(emitted.contentType)
 			}
 
-			scripted.stream = startResponseStream(rw, r, logHttp, contentType, mediaType, response.StatusCode)
+			scripted.stream = startResponseStream(rw, r, logHttp, emitted.contentType, emitted.mediaType, response.StatusCode)
+			scripted.responseStep = emitted.step()
+			scripted.responseStep.BodySource = bodyStream
 			scripted.statusCode = response.StatusCode
 			scripted.headers = headersSnapshot(response.Headers)
 			response.Streaming = true
@@ -298,6 +339,8 @@ type scriptedStream struct {
 	headers    string
 	// feed is set if the stream stays open after the handlers returned
 	feed *feed
+	// responseStep is the response step of the trace, set when the stream starts
+	responseStep TraceStep
 }
 
 // keepOpen registers the stream as a feed. A stream that was finished already cannot be
@@ -356,49 +399,91 @@ func headersSnapshot(headers map[string]any) string {
 	return string(b)
 }
 
+// chosenResponse is the response Mokapi chose before the event handlers ran.
+type chosenResponse struct {
+	status      int
+	key         string
+	res         *Response
+	contentType media.ContentType
+}
+
+// emittedResponse is the response after the event handlers: its definition in the specification
+// and where its key and content type came from.
+type emittedResponse struct {
+	res         *Response
+	contentType media.ContentType
+	mediaType   *MediaType
+	// key is the key of the specification: a status code, its range (4XX) or default
+	key               string
+	contentTypeSource string
+}
+
+// Where the content type or the body of the response came from, as in the response step.
+const (
+	contentTypeFromHeader = "header"
+	contentTypeNegotiated = "negotiated"
+
+	bodyData   = "data"
+	bodyScript = "body"
+	bodyStream = "stream"
+	bodyNone   = "none"
+)
+
+func (e emittedResponse) step() TraceStep {
+	return TraceStep{Kind: TraceResponse, Response: e.key, ContentTypeSource: e.contentTypeSource}
+}
+
 // resolveEmittedResponse applies what the event handlers did to the response: it looks up the
 // response definition of a changed status code (falling back to "default"), sets the headers and
-// returns the content type and media type of the response. A response without content has no media type.
-func (h *responseHandler) resolveEmittedResponse(rw http.ResponseWriter, r *http.Request, op *Operation, status int, res *Response, response *common.HttpEventResponse) (*Response, media.ContentType, *MediaType, error) {
-	if status != response.StatusCode {
-		res = op.getResponse(response.StatusCode)
-		if res == nil {
-			// try to get "default" response
-			res = op.getResponse(0)
-			if res == nil {
-				return nil, media.Empty, nil, fmt.Errorf(
-					"no configuration was found for HTTP status code %v, https://swagger.io/docs/specification/describing-responses",
-					response.StatusCode)
-			}
+// returns the content type and media type of the response. A response without content has no media
+// type.
+func (h *responseHandler) resolveEmittedResponse(rw http.ResponseWriter, r *http.Request, op *Operation, chosen chosenResponse, response *common.HttpEventResponse) (emittedResponse, error) {
+	emitted := emittedResponse{res: chosen.res, contentType: media.Empty, key: chosen.key}
+	if chosen.status != response.StatusCode {
+		key, ref := op.Responses.lookup(response.StatusCode)
+		if ref == nil || ref.Value == nil {
+			// try to get "default" response, also if it is defined as status code 0
+			key, ref = op.Responses.lookup(0)
 		}
+		if ref == nil || ref.Value == nil {
+			// a response that changed the status code must be defined
+			return emitted, fmt.Errorf(
+				"no configuration was found for HTTP status code %v, https://swagger.io/docs/specification/describing-responses",
+				response.StatusCode)
+		}
+		emitted.res, emitted.key = ref.Value, key
 	}
 
 	// todo: only specified headers should be written
-	if err := setHeaders(response.Headers, res.Headers, rw); err != nil {
-		return nil, media.Empty, nil, err
+	if err := setHeaders(response.Headers, emitted.res.Headers, rw); err != nil {
+		return emitted, err
 	}
 
-	if len(res.Content) == 0 {
-		return res, media.Empty, nil, nil
+	if len(emitted.res.Content) == 0 {
+		return emitted, nil
 	}
 
-	var contentType media.ContentType
 	if ct, err := getContentType(response.Headers); ct != "" && err == nil {
-		contentType = media.ParseContentType(ct)
-	} else if err != nil {
-		return nil, media.Empty, nil, err
-	} else {
-		contentType, _, err = ContentTypeFromRequest(r, res)
-		if err != nil {
-			return nil, media.Empty, nil, err
+		emitted.contentType = media.ParseContentType(ct)
+		emitted.contentTypeSource = contentTypeFromHeader
+		if emitted.contentType.String() == chosen.contentType.String() {
+			emitted.contentTypeSource = contentTypeNegotiated
 		}
+	} else if err != nil {
+		return emitted, err
+	} else {
+		n, err := negotiate(r.Header.Get("accept"), emitted.res)
+		if err != nil {
+			return emitted, err
+		}
+		emitted.contentType, emitted.contentTypeSource = n.contentType, contentTypeNegotiated
 	}
 
-	mediaType := res.GetContent(contentType)
-	if mediaType == nil {
-		return nil, media.Empty, nil, fmt.Errorf("response has no definition for content type: %v", contentType)
+	emitted.mediaType = emitted.res.GetContent(emitted.contentType)
+	if emitted.mediaType == nil {
+		return emitted, fmt.Errorf("response has no definition for content type: %v", emitted.contentType)
 	}
-	return res, contentType, mediaType, nil
+	return emitted, nil
 }
 
 func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *HttpError {
@@ -441,7 +526,9 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 			h.next.ServeHTTP(rw, r)
 			return nil
 		} else {
-			errOpResolve = newHttpError(http.StatusBadRequest, errOpResolve.Error()).WithTraits(NewRequestTraits().WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method))
+			errOpResolve = newHttpError(http.StatusBadRequest, errOpResolve.Error()).
+				WithTraits(NewRequestTraits().WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method)).
+				WithTrace(operationStep(r, op), TraceStep{Kind: TraceRequest, Error: errOpResolve.Error()})
 		}
 	}
 
@@ -715,7 +802,7 @@ func setResponseRebuild(response *common.HttpEventResponse, request *common.Http
 		response.StatusCode = statusCode
 		response.Headers = map[string]any{}
 
-		err := setResponseData(response, mediaType, request)
+		_, err := setResponseData(response, mediaType, request)
 		if err != nil {
 			panic(err)
 		}

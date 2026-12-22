@@ -5,6 +5,7 @@ import HttpEventParameters from '../HttpEventParameters.vue'
 import HttpBody from '../HttpBody.vue'
 import HttpResponseBody from '../HttpResponseBody.vue'
 import HttpEventHeader from '../HttpEventHeader.vue'
+import HttpTrace from '../HttpTrace.vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
@@ -15,9 +16,12 @@ defineEmits<{ close: [] }>()
 
 const { event, eventData, isLoading, operation, responseContentType } = useHttpEvent(() => props.requestId)
 
-const tabs = ['Response', 'Request', 'Headers'] as const
+type Tab = 'Response' | 'Request' | 'Headers' | 'Trace'
+// Webhook calls and requests without an operation have no trace.
+const tabs = computed<Tab[]>(() => eventData.value?.trace ? ['Response', 'Request', 'Headers', 'Trace'] : ['Response', 'Request', 'Headers'])
 // The sub tab belongs to the panel, not to the address: the next request opens on the same tab.
-const activeTab = ref<typeof tabs[number]>('Response')
+const selectedTab = ref<Tab>('Response')
+const activeTab = computed(() => tabs.value.includes(selectedTab.value) ? selectedTab.value : 'Response')
 
 const requestParameters = computed(() => eventData.value?.request.parameters?.filter(p => p.type !== 'header') ?? [])
 const requestHeaders = computed(() => Object.fromEntries(
@@ -35,7 +39,7 @@ const requestHeaders = computed(() => Object.fromEntries(
 
             <div class="nav card-tabs" role="tablist">
                 <button v-for="tab in tabs" :key="tab" type="button" role="tab" :class="{ active: activeTab === tab }"
-                    :aria-selected="activeTab === tab" @click="activeTab = tab">
+                    :aria-selected="activeTab === tab" @click="selectedTab = tab">
                     {{ tab }}
                 </button>
             </div>
@@ -49,6 +53,7 @@ const requestHeaders = computed(() => Object.fromEntries(
                     </template>
                     <p v-else-if="requestParameters.length === 0">The request has neither parameters nor a body.</p>
                 </template>
+                <http-trace v-else-if="activeTab === 'Trace'" :event="event" compact />
                 <template v-else>
                     <p class="label">Request headers</p>
                     <http-event-header :headers="requestHeaders" />

@@ -445,12 +445,12 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.cell(log.row(id(11)), 'URL').getByRole('link')).toHaveAttribute('href', `/dashboard/http/requests/${id(11)}`)
     })
 
-    test('has the sub tabs Response, Request and Headers', async ({ page }) => {
+    test('has the sub tabs Response, Request, Headers and Trace', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
-        await expect(log.panel.tabs).toHaveText(['Response', 'Request', 'Headers'])
+        await expect(log.panel.tabs).toHaveText(['Response', 'Request', 'Headers', 'Trace'])
         await expect(log.panel.tab('Response')).toHaveAttribute('aria-selected', 'true')
         await expect(log.panel.content).toContainText('Pragmatic')
 
@@ -466,6 +466,108 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.content).toContainText('Location')
         await expect(log.panel.content).toContainText('/books/42')
         await expect(log.panel.content).toContainText('X-Request-Id')
+    })
+
+    test('the Trace tab shows how the response came about, step by step', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        await log.panel.tab('Trace').click()
+
+        await expect(log.panel.tab('Trace')).toHaveAttribute('aria-selected', 'true')
+        const steps = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li')
+        await expect(steps).toHaveCount(9)
+        await expect(steps.nth(0)).toContainText('Operation')
+        await expect(steps.nth(0).getByRole('link', { name: 'POST /books' })).toBeVisible()
+        await expect(steps.nth(1)).toContainText('valid · path - · query dryRun=false · 2 headers · body application/json')
+        await expect(steps.nth(2)).toContainText('first 2xx response in the spec')
+        await expect(steps.nth(4)).toContainText('example "classic" (random, 1 of 3)')
+        await expect(steps.nth(5)).toContainText('"addBook"')
+        await expect(steps.nth(5)).toContainText('statusCode 200 → 201')
+        await expect(steps.nth(5)).toContainText('headers.Location + "/books/42"')
+        await expect(steps.nth(5)).toContainText('data: 3 changes')
+        await expect(steps.nth(5)).not.toContainText('data.title')
+        await expect(steps.nth(5)).toContainText('book 42 created')
+        await expect(steps.nth(6)).toContainText('no changes')
+        await expect(steps.nth(7)).toContainText('stopped propagation')
+        await expect(steps.nth(7)).toContainText('data: 64 changes')
+        await expect(steps.nth(8)).toContainText('spec response "201"')
+    })
+
+    test('Show request/response of a handler in the Trace tab expands its request and response', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+        await log.panel.tab('Trace').click()
+
+        const handler = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li[data-kind="handler"]').first()
+        await expect(handler.getByRole('button', { name: 'Show request/response' })).toBeVisible()
+        await expect(handler.getByRole('button', { name: 'request', exact: true })).toHaveCount(0)
+
+        await handler.getByRole('button', { name: 'Show request/response' }).click()
+        await expect(handler.getByRole('button', { name: 'Hide request/response' })).toBeVisible()
+        await expect(handler.getByRole('button', { name: 'request', exact: true })).toBeVisible()
+        await expect(handler.getByRole('button', { name: 'response', exact: true })).toBeVisible()
+    })
+
+    test('the Trace tab of a failed request ends with the failing step and the status', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(7)), 'Time').click()
+        await log.panel.tab('Trace').click()
+
+        const steps = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li')
+        await expect(steps).toHaveCount(2)
+        await expect(steps.nth(1)).toContainText('invalid: parameter dryRun: expected boolean, got "maybe"')
+        await expect(steps.nth(1)).toContainText('→ 400')
+    })
+
+    test('a request without a trace has no Trace tab', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(12)), 'Time').click()
+
+        await expect(log.panel.tabs).toHaveText(['Response', 'Request', 'Headers'])
+    })
+
+    test('the full view shows the card Trace instead of the card Event Handlers', async ({ page }) => {
+        await page.goto(`/dashboard/http/requests/${id(11)}`)
+
+        const trace = page.getByRole('region', { name: 'Trace' })
+        await expect(trace).toBeVisible()
+        await expect(trace.getByRole('list', { name: 'Trace' }).locator('> li')).toHaveCount(9)
+        await expect(page.getByRole('heading', { name: 'Event Handlers' })).toHaveCount(0)
+
+        await trace.getByRole('button', { name: 'Show request/response' }).first().click()
+        await expect(trace.getByRole('button', { name: 'request', exact: true })).toBeVisible()
+    })
+
+    test('the full view shows the response before and after a handler as a diff', async ({ page }) => {
+        await page.goto(`/dashboard/http/requests/${id(11)}`)
+
+        const handlers = page.getByRole('region', { name: 'Trace' }).locator('li[data-kind="handler"]')
+        const addBook = handlers.nth(0).getByLabel('Response changes')
+        await expect(addBook.locator('.line.removed')).toContainText(['"statusCode": 200,', '"title": "Untitled",', '"draft": true'])
+        await expect(addBook.locator('.line.added')).toContainText(['"statusCode": 201,', '"Location": "/books/42"', '"title": "The Pragmatic Programmer",'])
+
+        // the next handler is compared with the response after addBook
+        const cors = handlers.nth(2).getByLabel('Response changes')
+        await expect(cors.locator('.line.skipped')).toContainText('15 unchanged lines')
+        await expect(cors.locator('.line.removed')).toContainText(['"rating": 4.8'])
+        await expect(cors.locator('.line.added')).toContainText(['"tags": [', '"tag-0",'])
+        await expect(handlers.nth(1).getByLabel('Response changes')).toHaveCount(0)
+        await expect(handlers.nth(0).locator('ul.changes')).toHaveCount(0)
+    })
+
+    test('the panel summarizes the changes of body and data instead of showing a diff', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+        await log.panel.tab('Trace').click()
+
+        await expect(log.panel.content.getByLabel('Response changes')).toHaveCount(0)
+        await expect(log.panel.content.locator('li[data-kind="handler"]').first()).toContainText('data: 3 changes')
     })
 
     test('the sub tab is not part of the address', async ({ page }) => {

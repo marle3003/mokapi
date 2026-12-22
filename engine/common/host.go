@@ -20,7 +20,9 @@ type EventEmitter interface {
 }
 
 type HttpEventEmitter interface {
-	EmitHttp(request *HttpEventRequest, response *HttpEventResponse) []*Action
+	// EmitHttp calls the matching handlers. Observers are told about every handler that is
+	// called, also those that are not part of the returned actions.
+	EmitHttp(request *HttpEventRequest, response *HttpEventResponse, observers ...HandlerObserver) []*Action
 }
 
 type KafkaEventEmitter interface {
@@ -43,6 +45,25 @@ type MailEventEmitter interface {
 
 type LdapEventEmitter interface {
 	EmitLdap(event *LdapEvent) []*Action
+}
+
+// HandlerObserver is told about each event handler a dispatcher calls, in call order.
+type HandlerObserver interface {
+	// BeforeHandler is called before each handler runs.
+	BeforeHandler()
+	AfterHandler(HandlerCall)
+}
+
+// HandlerCall is what a HandlerObserver learns about one handler that has run.
+type HandlerCall struct {
+	Tags map[string]string
+	// Duration is in milliseconds
+	Duration int64
+	// Action is the recorded action of the handler, nil if the handler is not recorded
+	// (it changed nothing and logged nothing)
+	Action *Action
+	// StoppedPropagation is true if the handler ended the calls of the remaining handlers
+	StoppedPropagation bool
 }
 
 type Script interface {

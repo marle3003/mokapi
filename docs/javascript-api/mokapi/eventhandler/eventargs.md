@@ -26,7 +26,7 @@ It allows controlling how and when an event handler is executed.
     <tr>
       <td>track</td>
       <td><code>boolean | <br />(params) => boolean</code></td>
-      <td>Controls whether this event handler is tracked in the dashboard.</td>
+      <td>Controls whether this event handler is tracked in the dashboard. A tracked handler gets <strong>Show request/response</strong> in the trace. The trace lists the handler either way.</td>
     </tr>
     <tr>
       <td>priority</td>
@@ -53,7 +53,9 @@ export default function() {
 
 ## Example: Controlling whether an event handler is tracked in the dashboard
 
-The track field controls whether executions of an event handler appear in the dashboard.
+The track field controls whether Mokapi records the execution of an event handler with its request, response
+and log entries, so that the dashboard offers **Show request/response** for it. For an HTTP request, the
+[Trace](/docs/http/dashboard.md#trace) lists every handler that was called, also one with `track: false`.
 
 It supports two modes:
 - true / false — always track or never track 

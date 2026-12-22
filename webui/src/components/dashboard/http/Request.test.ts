@@ -184,3 +184,106 @@ describe('http Request response body', () => {
     expect(response.get('pre').element.textContent).toBe('{\n  "id": 42\n}')
   })
 })
+
+describe('http Request trace', () => {
+  const booksPost = 'dd000011-0000-4000-8000-000000000011'
+  const booksGet = 'dd000012-0000-4000-8000-000000000012'
+
+  beforeEach(async () => {
+    vi.resetModules()
+    ;({ mountForTail } = await import('@/test-support/breadcrumb-host'))
+    Request = (await import('./Request.vue')).default
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function mountBooks(id: string) {
+    const { events } = await import('@/test-support/http-dashboard-api')
+    return mountRequest(events.find(e => e.id === id) as MockEvent)
+  }
+
+  it('shows the card Trace with the steps instead of the card Event Handlers', async () => {
+    const view = await mountBooks(booksPost)
+
+    expect(view.text()).not.toContain('Event Handlers')
+    const trace = view.get('section[aria-labelledby="trace"]')
+    expect(trace.get('h2').text()).toBe('Trace')
+    expect(trace.findAll('ol > li')).toHaveLength(9)
+  })
+
+  it('shows the Trace card before the Request card', async () => {
+    const view = await mountBooks(booksPost)
+
+    const headings = view.findAll('section h2').map(h => h.text())
+    expect(headings.indexOf('Trace')).toBeLessThan(headings.indexOf('Request'))
+  })
+
+  it('shows no Trace card for a request without a trace', async () => {
+    const view = await mountBooks(booksGet)
+
+    expect(view.find('section[aria-labelledby="trace"]').exists()).toBe(false)
+    expect(view.text()).not.toContain('Event Handlers')
+  })
+
+  it('shows the request and response of a handler on demand', async () => {
+    const view = await mountBooks(booksPost)
+
+    const handler = view.findAll('ol > li[data-kind="handler"]').find(li => li.text().includes('"addBook"'))!
+    await handler.get('button').trigger('click')
+
+    expect(handler.findAll('.accordion pre')).toHaveLength(2)
+  })
+
+  describe('response diff of a handler', () => {
+    const handlerOf = async (name: string) => {
+      const view = await mountBooks(booksPost)
+      return view.findAll('ol > li[data-kind="handler"]').find(li => li.text().includes(`"${name}"`))!
+    }
+    const lines = (handler: Awaited<ReturnType<typeof handlerOf>>, kind: string) =>
+      handler.findAll(`.diff .line.${kind}`).map(l => l.text().replace(/^[+-]/, '').trim())
+
+    it('shows the response before and after a handler with the changed lines highlighted', async () => {
+      const handler = await handlerOf('addBook')
+
+      expect(handler.find('ul.changes').exists()).toBe(false)
+      expect(lines(handler, 'removed')).toEqual([
+        '"statusCode": 200,',
+        '"headers": {},',
+        '"title": "Untitled",',
+        '"author": "Unknown",',
+        // the last field has no comma anymore
+        '"rating": 4.8,',
+        '"draft": true',
+      ])
+      expect(lines(handler, 'added')).toEqual([
+        '"statusCode": 201,',
+        '"headers": {',
+        '"Location": "/books/42"',
+        '},',
+        '"title": "The Pragmatic Programmer",',
+        '"author": "Andrew Hunt",',
+        '"rating": 4.8',
+      ])
+    })
+
+    it('compares a handler with the response after the previous handler', async () => {
+      const handler = await handlerOf('cors')
+
+      // not the changes of addBook again
+      expect(lines(handler, 'removed')).toEqual(['"rating": 4.8'])
+      expect(lines(handler, 'added')).toEqual(['"rating": 4.8,', '"tags": [', ...Array.from({ length: 63 }, (_, i) => `"tag-${i}",`), '"tag-63"', ']'])
+    })
+
+    it('skips long runs of unchanged lines', async () => {
+      const handler = await handlerOf('cors')
+
+      expect(handler.find('.diff .skipped').text()).toMatch(/^⋯ \d+ unchanged lines$/)
+    })
+
+    it('shows no diff for a handler that changed nothing', async () => {
+      const handler = await handlerOf('audit')
+
+      expect(handler.find('.diff').exists()).toBe(false)
+    })
+  })
+})

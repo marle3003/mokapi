@@ -85,10 +85,98 @@ declare interface HttpEventData {
     open?: boolean
     deprecated: boolean
     actions: Action[]
+    // how Mokapi came to the response, missing for webhook calls and requests without an operation
+    trace?: HttpTraceStep[]
     clientIP: string
     // config id of the script that sent a webhook
     script?: string
     error?: string
+}
+
+// A step of the trace of a request. A failing step has `error` and is the last one.
+declare type HttpTraceStep =
+    | HttpTraceOperationStep
+    | HttpTraceRequestStep
+    | HttpTraceStatusStep
+    | HttpTraceContentTypeStep
+    | HttpTraceDataStep
+    | HttpTraceHandlerStep
+    | HttpTraceResponseStep
+
+declare interface HttpTraceOperationStep {
+    kind: 'operation'
+    error?: string
+    method: string
+    // path template
+    path: string
+    operationId?: string
+}
+
+declare interface HttpTraceRequestStep {
+    kind: 'request'
+    error?: string
+}
+
+declare interface HttpTraceStatusStep {
+    kind: 'status'
+    error?: string
+    statusCode: number
+    reason: 'firstSuccess' | 'default'
+}
+
+declare interface HttpTraceContentTypeStep {
+    kind: 'contentType'
+    error?: string
+    contentType?: string
+    reason: 'accept' | 'noAccept' | 'wildcard'
+    accept?: string
+    // the entry of the specification that matched
+    matched?: string
+}
+
+declare interface HttpTraceDataStep {
+    kind: 'data'
+    error?: string
+    source: 'examples' | 'example' | 'schema' | 'none'
+    // name of the picked example, `examples` is how many there are
+    example?: string
+    examples?: number
+    // number of items of a stream
+    items?: number
+}
+
+declare interface HttpTraceHandlerStep {
+    kind: 'handler'
+    error?: string
+    tags?: Tags
+    // milliseconds
+    duration?: number
+    changes?: HttpTraceChange[]
+    moreChanges?: number
+    startedStream?: boolean
+    stoppedPropagation?: boolean
+    // index into `actions`, missing for a handler without an action
+    action?: number
+    // the response before the first handler ran as JSON, like the second parameter of an action.
+    // Only the first handler step has it.
+    before?: string
+}
+
+declare interface HttpTraceResponseStep {
+    kind: 'response'
+    error?: string
+    // key of the specification: 404, 4XX or default
+    response?: string
+    contentTypeSource?: 'header' | 'negotiated'
+    bodySource?: 'data' | 'body' | 'stream' | 'none'
+}
+
+declare interface HttpTraceChange {
+    path: string
+    kind: 'added' | 'removed' | 'changed' | 'replaced' | 'set'
+    // JSON encoded and cut by Mokapi
+    old?: string
+    new?: string
 }
 
 declare interface HttpEventRequest {

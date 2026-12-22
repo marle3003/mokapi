@@ -78,6 +78,12 @@ export function httpOperationRoute(serviceName: string, path: string, method: st
   }
 }
 
+/** The operation a request was matched to, from the traits of its event; none for a request that matched no operation */
+export function httpEventOperationRoute(traits: Record<string, string>): RouteLocationRaw | undefined {
+  const { name, path, method } = traits
+  return name && path && method ? httpOperationRoute(name, path, method) : undefined
+}
+
 /** Base of a service view: protocol, service and, on the service log, the log label */
 export function serviceBreadcrumb(type: ServiceType, serviceName: string | undefined, route: BreadcrumbRoute): BreadcrumbItem[] {
   const base = [protocolBreadcrumb(type)]

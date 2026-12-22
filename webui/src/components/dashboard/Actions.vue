@@ -2,21 +2,16 @@
 import { sitePath } from '@/composables/site-base'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import type { PropType } from 'vue'
-import SourceView from './SourceView.vue'
-import { usePrettyLanguage } from '@/composables/usePrettyLanguage'
+import ActionParameters from './ActionParameters.vue'
 import { usePrettyText } from '@/composables/usePrettyText'
 import { getRouteName } from '@/composables/dashboard'
-import { usePrettyBytes } from '@/composables/usePrettyBytes.ts'
 
 defineProps({
     actions: { type: Object as PropType<Action[]>, required: true },
 })
 
-const { formatLanguage } = usePrettyLanguage()
-
 const { duration } = usePrettyDates()
 const { parseUrls } = usePrettyText()
-const { format: formatBytes } = usePrettyBytes()
 let status: string | null
 
 function getName(action: Action){
@@ -26,60 +21,6 @@ function getName(action: Action){
         }
     }
     return null
-}
-function formatParameters(action: Action): {name?: string, value: string}[] {
-    switch (action.tags.event) {
-        case 'http':
-            return [
-                {
-                    name: 'request',
-                    value: formatParam(action.parameters[0]).text
-                },
-                {
-                    name: 'response',
-                    value: formatParam(action.parameters[1]).text
-                }
-            ]
-        case 'kafka':
-            return [
-                {
-                    name: 'message',
-                    value: formatParam(action.parameters[0]).text
-                }
-            ]
-        case 'mqtt':
-            return [
-                { name: 'message', value: formatParam(action.parameters[0]).text }
-            ]
-        case 'websocket':
-            return [
-                { name: 'event', value: formatParam(action.parameters[0]).text }
-            ]
-        case 'ldap':
-            return [
-                {
-                    name: 'request',
-                    value: formatParam(action.parameters[0]).text
-                },
-                {
-                    name: 'response',
-                    value: formatParam(action.parameters[1]).text
-                }
-            ]
-        case 'smtp':
-            return [
-                {
-                    name: 'message',
-                    value: formatParam(action.parameters[0]).text
-                }
-            ]
-    }
-    
-    const list = []
-    for (const p of action.parameters) {
-        list.push({ value: formatLanguage(p, 'application/json') })
-    }
-    return list
 }
 function getStatus(action: Action) {
     if (action.error) {
@@ -107,32 +48,6 @@ function getStatus(action: Action) {
         return 'warning'
     }
     return 'success'
-}
-
-const isTruncated = function(v: unknown): v is Truncated {
-  return v !== null && typeof v === 'object' && (v as Truncated).truncated === true
-}
-
-function formatParam(raw: string) {
-  const truncated: Truncated[] = []
-  const token = `__TRUNCATED_${crypto.randomUUID()}_`
-  const obj = JSON.parse(raw, (_key, value) => {
-    if (isTruncated(value)) {
-      truncated.push(value)
-      return `${token}${truncated.length - 1}__`
-    }
-    return value
-  })
-
-  const text = JSON.stringify(obj, null, 2).replace(
-    new RegExp(`"${token}(\\d+)__"`, 'g'),
-    (_m, i) => {
-      const t = truncated[Number(i)]
-      return `"${t.preview}…"  ⟨${formatBytes(t.size - t.preview.length)} more, truncated⟩`
-    }
-  )
-
-  return { text, truncated }
 }
 
 </script>
@@ -166,25 +81,7 @@ function formatParam(raw: string) {
                                 <h5 class="alert-heading">Error</h5>
                                 <p>{{ action.error?.message }}</p>
                             </div>
-                            <div v-if="action.parameters && action.parameters.length > 0">
-                                <h5>Parameters</h5>
-                                <div class="accordion mb-3" id="parametersAccordion">
-      
-                                    <div class="accordion-item" v-for="(item, paramIndex) in formatParameters(action)" :key="paramIndex">
-                                        <h2 class="accordion-header mt-0" :id="'action-'+index+'param-heading-'+paramIndex">
-                                        <button class="accordion-button p-2 collapsed" type="button" data-bs-toggle="collapse" :data-bs-target="'#action-'+index+'-param-'+paramIndex" aria-expanded="false" :aria-controls="'action-'+index+'-param-'+paramIndex">
-                                            {{ item.name ?? paramIndex }}
-                                        </button>
-                                        </h2>
-                                        <div :id="'action-'+index+'-param-'+paramIndex" class="accordion-collapse collapse p-0" :aria-labelledby="'action-'+index+'-param-heading-'+paramIndex" data-bs-parent="#parametersAccordion">
-                                            <div class="accordion-body p-0">
-                                                <source-view :source="{ preview: { content: item.value, contentType: 'application/json' }}" :hide-header="true" :max-height="250"></source-view>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                            </div>
+                            <action-parameters :action="action" :id-prefix="'action-'+index" />
                             <h5>Logs</h5>
                             <div class="mb-3">
                                 <ul class="list-group">
@@ -260,27 +157,6 @@ tr[aria-expanded=false] .bi-chevron-down{
     font-family: 'Fira Code', monospace;
 }
 
-.accordion-button{
-    color: var(--color-text);
-    border: 1px solid transparent;
-}
-.accordion-button::after {
-    color: var(--color-text);
-    filter: hue-rotate(130deg) brightness(2);
-}
-.accordion-button:not(.collapsed) {
-    background-color: transparent;
-}
-
-.accordion-button:hover {
-  border: 1px solid;
-  border-color: var(--color-button-link) !important;
-  background-color: transparent;
-}
-.accordion-button:focus {
-    border-color: var(--color-button-link);
-    box-shadow: none;
-}
 h5 span.bi {
     font-size: 0.8rem;
     vertical-align: top;

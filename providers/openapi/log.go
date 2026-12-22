@@ -9,6 +9,7 @@ import (
 	"mokapi/runtime/events"
 	"net/http"
 	"net/textproto"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -39,6 +40,9 @@ type HttpLog struct {
 	Script string `json:"script,omitempty"`
 	// Error is why a webhook request failed after it was sent
 	Error string `json:"error,omitempty"`
+	// Trace is how the response came about, in the order of the steps. A request without
+	// operation, like a webhook call, has none.
+	Trace []TraceStep `json:"trace,omitempty"`
 
 	mu        sync.RWMutex
 	publisher *logPublisher
@@ -177,6 +181,15 @@ func (l *HttpLog) modify(fn func()) {
 	fn()
 }
 
+// addTrace appends a step to the trace, nothing happens for a nil log. Steps are never changed
+// after they were added.
+func (l *HttpLog) addTrace(step TraceStep) {
+	if l == nil {
+		return
+	}
+	l.modify(func() { l.Trace = append(l.Trace, step) })
+}
+
 // Snapshot returns a copy of the log that the caller can read and change without a lock, while
 // the log is still written to. The request is shared, it does not change after the request started.
 func (l *HttpLog) Snapshot() *HttpLog {
@@ -189,6 +202,7 @@ func (l *HttpLog) Snapshot() *HttpLog {
 		Open:       l.Open,
 		Deprecated: l.Deprecated,
 		Actions:    l.Actions,
+		Trace:      slices.Clone(l.Trace),
 		Api:        l.Api,
 		Path:       l.Path,
 		ClientIP:   l.ClientIP,

@@ -56,9 +56,17 @@ type Operation struct {
 	Errors []Error `yaml:"-" json:"-"`
 }
 
-func (o *Operation) getFirstSuccessResponse() (int, *Response, error) {
+// Reasons of a status step
+const (
+	reasonFirstSuccess = "firstSuccess"
+	reasonDefault      = "default"
+)
+
+// getFirstSuccessResponse returns the first 2xx response, or the default response if there is none,
+// and why it was chosen.
+func (o *Operation) getFirstSuccessResponse() (status int, res *Response, reason string, err error) {
 	if o.Responses == nil {
-		return 0, nil, NoSuccessResponse
+		return 0, nil, "", NoSuccessResponse
 	}
 	for it := o.Responses.Iter(); it.Next(); {
 		status := it.Key()
@@ -70,20 +78,20 @@ func (o *Operation) getFirstSuccessResponse() (int, *Response, error) {
 			r := it.Value()
 			i, err := strconv.Atoi(status)
 			if err != nil {
-				return 0, nil, err
+				return 0, nil, "", err
 			}
 			if r != nil {
-				return i, r.Value, nil
+				return i, r.Value, reasonFirstSuccess, nil
 			}
-			return i, nil, nil
+			return i, nil, reasonFirstSuccess, nil
 		}
 	}
 
 	if r := o.getResponse(0); r != nil {
-		return http.StatusOK, r, nil
+		return http.StatusOK, r, reasonDefault, nil
 	}
 
-	return 0, nil, NoSuccessResponse
+	return 0, nil, "", NoSuccessResponse
 }
 
 func (o *Operation) getResponse(statusCode int) *Response {
