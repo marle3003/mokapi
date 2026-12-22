@@ -17,6 +17,8 @@ const booksPost = 'dd000011-0000-4000-8000-000000000011'
 // POST /books answered 400 because of a parameter, GET /books without a trace
 const booksInvalid = 'dd000007-0000-4000-8000-000000000007'
 const booksGet = 'dd000012-0000-4000-8000-000000000012'
+// POST /books with handlers without changes: groups at steps 6-8 and 10-11
+const booksIdle = 'dd000004-0000-4000-8000-000000000004'
 
 async function mountPanel(requestId: string) {
   const { wrapper } = await api.mountAt(RequestDetailPanel, { requestId }, '/http/log/Books API')
@@ -201,6 +203,50 @@ describe('http RequestDetailPanel response', () => {
         '2 Request invalid: parameter dryRun: expected boolean, got "maybe" → 400',
       ])
       expect(steps(panel)[1].querySelector('.text-danger')).not.toBeNull()
+    })
+
+    describe('handlers without changes', () => {
+      const group = (panel: Awaited<ReturnType<typeof mountPanel>>, range: string) =>
+        steps(panel).find(li => li.getAttribute('data-kind') === 'unchanged-handlers' && li.querySelector('.number')?.textContent === range)!
+      const numbers = (panel: Awaited<ReturnType<typeof mountPanel>>) => steps(panel).map(li => li.querySelector('.number')?.textContent)
+
+      it('shows a run as one collapsed row, a single handler stays a row', async () => {
+        const panel = await mountPanel(booksIdle)
+        await openTab(panel, 'Trace')
+
+        expect(numbers(panel)).toEqual(['1', '2', '3', '4', '5', '6-8', '9', '10-11', '12', '13', '14'])
+        expect(stepTexts(panel)[5]).toBe('6-8 Handler 3 without changes Show')
+        const button = group(panel, '6-8').querySelector('button')!
+        expect(button.getAttribute('aria-expanded')).toBe('false')
+        expect(button.getAttribute('aria-label')).toBe('Show 3 handlers without changes')
+        expect(handlerStep(panel, 'compression').textContent).toContain('no changes')
+      })
+
+      it('lists the handlers of a group with their own numbers on Show, Hide collapses it again', async () => {
+        const panel = await mountPanel(booksIdle)
+        await openTab(panel, 'Trace')
+
+        ;(group(panel, '6-8').querySelector('button') as HTMLElement).click()
+        await flushPromises()
+
+        expect(numbers(panel)).toEqual(['1', '2', '3', '4', '5', '6-8', '6', '7', '8', '9', '10-11', '12', '13', '14'])
+        expect(group(panel, '6-8').querySelector('button')?.textContent?.trim()).toBe('Hide')
+        expect(group(panel, '6-8').querySelector('button')?.getAttribute('aria-expanded')).toBe('true')
+        expect(group(panel, '10-11').querySelector('button')?.getAttribute('aria-expanded')).toBe('false')
+
+        ;(group(panel, '6-8').querySelector('button') as HTMLElement).click()
+        await flushPromises()
+
+        expect(numbers(panel)).toEqual(['1', '2', '3', '4', '5', '6-8', '9', '10-11', '12', '13', '14'])
+      })
+
+      it('sums up the changes of a handler with changes next to a group', async () => {
+        const panel = await mountPanel(booksIdle)
+        await openTab(panel, 'Trace')
+
+        const changes = [...handlerStep(panel, 'status').querySelectorAll('ul.changes li')].map(li => li.textContent?.replace(/\s+/g, ' ').trim())
+        expect(changes).toEqual(['statusCode 200 → 201'])
+      })
     })
 
     it('shows the request and response of a handler on demand', async () => {

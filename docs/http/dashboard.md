@@ -223,6 +223,10 @@ see that a handler ran but its condition didn't match. If Mokapi recorded the ha
 changed something, wrote a log entry or you enabled [`track`](/docs/javascript-api/mokapi/eventhandler/eventargs.md)),
 the step also lists its log entries, and **Show request/response** expands the request and response.
 
+Two or more handlers in a row that did nothing at all (no changes, no log entries, no error, no stream
+and no stopped propagation) show as one row, for example `6-14 Handler 9 without changes`. Click
+**Show** to list them with their own step numbers, and **Hide** to collapse the row again.
+
 If a step fails, the trace ends with that step. The step shows the error and, for a failed request,
 the status code the client got:
 

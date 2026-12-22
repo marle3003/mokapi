@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyChangesText, changeText, handlerDiffs, handlerName, listedChanges, moreChangesText, traceStepError, traceStepParts, traceStepTitle, unlistedChanges } from './http-trace'
+import { bodyChangesText, changeText, handlerAction, handlerDiffs, handlerName, listedChanges, moreChangesText, traceRowNumber, traceRows, traceStepError, traceStepParts, traceStepTitle, unchangedHandlersText, unlistedChanges } from './http-trace'
 
 describe('traceStepTitle', () => {
   it.each([
@@ -295,5 +295,74 @@ describe('handlerDiffs', () => {
     const rows = handlerDiffs(trace, [action(response(200, data('Bob')))]).get(0)!
 
     expect(texts(rows).some(l => l.startsWith('skip '))).toBe(true)
+  })
+})
+
+describe('traceRows', () => {
+  const idle: HttpTraceHandlerStep = { kind: 'handler', tags: { file: 'a.js' } }
+  const status: HttpTraceStep = { kind: 'status', statusCode: 200, reason: 'firstSuccess' }
+  const action = (extra: Partial<Action> = {}): Action => ({ duration: 0, tags: {}, parameters: [], logs: [], ...extra })
+  const kinds = (rows: ReturnType<typeof traceRows>) => rows.map(r => r.kind === 'step' ? `step ${r.index}` : `group ${r.steps.map(s => s.index).join(',')}`)
+
+  it('groups two consecutive handlers without changes', () => {
+    expect(kinds(traceRows([status, idle, idle], []))).toEqual(['step 0', 'group 1,2'])
+  })
+
+  it('keeps a single handler without changes as a step row', () => {
+    expect(kinds(traceRows([status, idle, status], []))).toEqual(['step 0', 'step 1', 'step 2'])
+  })
+
+  it('never groups steps other than handlers', () => {
+    expect(kinds(traceRows([status, status, status], []))).toEqual(['step 0', 'step 1', 'step 2'])
+  })
+
+  it.each([
+    ['changes', { ...idle, changes: [{ path: 'statusCode', kind: 'changed' }] } as HttpTraceHandlerStep],
+    ['more changes only', { ...idle, moreChanges: 3 }],
+    ['a started stream', { ...idle, startedStream: true }],
+    ['stopped propagation', { ...idle, stoppedPropagation: true }],
+    ['an error', { ...idle, error: 'boom' }],
+    ['a log', { ...idle, action: 0 }, [action({ logs: [{ level: 'info', message: 'hi' }] })]],
+    ['an error in the action', { ...idle, action: 0 }, [action({ error: { message: 'boom' } })]],
+  ] as [string, HttpTraceHandlerStep, Action[]?][])('splits a run at a handler with %s', (_, other, actions = []) => {
+    expect(kinds(traceRows([idle, idle, other, idle, idle], actions))).toEqual(['group 0,1', 'step 2', 'group 3,4'])
+  })
+
+  it('groups a tracked handler without logs', () => {
+    const tracked: HttpTraceHandlerStep = { ...idle, action: 0 }
+    expect(kinds(traceRows([tracked, tracked], [action()]))).toEqual(['group 0,1'])
+  })
+
+  it('keeps the positions in the trace as step indexes', () => {
+    const rows = traceRows([status, idle, idle, status, idle, idle, idle], [])
+
+    expect(rows.map(r => traceRowNumber(r))).toEqual(['1', '2-3', '4', '5-7'])
+  })
+})
+
+describe('traceRowNumber', () => {
+  it('is the step number of a step and the range of a group', () => {
+    const step = (index: number) => ({ kind: 'step', index, step: { kind: 'handler' } }) as const
+    expect(traceRowNumber(step(5))).toBe('6')
+    expect(traceRowNumber({ kind: 'unchangedHandlers', steps: [step(5), step(6), step(13)] })).toBe('6-14')
+  })
+})
+
+describe('unchangedHandlersText', () => {
+  it('counts the handlers', () => {
+    expect(unchangedHandlersText(9)).toBe('9 without changes')
+  })
+})
+
+describe('handlerAction', () => {
+  const actions = [{ duration: 1 }, { duration: 2 }] as Action[]
+
+  it('is the action of a handler step', () => {
+    expect(handlerAction({ kind: 'handler', action: 1 }, actions)).toBe(actions[1])
+  })
+
+  it('is missing for a handler without action and for other steps', () => {
+    expect(handlerAction({ kind: 'handler' }, actions)).toBeUndefined()
+    expect(handlerAction({ kind: 'status', statusCode: 200, reason: 'firstSuccess' }, actions)).toBeUndefined()
   })
 })

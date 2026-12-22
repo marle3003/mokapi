@@ -286,4 +286,54 @@ describe('http Request trace', () => {
       expect(handler.find('.diff').exists()).toBe(false)
     })
   })
+
+  describe('handlers without changes', () => {
+    const booksIdle = 'dd000004-0000-4000-8000-000000000004'
+    const rowTexts = (view: Awaited<ReturnType<typeof mountBooks>>) =>
+      view.findAll('ol > li').map(li => [li.get('.number'), ...li.get('.summary').findAll(':scope > *')].map(e => e.text().replace(/\s+/g, ' ')).join(' '))
+    const groupRow = (view: Awaited<ReturnType<typeof mountBooks>>, range: string) =>
+      view.findAll('ol > li[data-kind="unchanged-handlers"]').find(li => li.get('.number').text() === range)!
+
+    it('shows a run of handlers without changes as one collapsed row, a single one stays a row', async () => {
+      const view = await mountBooks(booksIdle)
+
+      const texts = rowTexts(view)
+      expect(texts).toHaveLength(11)
+      expect(texts[5]).toBe('6-8 Handler 3 without changes Show')
+      expect(texts[6]).toContain('9 Handler books.js · "metrics"')
+      expect(texts[7]).toBe('10-11 Handler 2 without changes Show')
+      expect(texts[9]).toContain('13 Handler compression.js · "compression" · 0 ms · no changes')
+      const button = groupRow(view, '6-8').get('button')
+      expect(button.attributes('aria-expanded')).toBe('false')
+      expect(button.attributes('aria-label')).toBe('Show 3 handlers without changes')
+    })
+
+    it('lists the handlers of a group with their own numbers on Show, Hide collapses it again', async () => {
+      const view = await mountBooks(booksIdle)
+
+      await groupRow(view, '6-8').get('button').trigger('click')
+
+      const texts = rowTexts(view)
+      expect(texts).toHaveLength(14)
+      expect(texts[5]).toBe('6-8 Handler 3 without changes Hide')
+      expect(texts[6]).toContain('6 Handler cors.js · "cors"')
+      expect(texts[7]).toContain('7 Handler auth.js · "auth"')
+      expect(texts[8]).toContain('8 Handler audit.js · "audit"')
+      expect(groupRow(view, '6-8').get('button').attributes('aria-expanded')).toBe('true')
+      expect(groupRow(view, '6-8').get('button').attributes('aria-label')).toBe('Hide 3 handlers without changes')
+      // the other group stays as it is
+      expect(groupRow(view, '10-11').get('button').attributes('aria-expanded')).toBe('false')
+
+      await groupRow(view, '6-8').get('button').trigger('click')
+
+      expect(rowTexts(view)).toHaveLength(11)
+    })
+
+    it('keeps the diff of a handler with changes', async () => {
+      const view = await mountBooks(booksIdle)
+
+      const handler = view.findAll('ol > li[data-kind="handler"]').find(li => li.text().includes('"status"'))!
+      expect(handler.findAll('.diff .line.added').map(l => l.text().replace(/^[+-]/, '').trim())).toEqual(['"statusCode": 201,'])
+    })
+  })
 })

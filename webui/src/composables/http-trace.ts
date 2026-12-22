@@ -152,7 +152,7 @@ export function handlerDiffs(trace: HttpTraceStep[], actions: Action[]): Map<num
         if (step.before && before === undefined) {
             before = responseText(step.before)
         }
-        const raw = step.action === undefined ? undefined : actions[step.action]?.parameters?.[1]
+        const raw = handlerAction(step, actions)?.parameters?.[1]
         const after = raw === undefined ? undefined : responseText(raw)
         if (after === undefined) {
             return
@@ -163,6 +163,62 @@ export function handlerDiffs(trace: HttpTraceStep[], actions: Action[]): Map<num
         before = after
     })
     return diffs
+}
+
+// The action of a handler step, missing for a handler without action (`track: false`) and for
+// other steps.
+export function handlerAction(step: HttpTraceStep, actions: Action[]): Action | undefined {
+    return step.kind === 'handler' && step.action !== undefined ? actions[step.action] : undefined
+}
+
+export type TraceStepRow = { kind: 'step', index: number, step: HttpTraceStep }
+export type TraceRow = TraceStepRow | { kind: 'unchangedHandlers', steps: TraceStepRow[] }
+
+// A handler that did nothing at all. Logs and errors of a script are only in its action.
+function isUnchangedHandler(step: HttpTraceStep, actions: Action[]): boolean {
+    if (step.kind !== 'handler' || !changedNothing(step) || step.stoppedPropagation || step.error) {
+        return false
+    }
+    const action = handlerAction(step, actions)
+    return !action?.logs?.length && !action?.error
+}
+
+// The rows of a trace: a run of two or more handlers without changes is one row, every other step
+// is a row of its own. The index of a step is its position in the trace.
+export function traceRows(trace: HttpTraceStep[], actions: Action[]): TraceRow[] {
+    const rows: TraceRow[] = []
+    let run: TraceStepRow[] = []
+    const endRun = () => {
+        if (run.length === 1) {
+            rows.push(run[0])
+        } else if (run.length > 1) {
+            rows.push({ kind: 'unchangedHandlers', steps: run })
+        }
+        run = []
+    }
+    trace.forEach((step, index) => {
+        const row: TraceStepRow = { kind: 'step', index, step }
+        if (isUnchangedHandler(step, actions)) {
+            run.push(row)
+        } else {
+            endRun()
+            rows.push(row)
+        }
+    })
+    endRun()
+    return rows
+}
+
+// The step number as shown (the position in the trace + 1), a group shows its range: "6-14".
+export function traceRowNumber(row: TraceRow): string {
+    if (row.kind === 'step') {
+        return String(row.index + 1)
+    }
+    return `${row.steps[0].index + 1}-${row.steps[row.steps.length - 1].index + 1}`
+}
+
+export function unchangedHandlersText(count: number): string {
+    return `${count} without changes`
 }
 
 function isPresent(value: string | undefined): value is string {
@@ -233,6 +289,10 @@ function dataParts(step: HttpTraceDataStep): string[] {
     return parts
 }
 
+function changedNothing(step: HttpTraceHandlerStep): boolean {
+    return !step.changes?.length && !step.moreChanges && !step.startedStream
+}
+
 function handlerParts(step: HttpTraceHandlerStep): string[] {
     const parts = [handlerName(step), `${step.duration ?? 0} ms`]
     if (step.startedStream) {
@@ -241,7 +301,7 @@ function handlerParts(step: HttpTraceHandlerStep): string[] {
     if (step.stoppedPropagation) {
         parts.push('stopped propagation')
     }
-    if (!step.changes?.length && !step.moreChanges && !step.startedStream) {
+    if (changedNothing(step)) {
         parts.push('no changes')
     }
     return parts.filter(Boolean)

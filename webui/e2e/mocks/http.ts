@@ -1349,7 +1349,8 @@ const petstoreEvents = [
 // size 10, with GET and POST, status 200, 201, 400, 404 and 500 and two client IPs. The request
 // dd000011-0000-4000-8000-000000000011 has parameters, a body, response headers and a full trace with
 // two recorded handlers; dd000007-0000-4000-8000-000000000007 (400) has a trace that ends with a
-// failed Request step.
+// failed Request step; dd000004-0000-4000-8000-000000000004 has a trace with handlers without
+// changes: groups at steps 6-8 and 10-11, a single one at step 13.
 function booksEvent(n: number, method: 'GET' | 'POST', path: string, statusCode: number, duration: number, clientIP = '10.0.0.5', details: { request?: object, response?: object, data?: object } = {}) {
     const nn = String(n).padStart(2, '0')
     return {
@@ -1422,6 +1423,40 @@ const addBookTrace: HttpTraceStep[] = [
     { kind: 'response', response: '201', contentTypeSource: 'negotiated', bodySource: 'data' }
 ]
 
+// Handlers that run for every request, most of them do nothing
+const idleHandler = (file: string, name: string, before?: string): HttpTraceStep => ({ kind: 'handler', tags: { name, file }, duration: 0, before })
+const idleBookResponse = { statusCode: 200, headers: {}, body: '', data: bookBefore, schema: { type: 'object' }, context: {} }
+
+const idleHandlersActions = [
+    booksAction('metrics', 0,
+        { method: 'POST', url: 'http://127.0.0.1:18080/books' },
+        idleBookResponse,
+        [{ level: 'info', message: 'request counted' }]),
+    booksAction('status', 1,
+        { method: 'POST', url: 'http://127.0.0.1:18080/books' },
+        { ...idleBookResponse, statusCode: 201 })
+]
+
+const idleHandlersTrace: HttpTraceStep[] = [
+    { kind: 'operation', method: 'POST', path: '/books', operationId: 'addBook' },
+    { kind: 'request' },
+    { kind: 'status', statusCode: 201, reason: 'firstSuccess' },
+    { kind: 'contentType', contentType: 'application/json', reason: 'accept', accept: 'application/json', matched: 'application/json' },
+    { kind: 'data', source: 'examples', example: 'classic', examples: 3 },
+    idleHandler('examples/mokapi/cors.js', 'cors', JSON.stringify(idleBookResponse)),
+    idleHandler('examples/mokapi/auth.js', 'auth'),
+    idleHandler('examples/mokapi/audit.js', 'audit'),
+    { kind: 'handler', tags: { name: 'metrics', file: booksHandlerFile, fileKey: booksHandlerKey }, duration: 0, action: 0 },
+    idleHandler('examples/mokapi/rate-limit.js', 'rateLimit'),
+    idleHandler('examples/mokapi/tracing.js', 'tracing'),
+    {
+        kind: 'handler', tags: { name: 'status', file: booksHandlerFile, fileKey: booksHandlerKey }, duration: 1, action: 1,
+        changes: [{ path: 'statusCode', kind: 'changed', old: '200', new: '201' }]
+    },
+    idleHandler('examples/mokapi/compression.js', 'compression'),
+    { kind: 'response', response: '201', contentTypeSource: 'negotiated', bodySource: 'data' }
+]
+
 const invalidBookTrace: HttpTraceStep[] = [
     { kind: 'operation', method: 'POST', path: '/books', operationId: 'addBook' },
     { kind: 'request', error: 'parameter dryRun: expected boolean, got "maybe"' }
@@ -1452,7 +1487,7 @@ const booksEvents = [
     booksEvent(7, 'POST', '/books', 400, 15, '10.0.0.5', { data: { trace: invalidBookTrace } }),
     booksEvent(6, 'GET', '/books', 200, 19),
     booksEvent(5, 'GET', '/users', 500, 230, '10.0.0.9'),
-    booksEvent(4, 'POST', '/books', 201, 52),
+    booksEvent(4, 'POST', '/books', 201, 52, '10.0.0.5', { data: { actions: idleHandlersActions, trace: idleHandlersTrace } }),
     booksEvent(3, 'GET', '/books', 200, 17),
     booksEvent(2, 'GET', '/books', 404, 9),
     booksEvent(1, 'GET', '/users', 200, 11)

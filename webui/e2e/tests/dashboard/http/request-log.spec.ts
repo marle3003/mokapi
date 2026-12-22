@@ -511,6 +511,56 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(handler.getByRole('button', { name: 'response', exact: true })).toBeVisible()
     })
 
+    test('the Trace tab groups handlers without changes in one row that Show expands', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(4)), 'Time').click()
+        await log.panel.tab('Trace').click()
+
+        const trace = log.panel.content.getByRole('list', { name: 'Trace' })
+        const steps = trace.locator('> li')
+        await expect(steps).toHaveCount(11)
+        const group = trace.locator('li[data-kind="unchanged-handlers"]').first()
+        await expect(group).toContainText('6-8')
+        await expect(group).toContainText('3 without changes')
+        const show = group.getByRole('button', { name: 'Show 3 handlers without changes' })
+        await expect(show).toHaveAttribute('aria-expanded', 'false')
+        await expect(trace.locator('li[data-kind="unchanged-handlers"]').nth(1)).toContainText('10-11')
+
+        await show.click()
+
+        await expect(steps).toHaveCount(14)
+        const hide = group.getByRole('button', { name: 'Hide 3 handlers without changes' })
+        await expect(hide).toHaveAttribute('aria-expanded', 'true')
+        await expect(steps.nth(6)).toContainText('6')
+        await expect(steps.nth(6)).toContainText('"cors"')
+        await expect(steps.nth(8)).toContainText('"audit"')
+        await expect(trace.getByRole('button', { name: 'Show 2 handlers without changes' })).toHaveAttribute('aria-expanded', 'false')
+
+        await hide.click()
+
+        await expect(steps).toHaveCount(11)
+        await expect(show).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    test('the full view groups handlers without changes and keeps the diff of a handler with changes', async ({ page }) => {
+        await page.goto(`/dashboard/http/requests/${id(4)}`)
+
+        const trace = page.getByRole('region', { name: 'Trace' })
+        const group = trace.locator('li[data-kind="unchanged-handlers"]').first()
+        await expect(group).toContainText('6-8')
+        await expect(group).toContainText('3 without changes')
+        await expect(trace.locator('li[data-kind="handler"]').filter({ hasText: '"status"' }).getByLabel('Response changes')).toBeVisible()
+
+        await group.getByRole('button', { name: 'Show 3 handlers without changes' }).click()
+
+        const steps = trace.getByRole('list', { name: 'Trace' }).locator('> li')
+        await expect(steps).toHaveCount(14)
+        await expect(steps.nth(6)).toContainText('"cors"')
+        await expect(steps.nth(7)).toContainText('"auth"')
+        await expect(steps.nth(8)).toContainText('"audit"')
+    })
+
     test('the Trace tab of a failed request ends with the failing step and the status', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto(serviceLog)
