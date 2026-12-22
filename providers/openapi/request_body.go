@@ -104,8 +104,8 @@ func noMatch(r *http.Request, contentType media.ContentType, op *Operation) (*Bo
 		return nil, fmt.Errorf("read request body failed: %w", err)
 	}
 	supported := slices.Collect(maps.Keys(op.RequestBody.Value.Content))
-	errHttp := newHttpErrorf(http.StatusUnsupportedMediaType, "Unsupported Content-Type: %s\nThis operation only accepts: %s\nPlease set the Content-Type header to one of the supported types.", contentType.String(), strings.Join(supported, ", "))
-	return &Body{Raw: BytesToString(data)}, errHttp
+	err = fmt.Errorf("Unsupported Content-Type: %s\nThis operation only accepts: %s\nPlease set the Content-Type header to one of the supported types.", contentType.String(), strings.Join(supported, ", "))
+	return &Body{Raw: BytesToString(data)}, err
 }
 
 func ReadAllBody(r *http.Request) ([]byte, error) {

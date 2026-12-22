@@ -46,7 +46,7 @@ func TestHandler_Monitor(t *testing.T) {
 
 		m, _, rr := serve(petConfig(jsonResponse), r)
 
-		require.Equal(t, http.StatusUnsupportedMediaType, rr.Code)
+		require.Equal(t, http.StatusInternalServerError, rr.Code)
 		require.Equal(t, float64(1), m.RequestErrorCounter.Sum(byEndpoint))
 	})
 

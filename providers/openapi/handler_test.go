@@ -451,7 +451,7 @@ func TestResolveEndpoint(t *testing.T) {
 				r := httptest.NewRequest("get", "http://localhost/foo/bar", nil)
 				rr := httptest.NewRecorder()
 				h(rr, r)
-				require.Equal(t, 400, rr.Code)
+				require.Equal(t, 500, rr.Code)
 				require.Equal(t, "parse path parameter 'id' failed: path parameter id not found in route /foo/bar\n", rr.Body.String())
 			},
 		},
@@ -481,7 +481,7 @@ func TestResolveEndpoint(t *testing.T) {
 				r := httptest.NewRequest("get", "http://localhost/foo", nil)
 				rr := httptest.NewRecorder()
 				h(rr, r)
-				require.Equal(t, 400, rr.Code)
+				require.Equal(t, 500, rr.Code)
 				require.Equal(t, "parse query parameter 'id' failed: parameter is required\n", rr.Body.String())
 			},
 		},
@@ -524,7 +524,7 @@ func TestResolveEndpoint(t *testing.T) {
 				r := httptest.NewRequest("get", "http://localhost/foo", nil)
 				rr := httptest.NewRecorder()
 				h(rr, r)
-				require.Equal(t, 400, rr.Code)
+				require.Equal(t, 500, rr.Code)
 				require.Equal(t, "parse cookie parameter 'id' failed: parameter is required\n", rr.Body.String())
 			},
 		},
@@ -568,7 +568,7 @@ func TestResolveEndpoint(t *testing.T) {
 				r := httptest.NewRequest("get", "http://localhost/foo", nil)
 				rr := httptest.NewRecorder()
 				h(rr, r)
-				require.Equal(t, 400, rr.Code)
+				require.Equal(t, 500, rr.Code)
 				require.Equal(t, "parse header parameter 'id' failed: parameter is required\n", rr.Body.String())
 			},
 		},
@@ -681,7 +681,7 @@ func TestResolveEndpoint(t *testing.T) {
 				r.Header.Set("accept", "application/json")
 				rr := httptest.NewRecorder()
 				h(rr, r)
-				require.Equal(t, 415, rr.Code)
+				require.Equal(t, 500, rr.Code)
 				require.Equal(t, "none of requests content type(s) are supported: \"application/json\"\n", rr.Body.String())
 			},
 		},

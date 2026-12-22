@@ -1484,7 +1484,7 @@ const booksEvents = [
     booksEvent(10, 'GET', '/books', 200, 21),
     booksEvent(9, 'GET', '/users', 200, 12),
     booksEvent(8, 'GET', '/books', 404, 8, '10.0.0.9'),
-    booksEvent(7, 'POST', '/books', 400, 15, '10.0.0.5', { data: { trace: invalidBookTrace } }),
+    booksEvent(7, 'POST', '/books', 500, 15, '10.0.0.5', { data: { trace: invalidBookTrace } }),
     booksEvent(6, 'GET', '/books', 200, 19),
     booksEvent(5, 'GET', '/users', 500, 230, '10.0.0.9'),
     booksEvent(4, 'POST', '/books', 201, 52, '10.0.0.5', { data: { actions: idleHandlersActions, trace: idleHandlersTrace } }),

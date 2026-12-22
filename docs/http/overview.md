@@ -183,6 +183,41 @@ if (request.url.path.startsWith('/api/v3/pet/')) {
 }
 ```
 
+## Invalid requests
+
+If a request doesn't match the specification, Mokapi answers with `500 Internal Server Error`. It never
+uses a 4xx status for this, because your specification can define its own `400` or `415` response. A 4xx
+from Mokapi's own validation would look like that response, and a test could mistake it for an intended
+scenario.
+
+| Mismatch                                              | Status |
+|-------------------------------------------------------|--------|
+| Invalid path, query, header or cookie parameter       | 500    |
+| Invalid request body                                  | 500    |
+| `Content-Type` the operation doesn't accept           | 500    |
+| `Accept` that matches none of the response contents   | 500    |
+
+A request that matches no path still answers `404 Not Found`. A path that doesn't define the request
+method answers `405 Method Not Allowed` with an `Allow` header. Neither depends on a response of your
+specification, so they can't collide with one.
+
+The reason is in the response body as `text/plain`:
+
+```bash
+curl -i http://localhost/pet/abc
+```
+
+```
+HTTP/1.1 500 Internal Server Error
+Content-Type: text/plain; charset=utf-8
+
+parse path parameter 'petId' failed: ...
+```
+
+The [dashboard](/docs/http/dashboard.md) shows the same message in the trace of the request, with the failed
+Request step. Mokapi logs an invalid request at `INFO`, because it comes from the client. `ERROR` is
+reserved for problems in the mock itself, such as a missing response definition or a script that throws.
+
 ## Working with Swagger 2.0
 
 Mokapi fully supports Swagger 2.0 specifications. When you provide a Swagger 2.0 file,

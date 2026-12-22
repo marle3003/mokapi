@@ -283,7 +283,7 @@ func TestHttpServer_AddOrUpdate(t *testing.T) {
 				})
 				require.NoError(t, err)
 
-				try.GetRequest(t, fmt.Sprintf("http://localhost:%v/pets/abc", port), nil, try.HasStatusCode(http.StatusBadRequest))
+				try.GetRequest(t, fmt.Sprintf("http://localhost:%v/pets/abc", port), nil, try.HasStatusCode(http.StatusInternalServerError))
 
 				evts := sm.GetEvents(events.NewTraits())
 				require.Len(t, evts, 1)

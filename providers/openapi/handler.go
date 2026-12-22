@@ -102,7 +102,7 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			logHttp.Request.Body = requestBody.Raw
 		}
 		if err != nil {
-			h.fail(rw, r, TraceStep{Kind: TraceRequest}, err)
+			h.fail(rw, r, TraceStep{Kind: TraceRequest}, newInvalidRequestError(err))
 			return
 		}
 	} else {
@@ -526,7 +526,7 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 			h.next.ServeHTTP(rw, r)
 			return nil
 		} else {
-			errOpResolve = newHttpError(http.StatusBadRequest, errOpResolve.Error()).
+			errOpResolve = newInvalidRequestError(errOpResolve).
 				WithTraits(NewRequestTraits().WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method)).
 				WithTrace(operationStep(r, op), TraceStep{Kind: TraceRequest, Error: errOpResolve.Error()})
 		}
@@ -561,10 +561,12 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 func writeError(rw http.ResponseWriter, r *http.Request, err error, serviceName string) {
 	message := err.Error()
 	status := http.StatusInternalServerError
+	invalidRequest := false
 
 	var hErr *HttpError
 	if errors.As(err, &hErr) {
 		status = hErr.StatusCode
+		invalidRequest = hErr.invalidRequest
 		for k, values := range hErr.Header {
 			for _, v := range values {
 				rw.Header().Add(k, v)
@@ -573,10 +575,10 @@ func writeError(rw http.ResponseWriter, r *http.Request, err error, serviceName 
 	}
 
 	logMessage := fmt.Sprintf("HTTP request failed with status code %d: %s %s: %s", status, r.Method, r.URL.String(), err.Error())
-	if status == http.StatusInternalServerError {
-		log.Error(logMessage)
-	} else {
+	if invalidRequest {
 		log.Info(logMessage)
+	} else {
+		log.Error(logMessage)
 	}
 	if m, ok := monitor.HttpFromContext(r.Context()); ok {
 		endpointPath := r.Context().Value("endpointPath")

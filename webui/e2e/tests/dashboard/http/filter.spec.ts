@@ -101,7 +101,7 @@ test.describe('Visit HTTP dashboard', () => {
             await expect(rows).toHaveCount(12)
 
             await status.fill('200-400')
-            await expect(rows).toHaveCount(17)
+            await expect(rows).toHaveCount(16)
 
             await status.fill('2xx')
             await expect(rows).toHaveCount(16)

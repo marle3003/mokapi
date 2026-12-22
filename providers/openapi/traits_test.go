@@ -31,7 +31,7 @@ func TestHandler_ErrorEventsAreRequests(t *testing.T) {
 	}{
 		{name: "no endpoint found", method: http.MethodGet, url: "http://localhost/unknown", status: http.StatusNotFound},
 		{name: "method not allowed", method: http.MethodPost, url: "http://localhost/pets", status: http.StatusMethodNotAllowed},
-		{name: "invalid parameter", method: http.MethodGet, url: "http://localhost/pets?limit=foo", status: http.StatusBadRequest},
+		{name: "invalid parameter", method: http.MethodGet, url: "http://localhost/pets?limit=foo", status: http.StatusInternalServerError},
 	}
 
 	for _, tc := range testcases {

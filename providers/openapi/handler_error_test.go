@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -40,5 +42,30 @@ func TestWriteError(t *testing.T) {
 		writeError(httptest.NewRecorder(), r, errors.New("boom"), "api")
 
 		require.Equal(t, float64(1), m.RequestErrorCounter.Sum(metrics.NewQuery(metrics.ByLabel("service", "api"), metrics.ByLabel("endpoint", ""))))
+	})
+
+	// no t.Parallel(): the logrus hook is global
+	t.Run("an invalid request is logged at info", func(t *testing.T) {
+		hook := test.NewGlobal()
+
+		writeError(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil), newInvalidRequestErrorf("invalid %s", "request"), "api")
+
+		require.Equal(t, logrus.InfoLevel, hook.LastEntry().Level)
+	})
+
+	t.Run("an invalid request answers a server error", func(t *testing.T) {
+		rr := httptest.NewRecorder()
+
+		writeError(rr, httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil), newInvalidRequestErrorf("invalid %s", "request"), "api")
+
+		require.Equal(t, http.StatusInternalServerError, rr.Code)
+	})
+
+	t.Run("any other server error is logged at error", func(t *testing.T) {
+		hook := test.NewGlobal()
+
+		writeError(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil), errors.New("boom"), "api")
+
+		require.Equal(t, logrus.ErrorLevel, hook.LastEntry().Level)
 	})
 }

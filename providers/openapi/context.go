@@ -51,7 +51,7 @@ func negotiate(accept string, res *Response) (negotiation, error) {
 	ct, mt := negotiateContentType(accept, res)
 	switch {
 	case ct.IsEmpty():
-		return negotiation{contentType: media.Empty}, newHttpErrorf(http.StatusUnsupportedMediaType,
+		return negotiation{contentType: media.Empty}, newInvalidRequestErrorf(
 			"none of requests content type(s) are supported: %q", accept)
 	case !ct.IsPrecise():
 		return negotiation{contentType: media.GetRandom(ct.String()), mediaType: mt, reason: reasonWildcard}, nil

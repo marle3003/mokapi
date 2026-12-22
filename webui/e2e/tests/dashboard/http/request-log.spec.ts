@@ -570,7 +570,7 @@ test.describe('HTTP request log: detail panel', () => {
         const steps = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li')
         await expect(steps).toHaveCount(2)
         await expect(steps.nth(1)).toContainText('invalid: parameter dryRun: expected boolean, got "maybe"')
-        await expect(steps.nth(1)).toContainText('→ 400')
+        await expect(steps.nth(1)).toContainText('→ 500')
     })
 
     test('a request without a trace has no Trace tab', async ({ page }) => {
@@ -948,7 +948,7 @@ test.describe('HTTP request log: filter chips', () => {
         await page.keyboard.press('Escape')
 
         await expect(log.chips).toHaveText(['Status: 5xx'])
-        await expect(log.rows).toHaveCount(1)
+        await expect(log.rows).toHaveCount(2)
     })
 
     test('the x on a chip removes the filter', async ({ page }) => {

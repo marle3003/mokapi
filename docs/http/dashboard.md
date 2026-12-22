@@ -232,7 +232,7 @@ the status code the client got:
 
 ```
 1  Operation     GET /pet/{petId} · operationId getPetById
-2  Request       invalid: parameter petId: expected integer, got "abc"  → 400
+2  Request       invalid: parameter petId: expected integer, got "abc"  → 500
 ```
 
 Mokapi compares the response of a handler on a preview of the data. If `data` or `body` is larger

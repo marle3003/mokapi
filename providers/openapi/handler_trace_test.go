@@ -285,7 +285,7 @@ func TestHandler_Trace_Errors(t *testing.T) {
 				err := h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost/pets/abc", nil))
 
 				require.NotNil(t, err)
-				require.Equal(t, http.StatusBadRequest, err.StatusCode)
+				require.Equal(t, http.StatusInternalServerError, err.StatusCode)
 				require.Len(t, err.Trace, 2)
 				require.Equal(t, "getPetById", err.Trace[0].OperationId)
 				require.Equal(t, openapi.TraceRequest, err.Trace[1].Kind)
@@ -343,7 +343,7 @@ func TestHandler_Trace_Errors(t *testing.T) {
 
 				rr, trace := serveTraced(t, petConfig(jsonResponse), r, nil)
 
-				require.Equal(t, http.StatusUnsupportedMediaType, rr.Code)
+				require.Equal(t, http.StatusInternalServerError, rr.Code)
 				last := trace[len(trace)-1]
 				require.Equal(t, openapi.TraceContentType, last.Kind)
 				require.Equal(t, "text/csv", last.Accept)

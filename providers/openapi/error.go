@@ -17,17 +17,13 @@ type HttpError struct {
 	Trace []TraceStep
 
 	record func(err *HttpError)
+	// invalidRequest marks a request that does not match the specification. It is the client's
+	// fault, so it is logged at INFO although it answers 500.
+	invalidRequest bool
 }
 
 func (h *HttpError) Error() string {
 	return h.Message
-}
-
-func newHttpError(status int, message string) *HttpError {
-	return &HttpError{
-		StatusCode: status,
-		Message:    message,
-	}
 }
 
 func newHttpErrorf(status int, format string, args ...interface{}) *HttpError {
@@ -45,6 +41,18 @@ func newMethodNotAllowedErrorf(methods []string, format string, args ...interfac
 		},
 		Message: fmt.Sprintf(format, args...),
 	}
+}
+
+// newInvalidRequestError answers 500, not 400 or 415, so that Mokapi's own error never
+// collides with a 4xx response defined in the specification.
+func newInvalidRequestError(err error) *HttpError {
+	return newInvalidRequestErrorf("%s", err.Error())
+}
+
+func newInvalidRequestErrorf(format string, args ...interface{}) *HttpError {
+	e := newHttpErrorf(http.StatusInternalServerError, format, args...)
+	e.invalidRequest = true
+	return e
 }
 
 func (h *HttpError) WithTraits(t events.Traits) *HttpError {

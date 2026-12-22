@@ -6,6 +6,7 @@ import (
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -115,6 +116,32 @@ func (suite *PetStoreSuite) TestGetOrderById() {
 		try.HasStatusCode(http.StatusOK),
 		// properties like id or petId are optional
 		try.HasBody(`{"id":50660,"petId":89957,"quantity":53,"shipDate":"1981-01-14T21:14:21Z","complete":true}`))
+}
+
+func (suite *PetStoreSuite) TestInvalidRequestAnswersServerError() {
+	// the specification defines a 400 for GET /store/order/{orderId}, so Mokapi's own error must
+	// not use it. /pet/{petId} is avoided because TestJsHttpHandler counts its requests.
+	suite.T().Run("invalid path parameter", func(t *testing.T) {
+		try.GetRequest(t, suite.httpUrl+"/store/order/abc",
+			map[string]string{"Accept": "application/json"},
+			try.HasStatusCode(http.StatusInternalServerError),
+			try.BodyContains("orderId"))
+	})
+
+	suite.T().Run("unsupported Content-Type", func(t *testing.T) {
+		try.Request(t, http.MethodPost, suite.httpUrl+"/pet",
+			map[string]string{"Content-Type": "text/plain"},
+			strings.NewReader("hello"),
+			try.HasStatusCode(http.StatusInternalServerError),
+			try.BodyContains("Unsupported Content-Type: text/plain"))
+	})
+
+	suite.T().Run("unsupported Accept", func(t *testing.T) {
+		try.GetRequest(t, suite.httpUrl+"/store/order/1",
+			map[string]string{"Accept": "text/csv"},
+			try.HasStatusCode(http.StatusInternalServerError),
+			try.BodyContains("none of requests content type(s) are supported"))
+	})
 }
 
 func (suite *PetStoreSuite) TestTls() {
