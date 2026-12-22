@@ -435,6 +435,12 @@ function createDashboardRoute(mode: 'live' | 'demo'): RouteRecordRaw {
         ]
       },
       {
+        path: 'timeline',
+        name: getRouteName('timeline'),
+        component: dashboardView,
+        meta: { title: 'Dashboard - Timeline' }
+      },
+      {
         path: 'configs',
         name: getRouteName('configs'),
         component: dashboardView,

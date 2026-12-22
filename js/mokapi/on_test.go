@@ -10,6 +10,7 @@ import (
 	"mokapi/js/eventloop"
 	"mokapi/js/mokapi"
 	"mokapi/js/require"
+	"mokapi/js/util"
 	"mokapi/smtp"
 	"testing"
 	"time"
@@ -41,6 +42,33 @@ func TestModule_On(t *testing.T) {
 				r.Equal(t, false, b)
 				v, _ := evalOnLoop(loop, "result")
 				r.Equal(t, int64(1), v)
+			},
+		},
+		{
+			name: "handler runs with the id of the event as cause",
+			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
+				var handler common.EventHandlerFunc
+				host.OnHttpFunc = func(filter common.HttpFilter, do common.EventHandlerFunc, args common.EventArgs) {
+					handler = do
+				}
+				causes := make(chan string, 2)
+				_, err := loop.RunSync(func(vm *goja.Runtime) (goja.Value, error) {
+					_ = vm.Set("report", func() { causes <- util.CurrentCause(vm) })
+					return vm.RunString(`
+						const m = require('mokapi')
+						m.on('http', () => {
+							report()
+							setTimeout(report, 10)
+						})
+					`)
+				})
+				r.NoError(t, err)
+
+				_, err = handler(&common.EventContext{EventId: "event-1"})
+
+				r.NoError(t, err)
+				r.Equal(t, "event-1", <-causes)
+				r.Equal(t, "event-1", <-causes, "a timer started by the handler keeps the cause")
 			},
 		},
 		{
@@ -514,7 +542,7 @@ m.on('http', (req, res) => {
 				res := &common.HttpEventResponse{
 					Headers: map[string]any{"Content-Type": "application/json"},
 				}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				ct := res.Headers["Content-Type"].(*string)
 				r.Equal(t, "text/plain", *ct)
 				return actions
@@ -539,7 +567,7 @@ m.on('http', (req, res) => {
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				r.Equal(t, map[string]interface{}{"foo": "bar"}, mokapi.Export(res.Data))
 				return actions
 			},
@@ -562,7 +590,7 @@ m.on('http', (req, res) => {
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				r.Equal(t, 201, res.StatusCode)
 				return actions
 			},
@@ -584,7 +612,7 @@ m.on('http', (req, res) => {
 })
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				r.NoError(t, err)
@@ -606,7 +634,7 @@ m.on('http', (req, res) => {
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				r.Equal(t, "hello world", res.Body)
 				return actions
 			},
@@ -628,7 +656,7 @@ m.on('http', (req, res) => {
 })
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				r.NoError(t, err)
@@ -651,7 +679,7 @@ m.on('http', (req, res) => {
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				r.Equal(t, &[]any{int64(1), int64(2), int64(3)}, res.Data)
 				return actions
 			},
@@ -674,7 +702,7 @@ m.on('http', (req, res) => {
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				r.Nil(t, actions[0].Error)
 				r.Equal(t, map[string]any{"foo": "yuh"}, mokapi.Export(res.Data))
 				return actions
@@ -697,7 +725,7 @@ m.on('http', (req, res) => {
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Data: map[string]any{"foo": "bar"}}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				r.Nil(t, actions[0].Error)
 				r.Equal(t, map[string]any{"foo": "yuh"}, mokapi.Export(res.Data))
 				return actions
@@ -720,7 +748,7 @@ m.on('http', (req, res) => {
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Data: map[string]any{"foo": "bar"}}
-				return evt.EmitHttp(&common.HttpEventRequest{}, res)
+				return evt.EmitHttp("", &common.HttpEventRequest{}, res)
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				r.NoError(t, err)
@@ -745,7 +773,7 @@ m.on('http', (req, res) => {
 				res.Rebuild = func(statusCode int, contentType string) {
 					res.Data = map[string]any{"foo": "yuh"}
 				}
-				return evt.EmitHttp(&common.HttpEventRequest{}, res)
+				return evt.EmitHttp("", &common.HttpEventRequest{}, res)
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				r.NoError(t, err)
@@ -770,7 +798,7 @@ m.on('http', (req, res) => {
 				res.Rebuild = func(statusCode int, contentType string) {
 					res.Data = map[string]any{"statusCode": statusCode, "contentType": contentType}
 				}
-				return evt.EmitHttp(&common.HttpEventRequest{}, res)
+				return evt.EmitHttp("", &common.HttpEventRequest{}, res)
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				r.NoError(t, err)
@@ -793,7 +821,7 @@ m.on('http', (req, res) => {
 			run: func(evt common.HttpEventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Data: map[string]any{"foo": "bar"}}
 				res.Rebuild = func(statusCode int, contentType string) {}
-				return evt.EmitHttp(&common.HttpEventRequest{}, res)
+				return evt.EmitHttp("", &common.HttpEventRequest{}, res)
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				r.NoError(t, err)
@@ -813,7 +841,7 @@ m.on('http', (req, res) => {
 			run: func(evt common.HttpEventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Data: map[string]any{"foo": "bar"}}
 				res.Rebuild = func(statusCode int, contentType string) {}
-				return evt.EmitHttp(&common.HttpEventRequest{}, res)
+				return evt.EmitHttp("", &common.HttpEventRequest{}, res)
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				r.NoError(t, err)

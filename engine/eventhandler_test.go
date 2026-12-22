@@ -32,7 +32,7 @@ export default () => {
 }
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				require.NoError(t, err)
@@ -50,7 +50,7 @@ export default () => {
 }
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				require.NoError(t, err)
@@ -70,7 +70,7 @@ export default () => {
 }
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				require.NoError(t, err)
@@ -90,7 +90,7 @@ export default () => {
 }
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				require.NoError(t, err)
@@ -111,7 +111,7 @@ export default () => {
 `,
 			logger: &enginetest.Logger{IsLevelEnabledFunc: func(level string) bool { return false }},
 			run: func(evt common.HttpEventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				require.NoError(t, err)
@@ -128,7 +128,7 @@ export default () => {
 }
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				require.NoError(t, err)
@@ -150,7 +150,7 @@ export default () => {
 }
 `,
 			run: func(evt common.HttpEventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{Method: http.MethodPost}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{Method: http.MethodPost}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, err error) {
 				require.NoError(t, err)

@@ -18,6 +18,7 @@ import (
 	opSchema "mokapi/providers/openapi/schema"
 	opSchematest "mokapi/providers/openapi/schema/schematest"
 	"mokapi/runtime"
+	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
 	"mokapi/runtime/metrics"
 	"mokapi/runtime/monitor"
@@ -1449,4 +1450,82 @@ channels:
 	require.Len(t, b.Records, 1)
 	require.Equal(t, "reading", kafka.BytesToString(b.Records[0].Key))
 	require.Equal(t, `{"a":1}`, kafka.BytesToString(b.Records[0].Value))
+}
+
+// TestKafkaClient_Produce_ChainOfEvents verifies that a record is caused by the event of the
+// script that produced it, and that a handler's own produce points to the record it handles.
+func TestKafkaClient_Produce_ChainOfEvents(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	e := enginetest.NewEngine(engine.WithKafkaClient(engine.NewKafkaClient(app)))
+	cfg := asyncapi3test.NewConfig(
+		asyncapi3test.WithInfo("foo", "", ""),
+		asyncapi3test.WithChannel("a", asyncapi3test.WithMessage("msg", asyncapi3test.WithPayload(schematest.New("string")))),
+		asyncapi3test.WithChannel("b", asyncapi3test.WithMessage("msg", asyncapi3test.WithPayload(schematest.New("string")))),
+	)
+	_, err := app.Kafka.Add(getConfig(cfg), e)
+	require.NoError(t, err)
+	require.NoError(t, e.AddScript(newScript("test.js", `
+		import { on } from 'mokapi'
+		import { produce } from 'mokapi/kafka'
+		export default function() {
+			on('kafka', (record) => {
+				if (record.topic === 'a') {
+					produce({ topic: 'b', messages: [{ data: 'reply' }] })
+				}
+			})
+		}
+	`)))
+
+	_, err = engine.NewKafkaClient(app).Produce(&common.KafkaProduceArgs{
+		Topic:    "a",
+		CausedBy: "request-1",
+		Messages: []common.KafkaMessage{{Data: common.Optional[any]{Value: "hello", IsSet: true}}},
+	})
+	require.NoError(t, err)
+
+	byTopic := map[string]events.Event{}
+	for _, evt := range app.Events.GetEvents(events.NewTraits().WithNamespace("kafka")) {
+		byTopic[evt.Traits.Get("topic")] = evt
+	}
+	require.Equal(t, "request-1", byTopic["a"].CausedBy)
+	require.NotEmpty(t, byTopic["a"].Id)
+	require.Equal(t, byTopic["a"].Id, byTopic["b"].CausedBy)
+	require.False(t, byTopic["b"].Time.Before(byTopic["a"].Time))
+}
+
+// TestKafkaClient_Produce_InHttpHandler verifies that a record produced inside on('http') is
+// caused by the HTTP event, also when the script produces it later from a timer.
+func TestKafkaClient_Produce_InHttpHandler(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	e := enginetest.NewEngine(engine.WithKafkaClient(engine.NewKafkaClient(app)))
+	cfg := asyncapi3test.NewConfig(
+		asyncapi3test.WithInfo("foo", "", ""),
+		asyncapi3test.WithChannel("now", asyncapi3test.WithMessage("msg", asyncapi3test.WithPayload(schematest.New("string")))),
+		asyncapi3test.WithChannel("later", asyncapi3test.WithMessage("msg", asyncapi3test.WithPayload(schematest.New("string")))),
+	)
+	_, err := app.Kafka.Add(getConfig(cfg), e)
+	require.NoError(t, err)
+	require.NoError(t, e.AddScript(newScript("test.js", `
+		import { on } from 'mokapi'
+		import { produce } from 'mokapi/kafka'
+		export default function() {
+			on('http', () => {
+				produce({ topic: 'now', messages: [{ data: 'a' }] })
+				setTimeout(() => produce({ topic: 'later', messages: [{ data: 'b' }] }), 20)
+			})
+		}
+	`)))
+
+	e.EmitHttp("http-1", &common.HttpEventRequest{}, &common.HttpEventResponse{})
+
+	require.Eventually(t, func() bool {
+		return len(app.Events.GetEvents(events.NewTraits().WithNamespace("kafka"))) == 2
+	}, 2*time.Second, 10*time.Millisecond)
+	for _, evt := range app.Events.GetEvents(events.NewTraits().WithNamespace("kafka")) {
+		require.Equal(t, "http-1", evt.CausedBy, "topic %v", evt.Traits.Get("topic"))
+	}
 }

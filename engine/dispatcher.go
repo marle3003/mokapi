@@ -46,6 +46,8 @@ func (d *dispatcher[F]) Has(key string) bool {
 }
 
 type emitOptions[F any] struct {
+	// eventId is the id of the event the handlers run for, "" if it has none
+	eventId    string
 	shouldEmit func(F) bool
 	stop       func() bool
 	// observer is told about every handler that is called, nil for protocols that don't trace
@@ -73,7 +75,7 @@ func (d *dispatcher[F]) emit(opts emitOptions[F], params ...any) []*common.Actio
 		if opts.observer != nil {
 			opts.observer.BeforeHandler()
 		}
-		a, duration := runEventHandler(h.Execute, h.Args, params...)
+		a, duration := runEventHandler(h.Execute, h.Args, opts.eventId, params...)
 		if a != nil {
 			result = append(result, a)
 		}
@@ -96,7 +98,7 @@ func (d *dispatcher[F]) emit(opts emitOptions[F], params ...any) []*common.Actio
 
 // runEventHandler returns the action of the handler, nil if the handler is not recorded, and how
 // long it ran.
-func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, params ...any) (*common.Action, time.Duration) {
+func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, eventId string, params ...any) (*common.Action, time.Duration) {
 	action := &common.Action{
 		Tags: args.Tags,
 	}
@@ -106,6 +108,7 @@ func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, params ..
 	ctx := &common.EventContext{
 		EventLogger: action.AppendLog,
 		Args:        params,
+		EventId:     eventId,
 	}
 
 	if b, err := f(ctx); err != nil {

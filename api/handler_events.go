@@ -24,6 +24,8 @@ type EventInfo struct {
 	Traits events.Traits `json:"traits"`
 	Time   time.Time     `json:"time"`
 	Data   any           `json:"data,omitempty"`
+	// CausedBy is the id of the event that started this one, empty for a root event
+	CausedBy string `json:"causedBy,omitempty"`
 }
 
 type EventPage struct {
@@ -440,9 +442,10 @@ func splitQueryValues(values []string) []string {
 
 func eventInfo(e events.Event) EventInfo {
 	return EventInfo{
-		Id:     e.Id,
-		Traits: e.Traits,
-		Time:   e.Time,
-		Data:   e.Data,
+		Id:       e.Id,
+		Traits:   e.Traits,
+		Time:     e.Time,
+		Data:     e.Data,
+		CausedBy: e.CausedBy,
 	}
 }

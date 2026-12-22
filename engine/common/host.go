@@ -22,29 +22,29 @@ type EventEmitter interface {
 type HttpEventEmitter interface {
 	// EmitHttp calls the matching handlers. Observers are told about every handler that is
 	// called, also those that are not part of the returned actions.
-	EmitHttp(request *HttpEventRequest, response *HttpEventResponse, observers ...HandlerObserver) []*Action
+	EmitHttp(eventId string, request *HttpEventRequest, response *HttpEventResponse, observers ...HandlerObserver) []*Action
 }
 
 type KafkaEventEmitter interface {
-	EmitKafka(record *KafkaEventRecord) []*Action
+	EmitKafka(eventId string, record *KafkaEventRecord) []*Action
 }
 
 type MqttEventEmitter interface {
-	EmitMqtt(message *MqttMessageEvent) []*Action
+	EmitMqtt(eventId string, message *MqttMessageEvent) []*Action
 }
 
 type WebsocketEventEmitter interface {
-	EmitWebsocketConnect(event *WebsocketConnectEvent) []*Action
-	EmitWebsocketMessage(event *WebsocketMessageEvent) []*Action
-	EmitWebsocketClose(event *WebsocketCloseEvent) []*Action
+	EmitWebsocketConnect(eventId string, event *WebsocketConnectEvent) []*Action
+	EmitWebsocketMessage(eventId string, event *WebsocketMessageEvent) []*Action
+	EmitWebsocketClose(eventId string, event *WebsocketCloseEvent) []*Action
 }
 
 type MailEventEmitter interface {
-	EmitSmtp(event *MailEvent) []*Action
+	EmitSmtp(eventId string, event *MailEvent) []*Action
 }
 
 type LdapEventEmitter interface {
-	EmitLdap(event *LdapEvent) []*Action
+	EmitLdap(eventId string, event *LdapEvent) []*Action
 }
 
 // HandlerObserver is told about each event handler a dispatcher calls, in call order.
@@ -87,8 +87,10 @@ type Host interface {
 	Logger
 	SetEventLogger(func(level, message string))
 
-	Every(every string, do func(), opt JobOptions) (int, error)
-	Cron(expr string, do func(), opt JobOptions) (int, error)
+	// Every and Cron call do on each run with the id of the event of that run. What the run
+	// starts points back to it.
+	Every(every string, do func(cause string), opt JobOptions) (int, error)
+	Cron(expr string, do func(cause string), opt JobOptions) (int, error)
 	Cancel(jobId int) error
 
 	OpenFile(file string, hint string) (*dynamic.Config, error)
@@ -100,7 +102,8 @@ type Host interface {
 	OnMail(filter MailFilter, do EventHandlerFunc, args EventArgs)
 	OnLdap(filter LdapFilter, do EventHandlerFunc, args EventArgs)
 
-	Webhook(name string, url string, args WebhookArgs, opts HttpClientOptions) (*WebhookResponse, error)
+	// Webhook sends the webhook request. causedBy is the id of the event whose script sends it.
+	Webhook(name string, url string, args WebhookArgs, opts HttpClientOptions, causedBy string) (*WebhookResponse, error)
 
 	KafkaClient() KafkaClient
 	MqttClient() MqttClient
@@ -142,6 +145,8 @@ type KafkaProduceArgs struct {
 	Retry                  RetryArgs
 	ClientId               string
 	ScriptFile             string
+	// CausedBy is the id of the event whose script produces the messages
+	CausedBy string
 }
 
 type KafkaMessage struct {
@@ -188,6 +193,9 @@ type HttpClientOptions struct {
 	MaxRedirects int
 	Timeout      time.Duration
 	Insecure     bool
+	// CausedBy is the id of the event whose script sends the requests of the client. The host
+	// logs them as effects of that event.
+	CausedBy string
 }
 
 type MqttClient interface {
@@ -215,6 +223,8 @@ type MqttPublishArgs struct {
 	Retry           RetryArgs
 	ClientId        string
 	ScriptFile      string
+	// CausedBy is the id of the event whose script publishes the message
+	CausedBy string
 }
 
 type MqttPublishResult struct {
@@ -377,6 +387,9 @@ type EventHandlerFunc func(ctx *EventContext) (bool, error)
 type EventContext struct {
 	EventLogger func(level, message string)
 	Args        []any
+	// EventId is the id of the event the handler runs for, "" if the event has no id. What the
+	// handler starts points back to it.
+	EventId string
 }
 
 type WebhookArgs struct {

@@ -153,13 +153,13 @@ func deletePartitions(partitions []*Partition) {
 	}
 }
 
-func (t *Topic) log(r *KafkaMessageLog, traits events.Traits) {
+func (t *Topic) log(origin events.Origin, r *KafkaMessageLog, traits events.Traits) {
 	topicName := t.Config().ResolveAddress()
 	traits.With("topic", topicName)
 	if t.Name != topicName {
 		traits.With("instance", t.Name)
 	}
-	t.logger(r, traits)
+	t.logger(origin, r, traits)
 }
 
 func (t *Topic) Store() *Store {

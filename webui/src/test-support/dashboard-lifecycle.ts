@@ -45,3 +45,7 @@ export function loadWebsocketDashboard() {
 export function loadHttpDashboard() {
   return loadDashboard(() => import('./http-dashboard-api'))
 }
+
+export function loadTimelineDashboard() {
+  return loadDashboard(() => import('./timeline-dashboard-api'))
+}

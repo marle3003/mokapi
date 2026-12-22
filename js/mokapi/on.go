@@ -70,7 +70,7 @@ func getHandler(do goja.Value, args onArgs, vm *goja.Runtime, loop *eventloop.Ev
 				return nil, err
 			}
 			return v, nil
-		}, &eventloop.JobContext{EventLogger: ctx.EventLogger})
+		}, &eventloop.JobContext{EventLogger: ctx.EventLogger, Cause: ctx.EventId})
 
 		if err != nil {
 			return false, err

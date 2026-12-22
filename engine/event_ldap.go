@@ -17,8 +17,9 @@ func (sh *scriptHost) OnLdap(filter common.LdapFilter, do common.EventHandlerFun
 
 // EmitLdap runs the handlers registered for the operation of the event, the LDAP API and a DN
 // that contains the DN of the event. Handlers change event.Response in place.
-func (e *LdapEventDispatcher) EmitLdap(event *common.LdapEvent) []*common.Action {
+func (e *LdapEventDispatcher) EmitLdap(eventId string, event *common.LdapEvent) []*common.Action {
 	return e.emit(emitOptions[common.LdapFilter]{
+		eventId: eventId,
 		shouldEmit: func(f common.LdapFilter) bool {
 			return f.Operation == event.Operation &&
 				matchesIfPresent(f.Api, event.Api) &&

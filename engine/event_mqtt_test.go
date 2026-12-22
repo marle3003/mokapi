@@ -38,7 +38,7 @@ func TestEvent_MQTT(t *testing.T) {
 					},
 				})
 
-				d.EmitMqtt(&common.MqttMessageEvent{
+				d.EmitMqtt("", &common.MqttMessageEvent{
 					Api: "foo",
 				})
 
@@ -70,7 +70,7 @@ func TestEvent_MQTT(t *testing.T) {
 					},
 				})
 
-				d.EmitMqtt(&common.MqttMessageEvent{
+				d.EmitMqtt("", &common.MqttMessageEvent{
 					Topic: "foo",
 				})
 
@@ -93,7 +93,7 @@ func TestEvent_MQTT(t *testing.T) {
 				})
 
 				evt := &common.MqttMessageEvent{QoS: 1, ResponseTopic: "reply/1"}
-				d.EmitMqtt(evt)
+				d.EmitMqtt("", evt)
 
 				require.Equal(t, "reply/2", evt.ResponseTopic)
 			},

@@ -171,3 +171,63 @@ func (suite *KafkaScriptingSuite) TestInvalidValueIsStoredUnvalidated() {
 	require.Equal(suite.T(), kafka.InvalidRecord, code)
 	require.Equal(suite.T(), offset, suite.partition("orders").Offset())
 }
+
+// kafkaEventOfOrder waits for the Kafka event of the order with the id.
+func (suite *KafkaScriptingSuite) kafkaEventOfOrder(topic, id string) timelineEvent {
+	t := suite.T()
+	var found timelineEvent
+	try.WaitFor(t, func() bool {
+		for _, e := range fetchEvents(t, suite.cfg.Api.Port, map[string]string{"namespace": "kafka", "topic": topic}) {
+			if m, ok := e.Data["message"].(map[string]any); ok && strings.Contains(fmt.Sprint(m["value"]), `"id":`+id+`,`) {
+				found = e
+				return true
+			}
+		}
+		return false
+	})
+	return found
+}
+
+// httpEventOfPath waits for the event of the request to path.
+func (suite *KafkaScriptingSuite) httpEventOfPath(path string) timelineEvent {
+	t := suite.T()
+	var found timelineEvent
+	try.WaitFor(t, func() bool {
+		items := fetchEvents(t, suite.cfg.Api.Port, map[string]string{"namespace": "http", "path": path})
+		if len(items) == 0 {
+			return false
+		}
+		found = items[0]
+		return true
+	})
+	return found
+}
+
+// TestEffectsOfAnHttpHandlerPointToTheRequest verifies that a record produced by an HTTP handler
+// is caused by the request, also when the script produces it later from a timer. The dashboard
+// timeline shows the effect below its cause.
+func (suite *KafkaScriptingSuite) TestEffectsOfAnHttpHandlerPointToTheRequest() {
+	cases := []struct {
+		name, path, key string
+	}{
+		{"direct", "/orders", "7"},
+		{"after a timer", "/orders/later", "8"},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			t := suite.T()
+			try.Request(t, http.MethodPost, suite.baseUrl()+tc.path,
+				map[string]string{"Content-Type": "application/json"},
+				strings.NewReader(fmt.Sprintf(`{"id": %s, "product": "mouse"}`, tc.key)),
+				try.HasStatusCode(http.StatusNoContent))
+
+			// the order topic is shared, the order id tells the record apart
+			request := suite.httpEventOfPath(tc.path)
+			effect := suite.kafkaEventOfOrder("orders", tc.key)
+
+			require.Equal(t, request.Id, effect.CausedBy)
+			require.Empty(t, request.CausedBy)
+			require.True(t, effect.Time.After(request.Time), "effect %v should be after request %v", effect.Time, request.Time)
+		})
+	}
+}

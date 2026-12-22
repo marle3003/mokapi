@@ -1,5 +1,6 @@
 import { app, delay, on } from 'mokapi';
 import { fake } from 'mokapi/faker'
+import { produce } from 'mokapi/kafka'
 
 export default function() {
     // a separate async handler: the synchronous on('http') handler below can't await delay()
@@ -63,6 +64,7 @@ export default function() {
             case '/store/order': {
                 orders.set(request.body.id, request.body);
                 response.data = request.body;
+                announceOrder(request.body);
                 break;
             }
             case '/store/order/{orderId}': {
@@ -123,3 +125,42 @@ const orders = new Map([
         status: 'delivered'
     }]
 ])
+// The order shows up in the Timeline as a chain: the Kafka message right away, the shipment label
+// two seconds later. The timer keeps the cause of the request.
+function announceOrder(order: { id: number, petId: number, quantity: number }) {
+    const orderId = 'c9bf9e57-1685-4c89-bafb-ff5af830be8a'
+    produce({
+        topic: 'order-topic',
+        messages: [{
+            key: orderId,
+            data: {
+                orderId,
+                productId: `PET-${order.petId}`,
+                productName: 'Pet from the Petstore',
+                quantity: order.quantity,
+                customerEmail: 'customer@example.com',
+                status: 'CREATED'
+            }
+        }]
+    })
+
+    setTimeout(() => {
+        const shipmentId = '8f14e45f-ceea-467f-a8f2-3c6e5b1d2a90'
+        // a regional topic exists once a message was produced to it (drive-kafka.ts does that first)
+        produce({
+            topic: 'shipments.eu.updates',
+            messages: [{
+                key: orderId,
+                data: {
+                    shipmentId,
+                    orderId,
+                    region: 'eu',
+                    carrier: 'DHL',
+                    status: 'LABEL_CREATED',
+                    location: 'Frankfurt Hub',
+                    timestamp: new Date().toISOString()
+                }
+            }]
+        })
+    }, 2000)
+}

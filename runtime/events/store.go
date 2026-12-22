@@ -10,7 +10,14 @@ type store struct {
 	traits Traits
 	// stream marks a store of stream messages, see StoreManager.SetStreamStore
 	stream bool
-	m      sync.RWMutex
+	// unindexed marks a store whose events stay out of the search index, see StoreManager.SetUnindexedStore
+	unindexed bool
+	m         sync.RWMutex
+}
+
+// indexed reports whether the events of the store are added to the search index.
+func (s *store) indexed() bool {
+	return !s.stream && !s.unindexed
 }
 
 func (s *store) Push(e Event) *Event {

@@ -176,7 +176,7 @@ export default async function () {
 
 // event data differs per type (message, request), handlers read the fields of the type they filter for
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const events: { id: string, traits: Record<string, string>, time: string, data: any }[] = [
+export const events: { id: string, traits: Record<string, string>, time: string, causedBy?: string, data: any }[] = [
   {
     id: '9f8bd24d-1480-4d2d-a1b4-f022aeddeaf8',
     traits: {
@@ -345,9 +345,9 @@ export const events: { id: string, traits: Record<string, string>, time: string,
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a02', time: '2026-02-15T08:01:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-1', temp: 18 },
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a03', time: '2026-02-15T08:02:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/123/data', clientId: 'mqtt-client-1', temp: 34 },
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a04', time: '2026-02-15T08:03:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-1', temperature: 22.0, withActions: true },
-    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a05', time: '2026-02-15T08:04:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-2', temp: 19 },
-    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a06', time: '2026-02-15T08:05:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mokapi-script', temperature: 23.5, script: 'examples/mqtt-sensor.js' },
-    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a07', time: '2026-02-15T08:06:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/123/data', clientId: 'mqtt-client-2', temp: 35 },
+    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a05', time: '2026-02-15T08:04:00.000000+01:00', causedBy: '00000000-0000-4000-8000-00000000dead', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-2', temp: 19 },
+    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a06', time: '2025-05-01T09:00:00.001000+00:00', causedBy: '7001', topic: 'home/livingroom/temperature', clientId: 'mokapi-script', temperature: 23.5, script: 'examples/mqtt-sensor.js' },
+    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a07', time: '2025-05-01T09:00:00.002000+00:00', causedBy: '7001', topic: 'sensors/{sensorId}/data', instance: 'sensors/123/data', clientId: 'mqtt-client-2', temp: 35 },
     {
       id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a08', time: '2026-02-15T08:07:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-1', temperature: 24.0, qos: 1,
       properties: {
@@ -358,8 +358,8 @@ export const events: { id: string, traits: Record<string, string>, time: string,
         messageExpiryInterval: 60,
       },
     },
-    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a09', time: '2026-02-15T08:08:00.000000+01:00', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-1', temp: 20 },
-    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a0a', time: '2026-02-15T08:09:00.000000+01:00', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-2', temperature: 24.5 },
+    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a09', time: '2023-02-14T10:11:00.014000+01:00', causedBy: 'cff487df-1fe0-4e1b-b0f6-e599bc61283c', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-1', temp: 20 },
+    { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a0a', time: '2023-02-14T10:11:02.000000+01:00', causedBy: 'dd000011-0000-4000-8000-000000000011', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-2', temperature: 24.5 },
   ]),
 ];
 
@@ -388,6 +388,8 @@ interface MqttMessageSeed {
   properties?: MqttMessageProperties
   withActions?: boolean
   script?: string
+  // id of the event that caused the message, see the Timeline
+  causedBy?: string
 }
 
 // Message events of the Temperature Sensor API with fixed ids and times, appended after the
@@ -397,6 +399,7 @@ function mqttMessageEvents(seeds: MqttMessageSeed[]) {
     const isTemplate = seed.instance !== undefined
     return {
       id: seed.id,
+      ...(seed.causedBy ? { causedBy: seed.causedBy } : {}),
       traits: {
         namespace: 'mqtt',
         name: 'MQTT Temperature Sensor API',

@@ -1,20 +1,11 @@
 import { collectDashboard } from './collect-dashboard.ts';
-import { driveHttp } from './drive-http.ts';
-import { driveKafka, closeKafka } from './drive-kafka.ts';
-import { driveMqtt } from './drive-mqtt.ts';
-import { driveWebsocket } from './drive-websocket.ts'
-import { driveMail } from './drive-mail.ts';
-import { driveLdap } from './drive-ldap.ts';
+import { driveAll } from './drive-all.ts';
+import { closeKafka } from './drive-kafka.ts';
 import { collectBruno } from './bruno.ts';
 
 async function main() {
     try {
-        await driveHttp();
-        await driveKafka();
-        await driveMqtt();
-        await driveWebsocket();
-        await driveMail();
-        await driveLdap();
+        await driveAll();
 
         await collectDashboard();
         await collectBruno();

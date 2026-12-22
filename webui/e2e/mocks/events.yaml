@@ -94,6 +94,9 @@ components:
             type: string
         time:
           type: string
+        causedBy:
+          type: string
+          description: Id of the event that caused this one, missing for an event without a cause
         data:
           anyOf:
             - $ref: 'kafka.yml#/components/schemas/KafkaEvent'

@@ -21,7 +21,7 @@ func (m *Module) Webhook(name, url string, args goja.Value) *common.WebhookRespo
 		panic(m.vm.ToValue(err.Error()))
 	}
 
-	res, err := m.host.Webhook(name, url, webhookArgs, opts)
+	res, err := m.host.Webhook(name, url, webhookArgs, opts, util.CurrentCause(m.vm))
 	if err != nil {
 		panic(err)
 	}

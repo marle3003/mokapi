@@ -604,7 +604,7 @@ const actions = [
 
 // event data differs per type (message, request), handlers read the fields of the type they filter for
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const events: { id: string, traits: Record<string, string>, time: string, data: any }[] = [
+export const events: { id: string, traits: Record<string, string>, time: string, causedBy?: string, data: any }[] = [
     {
         id: '5d549ffe-97cd-477d-8db6-27ed4963c08d',
         traits: {
@@ -698,7 +698,9 @@ export const events: { id: string, traits: Record<string, string>, time: string,
             type: 'message',
             topic: 'mokapi.shop.avro'
         },
-        time: '2025-02-13T09:49:25.482366+01:00',
+        // an effect of the books request dd000011 (see the Timeline), 4 ms after it
+        causedBy: 'dd000011-0000-4000-8000-000000000011',
+        time: '2023-02-14T10:11:00.004000+01:00',
         data: {
             topic: 'mokapi.shop.avro',
             offset: 1,

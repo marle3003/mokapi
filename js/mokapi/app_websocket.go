@@ -181,6 +181,7 @@ func prepareWebsocketSend(vm *goja.Runtime, filter common.WebsocketFilter, vMsg 
 		MessageId:   args.MessageId,
 		Message:     message,
 		ScriptFile:  util.GetScriptFile(vm).Info.Key(),
+		CausedBy:    util.CurrentCause(vm),
 		Retry:       args.Retry,
 	}, args.result
 }

@@ -76,13 +76,13 @@ type SearchResult struct {
 	Attributes map[string][]string `json:"attributes"`
 }
 
-func NewSearchLogEvent(r *ldap.SearchRequest, eh events.Handler, traits events.Traits) *SearchLog {
+func NewSearchLogEvent(origin events.Origin, r *ldap.SearchRequest, eh events.Handler, traits events.Traits) *SearchLog {
 	event := &SearchLog{
 		Request:  fromRequest(r),
 		Response: &SearchResponse{},
 		eh:       eh,
 	}
-	_ = eh.Push(event, traits.WithNamespace("ldap").With("operation", "search"))
+	_, _ = eh.PushFrom(origin, event, traits.WithNamespace("ldap").With("operation", "search"))
 	return event
 }
 
@@ -146,7 +146,7 @@ type Response struct {
 	Message   string `json:"message"`
 }
 
-func NewBindLogEvent(req *ldap.BindRequest, res *ldap.BindResponse, eh events.Handler, traits events.Traits) *BindLog {
+func NewBindLogEvent(origin events.Origin, req *ldap.BindRequest, res *ldap.BindResponse, eh events.Handler, traits events.Traits) *BindLog {
 	l := &BindLog{
 		Request: &BindRequest{
 			Operation: "Bind",
@@ -160,17 +160,17 @@ func NewBindLogEvent(req *ldap.BindRequest, res *ldap.BindResponse, eh events.Ha
 			Message: res.Message,
 		},
 	}
-	_ = eh.Push(l, traits.WithNamespace("ldap").With("operation", "bind"))
+	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "bind"))
 	return l
 }
 
-func NewUnbindEvent(eh events.Handler, traits events.Traits) *UnbindLog {
+func NewUnbindEvent(origin events.Origin, eh events.Handler, traits events.Traits) *UnbindLog {
 	l := &UnbindLog{Request: &UnbindRequest{Operation: "Unbind"}}
-	_ = eh.Push(l, traits.WithNamespace("ldap").With("operation", "unbind"))
+	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "unbind"))
 	return l
 }
 
-func NewAddLogEvent(req *ldap.AddRequest, res *ldap.AddResponse, eh events.Handler, traits events.Traits) *AddLog {
+func NewAddLogEvent(origin events.Origin, req *ldap.AddRequest, res *ldap.AddResponse, eh events.Handler, traits events.Traits) *AddLog {
 	var attr []Attribute
 	for _, v := range req.Attributes {
 		attr = append(attr, Attribute{
@@ -191,7 +191,7 @@ func NewAddLogEvent(req *ldap.AddRequest, res *ldap.AddResponse, eh events.Handl
 			Message:   res.Message,
 		},
 	}
-	_ = eh.Push(l, traits.WithNamespace("ldap").With("operation", "add"))
+	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "add"))
 
 	return l
 }
@@ -213,7 +213,7 @@ type Modify struct {
 	Attribute    *Attribute `json:"attribute"`
 }
 
-func NewModifyLogEvent(req *ldap.ModifyRequest, res *ldap.ModifyResponse, eh events.Handler, traits events.Traits) *ModifyLog {
+func NewModifyLogEvent(origin events.Origin, req *ldap.ModifyRequest, res *ldap.ModifyResponse, eh events.Handler, traits events.Traits) *ModifyLog {
 	var items []Modify
 	for _, v := range req.Items {
 		items = append(items, Modify{
@@ -237,7 +237,7 @@ func NewModifyLogEvent(req *ldap.ModifyRequest, res *ldap.ModifyResponse, eh eve
 			Message:   res.Message,
 		},
 	}
-	_ = eh.Push(l, traits.WithNamespace("ldap").With("operation", "modify"))
+	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "modify"))
 
 	return l
 }
@@ -253,7 +253,7 @@ type DeleteRequest struct {
 	Dn        string `json:"dn"`
 }
 
-func NewDeleteLogEvent(req *ldap.DeleteRequest, res *ldap.DeleteResponse, eh events.Handler, traits events.Traits) *DeleteLog {
+func NewDeleteLogEvent(origin events.Origin, req *ldap.DeleteRequest, res *ldap.DeleteResponse, eh events.Handler, traits events.Traits) *DeleteLog {
 	l := &DeleteLog{
 		Request: &DeleteRequest{
 			Operation: "Delete",
@@ -265,7 +265,7 @@ func NewDeleteLogEvent(req *ldap.DeleteRequest, res *ldap.DeleteResponse, eh eve
 			Message:   res.Message,
 		},
 	}
-	_ = eh.Push(l, traits.WithNamespace("ldap").With("operation", "delete"))
+	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "delete"))
 
 	return l
 }
@@ -284,7 +284,7 @@ type ModifyDNRequest struct {
 	NewSuperiorDn string `json:"newSuperiorDn"`
 }
 
-func NewModifyDNLogEvent(req *ldap.ModifyDNRequest, res *ldap.ModifyDNResponse, eh events.Handler, traits events.Traits) *ModifyDNLog {
+func NewModifyDNLogEvent(origin events.Origin, req *ldap.ModifyDNRequest, res *ldap.ModifyDNResponse, eh events.Handler, traits events.Traits) *ModifyDNLog {
 	l := &ModifyDNLog{
 		Request: &ModifyDNRequest{
 			Operation:     "ModifyDN",
@@ -299,7 +299,7 @@ func NewModifyDNLogEvent(req *ldap.ModifyDNRequest, res *ldap.ModifyDNResponse, 
 			Message:   res.Message,
 		},
 	}
-	_ = eh.Push(l, traits.WithNamespace("ldap").With("operation", "modifydn"))
+	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "modifydn"))
 
 	return l
 }
@@ -317,7 +317,7 @@ type CompareRequest struct {
 	Value     string `json:"value"`
 }
 
-func NewCompareLogEvent(req *ldap.CompareRequest, res *ldap.CompareResponse, eh events.Handler, traits events.Traits) *CompareLog {
+func NewCompareLogEvent(origin events.Origin, req *ldap.CompareRequest, res *ldap.CompareResponse, eh events.Handler, traits events.Traits) *CompareLog {
 	l := &CompareLog{
 		Request: &CompareRequest{
 			Operation: "Compare",
@@ -330,7 +330,7 @@ func NewCompareLogEvent(req *ldap.CompareRequest, res *ldap.CompareResponse, eh 
 			Message: res.Message,
 		},
 	}
-	_ = eh.Push(l, traits.WithNamespace("ldap").With("operation", "compare"))
+	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "compare"))
 
 	return l
 

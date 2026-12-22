@@ -9,6 +9,7 @@ import (
 	"math"
 	engine "mokapi/engine/common"
 	"mokapi/ldap"
+	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
 	"slices"
 	"strconv"
@@ -66,7 +67,9 @@ func inferMatchingRule(syntaxOID string) string {
 func (d *Directory) serveSearch(rw ldap.ResponseWriter, r *ldap.Request) {
 	msg := r.Message.(*ldap.SearchRequest)
 	m, doMonitor := monitor.LdapFromContext(r.Context)
-	event := NewSearchLogEvent(msg, d.eh, d.traits())
+	// the id is reserved before the handlers run, so what they start points to this request
+	origin := events.Begin("")
+	event := NewSearchLogEvent(origin, msg, d.eh, d.traits())
 	defer func() {
 		i := r.Context.Value("time")
 		if i != nil {
@@ -182,7 +185,7 @@ func (d *Directory) serveSearch(rw ldap.ResponseWriter, r *ldap.Request) {
 	}
 
 	answered := outcome{res.Status, res.Message}
-	event.SetActions(d.emitter.EmitLdap(d.newLdapEvent(engine.LdapSearch, msg.BaseDN, engine.NewLdapSearchRequest(d.apiName(), msg), res)))
+	event.SetActions(d.emitter.EmitLdap(origin.Id, d.newLdapEvent(engine.LdapSearch, msg.BaseDN, engine.NewLdapSearchRequest(d.apiName(), msg), res)))
 	res.Message = answerAfterHandlers(answered, outcome{res.Status, res.Message}).message
 	// a JavaScript handler may have changed status and results, so log and count them after emitting
 	event.SetResponse(res)

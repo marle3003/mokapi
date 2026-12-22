@@ -446,3 +446,23 @@ func TestClient_Write_SeveralMessagesWithPayload(t *testing.T) {
 		}
 	}
 }
+
+// A record written by a script is stored as an event that points to the event of the script.
+func TestClient_Write_EventIsCausedByTheScriptEvent(t *testing.T) {
+	ch := asyncapi3test.NewChannel(asyncapi3test.UseMessage("foo", &asyncapi3.MessageRef{Value: asyncapi3test.NewMessage(
+		asyncapi3test.WithContentType("application/json"),
+		asyncapi3test.WithPayload(schematest.New("string")),
+	)}))
+	eh := &eventstest.Handler{}
+	s := store.New(asyncapi3test.NewConfig(asyncapi3test.AddChannel("foo", ch)), enginetest.NewEngine(), eh, monitor.NewKafka())
+	c := store.NewClient(s, monitor.NewKafka())
+	c.CausedBy = "request-1"
+
+	result, err := c.Write("foo", []store.Record{{Partition: 0, Value: []byte(`"bar"`)}}, media.ParseContentType("application/json"))
+
+	require.NoError(t, err)
+	require.Equal(t, "", result[0].Error)
+	require.Len(t, eh.Events, 1)
+	require.Equal(t, "request-1", eh.Events[0].CausedBy)
+	require.NotEmpty(t, eh.Events[0].Id)
+}

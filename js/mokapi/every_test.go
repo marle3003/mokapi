@@ -9,6 +9,7 @@ import (
 	"mokapi/js/eventloop"
 	"mokapi/js/mokapi"
 	"mokapi/js/require"
+	"mokapi/js/util"
 	"testing"
 
 	"github.com/dop251/goja"
@@ -24,8 +25,8 @@ func TestModule_Every(t *testing.T) {
 			name: "register every handler",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var every string
-				var handler func()
-				host.EveryFunc = func(e string, do func(), opt common.JobOptions) {
+				var handler func(cause string)
+				host.EveryFunc = func(e string, do func(cause string), opt common.JobOptions) {
 					every = e
 					handler = do
 				}
@@ -37,17 +38,43 @@ func TestModule_Every(t *testing.T) {
 				`)
 				r.NoError(t, err)
 				r.Equal(t, "5s", every)
-				handler()
+				handler("")
 				v, err := evalOnLoop(loop, "test")
 				r.NoError(t, err)
 				r.Equal(t, "foo", v)
 			},
 		},
 		{
+			name: "every handler runs with the id of the run as cause",
+			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
+				var handler func(cause string)
+				host.EveryFunc = func(e string, do func(cause string), opt common.JobOptions) {
+					handler = do
+				}
+				causes := make(chan string, 2)
+				_, err := loop.RunSync(func(vm *goja.Runtime) (goja.Value, error) {
+					_ = vm.Set("report", func() { causes <- util.CurrentCause(vm) })
+					return vm.RunString(`
+						const m = require('mokapi')
+						m.every('5s', () => {
+							report()
+							setTimeout(report, 10)
+						})
+					`)
+				})
+				r.NoError(t, err)
+
+				handler("run-1")
+
+				r.Equal(t, "run-1", <-causes)
+				r.Equal(t, "run-1", <-causes, "a timer started by the run keeps the cause")
+			},
+		},
+		{
 			name: "every handler throws error",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
-				var handler func()
-				host.EveryFunc = func(every string, do func(), opt common.JobOptions) {
+				var handler func(cause string)
+				host.EveryFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					handler = do
 				}
 
@@ -56,14 +83,14 @@ func TestModule_Every(t *testing.T) {
 					m.every('', () => { throw new Error('TEST') })
 				`)
 				r.NoError(t, err)
-				r.Panics(t, handler)
+				r.Panics(t, func() { handler("") })
 			},
 		},
 		{
 			name: "every handler with tags",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var tags map[string]string
-				host.EveryFunc = func(evt string, do func(), opts common.JobOptions) {
+				host.EveryFunc = func(evt string, do func(cause string), opts common.JobOptions) {
 					tags = opts.Tags
 				}
 
@@ -99,7 +126,7 @@ func TestModule_Every(t *testing.T) {
 			name: "every handler with times options",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var times int
-				host.EveryFunc = func(evt string, do func(), opts common.JobOptions) {
+				host.EveryFunc = func(evt string, do func(cause string), opts common.JobOptions) {
 					times = opts.Times
 				}
 
@@ -125,7 +152,7 @@ func TestModule_Every(t *testing.T) {
 			name: "every handler with skipImmediateFirstRun",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var skip bool
-				host.EveryFunc = func(evt string, do func(), opts common.JobOptions) {
+				host.EveryFunc = func(evt string, do func(cause string), opts common.JobOptions) {
 					skip = opts.SkipImmediateFirstRun
 				}
 
@@ -150,8 +177,8 @@ func TestModule_Every(t *testing.T) {
 		{
 			name: "async handler",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
-				var f func()
-				host.EveryFunc = func(every string, do func(), opt common.JobOptions) {
+				var f func(cause string)
+				host.EveryFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					f = do
 				}
 
@@ -171,7 +198,7 @@ func TestModule_Every(t *testing.T) {
 					}
 				`)
 				r.NoError(t, err)
-				f()
+				f("")
 				r.NoError(t, err)
 				v, err := evalOnLoop(loop, "result")
 				r.NoError(t, err)

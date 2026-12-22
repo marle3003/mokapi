@@ -400,6 +400,8 @@ from `reply` or `client.send` is logged the same way, but the client doesn't rec
 Jobs, such as the one that pushes the updates, have their own log, see
 [Jobs](/docs/get-started/dashboard.md#jobs).
 
+Messages that a handler sends are listed in the Timeline below the event that caused them. See [Timeline](/docs/get-started/dashboard.md#timeline).
+
 ## Reference
 
 - [WebsocketRouter](/docs/javascript-api/mokapi/app/websocket-router.md): `app.websocket()` with `channel()`, `connect()`, `message()`, `close()` and `send()`

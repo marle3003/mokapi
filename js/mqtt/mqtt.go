@@ -73,6 +73,7 @@ func (m *Module) mapParams(args goja.Value) (*common.MqttPublishArgs, error) {
 	pa := &common.MqttPublishArgs{
 		ClientId:   "mokapi-script",
 		ScriptFile: util.GetScriptFile(m.rt).Info.Key(),
+		CausedBy:   util.CurrentCause(m.rt),
 		Retry:      util.DefaultRetryArgs(),
 	}
 

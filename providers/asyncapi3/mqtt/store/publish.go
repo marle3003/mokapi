@@ -19,6 +19,8 @@ type PublishArgs struct {
 	ClientId       string
 	ScriptFile     string
 	SkipValidation bool
+	// CausedBy is the id of the event whose script publishes the message
+	CausedBy string
 }
 
 // Publish emits the message to the JavaScript handlers before it is retained and
@@ -27,6 +29,8 @@ type PublishArgs struct {
 // bindings are checked by the caller (see checkPublish). A handler may publish again
 // (mqtt.publish), so s.m is never held while the emitter runs.
 func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.PublishReason, error) {
+	// the id is reserved before the handlers run, so what they start points to this message
+	origin := events.Begin(args.CausedBy)
 	msg := newMessage(publish, args)
 
 	s.m.Lock()
@@ -50,7 +54,7 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 		CorrelationData:       string(msg.Properties.CorrelationData),
 		MessageExpiryInterval: copyUint32(msg.Properties.MessageExpiryInterval),
 	}
-	actions := s.eventEmitter.EmitMqtt(evt)
+	actions := s.eventEmitter.EmitMqtt(origin.Id, evt)
 	if actions != nil {
 		// compare as string to keep the original bytes if the handler left the value untouched
 		if evt.Value != string(msg.Data) {
@@ -63,7 +67,7 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 	messageId, err := topic.matchMessage(msg.Data)
 	if err != nil && !args.SkipValidation {
 		err = schemaError(err)
-		s.logRejectedMessage(apiName, "", topic, msg, args, err)
+		s.logRejectedMessage(origin, apiName, "", topic, msg, args, err)
 		return mqtt.PayloadFormatInvalid, err
 	}
 
@@ -83,7 +87,7 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 		}
 	}()
 
-	s.logMessage(apiName, messageId, topic, msg, actions, args)
+	s.logMessage(origin, apiName, messageId, topic, msg, actions, args)
 	return mqtt.PublishSuccess, nil
 }
 
@@ -174,7 +178,7 @@ func (s *Store) publishChecked(publish *mqtt.PublishRequest, args PublishArgs) (
 	s.m.Unlock()
 	if ok {
 		if rej := checkPublish(topic.cfg, publish.Data, args.QoS, args.Retain, publish.Properties); rej != nil {
-			s.logRejectedMessage(apiName, rej.MessageId, topic, newMessage(publish, args), args, rej.Err)
+			s.logRejectedMessage(events.Begin(args.CausedBy), apiName, rej.MessageId, topic, newMessage(publish, args), args, rej.Err)
 			return rej.Reason, rej.Err
 		}
 	}
@@ -229,18 +233,18 @@ func parameterizedChannel(cfg *asyncapi3.Config, name string) *asyncapi3.Channel
 	return nil
 }
 
-func (s *Store) logMessage(apiName string, messageId string, topic *Topic, msg *Message, actions []*engine.Action, args PublishArgs) {
+func (s *Store) logMessage(origin events.Origin, apiName string, messageId string, topic *Topic, msg *Message, actions []*engine.Action, args PublishArgs) {
 	entry := newLogMessage(apiName, messageId, topic, msg, args)
 	entry.Actions = actions
-	s.pushMessageLog(apiName, topic, entry, args)
+	s.pushMessageLog(origin, apiName, topic, entry, args)
 }
 
 // logRejectedMessage logs a message that was not accepted. It has no actions: the handlers did not
 // see it, or its value was refused after they did.
-func (s *Store) logRejectedMessage(apiName string, messageId string, topic *Topic, msg *Message, args PublishArgs, reason error) {
+func (s *Store) logRejectedMessage(origin events.Origin, apiName string, messageId string, topic *Topic, msg *Message, args PublishArgs, reason error) {
 	entry := newLogMessage(apiName, messageId, topic, msg, args)
 	entry.Error = singleLine(reason)
-	s.pushMessageLog(apiName, topic, entry, args)
+	s.pushMessageLog(origin, apiName, topic, entry, args)
 }
 
 func newLogMessage(apiName string, messageId string, topic *Topic, msg *Message, args PublishArgs) *LogMessage {
@@ -260,7 +264,7 @@ func newLogMessage(apiName string, messageId string, topic *Topic, msg *Message,
 	}
 }
 
-func (s *Store) pushMessageLog(apiName string, topic *Topic, entry *LogMessage, args PublishArgs) {
+func (s *Store) pushMessageLog(origin events.Origin, apiName string, topic *Topic, entry *LogMessage, args PublishArgs) {
 	topicName := topic.Name
 	if topic.cfg != nil {
 		topicName = topic.cfg.ResolveAddress()
@@ -284,7 +288,7 @@ func (s *Store) pushMessageLog(apiName string, topic *Topic, entry *LogMessage, 
 		traits.With("instance", topic.Name)
 	}
 
-	if err := s.eh.Push(entry, traits); err != nil {
+	if _, err := s.eh.PushFrom(origin, entry, traits); err != nil {
 		log.Errorf("mqtt: failed to log message: %s", err)
 	}
 }

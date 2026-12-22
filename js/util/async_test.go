@@ -213,3 +213,41 @@ func TestThrowPanic(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+// With a cause, the code that runs after the work (settle and the continuation of an await)
+// still belongs to the event that started it.
+func TestRunAsync_KeepsTheCauseOfTheCaller(t *testing.T) {
+	vm := goja.New()
+	loop := eventloop.New(vm, &enginetest.Host{})
+	loop.StartLoop()
+	defer loop.Stop()
+	internal := vm.NewObject()
+	_ = internal.Set("loop", loop)
+	_ = vm.Set("mokapi/internal", internal)
+
+	causes := make(chan string, 2)
+	_ = vm.Set("work", func() *goja.Promise {
+		return util.RunAsync(vm, loop,
+			func() (string, error) { time.Sleep(20 * time.Millisecond); return "foo", nil },
+			func(r string) (any, error) { causes <- "settle:" + util.CurrentCause(vm); return r, nil })
+	})
+	_ = vm.Set("after", func() { causes <- "after:" + util.CurrentCause(vm) })
+
+	_, err := loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
+		return vm.RunString(`(async () => { await work(); after() })()`)
+	}, &eventloop.JobContext{Cause: "X"})
+
+	require.NoError(t, err)
+	require.Equal(t, "settle:X", <-causes)
+	require.Equal(t, "after:X", <-causes)
+}
+
+func TestCurrentCause_WithoutCause(t *testing.T) {
+	vm := goja.New()
+	loop := eventloop.New(vm, &enginetest.Host{})
+	internal := vm.NewObject()
+	_ = internal.Set("loop", loop)
+	_ = vm.Set("mokapi/internal", internal)
+
+	require.Empty(t, util.CurrentCause(vm))
+}

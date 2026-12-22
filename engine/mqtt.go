@@ -52,6 +52,7 @@ func (c *MqttClient) Publish(args *common.MqttPublishArgs) (*common.MqttPublishR
 		Retain:         settings.retain,
 		ClientId:       args.ClientId,
 		ScriptFile:     args.ScriptFile,
+		CausedBy:       args.CausedBy,
 	}
 
 	req := &mqtt.PublishRequest{

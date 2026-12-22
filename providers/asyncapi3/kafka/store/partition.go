@@ -58,6 +58,8 @@ type WriteOptions struct {
 	SkipValidation bool
 	ClientId       string
 	ScriptFile     string
+	// CausedBy is the id of the event whose script wrote the records
+	CausedBy string
 }
 
 type WriteResult struct {
@@ -160,8 +162,9 @@ func (p *Partition) WriteWithOptions(batch kafka.RecordBatch, opts WriteOptions)
 
 // preparedRecord is a record that passed validation and the handlers and waits for its offset.
 type preparedRecord struct {
-	data *kafka.Record
-	log  *KafkaMessageLog
+	data   *kafka.Record
+	log    *KafkaMessageLog
+	origin events.Origin
 }
 
 // write validates the records and runs the handlers without the partition lock, so a handler
@@ -203,7 +206,9 @@ func (p *Partition) prepare(records []*kafka.Record, opts WriteOptions, now time
 			result.fail(i, kafka.InvalidRecord, err.Error())
 			return nil, result
 		}
-		actions := p.trigger(p.Topic.Name, p.Index, r, kLog.SchemaId)
+		// the id is reserved before the handlers run, so what they start points to this record
+		origin := events.Begin(opts.CausedBy)
+		actions := p.trigger(origin.Id, p.Topic.Name, p.Index, r, kLog.SchemaId)
 		if len(actions) > 0 && !opts.SkipValidation {
 			// validate again
 			kLog, err = p.validator.Load().Validate(r)
@@ -222,7 +227,7 @@ func (p *Partition) prepare(records []*kafka.Record, opts WriteOptions, now time
 		kLog.ClientId = opts.ClientId
 		kLog.ScriptFile = opts.ScriptFile
 
-		prepared = append(prepared, preparedRecord{data: r, log: kLog})
+		prepared = append(prepared, preparedRecord{data: r, log: kLog, origin: origin})
 	}
 	return prepared, result
 }
@@ -273,7 +278,7 @@ func (p *Partition) appendLocked(r preparedRecord, baseOffset int64, baseTime ti
 
 	r.log.Partition = p.Index
 	r.log.Offset = r.data.Offset
-	p.logger(r.log, events.NewTraits().With("partition", strconv.Itoa(p.Index)))
+	p.logger(r.origin, r.log, events.NewTraits().With("partition", strconv.Itoa(p.Index)))
 }
 
 // checkIdempotenceLocked checks the sequence numbers of the records against the last sequence

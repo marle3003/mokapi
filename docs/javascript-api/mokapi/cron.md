@@ -85,3 +85,7 @@ export default function() {
     })
 }
 ```
+
+## Effects in the dashboard
+
+What a run produces, such as a Kafka message, appears in the [Timeline](/docs/get-started/dashboard.md#timeline) as a chain below the run of the job. Messages from a `setTimeout` callback or after an `await` stay in that chain. Effects of Lua scripts don't appear.

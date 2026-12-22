@@ -11,6 +11,7 @@ import (
 	"mokapi/providers/asyncapi3/asyncapi3test"
 	"mokapi/providers/asyncapi3/mqtt/store"
 	"mokapi/runtime"
+	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
 	"mokapi/runtime/monitor"
 	"mokapi/runtime/runtimetest"
@@ -389,4 +390,46 @@ channels:
 		require.True(t, ok)
 		require.Equal(t, "reply/temperature", topic.Retained.Properties.ResponseTopic, "run %d", i)
 	}
+}
+
+// TestMqttClient_Publish_ChainOfEvents verifies that a message is caused by the event of the
+// script that published it, and that a handler's own publish points to the message it handles.
+func TestMqttClient_Publish_ChainOfEvents(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	e := enginetest.NewEngine(engine.WithMqttClient(engine.NewMqttClient(app)))
+	cfg := asyncapi3test.NewConfig(
+		asyncapi3test.WithInfo("foo", "", ""),
+		asyncapi3test.WithChannel("a", asyncapi3test.WithMessage("msg", asyncapi3test.WithPayload(schematest.New("string")))),
+		asyncapi3test.WithChannel("b", asyncapi3test.WithMessage("msg", asyncapi3test.WithPayload(schematest.New("string")))),
+	)
+	_, err := app.Mqtt.Add(getConfig(cfg), e)
+	require.NoError(t, err)
+	require.NoError(t, e.AddScript(newScript("test.js", `
+		import { on } from 'mokapi'
+		import { publish } from 'mokapi/mqtt'
+		export default function() {
+			on('mqtt', (message) => {
+				if (message.topic === 'a') {
+					publish({ topic: 'b', data: 'reply' })
+				}
+			})
+		}
+	`)))
+
+	_, err = engine.NewMqttClient(app).Publish(&common.MqttPublishArgs{
+		Topic:    "a",
+		CausedBy: "job-1",
+		Data:     common.Optional[any]{IsSet: true, Value: "hello"},
+	})
+	require.NoError(t, err)
+
+	byTopic := map[string]events.Event{}
+	for _, evt := range app.Events.GetEvents(events.NewTraits().WithNamespace("mqtt").With("type", "message")) {
+		byTopic[evt.Traits.Get("topic")] = evt
+	}
+	require.Equal(t, "job-1", byTopic["a"].CausedBy)
+	require.NotEmpty(t, byTopic["a"].Id)
+	require.Equal(t, byTopic["a"].Id, byTopic["b"].CausedBy)
 }

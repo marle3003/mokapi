@@ -31,9 +31,13 @@ func (h *Handler) Push(data events.EventData, traits events.Traits) error {
 }
 
 func (h *Handler) PushEvent(data events.EventData, traits events.Traits) (events.Event, error) {
+	return h.PushFrom(events.Begin(""), data, traits)
+}
+
+func (h *Handler) PushFrom(origin events.Origin, data events.EventData, traits events.Traits) (events.Event, error) {
 	h.m.Lock()
 	defer h.m.Unlock()
-	evt := events.NewEvent(data, traits)
+	evt := events.NewEvent(origin, data, traits)
 	h.Events = append(h.Events, evt)
 	return evt, nil
 }

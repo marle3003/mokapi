@@ -561,3 +561,165 @@ func TestEventLoop_RunSync_NotStarted(t *testing.T) {
 
 	require.NoError(t, err)
 }
+
+// causeRecorder collects the cause the loop reports at each call of the script function note(name).
+type causeRecorder struct {
+	m      sync.Mutex
+	causes map[string]string
+}
+
+func newCauseRecorder(loop *eventloop.EventLoop, vm *goja.Runtime) *causeRecorder {
+	r := &causeRecorder{causes: map[string]string{}}
+	_ = vm.Set("note", func(name string) {
+		r.m.Lock()
+		defer r.m.Unlock()
+		r.causes[name] = loop.Cause()
+	})
+	return r
+}
+
+func (r *causeRecorder) cause(name string) (string, bool) {
+	r.m.Lock()
+	defer r.m.Unlock()
+	c, ok := r.causes[name]
+	return c, ok
+}
+
+func (r *causeRecorder) waitFor(t *testing.T, name string) string {
+	t.Helper()
+	var c string
+	require.Eventually(t, func() bool {
+		var ok bool
+		c, ok = r.cause(name)
+		return ok
+	}, 2*time.Second, 5*time.Millisecond)
+	return c
+}
+
+func TestEventLoop_Cause(t *testing.T) {
+	newLoop := func(t *testing.T) (*eventloop.EventLoop, *goja.Runtime, *causeRecorder) {
+		vm := goja.New()
+		loop := eventloop.New(vm, &enginetest.Host{})
+		rec := newCauseRecorder(loop, vm)
+		loop.StartLoop()
+		t.Cleanup(loop.Stop)
+		return loop, vm, rec
+	}
+	runWithCause := func(t *testing.T, loop *eventloop.EventLoop, cause, script string) {
+		t.Helper()
+		_, err := loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
+			return vm.RunString(script)
+		}, &eventloop.JobContext{Cause: cause})
+		require.NoError(t, err)
+	}
+
+	t.Run("job sees its cause", func(t *testing.T) {
+		loop, _, rec := newLoop(t)
+
+		runWithCause(t, loop, "X", `note('job')`)
+
+		require.Equal(t, "X", rec.waitFor(t, "job"))
+	})
+
+	t.Run("plain Run and RunSync have no cause", func(t *testing.T) {
+		loop, _, rec := newLoop(t)
+
+		loop.Run(func(vm *goja.Runtime) { _, _ = vm.RunString(`note('run')`) })
+		_, err := loop.RunSync(func(vm *goja.Runtime) (goja.Value, error) { return vm.RunString(`note('sync')`) })
+		require.NoError(t, err)
+
+		require.Empty(t, rec.waitFor(t, "run"))
+		require.Empty(t, rec.waitFor(t, "sync"))
+	})
+
+	t.Run("cause does not leak into the next job", func(t *testing.T) {
+		loop, _, rec := newLoop(t)
+
+		runWithCause(t, loop, "X", `note('first')`)
+		_, err := loop.RunSync(func(vm *goja.Runtime) (goja.Value, error) { return vm.RunString(`note('second')`) })
+		require.NoError(t, err)
+
+		require.Equal(t, "X", rec.waitFor(t, "first"))
+		require.Empty(t, rec.waitFor(t, "second"))
+	})
+
+	t.Run("nested job on the loop restores the outer cause", func(t *testing.T) {
+		loop, vm, rec := newLoop(t)
+		_ = vm.Set("nested", func() {
+			_, err := loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
+				return vm.RunString(`note('inner')`)
+			}, &eventloop.JobContext{Cause: "Y"})
+			require.NoError(t, err)
+		})
+
+		runWithCause(t, loop, "X", `note('before'); nested(); note('after')`)
+
+		require.Equal(t, "X", rec.waitFor(t, "before"))
+		require.Equal(t, "Y", rec.waitFor(t, "inner"))
+		require.Equal(t, "X", rec.waitFor(t, "after"))
+	})
+
+	t.Run("setTimeout keeps the cause after the job ended", func(t *testing.T) {
+		loop, _, rec := newLoop(t)
+
+		runWithCause(t, loop, "X", `setTimeout(() => note('timer'), 10)`)
+
+		require.Equal(t, "X", rec.waitFor(t, "timer"))
+	})
+
+	t.Run("setTimeout started without cause has none", func(t *testing.T) {
+		loop, _, rec := newLoop(t)
+
+		_, err := loop.RunSync(func(vm *goja.Runtime) (goja.Value, error) {
+			return vm.RunString(`setTimeout(() => note('timer'), 10)`)
+		})
+		require.NoError(t, err)
+
+		require.Empty(t, rec.waitFor(t, "timer"))
+	})
+
+	t.Run("every tick of setInterval has the cause", func(t *testing.T) {
+		loop, vm, _ := newLoop(t)
+		var ticks atomic.Int32
+		_ = vm.Set("tick", func() {
+			if loop.Cause() == "X" {
+				ticks.Add(1)
+			}
+		})
+
+		runWithCause(t, loop, "X", `var id = setInterval(() => tick(), 5)`)
+
+		require.Eventually(t, func() bool { return ticks.Load() >= 3 }, 2*time.Second, 5*time.Millisecond)
+		_, _ = loop.RunSync(func(vm *goja.Runtime) (goja.Value, error) { return vm.RunString(`clearInterval(id)`) })
+	})
+
+	t.Run("then inside the job has the cause", func(t *testing.T) {
+		loop, _, rec := newLoop(t)
+
+		runWithCause(t, loop, "X", `Promise.resolve().then(() => note('then'))`)
+
+		require.Equal(t, "X", rec.waitFor(t, "then"))
+	})
+
+	t.Run("continuation queues a function with the captured cause", func(t *testing.T) {
+		loop, vm, rec := newLoop(t)
+		var queue func(fn func())
+		_ = vm.Set("capture", func() { queue = loop.Continuation() })
+
+		runWithCause(t, loop, "X", `capture()`)
+		go queue(func() { _, _ = vm.RunString(`note('continued')`) })
+
+		require.Equal(t, "X", rec.waitFor(t, "continued"))
+	})
+
+	t.Run("continuation without cause continues without cause", func(t *testing.T) {
+		loop, vm, rec := newLoop(t)
+		var queue func(fn func())
+		_ = vm.Set("capture", func() { queue = loop.Continuation() })
+
+		runWithCause(t, loop, "", `capture()`)
+		go queue(func() { _, _ = vm.RunString(`note('continued')`) })
+
+		require.Empty(t, rec.waitFor(t, "continued"))
+	})
+}

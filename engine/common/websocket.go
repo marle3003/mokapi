@@ -102,7 +102,9 @@ type WebsocketSendArgs struct {
 	MessageId  string
 	Message    any
 	ScriptFile string
-	Retry      RetryArgs
+	// CausedBy is the id of the event whose script sends the message
+	CausedBy string
+	Retry    RetryArgs
 }
 
 type WebsocketSendResult struct {

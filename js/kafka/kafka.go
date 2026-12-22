@@ -75,6 +75,7 @@ func (m *Module) mapParams(args goja.Value) (*common.KafkaProduceArgs, error) {
 	opt := &common.KafkaProduceArgs{
 		ClientId:   "mokapi-script",
 		ScriptFile: file.Info.Key(),
+		CausedBy:   util.CurrentCause(m.rt),
 		Retry:      util.DefaultRetryArgs(),
 	}
 

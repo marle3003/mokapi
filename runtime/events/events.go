@@ -15,6 +15,9 @@ type Handler interface {
 	Push(data EventData, traits Traits) error
 	// PushEvent stores the event like Push and returns it, so the caller knows its id.
 	PushEvent(data EventData, traits Traits) (Event, error)
+	// PushFrom stores the event under the id, time and cause of an origin that was reserved with
+	// Begin before the work of the event started.
+	PushFrom(origin Origin, data EventData, traits Traits) (Event, error)
 	// Update re-indexes an event that was pushed before its data was complete.
 	Update(data EventData)
 	GetEvents(traits Traits) []Event
@@ -41,6 +44,10 @@ func (m *StoreManager) Push(data EventData, traits Traits) error {
 
 // PushEvent stores the event like Push and returns it, so the caller knows its id and time.
 func (m *StoreManager) PushEvent(data EventData, traits Traits) (Event, error) {
+	return m.PushFrom(Begin(""), data, traits)
+}
+
+func (m *StoreManager) PushFrom(origin Origin, data EventData, traits Traits) (Event, error) {
 	m.m.RLock()
 	defer m.m.RUnlock()
 
@@ -62,14 +69,14 @@ func (m *StoreManager) PushEvent(data EventData, traits Traits) (Event, error) {
 		return Event{}, fmt.Errorf("no store found for %s", traits)
 	}
 
-	evt := NewEvent(data, traits)
+	evt := NewEvent(origin, data, traits)
 
-	if !bestStore.stream {
+	if bestStore.indexed() {
 		m.addToIndex(&evt)
 	}
 
 	removed := bestStore.Push(evt)
-	if removed != nil && !bestStore.stream {
+	if removed != nil && bestStore.indexed() {
 		m.index.Delete(removed.Id)
 	}
 
@@ -117,6 +124,19 @@ func (m *StoreManager) SetStreamStore(size int, traits Traits) {
 		size:   size,
 		traits: traits,
 		stream: true,
+	})
+}
+
+// SetUnindexedStore adds a store like SetStore, but its events are not added to the search index.
+// For events that are shown in the dashboard only next to the event that caused them.
+func (m *StoreManager) SetUnindexedStore(size int, traits Traits) {
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	m.stores = append(m.stores, &store{
+		size:      size,
+		traits:    traits,
+		unindexed: true,
 	})
 }
 
@@ -193,7 +213,24 @@ type Event struct {
 	Id     string    `json:"id"`
 	Traits Traits    `json:"traits"`
 	Data   EventData `json:"data"`
-	Time   time.Time `json:"time"`
+	// Time is the start of the event, not the moment it was stored
+	Time time.Time `json:"time"`
+	// CausedBy is the id of the event whose handler or script started this event
+	CausedBy string `json:"causedBy,omitempty"`
+}
+
+// Origin is the identity of an event that is known before the event is stored: its id, the time
+// it started and the event that caused it. Handlers and scripts that run for the event get the
+// id, so what they do can point back to it.
+type Origin struct {
+	Id       string
+	Time     time.Time
+	CausedBy string
+}
+
+// Begin reserves the id and the start time of an event. causedBy is empty for a root event.
+func Begin(causedBy string) Origin {
+	return Origin{Id: uuid.New().String(), Time: time.Now(), CausedBy: causedBy}
 }
 
 type StoreInfo struct {
@@ -207,11 +244,12 @@ func (e *Event) IsValid() bool {
 	return len(e.Id) > 0
 }
 
-func NewEvent(data EventData, traits Traits) Event {
+func NewEvent(origin Origin, data EventData, traits Traits) Event {
 	return Event{
-		Id:     uuid.New().String(),
-		Traits: traits,
-		Data:   data,
-		Time:   time.Now(),
+		Id:       origin.Id,
+		Traits:   traits,
+		Data:     data,
+		Time:     origin.Time,
+		CausedBy: origin.CausedBy,
 	}
 }

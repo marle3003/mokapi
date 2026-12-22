@@ -5,4 +5,5 @@ import (
 	"mokapi/kafka"
 )
 
-type Trigger func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action
+// Trigger runs the handlers for a record. eventId is the id its log is stored with.
+type Trigger func(eventId string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action

@@ -97,7 +97,7 @@ func TestLuaOn(t *testing.T) {
 		`))
 		require.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		require.Len(t, summaries, 0, "summary length not 0")
 	})
@@ -115,7 +115,7 @@ func TestLuaOn(t *testing.T) {
 		`))
 		require.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		require.Len(t, summaries, 1, "summary length not 1")
 		summary := summaries[0]
@@ -138,7 +138,7 @@ func TestLuaOn(t *testing.T) {
 		`))
 		require.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		require.Len(t, summaries, 1, "summary length not 1")
 		summary := summaries[0]
@@ -159,7 +159,7 @@ func TestLuaOn(t *testing.T) {
 		`))
 		require.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		require.Len(t, summaries, 1, "summary length not 1")
 		require.Equal(t, "foobar", summaries[0].Tags["name"], "tag name not correct")
@@ -179,7 +179,7 @@ func TestLuaOn(t *testing.T) {
 		`))
 		require.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		require.Len(t, summaries, 1, "summary length not 1")
 		require.Equal(t, "bar", summaries[0].Tags["foo"], "tag name not correct")
@@ -208,7 +208,7 @@ func TestLuaOn(t *testing.T) {
 		`))
 		require.NoError(t, err)
 
-		e.EmitHttp(&common.HttpEventRequest{Method: http.MethodGet}, &common.HttpEventResponse{})
+		e.EmitHttp("", &common.HttpEventRequest{Method: http.MethodGet}, &common.HttpEventResponse{})
 
 		require.Equal(t, http.MethodGet, msg)
 	})

@@ -4,7 +4,10 @@ import (
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
 	"mokapi/engine/common"
+	"mokapi/providers/openapi"
 	"mokapi/runtime"
+	"mokapi/runtime/events"
+	"mokapi/runtime/events/eventstest"
 	"mokapi/version"
 	"testing"
 
@@ -47,4 +50,23 @@ func TestApp_Jobs(t *testing.T) {
 
 		require.Equal(t, jobs, app.Jobs())
 	})
+}
+
+func TestNew_StoreOfScriptRequests(t *testing.T) {
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+
+	_, err := app.Events.PushFrom(events.Begin("cause"), &eventstest.Event{Name: "GET"}, openapi.NewClientTraits("script.js"))
+
+	require.NoError(t, err)
+	client := app.Events.GetEvents(events.NewTraits().WithNamespace("http").WithType(openapi.TypeClient))
+	require.Len(t, client, 1)
+	require.Equal(t, "cause", client[0].CausedBy)
+	require.Empty(t, app.Events.GetEvents(openapi.NewRequestTraits()), "the HTTP logs of the dashboard don't show them")
+	var own int
+	for _, st := range app.Events.GetStores(openapi.NewClientTraits("script.js")) {
+		if len(st.Traits) == 2 && st.Traits.GetNamespace() == "http" && st.Traits.Get("type") == openapi.TypeClient {
+			own++
+		}
+	}
+	require.Equal(t, 1, own, "the requests have a store of their own")
 }

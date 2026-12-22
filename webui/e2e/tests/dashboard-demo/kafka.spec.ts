@@ -50,12 +50,12 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('order-topic');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('The Kafka topic for order events.');
         await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('2');
+        await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('3');
 
         await expect(await getCellByColumnName(table, 'Name', rows.nth(1))).toHaveText('Template shipments.{region}.updates, 2 topics');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('Regional topics with shipment tracking events.');
         await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('-');
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('2');
+        await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('3');
 
         await expect(await getCellByColumnName(table, 'Name', rows.nth(2))).toHaveText('user-events');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(2))).toHaveText('The Kafka topic for user events.');
@@ -158,11 +158,11 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
         
         const rows = messages.locator('tbody tr');
-        await expect(rows).toHaveCount(4);
-        await expect(await getCellByColumnName(messages, 'Key', rows.nth(2))).toHaveText('a914817b-c5f0-433e-8280-1cd2fe44234e');
-        await expect(await getCellByColumnName(messages, 'Value', rows.nth(2))).toContainText('{"orderId":"a914817b-c5f0-433e-8280-1cd2fe44234e","productId":"2a');
-        await expect(await getCellByColumnName(messages, 'Topic', rows.nth(2))).toHaveText('order-topic');
-        await expect(await getCellByColumnName(messages, 'Time', rows.nth(2))).not.toBeEmpty();
+        await expect(rows).toHaveCount(6);
+        await expect(await getCellByColumnName(messages, 'Key', rows.nth(4))).toHaveText('a914817b-c5f0-433e-8280-1cd2fe44234e');
+        await expect(await getCellByColumnName(messages, 'Value', rows.nth(4))).toContainText('{"orderId":"a914817b-c5f0-433e-8280-1cd2fe44234e","productId":"2a');
+        await expect(await getCellByColumnName(messages, 'Topic', rows.nth(4))).toHaveText('order-topic');
+        await expect(await getCellByColumnName(messages, 'Time', rows.nth(4))).not.toBeEmpty();
 
     })
 
@@ -244,7 +244,7 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
             await expect(rows).toHaveCount(1);
             await expect(await getCellByColumnName(table, 'ID')).toHaveText('0');
             await expect(await getCellByColumnName(table, 'Start Offset')).toHaveText('0');
-            await expect(await getCellByColumnName(table, 'Offset')).toHaveText('2');
+            await expect(await getCellByColumnName(table, 'Offset')).toHaveText('3');
             await expect(await getCellByColumnName(table, 'Segments')).toHaveText('1');
 
         });
@@ -292,7 +292,7 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
             await expect(region.getByLabel('Summary')).toHaveText('Regional topics with shipment tracking events.')
             await expect(region.getByLabel('Description')).toContainText('Each fulfilment region publishes tracking')
             await expect(region.getByLabel('Type of API')).toHaveText('Kafka');
-            await expect(messages.locator('tbody tr')).toHaveCount(2);
+            await expect(messages.locator('tbody tr')).toHaveCount(3);
 
             const topics = page.getByRole('table', { name: 'Topics' })
             const rows = topics.locator('tbody tr');
@@ -303,7 +303,7 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
             await page.getByRole('table', { name: 'Topics' }).getByRole('link', { name: 'shipments.eu.updates' }).click();
 
             await expect(region.getByLabel('Topic', { exact: true })).toHaveText('shipments.eu.updates');
-            await expect(messages.locator('tbody tr')).toHaveCount(1);
+            await expect(messages.locator('tbody tr')).toHaveCount(2);
         });
 
     });
@@ -313,7 +313,7 @@ test('Metric tiles of the kafka page', async ({ page, baseURL }) => {
     await page.goto(`${demoDashboardPath(baseURL)}/kafka`)
     const { count, second, last } = new ProtocolMetricsModel(page, 'kafka')
 
-    await expect(count.value).toHaveText('4')
+    await expect(count.value).toHaveText('6')
     await expect(second.value).toHaveText('0')
     // the recording is renewed on every build, so only the format of the time is fixed
     await expect(last.value).toHaveText(/ ago$/)

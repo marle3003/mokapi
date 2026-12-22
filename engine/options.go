@@ -26,6 +26,12 @@ func WithKafkaClient(client common.KafkaClient) Options {
 	}
 }
 
+func WithMqttClient(client common.MqttClient) Options {
+	return func(e *Engine) {
+		e.mqttClient = client
+	}
+}
+
 func WithScheduler(scheduler Scheduler) Options {
 	return func(e *Engine) {
 		e.scheduler = scheduler

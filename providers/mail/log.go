@@ -47,7 +47,7 @@ type LogInfo struct {
 	Duration  int64    `json:"duration"`
 }
 
-func NewLogEvent(msg *smtp.Message, ctx *smtp.ClientContext, eh events.Handler, traits events.Traits) *Log {
+func NewLogEvent(origin events.Origin, msg *smtp.Message, ctx *smtp.ClientContext, eh events.Handler, traits events.Traits) *Log {
 	event := &Log{
 		From: ctx.From,
 		To:   ctx.To,
@@ -57,7 +57,7 @@ func NewLogEvent(msg *smtp.Message, ctx *smtp.ClientContext, eh events.Handler, 
 		event.UpdateContent(msg)
 	}
 
-	_ = eh.Push(event, traits.WithNamespace("mail"))
+	_, _ = eh.PushFrom(origin, event, traits.WithNamespace("mail"))
 	return event
 }
 

@@ -12,6 +12,7 @@ import (
 	"mokapi/schema/json/schema/schematest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +27,7 @@ type valueEmitter struct {
 	value string
 }
 
-func (e *valueEmitter) EmitMqtt(evt *common.MqttMessageEvent) []*common.Action {
+func (e *valueEmitter) EmitMqtt(_ string, evt *common.MqttMessageEvent) []*common.Action {
 	evt.Value = e.value
 	return []*common.Action{{}}
 }
@@ -73,7 +74,7 @@ type keepValueEmitter struct {
 	common.EventEmitter
 }
 
-func (e *keepValueEmitter) EmitMqtt(_ *common.MqttMessageEvent) []*common.Action {
+func (e *keepValueEmitter) EmitMqtt(_ string, _ *common.MqttMessageEvent) []*common.Action {
 	return []*common.Action{{}}
 }
 
@@ -141,7 +142,7 @@ type propertiesEmitter struct {
 	change   func(evt *common.MqttMessageEvent)
 }
 
-func (e *propertiesEmitter) EmitMqtt(evt *common.MqttMessageEvent) []*common.Action {
+func (e *propertiesEmitter) EmitMqtt(_ string, evt *common.MqttMessageEvent) []*common.Action {
 	copied := *evt
 	e.received = &copied
 	if e.change != nil {
@@ -306,7 +307,7 @@ type countingEmitter struct {
 	change func(evt *common.MqttMessageEvent)
 }
 
-func (e *countingEmitter) EmitMqtt(evt *common.MqttMessageEvent) []*common.Action {
+func (e *countingEmitter) EmitMqtt(_ string, evt *common.MqttMessageEvent) []*common.Action {
 	e.calls.Add(1)
 	if e.change == nil {
 		return nil
@@ -426,4 +427,59 @@ func TestPublish_NoAckForQoS0Rejection(t *testing.T) {
 		Context: publisher.ctx,
 	})
 	require.Nil(t, rr.Message)
+}
+
+// idEmitter records the id of the event the handlers run for.
+type idEmitter struct {
+	common.EventEmitter
+	ids []string
+}
+
+func (e *idEmitter) EmitMqtt(id string, _ *common.MqttMessageEvent) []*common.Action {
+	e.ids = append(e.ids, id)
+	return nil
+}
+
+func TestPublish_EventIsReservedBeforeTheHandlers(t *testing.T) {
+	emitter := &idEmitter{}
+	eh := &eventstest.Handler{}
+	s := newStringTopicStore(emitter, eh)
+	defer s.Close()
+
+	before := time.Now()
+	_, err := s.Publish(&mqtt.PublishRequest{Topic: "foo", Data: []byte(`on`)}, store.PublishArgs{CausedBy: "job-1"})
+
+	require.NoError(t, err)
+	evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt"))
+	require.Len(t, evts, 1)
+	require.Equal(t, []string{evts[0].Id}, emitter.ids, "handlers get the id of the stored event")
+	require.Equal(t, "job-1", evts[0].CausedBy)
+	require.False(t, evts[0].Time.Before(before))
+}
+
+func TestPublish_RejectedMessageKeepsItsCause(t *testing.T) {
+	emitter := &idEmitter{}
+	eh := &eventstest.Handler{}
+	s := newStringTopicStore(emitter, eh)
+	defer s.Close()
+
+	reason, err := s.Publish(&mqtt.PublishRequest{Topic: "foo", Data: []byte(`unknown`)}, store.PublishArgs{CausedBy: "job-1"})
+
+	require.Error(t, err)
+	require.Equal(t, mqtt.PayloadFormatInvalid, reason)
+	evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt"))
+	require.Len(t, evts, 1)
+	require.Equal(t, []string{evts[0].Id}, emitter.ids)
+	require.Equal(t, "job-1", evts[0].CausedBy)
+}
+
+func TestPublish_WithoutCauseIsRoot(t *testing.T) {
+	eh := &eventstest.Handler{}
+	s := newStringTopicStore(&idEmitter{}, eh)
+	defer s.Close()
+
+	_, err := s.Publish(&mqtt.PublishRequest{Topic: "foo", Data: []byte(`on`)}, store.PublishArgs{})
+
+	require.NoError(t, err)
+	require.Empty(t, eh.GetEvents(events.NewTraits().WithNamespace("mqtt"))[0].CausedBy)
 }

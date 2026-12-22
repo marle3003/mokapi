@@ -38,7 +38,7 @@ func TestEvent_Kafka(t *testing.T) {
 					},
 				})
 
-				d.EmitKafka(&common.KafkaEventRecord{
+				d.EmitKafka("", &common.KafkaEventRecord{
 					Api: "foo",
 				})
 
@@ -70,7 +70,7 @@ func TestEvent_Kafka(t *testing.T) {
 					},
 				})
 
-				d.EmitKafka(&common.KafkaEventRecord{
+				d.EmitKafka("", &common.KafkaEventRecord{
 					Topic: "foo",
 				})
 

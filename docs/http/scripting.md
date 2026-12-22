@@ -312,6 +312,8 @@ Each handler lists its tags. Mokapi sets `name`, `file`, `fileKey` and `event` i
 own with the `tags` option, for example `app.http().get('/pet/{petId}', handler, { tags: { owner: 'pets' } })`.
 See [EventArgs](/docs/javascript-api/mokapi/eventhandler/eventargs.md).
 
+Requests that your handler sends with `mokapi/http` and webhooks appear in the Timeline. See [Timeline](/docs/get-started/dashboard.md#timeline).
+
 ## Reference
 
 - [HttpRouter](/docs/javascript-api/mokapi/app/http-router.md): `app.http()` with `get()`, `post()`, `use()` and `operation()`

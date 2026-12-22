@@ -9,6 +9,7 @@ import (
 	"mokapi/js/jstest"
 	"mokapi/js/mokapi"
 	"mokapi/js/require"
+	"mokapi/js/util"
 	"os"
 	"runtime"
 	"strings"
@@ -221,6 +222,25 @@ func TestDelay(t *testing.T) {
 		state := pendingState(t, loop, "p")
 
 		r.Equal(t, goja.PromiseStatePending, state)
+	})
+
+	t.Run("code after delay sees the cause of the job that called it", func(t *testing.T) {
+		loop, _ := newModuleLoop(t)
+		causes := make(chan string, 1)
+		_, err := evalOnLoop(loop, `const m = require('mokapi')`)
+		r.NoError(t, err)
+		_, err = loop.RunSync(func(vm *goja.Runtime) (goja.Value, error) {
+			_ = vm.Set("report", func() { causes <- util.CurrentCause(vm) })
+			return nil, nil
+		})
+		r.NoError(t, err)
+
+		_, err = loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
+			return vm.RunString(`(async () => { await m.delay(10); report() })()`)
+		}, &eventloop.JobContext{Cause: "X"})
+
+		r.NoError(t, err)
+		r.Equal(t, "X", <-causes)
 	})
 
 	t.Run("loop runs other jobs while a delay is pending", func(t *testing.T) {

@@ -123,3 +123,7 @@ export default function() {
     console.log(result.statusCode)
 }
 ```
+
+## Dashboard
+
+The request appears in the [Timeline](/docs/get-started/dashboard.md#timeline) with the badge `HTTP→`, as an effect of the event whose handler or job sent it.

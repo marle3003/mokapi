@@ -27,6 +27,23 @@ paths:
       responses:
         '204':
           description: Order sent to Kafka without validation
+  /orders/later:
+    post:
+      description: Sends an order to Kafka from a timer, after the response, on purpose
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, product]
+              properties:
+                id:
+                  type: integer
+                product:
+                  type: string
+      responses:
+        '204':
+          description: Order is sent to Kafka later
   /sim/ready:
     get:
       description: Test-only, answers 'ready' once the script is loaded

@@ -40,3 +40,16 @@ func TestHandler_GetEventsFiltersByTraits(t *testing.T) {
 	require.Len(t, result, 1)
 	require.Equal(t, "bar", result[0].Data.(*eventstest.Event).Name)
 }
+
+func TestHandler_PushFromKeepsTheOrigin(t *testing.T) {
+	h := &eventstest.Handler{}
+	origin := events.Begin("cause")
+
+	evt, err := h.PushFrom(origin, &eventstest.Event{Name: "foo"}, events.NewTraits().WithNamespace("a"))
+
+	require.NoError(t, err)
+	require.Equal(t, origin.Id, evt.Id)
+	require.Equal(t, "cause", evt.CausedBy)
+	require.Equal(t, origin.Time, evt.Time)
+	require.Equal(t, "cause", h.GetEvents(events.NewTraits().WithNamespace("a"))[0].CausedBy)
+}

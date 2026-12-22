@@ -16,24 +16,27 @@ type WebsocketEventDispatcher struct {
 	dispatcher[common.WebsocketFilter]
 }
 
-func (e *WebsocketEventDispatcher) EmitWebsocketConnect(event *common.WebsocketConnectEvent) []*common.Action {
+func (e *WebsocketEventDispatcher) EmitWebsocketConnect(eventId string, event *common.WebsocketConnectEvent) []*common.Action {
 	return e.emit(emitOptions[common.WebsocketFilter]{
+		eventId: eventId,
 		shouldEmit: func(f common.WebsocketFilter) bool {
 			return shouldWebsocketEmit(f, event.WebsocketEvent)
 		},
 	}, event)
 }
 
-func (e *WebsocketEventDispatcher) EmitWebsocketClose(event *common.WebsocketCloseEvent) []*common.Action {
+func (e *WebsocketEventDispatcher) EmitWebsocketClose(eventId string, event *common.WebsocketCloseEvent) []*common.Action {
 	return e.emit(emitOptions[common.WebsocketFilter]{
+		eventId: eventId,
 		shouldEmit: func(f common.WebsocketFilter) bool {
 			return shouldWebsocketEmit(f, event.WebsocketEvent)
 		},
 	}, event)
 }
 
-func (e *WebsocketEventDispatcher) EmitWebsocketMessage(event *common.WebsocketMessageEvent) []*common.Action {
+func (e *WebsocketEventDispatcher) EmitWebsocketMessage(eventId string, event *common.WebsocketMessageEvent) []*common.Action {
 	return e.emit(emitOptions[common.WebsocketFilter]{
+		eventId: eventId,
 		shouldEmit: func(f common.WebsocketFilter) bool {
 			return shouldWebsocketEmit(f, event.WebsocketEvent)
 		},
@@ -95,7 +98,7 @@ func (c *WebsocketClient) Send(args common.WebsocketSendArgs) (*common.Websocket
 		return nil, err
 	}
 
-	err = ch.BroadcastFromScript(msg, args.ScriptFile)
+	err = ch.BroadcastFromScript(msg, args.ScriptFile, args.CausedBy)
 	if err != nil {
 		return nil, err
 	}

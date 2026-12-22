@@ -45,6 +45,7 @@ type RecordResult struct {
 type Client struct {
 	ClientId               string
 	ScriptFile             string
+	CausedBy               string
 	AllowAutoTopicCreation bool
 
 	store   *Store
@@ -111,6 +112,7 @@ func (c *Client) Write(topic string, records []Record, ct media.ContentType) ([]
 			SkipValidation: r.SkipValidation,
 			ClientId:       c.ClientId,
 			ScriptFile:     c.ScriptFile,
+			CausedBy:       c.CausedBy,
 		})
 		if err != nil {
 			result = append(result, RecordResult{

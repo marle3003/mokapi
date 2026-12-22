@@ -37,7 +37,7 @@ export default () => {
 				res := &common.HttpEventResponse{
 					Headers: map[string]any{"Content-Type": "application/json"},
 				}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Equal(t, "text/plain", mokapi.Export(res.Headers["Content-Type"]))
 				return actions
 			},
@@ -62,7 +62,7 @@ export default () => {
 `,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Equal(t, &map[string]any{"foo": "bar"}, res.Data)
 				return actions
 			},
@@ -87,7 +87,7 @@ export default () => {
 `,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Equal(t, 201, res.StatusCode)
 				return actions
 			},
@@ -110,7 +110,7 @@ export default () => {
 }
 `,
 			run: func(evt common.EventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, hook *test.Hook, err error) {
 				require.NoError(t, err)
@@ -135,7 +135,7 @@ export default () => {
 `,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Equal(t, "hello world", res.Body)
 				return actions
 			},
@@ -158,7 +158,7 @@ export default () => {
 }
 `,
 			run: func(evt common.EventEmitter) []*common.Action {
-				return evt.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+				return evt.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 			},
 			test: func(t *testing.T, actions []*common.Action, hook *test.Hook, err error) {
 				require.NoError(t, err)
@@ -184,7 +184,7 @@ export default () => {
 `,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Equal(t, &[]any{int64(1), int64(2), int64(3)}, res.Data)
 				return actions
 			},
@@ -208,7 +208,7 @@ export default () => {
 `,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Nil(t, actions[0].Error)
 				require.Equal(t, map[string]any{"foo": "yuh"}, mokapi.Export(res.Data))
 				return actions
@@ -232,7 +232,7 @@ export default () => {
 `,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Data: map[string]any{"foo": "bar"}}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Nil(t, actions[0].Error)
 				require.Equal(t, map[string]any{"foo": "yuh"}, mokapi.Export(res.Data))
 				return actions
@@ -256,7 +256,7 @@ export default () => {
 `,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Data: map[string]any{"foo": "bar"}}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Nil(t, actions[0].Error)
 				require.Equal(t, map[string]any{"foo": "yuh"}, mokapi.Export(res.Data))
 				return actions
@@ -323,7 +323,7 @@ export default () => {
 			},
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Data: map[string]any{"foo": "bar"}}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Nil(t, actions[0].Error)
 				require.Nil(t, actions[1].Error)
 				require.Nil(t, actions[2].Error)
@@ -369,7 +369,7 @@ export default () => {
 			},
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Data: map[string]any{"foo": "bar"}}
-				actions := evt.EmitHttp(&common.HttpEventRequest{}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.Nil(t, actions[0].Error)
 				require.Nil(t, actions[1].Error)
 				require.Nil(t, actions[2].Error)
@@ -401,7 +401,7 @@ export default () => {
 			},
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Context: make(map[string]any)}
-				actions := evt.EmitHttp(&common.HttpEventRequest{Method: http.MethodGet, Key: "/foo"}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{Method: http.MethodGet, Key: "/foo"}, res)
 				require.Equal(t, int64(123), mokapi.Export(res.Data))
 				return actions
 			},
@@ -430,7 +430,7 @@ export default () => {
 			},
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{Context: make(map[string]any)}
-				actions := evt.EmitHttp(&common.HttpEventRequest{Method: http.MethodGet, Key: "/foo"}, res)
+				actions := evt.EmitHttp("", &common.HttpEventRequest{Method: http.MethodGet, Key: "/foo"}, res)
 				require.Equal(t, map[string]any{"value": int64(123)}, mokapi.Export(res.Data))
 				return actions
 			},

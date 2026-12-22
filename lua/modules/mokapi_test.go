@@ -12,7 +12,7 @@ func TestMokapi_Every(t *testing.T) {
 	t.Run("mokapi.every", func(t *testing.T) {
 		var every string
 		host := &testHost{
-			fnEvery: func(s string, do func(), opt common.JobOptions) (int, error) {
+			fnEvery: func(s string, do func(cause string), opt common.JobOptions) (int, error) {
 				every = s
 				return 0, nil
 			},
@@ -33,7 +33,7 @@ mokapi.every("1m", function() end)
 	t.Run("mokapi.every times", func(t *testing.T) {
 		var times int
 		host := &testHost{
-			fnEvery: func(every string, do func(), opt common.JobOptions) (int, error) {
+			fnEvery: func(every string, do func(cause string), opt common.JobOptions) (int, error) {
 				times = opt.Times
 				return 0, nil
 			},
@@ -52,7 +52,7 @@ mokapi.every("1m", function() end, {times = 3})
 	t.Run("mokapi.every tags", func(t *testing.T) {
 		var m map[string]string
 		host := &testHost{
-			fnEvery: func(every string, do func(), opt common.JobOptions) (int, error) {
+			fnEvery: func(every string, do func(cause string), opt common.JobOptions) (int, error) {
 				m = opt.Tags
 				return 0, nil
 			},
@@ -71,9 +71,9 @@ mokapi.every("1m", function() end, {tags = {tag1 = "foo", tag2 = "bar"}})
 	})
 
 	t.Run("mokapi.every access variable", func(t *testing.T) {
-		var fn func()
+		var fn func(cause string)
 		host := &testHost{
-			fnEvery: func(every string, do func(), opt common.JobOptions) (int, error) {
+			fnEvery: func(every string, do func(cause string), opt common.JobOptions) (int, error) {
 				fn = do
 				return 0, nil
 			},
@@ -91,7 +91,7 @@ end)
 `)
 		require.NoError(t, err)
 
-		fn()
+		fn("")
 	})
 }
 
@@ -277,7 +277,7 @@ type testHost struct {
 	common.Host
 	fnInfo   func(s string)
 	fnOnHttp func(filter common.HttpFilter, do common.EventHandlerFunc, args common.EventArgs)
-	fnEvery  func(every string, do func(), opt common.JobOptions) (int, error)
+	fnEvery  func(every string, do func(cause string), opt common.JobOptions) (int, error)
 }
 
 func (th *testHost) Info(args ...interface{}) {
@@ -292,7 +292,7 @@ func (th *testHost) OnHttp(filter common.HttpFilter, do common.EventHandlerFunc,
 	}
 }
 
-func (th *testHost) Every(every string, do func(), opt common.JobOptions) (int, error) {
+func (th *testHost) Every(every string, do func(cause string), opt common.JobOptions) (int, error) {
 	if th.fnEvery != nil {
 		return th.fnEvery(every, do, opt)
 	}

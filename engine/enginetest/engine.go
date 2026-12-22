@@ -34,7 +34,7 @@ func NewEngine(opts ...engine.Options) *engine.Engine {
 
 type HttpEventHandlerFunc func(request *common.HttpEventRequest, response *common.HttpEventResponse) []*common.Action
 
-func (f HttpEventHandlerFunc) EmitHttp(request *common.HttpEventRequest, response *common.HttpEventResponse, _ ...common.HandlerObserver) []*common.Action {
+func (f HttpEventHandlerFunc) EmitHttp(_ string, request *common.HttpEventRequest, response *common.HttpEventResponse, _ ...common.HandlerObserver) []*common.Action {
 	if f == nil {
 		return nil
 	}
@@ -43,13 +43,13 @@ func (f HttpEventHandlerFunc) EmitHttp(request *common.HttpEventRequest, respons
 
 type KafkaEventHandlerFunc func(record *common.KafkaEventRecord) []*common.Action
 
-func (f KafkaEventHandlerFunc) EmitKafka(record *common.KafkaEventRecord) []*common.Action {
+func (f KafkaEventHandlerFunc) EmitKafka(_ string, record *common.KafkaEventRecord) []*common.Action {
 	return f(record)
 }
 
 type MqttEventHandlerFunc func(message *common.MqttMessageEvent) []*common.Action
 
-func (f MqttEventHandlerFunc) EmitMqtt(message *common.MqttMessageEvent) []*common.Action {
+func (f MqttEventHandlerFunc) EmitMqtt(_ string, message *common.MqttMessageEvent) []*common.Action {
 	return f(message)
 }
 
@@ -61,6 +61,6 @@ func (f WebsocketEventHandlerFunc) EmitWebsocket(message *common.WebsocketEvent)
 
 type MailEventHandlerFunc func(event *common.MailEvent) []*common.Action
 
-func (f MailEventHandlerFunc) EmitSmtp(event *common.MailEvent) []*common.Action {
+func (f MailEventHandlerFunc) EmitSmtp(_ string, event *common.MailEvent) []*common.Action {
 	return f(event)
 }

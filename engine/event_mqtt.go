@@ -14,8 +14,9 @@ func (sh *scriptHost) OnMqtt(filter common.MqttFilter, do common.EventHandlerFun
 	sh.engine.MqttEventDispatcher.Register(sh.name, newEventHandler(sh, "mqtt", filter, do, args))
 }
 
-func (e *MqttEventDispatcher) EmitMqtt(message *common.MqttMessageEvent) []*common.Action {
+func (e *MqttEventDispatcher) EmitMqtt(eventId string, message *common.MqttMessageEvent) []*common.Action {
 	return e.emit(emitOptions[common.MqttFilter]{
+		eventId: eventId,
 		shouldEmit: func(f common.MqttFilter) bool {
 			if !matchesIfPresent(f.Api, message.Api) {
 				return false

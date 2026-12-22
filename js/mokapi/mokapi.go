@@ -59,8 +59,9 @@ func (m *Module) Delay(i interface{}) *goja.Promise {
 	d := m.timeOrThrow(i)
 
 	p, resolve, _ := m.vm.NewPromise()
+	continueOnLoop := m.loop.Continuation()
 	time.AfterFunc(d, func() {
-		m.loop.Run(func(*goja.Runtime) { _ = resolve(goja.Undefined()) })
+		continueOnLoop(func() { _ = resolve(goja.Undefined()) })
 	})
 	return p
 }

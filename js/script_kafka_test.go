@@ -467,3 +467,45 @@ func TestKafkaModule_Produce_DeprecatedAttributes(t *testing.T) {
 		})
 	}
 }
+
+// TestScript_Kafka_ProduceIsCausedByTheHandlerEvent verifies that both ways to produce pass the
+// id of the event whose handler runs as cause.
+func TestScript_Kafka_ProduceIsCausedByTheHandlerEvent(t *testing.T) {
+	testcases := []struct {
+		name   string
+		source string
+	}{
+		{
+			name: "mokapi/kafka produce",
+			source: `import { on } from 'mokapi'
+				import { produce } from 'mokapi/kafka'
+				export default function() { on('http', () => { produce({ topic: 'foo' }) }) }`,
+		},
+		{
+			name: "app.kafka().produce",
+			source: `import { on, app } from 'mokapi'
+				export default function() { on('http', () => { app.kafka().produce('foo', {}) }) }`,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			host := &enginetest.Host{KafkaClientTest: &enginetest.KafkaClient{}}
+			var handler common.EventHandlerFunc
+			host.OnHttpFunc = func(_ common.HttpFilter, do common.EventHandlerFunc, _ common.EventArgs) { handler = do }
+			var causedBy string
+			host.KafkaClientTest.ProduceFunc = func(args *common.KafkaProduceArgs) (*common.KafkaProduceResult, error) {
+				causedBy = args.CausedBy
+				return &common.KafkaProduceResult{}, nil
+			}
+			s, err := jstest.New(jstest.WithSource(tc.source), js.WithHost(host))
+			r.NoError(t, err)
+			r.NoError(t, s.Run())
+
+			_, err = handler(&common.EventContext{EventId: "http-1"})
+
+			r.NoError(t, err)
+			r.Equal(t, "http-1", causedBy)
+		})
+	}
+}

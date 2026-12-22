@@ -541,3 +541,20 @@ func TestHandler_RejectedRecipientCreatesNoMailbox(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, box.Folders["INBOX"].Messages, 1)
 }
+
+// A mail received over SMTP is a root event, and its handlers get the id it is stored with.
+func TestHandler_SmtpMailHandlerGetsTheIdOfTheStoredEvent(t *testing.T) {
+	config := &mail.Config{Mailboxes: map[string]*mail.MailboxConfig{"alice@foo.bar": {}, "bob@foo.bar": {}}}
+	sm := events.NewStoreManager(nil)
+	sm.SetStore(10, events.NewTraits().WithNamespace("mail"))
+	emitter := &idEmitter{}
+	h := mail.NewHandler(config, mail.NewStore(config), emitter, sm)
+	ctx := smtp.NewClientContext(context.Background(), "")
+
+	sendMailWithSubjectAndBody(t, h, "hello", "body", ctx)
+
+	evts := sm.GetEvents(events.NewTraits().WithNamespace("mail"))
+	require.Len(t, evts, 1)
+	require.Equal(t, []string{evts[0].Id}, emitter.ids)
+	require.Empty(t, evts[0].CausedBy)
+}

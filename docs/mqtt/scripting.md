@@ -469,6 +469,8 @@ validate a message published with `value`.
 Jobs, such as the one that publishes the humidity, have their own log, see
 [Jobs](/docs/get-started/dashboard.md#jobs).
 
+Messages that a handler publishes are listed in the Timeline below the event that caused them. See [Timeline](/docs/get-started/dashboard.md#timeline).
+
 ## Reference
 
 - [MQTT bindings](/docs/mqtt/bindings.md): defaults for QoS, retain and MQTT 5 properties from the specification

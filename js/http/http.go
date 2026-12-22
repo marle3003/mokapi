@@ -112,6 +112,7 @@ func (m *Module) prepareFetch(args goja.Value) (*RequestArgs, common.HttpClientO
 	if rArgs.Method == "" {
 		rArgs.Method = http.MethodGet
 	}
+	opts.CausedBy = util.CurrentCause(m.rt)
 	return rArgs, opts
 }
 

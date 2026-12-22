@@ -31,8 +31,8 @@ type Host struct {
 	MailClientTest      *MailClient
 	WebsocketClientTest *WebsocketClient
 	HttpFeedClientTest  *HttpFeedClient
-	EveryFunc           func(every string, do func(), opt common.JobOptions)
-	CronFunc            func(every string, do func(), opt common.JobOptions)
+	EveryFunc           func(every string, do func(cause string), opt common.JobOptions)
+	CronFunc            func(every string, do func(cause string), opt common.JobOptions)
 
 	OnHttpFunc      func(filter common.HttpFilter, do common.EventHandlerFunc, args common.EventArgs)
 	OnKafkaFunc     func(filter common.KafkaFilter, do common.EventHandlerFunc, args common.EventArgs)
@@ -45,7 +45,7 @@ type Host struct {
 	m                 sync.Mutex
 	StoreTest         *engine.Store
 	CwdFunc           func() string
-	WebhookFunc       func(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions) (*common.WebhookResponse, error)
+	WebhookFunc       func(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions, causedBy string) (*common.WebhookResponse, error)
 }
 
 type HttpClient struct {
@@ -126,14 +126,14 @@ func (h *Host) OpenFile(file, hint string) (*dynamic.Config, error) {
 	return nil, fmt.Errorf("file %v not found (hint: %v)", file, hint)
 }
 
-func (h *Host) Every(every string, do func(), opt common.JobOptions) (int, error) {
+func (h *Host) Every(every string, do func(cause string), opt common.JobOptions) (int, error) {
 	if h.EveryFunc != nil {
 		h.EveryFunc(every, do, opt)
 	}
 	return 0, nil
 }
 
-func (h *Host) Cron(expr string, do func(), opt common.JobOptions) (int, error) {
+func (h *Host) Cron(expr string, do func(cause string), opt common.JobOptions) (int, error) {
 	if h.CronFunc != nil {
 		h.CronFunc(expr, do, opt)
 	}
@@ -265,9 +265,9 @@ func (h *Host) Cwd() string {
 	return filepath.Dir(ex)
 }
 
-func (h *Host) Webhook(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions) (*common.WebhookResponse, error) {
+func (h *Host) Webhook(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions, causedBy string) (*common.WebhookResponse, error) {
 	if h.WebhookFunc != nil {
-		return h.WebhookFunc(name, url, args, opts)
+		return h.WebhookFunc(name, url, args, opts, causedBy)
 	}
 	return nil, nil
 }

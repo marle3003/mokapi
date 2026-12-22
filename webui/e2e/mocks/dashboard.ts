@@ -261,7 +261,8 @@ const events = [
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- nested query parameters are free-form, shape depends on the request
 function query(q: Record<string, any>): Query {
-    const result: Query = { labels: Object.keys(q.traits).map(x => ({ name: x, value: q.traits[x] })) }
+    // a query without traits (the Timeline) asks for the events of all namespaces
+    const result: Query = { labels: Object.keys(q.traits ?? {}).map(x => ({ name: x, value: q.traits[x] })) }
 
     if (q.http) {
         result.http = {

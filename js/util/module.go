@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"mokapi/config/dynamic"
 	"mokapi/engine/common"
+	"mokapi/js/eventloop"
 	"mokapi/lib"
 	"time"
 
@@ -29,6 +30,12 @@ func MessageId(v any) (string, error) {
 
 func GetScriptFile(vm *goja.Runtime) *dynamic.Config {
 	return vm.Get("mokapi/internal").(*goja.Object).Get("file").Export().(*dynamic.Config)
+}
+
+// CurrentCause returns the id of the event whose handler, job or continuation is running, "" if
+// there is none. Call it on the event loop, before work moves to another goroutine.
+func CurrentCause(vm *goja.Runtime) string {
+	return vm.Get("mokapi/internal").(*goja.Object).Get("loop").Export().(*eventloop.EventLoop).Cause()
 }
 
 func DefaultRetryArgs() common.RetryArgs {

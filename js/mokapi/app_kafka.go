@@ -132,6 +132,7 @@ func prepareKafkaProduce(vm *goja.Runtime, filter common.KafkaFilter, vMsg goja.
 		Retry:      args.Retry,
 		ClientId:   "mokapi-script",
 		ScriptFile: util.GetScriptFile(vm).Info.Key(),
+		CausedBy:   util.CurrentCause(vm),
 	}, args.result
 }
 

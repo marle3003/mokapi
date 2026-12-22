@@ -42,10 +42,29 @@ func TestModule_Webhook(t *testing.T) {
 			},
 		},
 		{
+			name: "webhook in a handler is caused by the event of the handler",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				var causedBy string
+				host.WebhookFunc = func(_ string, _ string, _ common.WebhookArgs, _ common.HttpClientOptions, c string) (*common.WebhookResponse, error) {
+					causedBy = c
+					return nil, nil
+				}
+				var handler common.EventHandlerFunc
+				host.OnHttpFunc = func(_ common.HttpFilter, do common.EventHandlerFunc, _ common.EventArgs) { handler = do }
+				_, err := vm.RunString(`const m = require('mokapi'); m.on('http', () => { m.webhook('foo', 'http://localhost') })`)
+				r.NoError(t, err)
+
+				_, err = handler(&common.EventContext{EventId: "event-1"})
+
+				r.NoError(t, err)
+				r.Equal(t, "event-1", causedBy)
+			},
+		},
+		{
 			name: "default client options",
 			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
 				var opts common.HttpClientOptions
-				host.WebhookFunc = func(_ string, _ string, _ common.WebhookArgs, o common.HttpClientOptions) (*common.WebhookResponse, error) {
+				host.WebhookFunc = func(_ string, _ string, _ common.WebhookArgs, o common.HttpClientOptions, _ string) (*common.WebhookResponse, error) {
 					opts = o
 					return nil, nil
 				}
@@ -59,7 +78,7 @@ func TestModule_Webhook(t *testing.T) {
 			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
 				var args common.WebhookArgs
 				var opts common.HttpClientOptions
-				host.WebhookFunc = func(_ string, _ string, a common.WebhookArgs, o common.HttpClientOptions) (*common.WebhookResponse, error) {
+				host.WebhookFunc = func(_ string, _ string, a common.WebhookArgs, o common.HttpClientOptions, _ string) (*common.WebhookResponse, error) {
 					args, opts = a, o
 					return nil, nil
 				}
@@ -74,7 +93,7 @@ func TestModule_Webhook(t *testing.T) {
 			name: "timeout duration string",
 			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
 				var opts common.HttpClientOptions
-				host.WebhookFunc = func(_ string, _ string, _ common.WebhookArgs, o common.HttpClientOptions) (*common.WebhookResponse, error) {
+				host.WebhookFunc = func(_ string, _ string, _ common.WebhookArgs, o common.HttpClientOptions, _ string) (*common.WebhookResponse, error) {
 					opts = o
 					return nil, nil
 				}
@@ -87,7 +106,7 @@ func TestModule_Webhook(t *testing.T) {
 			name: "query and cookies reach the host unchanged",
 			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
 				var args common.WebhookArgs
-				host.WebhookFunc = func(_ string, _ string, a common.WebhookArgs, _ common.HttpClientOptions) (*common.WebhookResponse, error) {
+				host.WebhookFunc = func(_ string, _ string, a common.WebhookArgs, _ common.HttpClientOptions, _ string) (*common.WebhookResponse, error) {
 					args = a
 					return nil, nil
 				}

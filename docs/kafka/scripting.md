@@ -343,6 +343,8 @@ The broken order is listed like any other message, because Mokapi doesn't valida
 Jobs, such as the one that produces the stock levels, have their own log, see
 [Jobs](/docs/get-started/dashboard.md#jobs).
 
+Messages that a handler produces are listed in the Timeline below the event that caused them. See [Timeline](/docs/get-started/dashboard.md#timeline).
+
 ## Reference
 
 - [KafkaRouter](/docs/javascript-api/mokapi/app/kafka-router.md): `app.kafka()` with `message()` and `produce()`

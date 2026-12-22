@@ -24,7 +24,7 @@ type Feed struct {
 // keepOpenHandler opens the feed and closes opened when it is registered.
 type keepOpenHandler struct{ opened chan struct{} }
 
-func (h keepOpenHandler) EmitHttp(_ *common.HttpEventRequest, res *common.HttpEventResponse, _ ...common.HandlerObserver) []*common.Action {
+func (h keepOpenHandler) EmitHttp(_ string, _ *common.HttpEventRequest, res *common.HttpEventResponse, _ ...common.HandlerObserver) []*common.Action {
 	defer close(h.opened)
 	_, err := res.Stream(common.HttpStreamOptions{KeepOpen: true})
 	if err != nil {

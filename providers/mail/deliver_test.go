@@ -278,3 +278,26 @@ func TestDeliver_SizeIncludesChangesOfHandler(t *testing.T) {
 
 	require.Equal(t, expected.Size, f.inbox(t, "bob@foo.bar")[0].Size)
 }
+
+// idEmitter records the id of the event the handlers run for.
+type idEmitter struct {
+	common.MailEventEmitter
+	ids []string
+}
+
+func (e *idEmitter) EmitSmtp(id string, _ *common.MailEvent) []*common.Action {
+	e.ids = append(e.ids, id)
+	return nil
+}
+
+func TestDeliver_HandlerGetsTheIdOfTheStoredEvent(t *testing.T) {
+	emitter := &idEmitter{}
+	f := newDeliverFixture(&mail.Config{Settings: &mail.Settings{AutoCreateMailbox: true}}, emitter)
+
+	require.NoError(t, f.handler.Deliver("sender@foo.bar", aMail("hello"), []string{"bob@foo.bar"}, nil))
+
+	evts := f.events.GetEvents(events.NewTraits().WithNamespace("mail"))
+	require.Len(t, evts, 1)
+	require.Equal(t, []string{evts[0].Id}, emitter.ids)
+	require.Empty(t, evts[0].CausedBy)
+}

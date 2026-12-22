@@ -7,6 +7,7 @@ import (
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
 	"mokapi/engine"
+	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
 	"mokapi/js"
 	module "mokapi/js/http"
@@ -455,6 +456,37 @@ export default function() {
 
 			hook.Reset()
 
+		})
+	}
+}
+
+// TestScript_Http_RequestIsCausedByTheHandlerEvent verifies that every way to send a request
+// passes the id of the event whose handler runs to the HTTP client, so the request is logged
+// as an effect of that event.
+func TestScript_Http_RequestIsCausedByTheHandlerEvent(t *testing.T) {
+	for _, call := range []string{"http.get('https://foo.bar')", "http.post('https://foo.bar', '{}')", "http.fetch('https://foo.bar')"} {
+		t.Run(call, func(t *testing.T) {
+			var handler common.EventHandlerFunc
+			var causedBy string
+			host := &enginetest.Host{
+				OnHttpFunc: func(_ common.HttpFilter, do common.EventHandlerFunc, _ common.EventArgs) { handler = do },
+				HttpClientFunc: func(opts common.HttpClientOptions) common.HttpClient {
+					causedBy = opts.CausedBy
+					return &enginetest.HttpClient{}
+				},
+			}
+			s, err := jstest.New(jstest.WithSource(
+				`import { on } from 'mokapi'
+				 import http from 'mokapi/http'
+				 export default function() { on('http', () => { return `+call+` }) }`),
+				js.WithHost(host))
+			r.NoError(t, err)
+			r.NoError(t, s.Run())
+
+			_, err = handler(&common.EventContext{EventId: "event-1"})
+
+			r.NoError(t, err)
+			r.Equal(t, "event-1", causedBy)
 		})
 	}
 }

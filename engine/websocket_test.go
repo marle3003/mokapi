@@ -58,7 +58,7 @@ func TestEvent_Websocket(t *testing.T) {
 					},
 				})
 
-				d.EmitWebsocketConnect(&common.WebsocketConnectEvent{
+				d.EmitWebsocketConnect("", &common.WebsocketConnectEvent{
 					WebsocketEvent: common.WebsocketEvent{
 						Type: common.WebsocketConnectEventType,
 					},
@@ -88,7 +88,7 @@ func TestEvent_Websocket(t *testing.T) {
 					})
 				}
 
-				d.EmitWebsocketConnect(&common.WebsocketConnectEvent{
+				d.EmitWebsocketConnect("", &common.WebsocketConnectEvent{
 					WebsocketEvent: common.WebsocketEvent{
 						Api: "foo",
 					},
@@ -123,7 +123,7 @@ func TestEvent_Websocket(t *testing.T) {
 					},
 				})
 
-				d.EmitWebsocketMessage(&common.WebsocketMessageEvent{
+				d.EmitWebsocketMessage("", &common.WebsocketMessageEvent{
 					WebsocketEvent: common.WebsocketEvent{
 						Type: common.WebsocketMessageEventType,
 					},
@@ -159,7 +159,7 @@ func TestEvent_Websocket(t *testing.T) {
 					},
 				})
 
-				d.EmitWebsocketMessage(&common.WebsocketMessageEvent{
+				d.EmitWebsocketMessage("", &common.WebsocketMessageEvent{
 					WebsocketEvent: common.WebsocketEvent{
 						Type: common.WebsocketMessageEventType,
 						Channel: &common.WebsocketEventChannel{
@@ -198,7 +198,7 @@ func TestEvent_Websocket(t *testing.T) {
 					},
 				})
 
-				d.EmitWebsocketMessage(&common.WebsocketMessageEvent{
+				d.EmitWebsocketMessage("", &common.WebsocketMessageEvent{
 					WebsocketEvent: common.WebsocketEvent{
 						Type: common.WebsocketMessageEventType,
 						Channel: &common.WebsocketEventChannel{
@@ -235,7 +235,7 @@ func TestEvent_Websocket(t *testing.T) {
 					},
 				})
 
-				d.EmitWebsocketClose(&common.WebsocketCloseEvent{
+				d.EmitWebsocketClose("", &common.WebsocketCloseEvent{
 					WebsocketEvent: common.WebsocketEvent{
 						Type: common.WebsocketCloseEventType,
 					},

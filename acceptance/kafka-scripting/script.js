@@ -40,6 +40,15 @@ export default function() {
         res.statusCode = 204
     })
 
+    // Test-only, not part of the page: produces after a timer, the request has long been answered
+    app.http().post('/orders/later', (req, res) => {
+        const order = req.body
+        setTimeout(() => {
+            app.kafka().produce('orders', { key: String(order.id), data: order })
+        }, 50)
+        res.statusCode = 204
+    })
+
     // Test-only, not part of the page: answers 'ready' once the script has run completely
     app.http().get('/sim/ready', (req, res) => {
         res.body = 'ready'

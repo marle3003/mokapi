@@ -115,6 +115,7 @@ describe('pinned entries', () => {
       '/dashboard',
       '/dashboard/search',
       '/dashboard/jobs',
+      '/dashboard/timeline',
       '/dashboard/configs',
       '/dashboard/faker',
       '/dashboard/tree',

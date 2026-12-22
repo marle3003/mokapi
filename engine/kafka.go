@@ -41,6 +41,7 @@ func (c *KafkaClient) Produce(args *common.KafkaProduceArgs) (*common.KafkaProdu
 	client.AllowAutoTopicCreation = args.AllowAutoTopicCreation
 	client.ClientId = args.ClientId
 	client.ScriptFile = args.ScriptFile
+	client.CausedBy = args.CausedBy
 
 	var produced []common.KafkaMessageResult
 	for _, m := range args.Messages {

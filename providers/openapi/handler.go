@@ -169,7 +169,7 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	actions := h.eventEmitter.EmitHttp(request, response, newHandlerTracer(logHttp, response))
+	actions := h.eventEmitter.EmitHttp(logHttp.eventId(), request, response, newHandlerTracer(logHttp, response))
 	if logHttp != nil {
 		logHttp.modify(func() { logHttp.Actions = actions })
 	}
@@ -518,7 +518,7 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 				log.Errorf("failed to log http event: %v", err)
 			} else {
 				l, _ := LogEventFromContext(ctx)
-				l.publishTo(h.eh, traits)
+				l.publishTo(h.eh, traits, beginRequestEvent(r))
 				defer l.publish()
 				r = r.WithContext(ctx)
 			}

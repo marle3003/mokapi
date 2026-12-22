@@ -20,18 +20,20 @@ import (
 // ldapEmitterFunc is a script engine whose handlers are a Go function.
 type ldapEmitterFunc func(e *common.LdapEvent) []*common.Action
 
-func (f ldapEmitterFunc) EmitLdap(e *common.LdapEvent) []*common.Action { return f(e) }
+func (f ldapEmitterFunc) EmitLdap(_ string, e *common.LdapEvent) []*common.Action { return f(e) }
 
 // recordingEmitter keeps the events it was asked to emit and lets one handler change the response.
 type recordingEmitter struct {
 	m       sync.Mutex
 	events  []*common.LdapEvent
+	ids     []string
 	handler func(e *common.LdapEvent)
 }
 
-func (r *recordingEmitter) EmitLdap(e *common.LdapEvent) []*common.Action {
+func (r *recordingEmitter) EmitLdap(id string, e *common.LdapEvent) []*common.Action {
 	r.m.Lock()
 	r.events = append(r.events, e)
+	r.ids = append(r.ids, id)
 	r.m.Unlock()
 	if r.handler != nil {
 		r.handler(e)
@@ -509,4 +511,34 @@ func TestDirectory_Race_ConcurrentAddsWithHandler(t *testing.T) {
 	calls.Wait()
 
 	require.Equal(t, 22, entries.Len())
+}
+
+// The handlers get the id the log of the request is stored with, so what they start points to it.
+func TestDirectory_HandlerGetsTheIdOfTheStoredEvent(t *testing.T) {
+	testcases := []struct {
+		name    string
+		message ldap.Message
+	}{
+		{"bind", &ldap.BindRequest{Version: 3, Name: "cn=bob,ou=people,dc=foo,dc=com", Password: "secret", Auth: ldap.Simple}},
+		{"search", &ldap.SearchRequest{BaseDN: "dc=foo,dc=com", Scope: ldap.ScopeWholeSubtree, Filter: "(cn=bob)"}},
+		{"add", &ldap.AddRequest{Dn: "cn=new,ou=people,dc=foo,dc=com", Attributes: []ldap.Attribute{{Type: "cn", Values: []string{"new"}}}}},
+		{"modify", &ldap.ModifyRequest{Dn: "cn=amy,ou=people,dc=foo,dc=com"}},
+		{"delete", &ldap.DeleteRequest{Dn: "cn=amy,ou=people,dc=foo,dc=com"}},
+		{"compare", &ldap.CompareRequest{Dn: "cn=bob,ou=people,dc=foo,dc=com", Attribute: "cn", Value: "bob"}},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			emitter := &recordingEmitter{}
+			h, _, eh := newTestHandler(emitter)
+
+			h.ServeLDAP(ldaptest.NewRecorder(), monitoredRequest(tc.message))
+
+			require.Len(t, emitter.ids, 1)
+			require.Len(t, eh.Events, 1)
+			require.NotEmpty(t, emitter.ids[0])
+			require.Equal(t, eh.Events[0].Id, emitter.ids[0])
+			require.Empty(t, eh.Events[0].CausedBy)
+		})
+	}
 }

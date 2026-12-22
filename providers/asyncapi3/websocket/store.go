@@ -171,8 +171,9 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Log before the client is registered, so every message sent to it is logged after its
 	// connect event.
+	connect := events.Begin("")
 	l := connectLog(ch, client)
-	s.log(l, connTraits())
+	s.log(connect, l, connTraits())
 
 	// Register before Accept: the client's Dial returns with the handshake response, so a
 	// message sent right after it must already find the client. It is buffered in client.send
@@ -184,7 +185,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Accept writes the error response itself, no need to write again
 		log.Errorf("websocket: %s", err)
-		s.log(closeLog(ch, client, err.Error(), "server"), connTraits())
+		s.log(events.Begin(""), closeLog(ch, client, err.Error(), "server"), connTraits())
 		return
 	}
 	defer func() { _ = conn.CloseNow() }()
@@ -192,7 +193,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	l.SetActions(ch.runConnectEvent(client))
+	l.SetActions(ch.runConnectEvent(connect.Id, client))
 
 	errCh := make(chan error, 2)
 	go func() { errCh <- ch.readLoop(ctx, conn, client) }()
@@ -225,9 +226,10 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			closedBy = "server"
 		}
 
+		closing := events.Begin("")
 		cl := closeLog(ch, client, reason, closedBy)
-		cl.Actions = ch.runCloseEvent(client, reason, closedBy)
-		s.log(cl, connTraits())
+		cl.Actions = ch.runCloseEvent(closing.Id, client, reason, closedBy)
+		s.log(closing, cl, connTraits())
 	}
 }
 
@@ -253,14 +255,14 @@ func toWebSocketType(msgType MessageType) websocket.MessageType {
 	}
 }
 
-func (s *Store) log(log events.EventData, traits events.Traits) {
+func (s *Store) log(origin events.Origin, log events.EventData, traits events.Traits) {
 	s.m.RLock()
 	name := s.cfg.Info.Name
 	s.m.RUnlock()
 
 	t := traits.WithNamespace("websocket").
 		WithName(name)
-	_ = s.eh.Push(log, t)
+	_, _ = s.eh.PushFrom(origin, log, t)
 }
 
 func parseQuery(r *http.Request, ch *Channel) (map[string]any, error) {

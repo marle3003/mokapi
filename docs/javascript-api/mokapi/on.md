@@ -161,3 +161,7 @@ paths:
               schema:
                 type: object
 ```
+
+## Effects in the dashboard
+
+What a handler produces, such as a Kafka message or a request with `mokapi/http`, appears in the [Timeline](/docs/get-started/dashboard.md#timeline) as a chain below the event that ran the handler. This includes effects that start later in a `setTimeout` callback or after an `await`. Effects of Lua scripts don't appear.

@@ -466,3 +466,30 @@ func (suite *MqttBindingsScriptingSuite) getJSON(path string, v any) {
 	require.Equal(suite.T(), http.StatusOK, res.StatusCode)
 	require.NoError(suite.T(), json.NewDecoder(res.Body).Decode(v))
 }
+
+// TestJobRunIsTheCauseOfItsMessages verifies that a message published by every() is caused by
+// the run of the job, so the dashboard timeline shows it below the job.
+func (suite *MqttScriptingSuite) TestJobRunIsTheCauseOfItsMessages() {
+	t := suite.T()
+	var message timelineEvent
+	try.WaitFor(t, func() bool {
+		for _, e := range fetchEvents(t, suite.cfg.Api.Port, map[string]string{"namespace": "mqtt", "type": "message"}) {
+			if e.Data["topic"] == "sensors/humidity" {
+				message = e
+				return true
+			}
+		}
+		return false
+	})
+
+	require.NotEmpty(t, message.CausedBy)
+	var run *timelineEvent
+	for _, e := range fetchEvents(t, suite.cfg.Api.Port, map[string]string{"namespace": "job"}) {
+		if e.Id == message.CausedBy {
+			run = &e
+		}
+	}
+	require.NotNil(t, run, "no job event with id %v", message.CausedBy)
+	require.Empty(t, run.CausedBy)
+	require.False(t, message.Time.Before(run.Time))
+}

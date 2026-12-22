@@ -137,6 +137,7 @@ describe('routeLabel', () => {
     ['configs', 'Configs'],
     ['config', 'Config'],
     ['faker', 'Faker'],
+    ['timeline', 'Timeline'],
     ['httpRequest', 'HTTP Request'],
     ['kafkaMessage', 'Kafka Message'],
     ['smtpMail', 'Mail'],

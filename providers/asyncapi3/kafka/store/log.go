@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-type LogRecord func(log *KafkaMessageLog, traits events.Traits)
+// LogRecord stores the log of a record under the origin that was reserved before its handlers ran.
+type LogRecord func(origin events.Origin, log *KafkaMessageLog, traits events.Traits)
 
 type KafkaMessageLog struct {
 	Topic          string               `json:"topic"`

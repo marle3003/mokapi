@@ -255,3 +255,109 @@ func TestKafka_ProduceAsync(t *testing.T) {
 		})
 	}
 }
+
+func TestKafka_Produce_MapsArguments(t *testing.T) {
+	testcases := []struct {
+		name    string
+		options string
+		check   func(t *testing.T, args *common.KafkaProduceArgs)
+		err     string
+	}{
+		{
+			name:    "deprecated message attributes",
+			options: `{ topic: 'foo', partition: 2, key: 'k', value: 'v', headers: { a: 'b' } }`,
+			check: func(t *testing.T, args *common.KafkaProduceArgs) {
+				r.Len(t, args.Messages, 1)
+				m := args.Messages[0]
+				r.Equal(t, 2, m.Partition)
+				r.Equal(t, "k", m.Key)
+				r.Equal(t, common.Optional[any]{Value: "v", IsSet: true}, m.Data)
+				r.Equal(t, map[string]string{"a": "b"}, m.Headers)
+			},
+		},
+		{
+			name:    "deprecated message attributes set to null are ignored",
+			options: `{ partition: null, key: null, value: null, headers: null, cluster: null, topic: null }`,
+			check: func(t *testing.T, args *common.KafkaProduceArgs) {
+				r.Len(t, args.Messages, 1)
+				r.Empty(t, args.Topic)
+				r.Nil(t, args.Messages[0].Key)
+				r.False(t, args.Messages[0].Data.IsSet)
+			},
+		},
+		{
+			name: "messages with value as string, bytes, byte array and other",
+			options: `{ messages: [
+				{ key: 'a', value: 'text', headers: { h: 'v' }, partition: 1, messageId: 'm' },
+				{ value: [104, 105] },
+				{ value: 42 },
+				{ data: { id: 1 } }
+			] }`,
+			check: func(t *testing.T, args *common.KafkaProduceArgs) {
+				r.Len(t, args.Messages, 4)
+				r.Equal(t, []byte("text"), args.Messages[0].Value.Value)
+				r.Equal(t, "m", args.Messages[0].MessageId)
+				r.Equal(t, 1, args.Messages[0].Partition)
+				r.Equal(t, map[string]string{"h": "v"}, args.Messages[0].Headers)
+				r.Equal(t, []byte("hi"), args.Messages[1].Value.Value)
+				r.Equal(t, []byte("42"), args.Messages[2].Value.Value)
+				r.Equal(t, map[string]any{"id": int64(1)}, args.Messages[3].Data.Value)
+			},
+		},
+		{
+			name:    "retry and allowAutoTopicCreation",
+			options: `{ allowAutoTopicCreation: true, retry: { retries: 2 } }`,
+			check: func(t *testing.T, args *common.KafkaProduceArgs) {
+				r.True(t, args.AllowAutoTopicCreation)
+				r.Equal(t, 2, args.Retry.Retries)
+			},
+		},
+		{
+			name:    "message that is not an object",
+			options: `{ messages: [ 'foo' ] }`,
+			err:     "invalid type in messages: expected Object but got String",
+		},
+		{
+			name:    "byte array with a non number",
+			options: `{ messages: [ { value: [1, 'x'] } ] }`,
+			err:     "invalid type in messages: byte numbers: x",
+		},
+		{
+			name:    "invalid messageId",
+			options: `{ messages: [ { messageId: 1 } ] }`,
+			err:     "unexpected type for 'messageId'",
+		},
+		{
+			name:    "invalid retry",
+			options: `{ retry: { maxRetryTime: true } }`,
+			err:     "type bool for maxRetryTime not supported",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			vm := goja.New()
+			var got *common.KafkaProduceArgs
+			host := &enginetest.Host{KafkaClientTest: &enginetest.KafkaClient{
+				ProduceFunc: func(args *common.KafkaProduceArgs) (*common.KafkaProduceResult, error) {
+					got = args
+					return &common.KafkaProduceResult{}, nil
+				},
+			}}
+			js.EnableInternal(vm, host, &eventloop.EventLoop{}, &dynamic.Config{Info: dynamictest.NewConfigInfo()})
+			req, err := require.NewRegistry(nil)
+			r.NoError(t, err)
+			req.Enable(vm)
+			req.RegisterNativeModule("mokapi/kafka", kafka.Require)
+
+			_, err = vm.RunString(`require("mokapi/kafka").produce(` + tc.options + `)`)
+
+			if tc.err != "" {
+				r.ErrorContains(t, err, tc.err)
+				return
+			}
+			r.NoError(t, err)
+			tc.check(t, got)
+		})
+	}
+}

@@ -1286,6 +1286,56 @@ func TestHandler_Events(t *testing.T) {
 				)
 			},
 		},
+		{
+			name: "list shows the cause of an event and leaves it out for a root",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(5, events.NewTraits())
+				root, err := sm.PushFrom(events.Begin(""), &eventstest.Event{Name: "root"}, events.NewTraits().WithNamespace("http"))
+				require.NoError(t, err)
+				_, err = sm.PushFrom(events.Begin(root.Id), &eventstest.Event{Name: "effect"}, events.NewTraits().WithNamespace("kafka"))
+				require.NoError(t, err)
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.AssertBody(func(t *testing.T, body string) {
+						var data api.EventPage
+						require.NoError(t, json.Unmarshal([]byte(body), &data))
+						require.Len(t, data.Items, 2)
+						byName := map[string]api.EventInfo{}
+						for _, item := range data.Items {
+							byName[item.Data.(map[string]any)["name"].(string)] = item
+						}
+						require.Equal(t, root.Id, byName["effect"].CausedBy)
+						require.Empty(t, byName["root"].CausedBy)
+						require.NotContains(t, body, `"causedBy":""`)
+					}),
+				)
+			},
+		},
+		{
+			name: "get event with cause",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				sm.SetStore(5, events.NewTraits().WithNamespace("kafka"))
+				evt, err := sm.PushFrom(events.Begin("cause-id"), &eventstest.Event{Name: "foo"}, events.NewTraits().WithNamespace("kafka"))
+				require.NoError(t, err)
+
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/events/"+evt.Id,
+					nil,
+					"",
+					h,
+					try.HasStatusCode(200),
+					try.HasBody(fmt.Sprintf(`{"id":"%v","traits":{"namespace":"kafka"},"data":{"name":"foo","api":""},"time":"%v","causedBy":"cause-id"}`,
+						evt.Id,
+						evt.Time.Format(time.RFC3339Nano))))
+			},
+		},
 	}
 
 	for _, tc := range testcases {

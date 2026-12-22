@@ -1,6 +1,7 @@
 package openapi
 
 import (
+	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
 	"strings"
 	"sync"
@@ -45,7 +46,7 @@ func TestHttpStreamEvent_Title(t *testing.T) {
 func TestHttpLog_PublishStream(t *testing.T) {
 	newLog := func(eh *eventstest.Handler) *HttpLog {
 		l := &HttpLog{Request: &HttpRequestLog{Url: "http://localhost/chat"}}
-		l.publishTo(eh, NewRequestTraits().WithName("api"))
+		l.publishTo(eh, NewRequestTraits().WithName("api"), events.Begin(""))
 		return l
 	}
 
@@ -184,5 +185,21 @@ func TestHttpLog_Trace(t *testing.T) {
 		}
 		wg.Wait()
 		require.Len(t, l.Snapshot().Trace, 200)
+	})
+}
+
+func TestHttpLog_EventId(t *testing.T) {
+	t.Run("nil log and log without publisher have none", func(t *testing.T) {
+		var nilLog *HttpLog
+		require.Empty(t, nilLog.eventId())
+		require.Empty(t, (&HttpLog{}).eventId())
+	})
+
+	t.Run("is the id of the origin", func(t *testing.T) {
+		origin := events.Begin("")
+		l := &HttpLog{}
+		l.publishTo(&eventstest.Handler{}, NewRequestTraits(), origin)
+
+		require.Equal(t, origin.Id, l.eventId())
 	})
 }

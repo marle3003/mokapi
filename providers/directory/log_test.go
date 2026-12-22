@@ -121,7 +121,7 @@ func TestLog_MarshalJSON(t *testing.T) {
 }
 
 func TestSearchLog_SetResponse(t *testing.T) {
-	l := directory.NewSearchLogEvent(&ldap.SearchRequest{BaseDN: "dc=foo"}, &eventstest.Handler{}, events.NewTraits())
+	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{BaseDN: "dc=foo"}, &eventstest.Handler{}, events.NewTraits())
 
 	l.SetResponse(&ldap.SearchResponse{Status: ldap.Success, Results: []ldap.SearchResult{{Dn: "cn=foo"}}})
 
@@ -131,7 +131,7 @@ func TestSearchLog_SetResponse(t *testing.T) {
 }
 
 func TestSearchLog_IndexFieldsDoesNotAliasResults(t *testing.T) {
-	l := directory.NewSearchLogEvent(&ldap.SearchRequest{}, &eventstest.Handler{}, events.NewTraits())
+	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{}, &eventstest.Handler{}, events.NewTraits())
 	l.SetResponse(&ldap.SearchResponse{Status: ldap.SizeLimitExceeded, Results: []ldap.SearchResult{{Dn: "cn=foo"}}})
 
 	fields := l.IndexFields()
@@ -155,7 +155,7 @@ func (r *updateRecorder) Update(data events.EventData) {
 
 func TestSearchLog_SetResponseUpdatesEvent(t *testing.T) {
 	eh := &updateRecorder{}
-	l := directory.NewSearchLogEvent(&ldap.SearchRequest{}, eh, events.NewTraits())
+	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{}, eh, events.NewTraits())
 
 	l.SetResponse(&ldap.SearchResponse{Status: ldap.Success, Results: []ldap.SearchResult{{Dn: "cn=bob"}}})
 
@@ -167,7 +167,7 @@ func TestSearchLog_SetResponseUpdatesEvent(t *testing.T) {
 
 func TestSearchLog_SetStatusUpdatesEvent(t *testing.T) {
 	eh := &updateRecorder{}
-	l := directory.NewSearchLogEvent(&ldap.SearchRequest{}, eh, events.NewTraits())
+	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{}, eh, events.NewTraits())
 
 	l.SetStatus(ldap.StatusText[ldap.ProtocolError])
 

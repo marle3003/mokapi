@@ -220,7 +220,7 @@ func TestHandler_Webhook(t *testing.T) {
 					}
 				`, url)
 				res := &common.HttpEventResponse{}
-				e.EmitHttp(&common.HttpEventRequest{}, res)
+				e.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.NoError(t, err)
 				require.Equal(t, &common.WebhookResponse{
 					StatusCode: http.StatusOK,
@@ -301,7 +301,7 @@ func TestHandler_Webhook(t *testing.T) {
 					}
 				`, url)
 				res := &common.HttpEventResponse{}
-				e.EmitHttp(&common.HttpEventRequest{}, res)
+				e.EmitHttp("", &common.HttpEventRequest{}, res)
 				require.NoError(t, err)
 				require.Equal(t, &common.WebhookResponse{
 					StatusCode: http.StatusOK,

@@ -30,6 +30,7 @@ The icons of the activity bar open the main areas:
 | Services | Shows the sidebar. Click it again to collapse or expand the sidebar.                |
 | Search   | Shows the search panel in the sidebar. Click it again to collapse or expand the sidebar. Shown only if search is enabled, not in the demo. |
 | Jobs     | Opens the scheduled jobs as a tab. Always shown.                                    |
+| Timeline | Opens the Timeline as a tab. Always shown. See [Timeline](#timeline).               |
 | Configs  | Opens all configuration files as a tab.                                             |
 | Faker    | Opens the Faker explorer as a tab, with the tree, a playground and the node details. Shown only in the live dashboard, not in the demo. |
 
@@ -340,6 +341,42 @@ it after a reload.
 
 **Pause** is shown while [auto refresh](#auto-refresh) is on. In the Classic view, the log has the
 same panel, filter and **Pause** button.
+
+### Timeline
+
+The Timeline shows what your scripts set in motion. When an event handler or a job produces a Kafka message,
+publishes to MQTT, sends a webhook or calls another API with [`mokapi/http`](/docs/javascript-api/mokapi-http/get.md),
+Mokapi records that event as an effect of the event that ran the handler. Open the page with the Timeline icon of
+the activity bar, which is always shown.
+
+The page lists chains, newest first. A chain starts with a root event, for example an HTTP request, and lists
+below it everything that came out of it, indented by depth. The root shows its time to the millisecond. Each
+effect shows its offset to the root, such as `+4 ms` or `+2.0 s`, and the name of the script that caused it. The
+Chain column of the root shows how many events the chain has. An effect that starts later, for example after a
+`setTimeout` or an `await` of [delay](/docs/javascript-api/mokapi/delay.md), stays in the chain of its root.
+The same applies to a `setInterval` callback, so such a chain keeps growing at its old root.
+
+Click a row to open the event next to the table, with the same detail panel as in the log of its protocol.
+Click the title, or use Ctrl+click, Cmd+click or middle click on it, to open the full view as described in
+[Tabs](#tabs). Log lines and the single messages of an HTTP stream aren't part of the Timeline.
+
+| Control      | Description                                                                                  |
+|--------------|----------------------------------------------------------------------------------------------|
+| Protocols    | Shows only the chains whose root belongs to the selected protocols. Without a selection, all are shown. |
+| Only chains  | Hides events that have no effects.                                                           |
+| Pause        | Shown while [auto refresh](#auto-refresh) is on. Stops reloading the Timeline.               |
+
+Requests that a script sends with `mokapi/http` and webhooks have the badge `HTTP→`.
+
+Mokapi links an event to its cause by the id of the cause. If the cause is no longer in the event store, the event
+becomes a root and shows "caused by an event that is no longer kept". The Timeline reads at most the latest
+1000 events, and each store keeps only as many events as its size allows, 100 per API by default, see
+[`--event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size). Older events, and the
+chains they belong to, drop out of the view. Increase the store size if chains are incomplete.
+
+Effects of handlers written in Lua don't appear in a chain.
+
+<img src="/docs/get-started/dashboard-timeline.png" width="700" alt="The Timeline with the order request of the Petstore and the two Kafka messages its handler produced, and job runs with their messages" />
 
 ### Faker
 

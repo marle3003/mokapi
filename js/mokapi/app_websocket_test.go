@@ -442,3 +442,31 @@ func TestModule_AppWebsocket_Send_InvalidArgumentThrowsError(t *testing.T) {
 	r.NoError(t, err)
 	r.Equal(t, []any{true, "unexpected type for 'messageId': expected string, got Integer"}, v)
 }
+
+// A send inside an event handler is caused by the event the handler runs for, also when it is
+// async and settles later.
+func TestModule_AppWebsocket_Send_IsCausedByTheHandlerEvent(t *testing.T) {
+	for _, call := range []string{"send('/foo', { text: 'hello' })", "channel('/foo').send({ text: 'hello' })", "sendAsync('/foo', { text: 'hello' })"} {
+		t.Run(call, func(t *testing.T) {
+			loop, host := newModuleLoop(t)
+			var handler common.EventHandlerFunc
+			host.OnHttpFunc = func(_ common.HttpFilter, do common.EventHandlerFunc, _ common.EventArgs) { handler = do }
+			sent := make(chan string, 1)
+			host.WebsocketClientTest = &enginetest.WebsocketClient{
+				SendFunc: func(args common.WebsocketSendArgs) (*common.WebsocketSendResult, error) {
+					sent <- args.CausedBy
+					return &common.WebsocketSendResult{}, nil
+				},
+			}
+			_, err := evalOnLoop(loop, `
+				const m = require('mokapi')
+				m.on('http', () => { m.app.websocket().`+call+` })`)
+			r.NoError(t, err)
+
+			_, err = handler(&common.EventContext{EventId: "event-1"})
+
+			r.NoError(t, err)
+			r.Equal(t, "event-1", <-sent)
+		})
+	}
+}

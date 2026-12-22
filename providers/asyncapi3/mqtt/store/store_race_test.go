@@ -25,7 +25,7 @@ type handlerEmitter struct {
 	onMqtt func(evt *common.MqttMessageEvent)
 }
 
-func (e *handlerEmitter) EmitMqtt(evt *common.MqttMessageEvent) []*common.Action {
+func (e *handlerEmitter) EmitMqtt(_ string, evt *common.MqttMessageEvent) []*common.Action {
 	e.onMqtt(evt)
 	return nil
 }

@@ -699,6 +699,50 @@ export default function() {
 			},
 		},
 		{
+			name: "reply and broadcast are caused by the event they answer",
+			cfg:  chatCfg(),
+			js: `import { on } from 'mokapi'
+export default function() {
+  on('websocket', function(event) {
+    if (event.type === 'message') {
+      event.reply({text: "pong"})
+      event.broadcast({text: "all"})
+    }
+  })
+}
+`,
+			test: func(t *testing.T, store *websocket.Store, url string, app *runtime.App) {
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				c, _, err := ws.Dial(ctx, url+"/chat", nil)
+				require.NoError(t, err)
+				defer func() { _ = c.Close(ws.StatusNormalClosure, "") }()
+				require.NoError(t, c.Write(ctx, ws.MessageText, []byte(`{"text": "ping"}`)))
+				for i := 0; i < 2; i++ {
+					_, _, err = c.Read(ctx)
+					require.NoError(t, err)
+				}
+
+				evts := app.Events.GetEvents(events.NewTraits().WithNamespace("websocket").With("type", "message"))
+				require.Len(t, evts, 3)
+				var received events.Event
+				for _, evt := range evts {
+					if evt.Data.(*websocket.MessageLog).Direction == websocket.Send {
+						received = evt
+					}
+				}
+				require.NotEmpty(t, received.Id)
+				require.Empty(t, received.CausedBy)
+				for _, evt := range evts {
+					if evt.Id == received.Id {
+						continue
+					}
+					require.Equal(t, received.Id, evt.CausedBy)
+					require.False(t, evt.Time.Before(received.Time))
+				}
+			},
+		},
+		{
 			name: "client send invalid message returns validation error",
 			cfg:  chatCfg(),
 			test: func(t *testing.T, store *websocket.Store, url string, app *runtime.App) {

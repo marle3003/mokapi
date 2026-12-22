@@ -75,3 +75,48 @@ func TestScript_Mqtt_Publish_Options(t *testing.T) {
 		r.Nil(t, published)
 	})
 }
+
+// TestScript_Mqtt_PublishIsCausedByTheHandlerEvent verifies that both ways to publish pass the
+// id of the event whose handler runs as cause.
+func TestScript_Mqtt_PublishIsCausedByTheHandlerEvent(t *testing.T) {
+	testcases := []struct {
+		name   string
+		source string
+	}{
+		{
+			name: "mokapi/mqtt publish",
+			source: `import { on } from 'mokapi'
+				import { publish } from 'mokapi/mqtt'
+				export default function() { on('http', () => { publish({ topic: 'foo' }) }) }`,
+		},
+		{
+			name: "app.mqtt().publish",
+			source: `import { on, app } from 'mokapi'
+				export default function() { on('http', () => { app.mqtt().publish('foo', {}) }) }`,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			var handler common.EventHandlerFunc
+			var causedBy string
+			host := &enginetest.Host{
+				OnHttpFunc: func(_ common.HttpFilter, do common.EventHandlerFunc, _ common.EventArgs) { handler = do },
+				MqttClientTest: &enginetest.MqttClient{
+					PublishFunc: func(args *common.MqttPublishArgs) (*common.MqttPublishResult, error) {
+						causedBy = args.CausedBy
+						return &common.MqttPublishResult{}, nil
+					},
+				},
+			}
+			s, err := jstest.New(jstest.WithSource(tc.source), js.WithHost(host))
+			r.NoError(t, err)
+			r.NoError(t, s.Run())
+
+			_, err = handler(&common.EventContext{EventId: "http-1"})
+
+			r.NoError(t, err)
+			r.Equal(t, "http-1", causedBy)
+		})
+	}
+}

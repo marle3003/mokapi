@@ -33,3 +33,7 @@ export default function() {
     })
 }
 ```
+
+## Effects in the dashboard
+
+The [Timeline](/docs/get-started/dashboard.md#timeline) shows what a handler produced, such as messages, webhooks or requests with `mokapi/http`, as a chain below the event that ran it. Effects of Lua scripts don't appear.

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"io"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
@@ -15,6 +16,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -385,7 +387,7 @@ func TestScriptHost_JobRunWithoutStoredEvent(t *testing.T) {
 	sh.engine = &Engine{app: &mokapiruntime.App{Monitor: monitor.New()}}
 	entry := newTestEntry(-1, stubJob{})
 	sh.jobs[0] = entry
-	run := sh.newJobFunc(func() {}, entry, 0)
+	run := sh.newJobFunc(func(string) {}, entry, 0)
 
 	before := time.Now()
 	run()
@@ -395,6 +397,150 @@ func TestScriptHost_JobRunWithoutStoredEvent(t *testing.T) {
 	r.NotNil(t, info[0].LastRun)
 	r.Empty(t, info[0].LastRun.EventId)
 	r.False(t, info[0].LastRun.Time.Before(before), "lastRun.Time must be the time of the run, got %v", info[0].LastRun.Time)
+}
+
+func TestScriptHost_JobRunIsAnEventOfItsOwn(t *testing.T) {
+	newJobHost := func() (*scriptHost, *jobEntry, *events.StoreManager) {
+		sm := events.NewStoreManager(nil)
+		sm.SetStore(10, events.NewTraits().WithNamespace("job"))
+		sh := newTestHost(map[int]*jobEntry{})
+		sh.sm = sm
+		sh.engine = &Engine{app: &mokapiruntime.App{Monitor: monitor.New()}}
+		entry := newTestEntry(-1, stubJob{})
+		sh.jobs[0] = entry
+		return sh, entry, sm
+	}
+	runEvents := func(sm *events.StoreManager) []events.Event {
+		return sm.GetEvents(events.NewTraits().WithNamespace("job"))
+	}
+
+	t.Run("handler gets the id of the event of the run", func(t *testing.T) {
+		sh, entry, sm := newJobHost()
+		var cause string
+		run := sh.newJobFunc(func(c string) { cause = c }, entry, 0)
+
+		run()
+
+		evts := runEvents(sm)
+		r.Len(t, evts, 1)
+		r.NotEmpty(t, cause)
+		r.Equal(t, cause, evts[0].Id)
+		r.Equal(t, cause, sh.listJobs()[0].LastRun.EventId)
+	})
+
+	t.Run("event time is the start of the run", func(t *testing.T) {
+		sh, entry, sm := newJobHost()
+		run := sh.newJobFunc(func(string) { time.Sleep(50 * time.Millisecond) }, entry, 0)
+
+		before := time.Now()
+		run()
+
+		evt := runEvents(sm)[0]
+		r.False(t, evt.Time.Before(before))
+		r.Less(t, time.Since(evt.Time), 2*time.Second)
+		r.WithinDuration(t, before, evt.Time, 40*time.Millisecond, "time is taken before the handler runs, not after")
+		r.Equal(t, evt.Time, sh.listJobs()[0].LastRun.Time)
+	})
+
+	t.Run("run has no cause", func(t *testing.T) {
+		sh, entry, sm := newJobHost()
+		run := sh.newJobFunc(func(string) {}, entry, 0)
+
+		run()
+
+		r.Empty(t, runEvents(sm)[0].CausedBy)
+	})
+
+	t.Run("every run gets its own id", func(t *testing.T) {
+		sh, entry, _ := newJobHost()
+		var causes []string
+		run := sh.newJobFunc(func(c string) { causes = append(causes, c) }, entry, 0)
+
+		run()
+		run()
+
+		r.Len(t, causes, 2)
+		r.NotEqual(t, causes[0], causes[1])
+	})
+}
+
+func TestScriptHost_HttpClient_LogsRequestsOfTheScript(t *testing.T) {
+	newHost := func() (*scriptHost, *events.StoreManager) {
+		sm := events.NewStoreManager(nil)
+		sm.SetUnindexedStore(10, events.NewTraits().WithNamespace("http").WithType(openapi.TypeClient))
+		sh := newTestHost(nil)
+		sh.sm = sm
+		return sh, sm
+	}
+	clientEvents := func(sm *events.StoreManager) []events.Event {
+		return sm.GetEvents(events.NewTraits().WithNamespace("http").WithType(openapi.TypeClient))
+	}
+	receiver := func(t *testing.T) *httptest.Server {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			time.Sleep(30 * time.Millisecond)
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte("created"))
+		}))
+		t.Cleanup(s.Close)
+		return s
+	}
+
+	t.Run("event has request, response, script and cause", func(t *testing.T) {
+		sh, sm := newHost()
+		server := receiver(t)
+		client := sh.HttpClient(common.HttpClientOptions{CausedBy: "request-1"})
+		req, err := http.NewRequest(http.MethodPost, server.URL+"/orders", strings.NewReader(`{"id":1}`))
+		r.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+
+		before := time.Now()
+		res, err := client.Do(req)
+
+		r.NoError(t, err)
+		body, _ := io.ReadAll(res.Body)
+		r.Equal(t, "created", string(body), "the caller still reads the body")
+		evts := clientEvents(sm)
+		r.Len(t, evts, 1)
+		r.Equal(t, "request-1", evts[0].CausedBy)
+		r.Equal(t, "test.js", evts[0].Traits.GetName())
+		r.WithinDuration(t, before, evts[0].Time, 20*time.Millisecond, "the event starts with the request")
+		l := evts[0].Data.(*openapi.HttpLog)
+		r.Equal(t, http.MethodPost, l.Request.Method)
+		r.Equal(t, server.URL+"/orders", l.Request.Url)
+		r.Equal(t, `{"id":1}`, l.Request.Body)
+		r.Equal(t, http.StatusCreated, l.Response.StatusCode)
+		r.Equal(t, "created", l.Response.Body)
+		r.Equal(t, sh.file.Info.Key(), l.Script)
+		r.GreaterOrEqual(t, l.Duration, int64(30))
+		r.Empty(t, l.Error)
+	})
+
+	t.Run("failed request is logged with its error", func(t *testing.T) {
+		sh, sm := newHost()
+		req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1:1/", nil)
+
+		_, err := sh.HttpClient(common.HttpClientOptions{}).Do(req)
+
+		r.Error(t, err)
+		evts := clientEvents(sm)
+		r.Len(t, evts, 1)
+		r.Empty(t, evts[0].CausedBy)
+		l := evts[0].Data.(*openapi.HttpLog)
+		r.Nil(t, l.Response)
+		r.NotEmpty(t, l.Error)
+	})
+
+	t.Run("host without event store sends the request", func(t *testing.T) {
+		sh := newTestHost(nil)
+		server := receiver(t)
+		req, _ := http.NewRequest(http.MethodGet, server.URL, nil)
+
+		res, err := sh.HttpClient(common.HttpClientOptions{}).Do(req)
+
+		r.NoError(t, err)
+		r.Equal(t, http.StatusCreated, res.StatusCode)
+	})
 }
 
 func TestScriptHost_Webhook(t *testing.T) {
@@ -433,7 +579,7 @@ func TestScriptHost_Webhook(t *testing.T) {
 		app := newApp()
 		sh := newHost(app)
 
-		res, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{})
+		res, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{}, "")
 
 		r.NoError(t, err)
 		r.Equal(t, http.StatusAccepted, res.StatusCode)
@@ -447,11 +593,41 @@ func TestScriptHost_Webhook(t *testing.T) {
 		r.Empty(t, l.Error)
 	})
 
+	t.Run("webhook event has the cause and starts before the response", func(t *testing.T) {
+		app := newApp()
+		sh := newHost(app)
+		slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(50 * time.Millisecond)
+			w.WriteHeader(http.StatusAccepted)
+		}))
+		t.Cleanup(slow.Close)
+
+		before := time.Now()
+		_, err := sh.Webhook("newPet", slow.URL, common.WebhookArgs{}, common.HttpClientOptions{}, "request-1")
+
+		r.NoError(t, err)
+		evt := webhookEvents(app)[0]
+		r.Equal(t, "request-1", evt.CausedBy)
+		r.WithinDuration(t, before, evt.Time, 40*time.Millisecond)
+	})
+
+	t.Run("webhook request is not logged as a request of the script", func(t *testing.T) {
+		app := newApp()
+		app.Events.SetUnindexedStore(10, events.NewTraits().WithNamespace("http").WithType(openapi.TypeClient))
+		sh := newHost(app)
+
+		_, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{}, "")
+
+		r.NoError(t, err)
+		r.Len(t, webhookEvents(app), 1)
+		r.Empty(t, app.Events.GetEvents(events.NewTraits().WithNamespace("http").WithType(openapi.TypeClient)))
+	})
+
 	t.Run("lower case method is a trait in upper case", func(t *testing.T) {
 		app := newApp()
 		sh := newHost(app)
 
-		_, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{Method: "post"}, common.HttpClientOptions{})
+		_, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{Method: "post"}, common.HttpClientOptions{}, "")
 
 		r.NoError(t, err)
 		r.Equal(t, "POST", webhookEvents(app)[0].Traits.Get("method"))
@@ -461,7 +637,7 @@ func TestScriptHost_Webhook(t *testing.T) {
 		app := newApp()
 		sh := newHost(app)
 
-		_, err := sh.Webhook("newPet", "http://127.0.0.1:1/hooks", common.WebhookArgs{}, common.HttpClientOptions{})
+		_, err := sh.Webhook("newPet", "http://127.0.0.1:1/hooks", common.WebhookArgs{}, common.HttpClientOptions{}, "")
 
 		r.Error(t, err)
 		evts := webhookEvents(app)
@@ -476,9 +652,9 @@ func TestScriptHost_Webhook(t *testing.T) {
 		app := newApp()
 		sh := newHost(app)
 
-		_, err := sh.Webhook("unknown", receiver(t, http.StatusOK), common.WebhookArgs{}, common.HttpClientOptions{})
+		_, err := sh.Webhook("unknown", receiver(t, http.StatusOK), common.WebhookArgs{}, common.HttpClientOptions{}, "")
 		r.Error(t, err)
-		_, err = sh.Webhook("needsHeader", receiver(t, http.StatusOK), common.WebhookArgs{}, common.HttpClientOptions{})
+		_, err = sh.Webhook("needsHeader", receiver(t, http.StatusOK), common.WebhookArgs{}, common.HttpClientOptions{}, "")
 		r.Error(t, err)
 
 		r.Empty(t, webhookEvents(app))
@@ -492,7 +668,7 @@ func TestScriptHost_Webhook(t *testing.T) {
 		var res *common.WebhookResponse
 		var err error
 		r.NotPanics(t, func() {
-			res, err = sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{})
+			res, err = sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{}, "")
 		})
 
 		r.NoError(t, err)
@@ -504,7 +680,7 @@ func TestScriptHost_Webhook(t *testing.T) {
 		app := newApp()
 		sh := newHost(app)
 
-		_, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{})
+		_, err := sh.Webhook("newPet", receiver(t, http.StatusAccepted), common.WebhookArgs{}, common.HttpClientOptions{}, "")
 
 		r.NoError(t, err)
 		r.Equal(t, float64(0), app.Monitor.Http.RequestCounter.Sum(metrics.NewQuery()))

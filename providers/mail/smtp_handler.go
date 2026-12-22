@@ -50,7 +50,9 @@ func (h *Handler) processMail(rw smtp.ResponseWriter, r *smtp.DataRequest) {
 	ctx := r.Context()
 	clientContext := smtp.ClientFromContext(ctx)
 	m, _ := monitor.SmtpFromContext(ctx)
-	event := NewLogEvent(r.Message, clientContext, h.eh, h.logTraits())
+	// the id is reserved before the handlers run, so what they start points to this mail
+	origin := events.Begin("")
+	event := NewLogEvent(origin, r.Message, clientContext, h.eh, h.logTraits())
 	defer func() {
 		i := ctx.Value("time")
 		if i != nil {
@@ -64,7 +66,7 @@ func (h *Handler) processMail(rw smtp.ResponseWriter, r *smtp.DataRequest) {
 		return
 	}
 
-	h.runHandlers(r.Message, clientContext, event)
+	h.runHandlers(origin.Id, r.Message, clientContext, event)
 	h.appendToInboxes(r.Message, clientContext, m)
 
 	_ = rw.Write(&smtp.DataResponse{Result: smtp.Ok})
@@ -127,7 +129,7 @@ func (h *Handler) writeRejection(rw smtp.ResponseWriter, r smtp.Request, rej *Re
 }
 
 func (h *Handler) logError(clientContext *smtp.ClientContext, message string) {
-	l := NewLogEvent(nil, clientContext, h.eh, h.logTraits())
+	l := NewLogEvent(events.Begin(""), nil, clientContext, h.eh, h.logTraits())
 	l.Error = message
 }
 

@@ -29,7 +29,7 @@ type Channel struct {
 	// state is replaced as a whole by Store.Update and read lock-free.
 	state   atomic.Pointer[channelState]
 	emitter engine.WebsocketEventEmitter
-	log     func(log events.EventData, traits events.Traits)
+	log     func(origin events.Origin, log events.EventData, traits events.Traits)
 	monitor *monitor.Websocket
 }
 
@@ -119,6 +119,8 @@ func (c *Channel) readLoop(ctx context.Context, conn *websocket.Conn, client *Cl
 		}
 		channelName := cfg.ResolveAddress()
 
+		// the id is reserved before the log is stored and the handlers run
+		origin := events.Begin("")
 		l := messageLog(c, data, messageId, client, Send)
 		if err != nil {
 			l.ValidationErrors = validationErrors
@@ -132,7 +134,7 @@ func (c *Channel) readLoop(ctx context.Context, conn *websocket.Conn, client *Cl
 		}
 
 		// log event before run event engine to have the correct log order if event handler sends a message
-		c.log(l, traits)
+		c.log(origin, l, traits)
 
 		labels := []string{c.api, channelName}
 		if c.Name != channelName {
@@ -145,7 +147,7 @@ func (c *Channel) readLoop(ctx context.Context, conn *websocket.Conn, client *Cl
 			c.monitor.MessagesError.WithLabel(labels...).Add(1)
 			return err
 		}
-		l.SetActions(c.runMessageEvent(client, msg))
+		l.SetActions(c.runMessageEvent(origin.Id, client, msg))
 	}
 }
 
@@ -191,13 +193,14 @@ func (c *Channel) closeClients() {
 }
 
 func (c *Channel) Broadcast(message any) error {
-	return c.BroadcastFromScript(message, "")
+	return c.BroadcastFromScript(message, "", "")
 }
 
-// BroadcastFromScript sends the message to all clients and records the script file in the message log.
-func (c *Channel) BroadcastFromScript(message any, scriptFile string) error {
+// BroadcastFromScript sends the message to all clients and records the script file in the message
+// log. causedBy is the id of the event whose handler or script sends it, empty for none.
+func (c *Channel) BroadcastFromScript(message any, scriptFile, causedBy string) error {
 	for _, c := range c.connectedClients() {
-		err := c.sendMessage(message, scriptFile)
+		err := c.sendMessage(message, scriptFile, causedBy)
 		if err != nil {
 			return err
 		}
@@ -205,59 +208,59 @@ func (c *Channel) BroadcastFromScript(message any, scriptFile string) error {
 	return nil
 }
 
-func (c *Channel) newConnectEvent(client *Client) *engine.WebsocketConnectEvent {
+func (c *Channel) newConnectEvent(eventId string, client *Client) *engine.WebsocketConnectEvent {
 	evt := &engine.WebsocketConnectEvent{
 		WebsocketEvent: engine.WebsocketEvent{
 			Type:    engine.WebsocketConnectEventType,
 			Api:     c.api,
-			Channel: newEventChannel(c),
-			Client:  newEventClient(client),
+			Channel: newEventChannel(c, eventId),
+			Client:  newEventClient(client, eventId),
 		},
-		Conn: client,
+		Conn: answerClient{client: client, eventId: eventId},
 	}
 	return evt
 }
 
-func (c *Channel) newMessageEvent(client *Client, v any) *engine.WebsocketMessageEvent {
+func (c *Channel) newMessageEvent(eventId string, client *Client, v any) *engine.WebsocketMessageEvent {
 	evt := &engine.WebsocketMessageEvent{
 		WebsocketEvent: engine.WebsocketEvent{
 			Type:    engine.WebsocketMessageEventType,
 			Api:     c.api,
-			Channel: newEventChannel(c),
-			Client:  newEventClient(client),
+			Channel: newEventChannel(c, eventId),
+			Client:  newEventClient(client, eventId),
 		},
 		Message: v,
-		Conn:    client,
+		Conn:    answerClient{client: client, eventId: eventId},
 	}
 	return evt
 }
 
-func (c *Channel) newCloseEvent(client *Client, reason, closedBy string) *engine.WebsocketCloseEvent {
+func (c *Channel) newCloseEvent(eventId string, client *Client, reason, closedBy string) *engine.WebsocketCloseEvent {
 	evt := &engine.WebsocketCloseEvent{
 		WebsocketEvent: engine.WebsocketEvent{
 			Type:    engine.WebsocketCloseEventType,
 			Api:     c.api,
-			Channel: newEventChannel(c),
-			Client:  newEventClient(client),
+			Channel: newEventChannel(c, eventId),
+			Client:  newEventClient(client, eventId),
 		},
 		Reason:   reason,
 		ClosedBy: closedBy,
-		Conn:     client,
+		Conn:     answerClient{client: client, eventId: eventId},
 	}
 	return evt
 }
 
-func (c *Channel) runMessageEvent(client *Client, msg any) []*engine.Action {
-	evt := c.newMessageEvent(client, msg)
-	return c.emitter.EmitWebsocketMessage(evt)
+func (c *Channel) runMessageEvent(eventId string, client *Client, msg any) []*engine.Action {
+	evt := c.newMessageEvent(eventId, client, msg)
+	return c.emitter.EmitWebsocketMessage(eventId, evt)
 }
 
-func (c *Channel) runConnectEvent(client *Client) []*engine.Action {
-	evt := c.newConnectEvent(client)
-	return c.emitter.EmitWebsocketConnect(evt)
+func (c *Channel) runConnectEvent(eventId string, client *Client) []*engine.Action {
+	evt := c.newConnectEvent(eventId, client)
+	return c.emitter.EmitWebsocketConnect(eventId, evt)
 }
 
-func (c *Channel) runCloseEvent(client *Client, reason, closedBy string) []*engine.Action {
-	evt := c.newCloseEvent(client, reason, closedBy)
-	return c.emitter.EmitWebsocketClose(evt)
+func (c *Channel) runCloseEvent(eventId string, client *Client, reason, closedBy string) []*engine.Action {
+	evt := c.newCloseEvent(eventId, client, reason, closedBy)
+	return c.emitter.EmitWebsocketClose(eventId, evt)
 }

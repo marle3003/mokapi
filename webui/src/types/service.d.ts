@@ -48,6 +48,8 @@ declare interface ServiceEvent {
     data: HttpEventData | KafkaEventData | MqttEventData | WebsocketEventData | SmtpEventData | LdapEventData | JobExecution | LogMessage
     time: string
     traits: Traits
+    // id of the event that caused this one (a handler's or job run's effect), missing for a root
+    causedBy?: string
 }
 
 declare interface Traits {[name: string]: string}

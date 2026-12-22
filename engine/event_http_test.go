@@ -26,7 +26,7 @@ export default () => {
 }`,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{
+				actions := evt.EmitHttp("", &common.HttpEventRequest{
 					Method: "POST",
 				}, res)
 				require.Nil(t, res.Data)
@@ -47,7 +47,7 @@ export default () => {
 }`,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{
+				actions := evt.EmitHttp("", &common.HttpEventRequest{
 					Method: "GET",
 					Key:    "/bar",
 				}, res)
@@ -69,7 +69,7 @@ export default () => {
 }`,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{
+				actions := evt.EmitHttp("", &common.HttpEventRequest{
 					Method: "GET",
 					Key:    "/foo",
 					Api:    "api2",
@@ -92,7 +92,7 @@ export default () => {
 }`,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{
+				actions := evt.EmitHttp("", &common.HttpEventRequest{
 					Method: "GET",
 					Key:    "/foo",
 					Api:    "api1",
@@ -115,7 +115,7 @@ export default () => {
 }`,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{
+				actions := evt.EmitHttp("", &common.HttpEventRequest{
 					OperationId: "bar",
 				}, res)
 				require.Nil(t, mokapi.Export(res.Data))
@@ -136,7 +136,7 @@ export default () => {
 }`,
 			run: func(evt common.EventEmitter) []*common.Action {
 				res := &common.HttpEventResponse{}
-				actions := evt.EmitHttp(&common.HttpEventRequest{
+				actions := evt.EmitHttp("", &common.HttpEventRequest{
 					OperationId: "foo",
 				}, res)
 				require.Equal(t, "bar", mokapi.Export(res.Data))
@@ -178,7 +178,7 @@ func TestEvent_HttpObserver(t *testing.T) {
 		e := enginetest.NewEngine()
 		require.NoError(t, e.AddScript(newScript(file, script)))
 		res := &common.HttpEventResponse{}
-		actions := e.EmitHttp(&common.HttpEventRequest{Method: "GET", Key: "/foo"}, res, observers...)
+		actions := e.EmitHttp("", &common.HttpEventRequest{Method: "GET", Key: "/foo"}, res, observers...)
 		return actions, res
 	}
 

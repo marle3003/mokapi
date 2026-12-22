@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"mokapi/engine/common"
+	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
 	"mokapi/smtp"
 	"time"
@@ -29,8 +30,9 @@ func (h *Handler) Deliver(from string, msg *smtp.Message, rcpts []string, monito
 		return errors.New(rej.Message)
 	}
 
-	event := NewLogEvent(msg, clientContext, h.eh, h.logTraits())
-	h.runHandlers(msg, clientContext, event)
+	origin := events.Begin("")
+	event := NewLogEvent(origin, msg, clientContext, h.eh, h.logTraits())
+	h.runHandlers(origin.Id, msg, clientContext, event)
 	// the size of a script mail is not read from a connection, so it must reflect the handlers' changes
 	msg.UpdateSize()
 	h.appendToInboxes(msg, clientContext, monitor)
@@ -88,8 +90,8 @@ func rejectionOf(status smtp.Status, message string) *RejectResponse {
 }
 
 // runHandlers runs the event handlers, which may change the mail, and writes the changes back.
-func (h *Handler) runHandlers(msg *smtp.Message, clientContext *smtp.ClientContext, event *Log) {
-	event.SetActions(h.eventEmitter.EmitSmtp(&common.MailEvent{
+func (h *Handler) runHandlers(eventId string, msg *smtp.Message, clientContext *smtp.ClientContext, event *Log) {
+	event.SetActions(h.eventEmitter.EmitSmtp(eventId, &common.MailEvent{
 		Api:        h.config.Info.Name,
 		Recipients: clientContext.To,
 		Message:    msg,

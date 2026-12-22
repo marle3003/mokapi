@@ -15,13 +15,15 @@ import (
 // is resolved with the result of work. An error or panic in work or settle rejects the
 // promise with the error message.
 //
-// The promise is created on the calling goroutine, which must be the event loop.
+// The promise is created on the calling goroutine, which must be the event loop. settle and the
+// code that awaits the promise run with the cause of the calling job.
 func RunAsync[T any](vm *goja.Runtime, loop *eventloop.EventLoop,
 	work func() (T, error), settle func(T) (any, error)) *goja.Promise {
 	p, resolve, reject := vm.NewPromise()
+	continueOnLoop := loop.Continuation()
 	go func() {
 		result, err := recoverToError(work)
-		loop.Run(func(vm *goja.Runtime) {
+		continueOnLoop(func() {
 			var value any = result
 			if err == nil && settle != nil {
 				value, err = recoverToError(func() (any, error) { return settle(result) })

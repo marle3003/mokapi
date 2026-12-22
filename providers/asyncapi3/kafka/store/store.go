@@ -396,7 +396,7 @@ func (s *Store) getBrokerByPort(addr string) *Broker {
 	return nil
 }
 
-func (s *Store) log(log *KafkaMessageLog, traits events.Traits) {
+func (s *Store) log(origin events.Origin, log *KafkaMessageLog, traits events.Traits) {
 	name := s.cfg().Info.Name
 	log.Api = name
 	t := traits.WithNamespace("kafka").
@@ -405,10 +405,10 @@ func (s *Store) log(log *KafkaMessageLog, traits events.Traits) {
 	if log.ClientId != "" {
 		t = t.With("clientId", log.ClientId)
 	}
-	_ = s.eh.Push(log, t)
+	_, _ = s.eh.PushFrom(origin, log, t)
 }
 
-func (s *Store) trigger(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+func (s *Store) trigger(eventId string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
 	h := map[string]string{}
 	for _, v := range record.Headers {
 		h[v.Key] = string(v.Value)
@@ -430,7 +430,7 @@ func (s *Store) trigger(topic string, partition int, record *kafka.Record, schem
 		r.Value = kafka.BytesToString(record.Value)
 	}
 
-	actions := s.eventEmitter.EmitKafka(r)
+	actions := s.eventEmitter.EmitKafka(eventId, r)
 	if len(actions) == 0 {
 		return nil
 	}

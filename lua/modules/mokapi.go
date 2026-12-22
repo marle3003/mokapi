@@ -31,7 +31,7 @@ func (m *Mokapi) every(l *lua.LState) int {
 	every := l.ToString(1)
 
 	s := l.ToFunction(2)
-	fn := func() {
+	fn := func(string) {
 		co, cocancel := l.NewThread()
 		defer func() {
 			if cocancel != nil {

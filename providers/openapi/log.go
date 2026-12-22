@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	log "github.com/sirupsen/logrus"
@@ -54,8 +55,9 @@ type logPublisher struct {
 	eh     events.Handler
 	traits events.Traits
 	once   sync.Once
-	// id is the id of the event of the log, it is set before published
-	id        string
+	// origin is the id, start time and cause of the event of the log. It is reserved when the
+	// log is created, so the handlers get the id before the log is stored.
+	origin    events.Origin
 	published atomic.Bool
 }
 
@@ -217,9 +219,27 @@ func (l *HttpLog) Snapshot() *HttpLog {
 	return s
 }
 
-// publishTo sets where publish and republish send the log.
-func (l *HttpLog) publishTo(eh events.Handler, traits events.Traits) {
-	l.publisher = &logPublisher{eh: eh, traits: traits}
+// publishTo sets where publish and republish send the log. The event is stored under origin.
+func (l *HttpLog) publishTo(eh events.Handler, traits events.Traits, origin events.Origin) {
+	l.publisher = &logPublisher{eh: eh, traits: traits, origin: origin}
+}
+
+// eventId is the id the log is stored with, "" if it is not going to be published.
+func (l *HttpLog) eventId() string {
+	if l == nil || l.publisher == nil {
+		return ""
+	}
+	return l.publisher.origin.Id
+}
+
+// beginRequestEvent reserves the event of a request. It starts when the request arrived, not
+// when the log is created.
+func beginRequestEvent(r *http.Request) events.Origin {
+	origin := events.Begin("")
+	if t, ok := r.Context().Value("time").(time.Time); ok {
+		origin.Time = t
+	}
+	return origin
 }
 
 // publish pushes the log to the event store, only the first call does. A stream publishes
@@ -229,11 +249,10 @@ func (l *HttpLog) publish() {
 		return
 	}
 	l.publisher.once.Do(func() {
-		evt, err := l.publisher.eh.PushEvent(l, l.publisher.traits)
+		_, err := l.publisher.eh.PushFrom(l.publisher.origin, l, l.publisher.traits)
 		if err != nil {
 			log.Errorf("failed to log http event: %v", err)
 		}
-		l.publisher.id = evt.Id
 		l.publisher.published.Store(true)
 	})
 }
@@ -241,14 +260,14 @@ func (l *HttpLog) publish() {
 // publishMessage pushes an item of the stream as its own event, linked to the log by the stream id.
 // The data of an item over defaultBodyLimit is cut. It does nothing if the log was not published.
 func (l *HttpLog) publishMessage(msg HttpStreamEvent) {
-	if l == nil || l.publisher == nil || !l.publisher.published.Load() || l.publisher.id == "" {
+	if l == nil || l.publisher == nil || !l.publisher.published.Load() || l.publisher.origin.Id == "" {
 		return
 	}
 	if len(msg.Data) > defaultBodyLimit {
 		msg.Data = truncate(msg.Data, defaultBodyLimit)
 		msg.Truncated = true
 	}
-	traits := maps.Clone(l.publisher.traits).WithType(TypeStreamMessage).WithStreamId(l.publisher.id)
+	traits := maps.Clone(l.publisher.traits).WithType(TypeStreamMessage).WithStreamId(l.publisher.origin.Id)
 	if err := l.publisher.eh.Push(&msg, traits); err != nil {
 		log.Debugf("failed to log stream message: %v", err)
 	}

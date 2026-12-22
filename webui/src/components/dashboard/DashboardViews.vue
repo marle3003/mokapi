@@ -39,6 +39,7 @@ import Breadcrumb from './Breadcrumb.vue'
 
 import JobsPage from '@/components/dashboard/job/JobsPage.vue'
 import Job from '@/components/dashboard/job/Job.vue'
+import Timeline from '@/components/dashboard/timeline/Timeline.vue'
 import ConfigCard from '@/components/dashboard/ConfigCard.vue'
 import FakerExplorer from '@/components/dashboard/faker/FakerExplorer.vue'
 
@@ -243,6 +244,10 @@ function isAnyServiceAvailable() {
 
     <div v-if="$route.name === getRouteName('job').value">
         <job />
+    </div>
+
+    <div v-if="$route.name === getRouteName('timeline').value" class="card-group">
+        <timeline />
     </div>
 
     <div v-if="$route.name === getRouteName('configs').value">

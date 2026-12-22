@@ -21,7 +21,7 @@ import (
 
 type slowEmitter struct{}
 
-func (e *slowEmitter) EmitLdap(_ *common.LdapEvent) []*common.Action {
+func (e *slowEmitter) EmitLdap(_ string, _ *common.LdapEvent) []*common.Action {
 	time.Sleep(10 * time.Millisecond)
 	return []*common.Action{{Duration: 1}}
 }

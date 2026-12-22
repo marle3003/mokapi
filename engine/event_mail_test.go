@@ -31,7 +31,7 @@ func TestMailEventDispatcher_FilterByApi(t *testing.T) {
 	registerMailHandler(d, "a", common.MailFilter{Api: "Mail A"}, func(*common.MailEventMessage) { called = append(called, "a") })
 	registerMailHandler(d, "b", common.MailFilter{Api: "Mail B"}, func(*common.MailEventMessage) { called = append(called, "b") })
 
-	d.EmitSmtp(&common.MailEvent{Api: "Mail A", Message: &smtp.Message{}})
+	d.EmitSmtp("", &common.MailEvent{Api: "Mail A", Message: &smtp.Message{}})
 
 	require.ElementsMatch(t, []string{"all", "a"}, called)
 }
@@ -43,7 +43,7 @@ func TestMailEventDispatcher_FilterByMailbox_Exact(t *testing.T) {
 	registerMailHandler(d, "upper", common.MailFilter{Mailbox: "Alice@foo.bar"}, func(*common.MailEventMessage) { called = append(called, "upper") })
 	registerMailHandler(d, "bob", common.MailFilter{Mailbox: "bob@foo.bar"}, func(*common.MailEventMessage) { called = append(called, "bob") })
 
-	d.EmitSmtp(&common.MailEvent{Recipients: []string{"alice@foo.bar"}, Message: &smtp.Message{}})
+	d.EmitSmtp("", &common.MailEvent{Recipients: []string{"alice@foo.bar"}, Message: &smtp.Message{}})
 
 	require.Equal(t, []string{"alice"}, called)
 }
@@ -54,7 +54,7 @@ func TestMailEventDispatcher_MailboxMatchesBcc(t *testing.T) {
 	registerMailHandler(d, "carol", common.MailFilter{Mailbox: "carol@foo.bar"}, func(*common.MailEventMessage) { called++ })
 
 	// the headers don't list carol, only the envelope does
-	d.EmitSmtp(&common.MailEvent{
+	d.EmitSmtp("", &common.MailEvent{
 		Recipients: []string{"alice@foo.bar", "carol@foo.bar"},
 		Message:    &smtp.Message{To: []smtp.Address{{Address: "alice@foo.bar"}}},
 	})
@@ -69,7 +69,7 @@ func TestMailEventDispatcher_RunsOncePerMailbox(t *testing.T) {
 		registerMailHandler(d, name, common.MailFilter{Mailbox: name}, func(*common.MailEventMessage) { calls[name]++ })
 	}
 
-	d.EmitSmtp(&common.MailEvent{
+	d.EmitSmtp("", &common.MailEvent{
 		Recipients: []string{"alice@foo.bar", "bob@foo.bar", "alice@foo.bar"},
 		Message:    &smtp.Message{},
 	})
@@ -88,7 +88,7 @@ func TestMailEventDispatcher_HandlerChangesWrittenBack(t *testing.T) {
 	})
 	msg := &smtp.Message{Subject: "original", Body: "body", Date: time.UnixMilli(1000)}
 
-	actions := d.EmitSmtp(&common.MailEvent{Api: "Mail A", Message: msg})
+	actions := d.EmitSmtp("", &common.MailEvent{Api: "Mail A", Message: msg})
 
 	require.Len(t, actions, 1)
 	require.Equal(t, "changed", msg.Subject)
@@ -103,7 +103,7 @@ func TestMailEventDispatcher_NoHandlerLeavesMailUntouched(t *testing.T) {
 	msg := &smtp.Message{Subject: "original", Server: "smtp://foo", Size: 42}
 	registerMailHandler(d, "other", common.MailFilter{Api: "other"}, func(m *common.MailEventMessage) { m.Subject = "changed" })
 
-	actions := d.EmitSmtp(&common.MailEvent{Api: "Mail A", Message: msg})
+	actions := d.EmitSmtp("", &common.MailEvent{Api: "Mail A", Message: msg})
 
 	require.Empty(t, actions)
 	require.Equal(t, &smtp.Message{Subject: "original", Server: "smtp://foo", Size: 42}, msg)
@@ -121,7 +121,7 @@ func TestMailEventDispatcher_EnvelopeNotChanged(t *testing.T) {
 		Message:    &smtp.Message{Server: "smtp://foo", To: []smtp.Address{{Address: "alice@foo.bar"}}},
 	}
 
-	d.EmitSmtp(event)
+	d.EmitSmtp("", event)
 
 	require.Equal(t, "Mail A", event.Api)
 	require.Equal(t, []string{"alice@foo.bar"}, event.Recipients)

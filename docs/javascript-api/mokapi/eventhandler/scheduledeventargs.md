@@ -26,3 +26,5 @@ export default function() {
     }, { times: 1, skipImmediateFirstRun: true })
 }
 ```
+
+The [Timeline](/docs/get-started/dashboard.md#timeline) shows what a run produced as a chain below the run of the job.

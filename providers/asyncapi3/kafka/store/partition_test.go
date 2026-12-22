@@ -23,8 +23,10 @@ func TestPartition(t *testing.T) {
 	p := newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {},
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		&Topic{},
 	)
 
@@ -38,10 +40,12 @@ func TestPartition_Write(t *testing.T) {
 	p := newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {
 			logs = append(logs, log.Offset)
 		},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		&Topic{},
 	)
 
@@ -85,8 +89,10 @@ func TestPartition_Read_Empty(t *testing.T) {
 	p := newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {},
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		&Topic{},
 	)
 	b, errCode := p.Read(0, 1)
@@ -98,8 +104,10 @@ func TestPartition_Read(t *testing.T) {
 	p := newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {},
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		&Topic{},
 	)
 	wr, err := p.Write(kafka.RecordBatch{
@@ -125,8 +133,10 @@ func TestPartition_Read_OutOfOffset_Empty(t *testing.T) {
 	p := newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {},
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		&Topic{},
 	)
 	b, errCode := p.Read(10, 1)
@@ -138,8 +148,10 @@ func TestPartition_Read_OutOfOffset(t *testing.T) {
 	p := newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {},
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		&Topic{},
 	)
 	_, _ = p.Write(kafka.RecordBatch{
@@ -162,8 +174,10 @@ func TestPartition_Write_Value_Validator(t *testing.T) {
 	p := newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, _ events.Traits) {
-		}, func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ events.Origin, log *KafkaMessageLog, _ events.Traits) {
+		}, func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		newTopicWithConfig(&asyncapi3.Channel{Bindings: &asyncapi3.ChannelBindings{
 			Kafka: asyncapi3.TopicBindings{ValueSchemaValidation: new(true)},
 		}}),
@@ -226,8 +240,10 @@ func TestPartition_Write_Value_Validator(t *testing.T) {
 
 func TestPatition_Retention(t *testing.T) {
 	p := newPartition(0, []*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {},
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		&Topic{},
 	)
 	require.Equal(t, int64(0), p.Head)
@@ -273,10 +289,12 @@ func TestPartition_Write_Producer_ClientId(t *testing.T) {
 	p := newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {
 			logs = append(logs, log)
 		},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		&Topic{},
 	)
 
@@ -300,8 +318,10 @@ func TestPartition_Write_ActiveSegmentWasRemoved(t *testing.T) {
 	p := newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {},
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			return nil
+		},
 		&Topic{Name: "foo"},
 	)
 	// the cleaner removed the active segment while an older one is still there
@@ -334,8 +354,10 @@ func TestPartition_Record(t *testing.T) {
 	}
 	newPartitionWithRecords := func() *Partition {
 		p := newPartition(0, []*Broker{{Id: 1}},
-			func(log *KafkaMessageLog, traits events.Traits) {},
-			func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action { return nil },
+			func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {},
+			func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+				return nil
+			},
 			&Topic{},
 		)
 		_, err := p.Write(newBatch())
@@ -374,8 +396,8 @@ func newIdempotentPartition(t *testing.T) (p *Partition, producer ProducerState,
 	p = newPartition(
 		0,
 		[]*Broker{{Id: 1}},
-		func(log *KafkaMessageLog, traits events.Traits) {},
-		func(topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+		func(_ events.Origin, log *KafkaMessageLog, traits events.Traits) {},
+		func(_ string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
 			*handlerRuns++
 			return nil
 		},
@@ -488,4 +510,56 @@ func TestPartition_Write_RejectedLastRecord(t *testing.T) {
 	require.Equal(t, int64(0), p.Offset())
 	require.NotContains(t, p.producers, producer.ProducerId)
 	require.Equal(t, 1, *handlerRuns)
+}
+
+func TestPartition_Write_OriginOfTheRecord(t *testing.T) {
+	var triggered []string
+	var origins []events.Origin
+	p := newPartition(
+		0,
+		[]*Broker{{Id: 1}},
+		func(origin events.Origin, log *KafkaMessageLog, traits events.Traits) {
+			origins = append(origins, origin)
+		},
+		func(eventId string, topic string, partition int, record *kafka.Record, schemaId int) []*common.Action {
+			triggered = append(triggered, eventId)
+			return nil
+		},
+		&Topic{},
+	)
+	record := func(key string) *kafka.Record {
+		return &kafka.Record{Key: kafka.NewBytes([]byte(`"` + key + `"`)), Value: kafka.NewBytes([]byte(`"bar"`))}
+	}
+
+	before := time.Now()
+	_, err := p.WriteWithOptions(kafka.RecordBatch{Records: []*kafka.Record{record("a"), record("b")}},
+		WriteOptions{CausedBy: "request-1"})
+
+	require.NoError(t, err)
+	require.Len(t, origins, 2)
+	require.Equal(t, triggered, []string{origins[0].Id, origins[1].Id}, "handlers get the id the log is stored with")
+	require.NotEqual(t, origins[0].Id, origins[1].Id)
+	for _, o := range origins {
+		require.Equal(t, "request-1", o.CausedBy)
+		require.False(t, o.Time.Before(before))
+	}
+}
+
+func TestPartition_Write_WithoutCauseIsRoot(t *testing.T) {
+	var origin events.Origin
+	p := newPartition(
+		0,
+		[]*Broker{{Id: 1}},
+		func(o events.Origin, log *KafkaMessageLog, traits events.Traits) { origin = o },
+		func(string, string, int, *kafka.Record, int) []*common.Action { return nil },
+		&Topic{},
+	)
+
+	_, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{
+		{Key: kafka.NewBytes([]byte(`"a"`)), Value: kafka.NewBytes([]byte(`"bar"`))},
+	}})
+
+	require.NoError(t, err)
+	require.NotEmpty(t, origin.Id)
+	require.Empty(t, origin.CausedBy)
 }

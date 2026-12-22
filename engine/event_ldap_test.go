@@ -41,7 +41,7 @@ func TestLdapEventDispatcher_FilterByApi(t *testing.T) {
 			func(*common.EventContext) { called = append(called, name) })
 	}
 
-	d.EmitLdap(ldapEvent("Ldap A", common.LdapBind, "cn=bob"))
+	d.EmitLdap("", ldapEvent("Ldap A", common.LdapBind, "cn=bob"))
 
 	require.ElementsMatch(t, []string{"all", "a"}, called)
 }
@@ -68,7 +68,7 @@ func TestLdapEventDispatcher_FilterByDn_Subtree(t *testing.T) {
 			registerLdapHandler(d, "h", common.LdapFilter{Dn: tc.filter, Operation: common.LdapSearch}, 0,
 				func(*common.EventContext) { called = true })
 
-			d.EmitLdap(ldapEvent("", common.LdapSearch, tc.dn))
+			d.EmitLdap("", ldapEvent("", common.LdapSearch, tc.dn))
 
 			require.Equal(t, tc.called, called)
 		})
@@ -80,8 +80,8 @@ func TestLdapEventDispatcher_NoDnFilterMatchesAll(t *testing.T) {
 	calls := 0
 	registerLdapHandler(d, "h", common.LdapFilter{Operation: common.LdapDelete}, 0, func(*common.EventContext) { calls++ })
 
-	d.EmitLdap(ldapEvent("", common.LdapDelete, ""))
-	d.EmitLdap(ldapEvent("", common.LdapDelete, "cn=bob,dc=x"))
+	d.EmitLdap("", ldapEvent("", common.LdapDelete, ""))
+	d.EmitLdap("", ldapEvent("", common.LdapDelete, "cn=bob,dc=x"))
 
 	require.Equal(t, 2, calls)
 }
@@ -95,11 +95,11 @@ func TestLdapEventDispatcher_FilterByOperation(t *testing.T) {
 			func(*common.EventContext) { called = append(called, op) })
 	}
 
-	d.EmitLdap(ldapEvent("", common.LdapModifyDn, "cn=bob"))
+	d.EmitLdap("", ldapEvent("", common.LdapModifyDn, "cn=bob"))
 	require.Equal(t, []common.LdapOperation{common.LdapModifyDn}, called)
 
 	called = nil
-	d.EmitLdap(ldapEvent("", common.LdapCompare, "cn=bob"))
+	d.EmitLdap("", ldapEvent("", common.LdapCompare, "cn=bob"))
 	require.Equal(t, []common.LdapOperation{common.LdapCompare}, called)
 }
 
@@ -112,11 +112,11 @@ func TestLdapEventDispatcher_OnLdapRunsForSearch(t *testing.T) {
 	registerLdapHandler(d, "router", common.LdapFilter{Api: "Ldap A", Dn: "dc=x", Operation: common.LdapSearch}, 0,
 		func(*common.EventContext) { called = append(called, "router") })
 
-	d.EmitLdap(ldapEvent("Ldap A", common.LdapSearch, "dc=x"))
+	d.EmitLdap("", ldapEvent("Ldap A", common.LdapSearch, "dc=x"))
 	require.ElementsMatch(t, []string{"on", "router"}, called)
 
 	called = nil
-	d.EmitLdap(ldapEvent("Ldap A", common.LdapBind, "dc=x"))
+	d.EmitLdap("", ldapEvent("Ldap A", common.LdapBind, "dc=x"))
 	require.Empty(t, called)
 }
 
@@ -128,7 +128,7 @@ func TestLdapEventDispatcher_PriorityOrder(t *testing.T) {
 			func(*common.EventContext) { order = append(order, p) })
 	}
 
-	d.EmitLdap(ldapEvent("", common.LdapBind, "cn=bob"))
+	d.EmitLdap("", ldapEvent("", common.LdapBind, "cn=bob"))
 
 	require.Equal(t, []int{10, 0, -5}, order)
 }
@@ -141,7 +141,7 @@ func TestLdapEventDispatcher_HandlerGetsRequestAndResponse(t *testing.T) {
 	})
 	event := ldapEvent("", common.LdapBind, "cn=bob")
 
-	actions := d.EmitLdap(event)
+	actions := d.EmitLdap("", event)
 
 	require.Len(t, actions, 1)
 	require.Equal(t, int64(ldap.InvalidCredentials), event.Response.(*common.LdapResponse).Status)
@@ -162,7 +162,7 @@ func TestLdapEventDispatcher_FailingHandlerIsRecordedAndOthersRun(t *testing.T) 
 		Execute: func(*common.EventContext) (bool, error) { return true, nil },
 	})
 
-	actions := d.EmitLdap(ldapEvent("", common.LdapBind, "cn=bob"))
+	actions := d.EmitLdap("", ldapEvent("", common.LdapBind, "cn=bob"))
 
 	require.Len(t, actions, 2)
 	require.Contains(t, actions[0].Error.Message, "boom")

@@ -48,6 +48,8 @@ export async function driveHttp() {
   // reading the body to the end keeps the request open until the stream is closed and logged
   const feed = await fetch('http://localhost/v2/store/order/2/events', { headers: { Accept: 'text/event-stream' } })
   await feed.text()
+  // the order handler produces a second Kafka message after 2 s, the Timeline of the recording shows it
+  await new Promise(resolve => setTimeout(resolve, 2500))
   await fetch('http://localhost/v2/store/order/2', {
     method: 'DELETE',
   })

@@ -232,7 +232,7 @@ func TestJsOn(t *testing.T) {
 		r.NoError(t, err)
 		r.Equal(t, 1, e.Scripts(), "script length not 1")
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		r.Len(t, summaries, 0, "summary length not 0")
 	})
@@ -249,7 +249,7 @@ func TestJsOn(t *testing.T) {
 		r.NoError(t, err)
 		r.Equal(t, 1, e.Scripts(), "script length not 1")
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		r.Len(t, summaries, 1, "summary length not 1")
 		summary := summaries[0]
@@ -270,7 +270,7 @@ func TestJsOn(t *testing.T) {
 		`))
 		r.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		r.Len(t, summaries, 1, "summary length not 1")
 		summary := summaries[0]
@@ -289,7 +289,7 @@ func TestJsOn(t *testing.T) {
 		`))
 		r.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		r.Len(t, summaries, 1, "summary length not 1")
 		summary := summaries[0]
@@ -306,7 +306,7 @@ func TestJsOn(t *testing.T) {
 		`))
 		r.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		r.Len(t, summaries, 1, "summary length not 1")
 		r.Equal(t, "foobar", summaries[0].Tags["name"], "tag name not correct")
@@ -322,7 +322,7 @@ func TestJsOn(t *testing.T) {
 		`))
 		r.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		r.Len(t, summaries, 1, "summary length not 1")
 		r.Equal(t, "bar", summaries[0].Tags["foo"], "tag name not correct")
@@ -351,7 +351,7 @@ func TestJsOn(t *testing.T) {
 		`))
 		r.NoError(t, err)
 
-		e.EmitHttp(&common.HttpEventRequest{Method: http.MethodGet}, &common.HttpEventResponse{})
+		e.EmitHttp("", &common.HttpEventRequest{Method: http.MethodGet}, &common.HttpEventResponse{})
 
 		r.Equal(t, http.MethodGet, msg)
 	})
@@ -438,7 +438,7 @@ func TestJsOpen(t *testing.T) {
 		err := e.AddScript(s)
 		r.NoError(t, err)
 
-		summaries := e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries := e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		r.Len(t, summaries, 1, "summary length not 1")
 		summary := summaries[0]
@@ -448,7 +448,7 @@ func TestJsOpen(t *testing.T) {
 		barFile.Info.Checksum = []byte("foobar")
 		barFile.Listeners.Invoke(dynamic.ConfigEvent{Config: barFile})
 
-		summaries = e.EmitHttp(&common.HttpEventRequest{}, &common.HttpEventResponse{})
+		summaries = e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
 
 		r.Len(t, summaries, 1, "summary length not 1")
 		summary = summaries[0]

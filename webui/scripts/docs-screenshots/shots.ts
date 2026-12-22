@@ -78,6 +78,19 @@ const getStarted: Shot[] = [
     },
   },
   {
+    name: 'dashboard-timeline',
+    file: 'get-started/dashboard-timeline.png',
+    url: `${dashboard}/timeline`,
+    viewport: wide,
+    steps: async (page) => {
+      // the chains only: the order request of the Petstore script with its two Kafka messages, the jobs
+      // with the messages they produce
+      await page.getByRole('switch', { name: 'Only chains' }).check()
+      await page.getByRole('table', { name: 'Timeline' }).locator('tbody tr[data-depth="1"]').first().waitFor()
+    },
+    clip: async () => ({ x: 0, y: 0, width: 1600, height: 680 }),
+  },
+  {
     name: 'jobs-log-panel',
     file: 'get-started/dashboard-jobs-log-panel.png',
     url: `${dashboard}/jobs#tab-runs`,

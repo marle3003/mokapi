@@ -49,6 +49,8 @@ func New(cfg *static.Config, reader dynamic.Reader) *App {
 	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits())
 	em.SetStore(int(cfg.Event.SizeOf("default")), openapi.NewRequestTraits())
 	em.SetStreamStore(int(cfg.Event.StreamSizeOf("default")), openapi.NewStreamMessageTraits())
+	// requests of scripts show up next to the event that caused them, not in the search
+	em.SetUnindexedStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("http").WithType(openapi.TypeClient))
 	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("kafka"))
 	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("mqtt"))
 	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("websocket"))

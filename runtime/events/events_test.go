@@ -1,10 +1,12 @@
 package events_test
 
 import (
+	"encoding/json"
 	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -555,4 +557,130 @@ func BenchmarkPushStreamMessage(b *testing.B) {
 	for b.Loop() {
 		_, _ = sm.PushEvent(data, traits)
 	}
+}
+
+func TestPushFrom(t *testing.T) {
+	t.Run("keeps id, time and cause of the origin", func(t *testing.T) {
+		sm := events.NewStoreManager(&index{})
+		traits := events.NewTraits().WithNamespace("foo")
+		sm.SetStore(10, traits)
+		origin := events.Begin("cause-1")
+		time.Sleep(2 * time.Millisecond)
+
+		evt, err := sm.PushFrom(origin, &eventstest.Event{Name: "1"}, traits)
+
+		require.NoError(t, err)
+		require.Equal(t, origin.Id, evt.Id)
+		require.Equal(t, origin.Time, evt.Time)
+		require.Equal(t, "cause-1", evt.CausedBy)
+		stored := sm.GetEvent(origin.Id)
+		require.Equal(t, "cause-1", stored.CausedBy)
+		require.Equal(t, origin.Time, stored.Time)
+	})
+
+	t.Run("event of Begin is older than its push", func(t *testing.T) {
+		sm := events.NewStoreManager(&index{})
+		traits := events.NewTraits().WithNamespace("foo")
+		sm.SetStore(10, traits)
+
+		origin := events.Begin("")
+		time.Sleep(2 * time.Millisecond)
+		evt, err := sm.PushFrom(origin, &eventstest.Event{Name: "1"}, traits)
+
+		require.NoError(t, err)
+		require.True(t, evt.Time.Before(time.Now().Add(-time.Millisecond)))
+	})
+
+	t.Run("Begin creates a new id every time", func(t *testing.T) {
+		require.NotEqual(t, events.Begin("").Id, events.Begin("").Id)
+	})
+
+	t.Run("Push and PushEvent have no cause", func(t *testing.T) {
+		sm := events.NewStoreManager(&index{})
+		traits := events.NewTraits().WithNamespace("foo")
+		sm.SetStore(10, traits)
+
+		evt, err := sm.PushEvent(&eventstest.Event{Name: "1"}, traits)
+		require.NoError(t, err)
+		require.Empty(t, evt.CausedBy)
+		require.NoError(t, sm.Push(&eventstest.Event{Name: "2"}, traits))
+		for _, e := range sm.GetEvents(traits) {
+			require.Empty(t, e.CausedBy)
+		}
+	})
+
+	t.Run("returns the error and no event", func(t *testing.T) {
+		sm := events.NewStoreManager(&index{})
+
+		evt, err := sm.PushFrom(events.Begin(""), nil, events.NewTraits().WithNamespace("foo"))
+
+		require.EqualError(t, err, "no store found for namespace=foo")
+		require.False(t, evt.IsValid())
+	})
+
+	t.Run("evicts the oldest event as before", func(t *testing.T) {
+		sm := events.NewStoreManager(&index{})
+		traits := events.NewTraits().WithNamespace("foo")
+		sm.SetStore(2, traits)
+		first, err := sm.PushFrom(events.Begin(""), &eventstest.Event{Name: "1"}, traits)
+		require.NoError(t, err)
+		_, err = sm.PushFrom(events.Begin(first.Id), &eventstest.Event{Name: "2"}, traits)
+		require.NoError(t, err)
+		_, err = sm.PushFrom(events.Begin(first.Id), &eventstest.Event{Name: "3"}, traits)
+		require.NoError(t, err)
+
+		require.Len(t, sm.GetEvents(traits), 2)
+		evicted := sm.GetEvent(first.Id)
+		require.False(t, evicted.IsValid())
+	})
+}
+
+func TestEvent_JsonLeavesOutEmptyCause(t *testing.T) {
+	without, err := json.Marshal(events.Event{Id: "1"})
+	require.NoError(t, err)
+	require.NotContains(t, string(without), "causedBy")
+
+	with, err := json.Marshal(events.Event{Id: "1", CausedBy: "0"})
+	require.NoError(t, err)
+	require.Contains(t, string(with), `"causedBy":"0"`)
+}
+
+func TestUnindexedStore(t *testing.T) {
+	setup := func(size int) (*events.StoreManager, *recordingIndex, events.Traits) {
+		idx := &recordingIndex{}
+		sm := events.NewStoreManager(idx)
+		traits := events.NewTraits().WithNamespace("http").With("type", "client")
+		sm.SetUnindexedStore(size, traits)
+		return sm, idx, traits
+	}
+
+	t.Run("events are stored and queried but not indexed", func(t *testing.T) {
+		sm, idx, traits := setup(10)
+
+		evt, err := sm.PushEvent(&eventstest.Event{Name: "1"}, traits.With("name", "script.js"))
+
+		require.NoError(t, err)
+		require.Empty(t, idx.adds())
+		require.Len(t, sm.GetEvents(events.NewTraits().WithNamespace("http").With("type", "client")), 1)
+		require.Equal(t, evt.Id, sm.GetEvent(evt.Id).Id)
+	})
+
+	t.Run("evicted events are not removed from the index", func(t *testing.T) {
+		sm, idx, traits := setup(1)
+
+		require.NoError(t, sm.Push(&eventstest.Event{Name: "1"}, traits))
+		require.NoError(t, sm.Push(&eventstest.Event{Name: "2"}, traits))
+
+		require.Empty(t, idx.deleted)
+	})
+
+	t.Run("other stores stay indexed", func(t *testing.T) {
+		sm, idx, _ := setup(10)
+		request := events.NewTraits().WithNamespace("http").With("type", "request")
+		sm.SetStore(10, request)
+
+		require.NoError(t, sm.Push(&eventstest.Event{Name: "1"}, request))
+
+		require.Len(t, idx.adds(), 1)
+	})
 }

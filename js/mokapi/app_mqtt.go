@@ -130,6 +130,7 @@ func prepareMqttPublish(vm *goja.Runtime, filter common.MqttFilter, vMsg goja.Va
 	msg.Retry = args.Retry
 	msg.ClientId = "mokapi-script"
 	msg.ScriptFile = util.GetScriptFile(vm).Info.Key()
+	msg.CausedBy = util.CurrentCause(vm)
 	return msg, args.result
 }
 

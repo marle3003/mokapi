@@ -19,14 +19,24 @@ type timeout struct {
 
 type interval struct {
 	run    func()
+	queue  func(fn func())
 	ticker *time.Ticker
 	stop   chan struct{}
+}
+
+// job is a function the loop runs, together with the event that caused it.
+type job struct {
+	run   func()
+	cause string
 }
 
 type JobFunc func(vm *goja.Runtime) (goja.Value, error)
 
 type JobContext struct {
 	EventLogger func(level, message string)
+	// Cause is the id of the event this job handles. Everything the job starts, also later from a
+	// timer or after an await, points back to it.
+	Cause string
 }
 
 // ErrStopped is returned by RunSync and RunAsync when the loop is stopped before the job's result is available.
@@ -44,7 +54,7 @@ type EventLoop struct {
 
 	exports goja.Value
 
-	queueChan chan func()
+	queueChan chan job
 	stopChan  chan struct{}
 	// stopped is closed by the loop goroutine when it exits
 	stopped  chan struct{}
@@ -52,13 +62,15 @@ type EventLoop struct {
 	jobCount atomic.Int32
 
 	loopGoID uint64
+	// cause is the cause of the job that is running. Only the loop goroutine reads and writes it.
+	cause string
 }
 
 func New(vm *goja.Runtime, host common.Host) *EventLoop {
 	r := &EventLoop{
 		vm:        vm,
 		host:      host,
-		queueChan: make(chan func(), 1),
+		queueChan: make(chan job, 1),
 		stopChan:  make(chan struct{}, 1),
 		stopped:   make(chan struct{}),
 	}
@@ -83,17 +95,17 @@ func goID() uint64 {
 
 func (loop *EventLoop) Run(fn func(vm *goja.Runtime)) {
 	if loop.running.Load() {
-		loop.enqueue(func() { fn(loop.vm) })
+		loop.enqueue(func() { fn(loop.vm) }, "")
 	} else {
 		fn(loop.vm)
 	}
 }
 
-// enqueue hands the job to the loop. After the loop has stopped nobody reads queueChan,
-// so the job is dropped instead of blocking the caller's goroutine forever.
-func (loop *EventLoop) enqueue(job func()) {
+// enqueue hands the function to the loop. After the loop has stopped nobody reads queueChan,
+// so it is dropped instead of blocking the caller's goroutine forever.
+func (loop *EventLoop) enqueue(run func(), cause string) {
 	select {
-	case loop.queueChan <- job:
+	case loop.queueChan <- job{run: run, cause: cause}:
 	case <-loop.stopped:
 	}
 }
@@ -106,14 +118,18 @@ func (loop *EventLoop) RunSync(fn func(vm *goja.Runtime) (goja.Value, error)) (g
 	}
 
 	result := make(chan outcome, 1)
-	return loop.submitAndWait(func() {
+	return loop.submitAndWait(job{run: func() {
 		v, err := fn(loop.vm)
 		result <- outcome{value: v, err: err}
-	}, result)
+	}}, result)
 }
 
 func (loop *EventLoop) RunAsync(fn JobFunc, ctx *JobContext) (goja.Value, error) {
 	if loop.onLoopGoroutine() {
+		// a handler of the same script can run inside another one, e.g. a sync produce
+		outer := loop.cause
+		loop.cause = ctx.Cause
+		defer func() { loop.cause = outer }()
 		return fn(loop.vm)
 	}
 
@@ -133,14 +149,14 @@ func (loop *EventLoop) RunAsync(fn JobFunc, ctx *JobContext) (goja.Value, error)
 	}
 
 	result := make(chan outcome, 1)
-	return loop.submitAndWait(loop.newJob(fn, result), result)
+	return loop.submitAndWait(job{run: loop.newJob(fn, result), cause: ctx.Cause}, result)
 }
 
 // submitAndWait hands the job to the loop and waits for its outcome. The result channel
 // must be buffered, so a job that still runs after the caller gave up never blocks the loop.
-func (loop *EventLoop) submitAndWait(job func(), result <-chan outcome) (goja.Value, error) {
+func (loop *EventLoop) submitAndWait(j job, result <-chan outcome) (goja.Value, error) {
 	select {
-	case loop.queueChan <- job:
+	case loop.queueChan <- j:
 	case <-loop.stopped:
 		return nil, ErrStopped
 	}
@@ -225,8 +241,9 @@ func (loop *EventLoop) StartLoop() {
 	LOOP:
 		for {
 			select {
-			case job := <-loop.queueChan:
-				job()
+			case j := <-loop.queueChan:
+				loop.cause = j.cause
+				j.run()
 			case <-loop.stopChan:
 				break LOOP
 			}
@@ -247,13 +264,29 @@ func (loop *EventLoop) HasJobs() bool {
 	return loop.jobCount.Load() > 0
 }
 
+// Cause returns the id of the event the running job handles, or "" for a job without one.
+// Call it only on the loop goroutine, from a script or a Go function the script calls.
+func (loop *EventLoop) Cause() string {
+	return loop.cause
+}
+
+// Continuation captures the cause of the running job. The returned function queues fn on the
+// loop later, from any goroutine, with that cause. Work that settles after the job has ended
+// (timers, async clients, delays) uses it, so its effects still point to the event.
+// Call Continuation only on the loop goroutine.
+func (loop *EventLoop) Continuation() func(fn func()) {
+	cause := loop.cause
+	return func(fn func()) { loop.enqueue(fn, cause) }
+}
+
 func (loop *EventLoop) setTimeout(call goja.FunctionCall) goja.Value {
 	loop.jobCount.Add(1)
 	delay, run := loop.getScheduledFunc(call)
+	queue := loop.Continuation()
 	t := &timeout{}
 	t.timer = time.AfterFunc(time.Duration(delay)*time.Millisecond, func() {
 		loop.jobCount.Add(-1)
-		loop.enqueue(run)
+		queue(run)
 	})
 
 	return loop.vm.ToValue(t)
@@ -274,8 +307,9 @@ func (loop *EventLoop) setInterval(call goja.FunctionCall) goja.Value {
 	}
 
 	i := &interval{
-		run:  run,
-		stop: make(chan struct{}),
+		run:   run,
+		queue: loop.Continuation(),
+		stop:  make(chan struct{}),
 	}
 	i.ticker = time.NewTicker(milliseconds)
 	go i.start(loop)
@@ -317,7 +351,7 @@ Stop:
 			i.ticker.Stop()
 			break Stop
 		case <-i.ticker.C:
-			loop.enqueue(i.run)
+			i.queue(i.run)
 		}
 	}
 }

@@ -58,10 +58,12 @@ func (c *Client) serverCloseReason() (string, bool) {
 }
 
 func (c *Client) Send(message any) error {
-	return c.sendMessage(message, "")
+	return c.sendMessage(message, "", "")
 }
 
-func (c *Client) sendMessage(message any, scriptFile string) error {
+// sendMessage sends the message to the client. causedBy is the id of the event whose handler or
+// script sends it, empty for a message that nobody caused.
+func (c *Client) sendMessage(message any, scriptFile, causedBy string) error {
 	var err error
 	var data []byte
 	var messageId string
@@ -100,7 +102,7 @@ func (c *Client) sendMessage(message any, scriptFile string) error {
 		traits = traits.With("instance", c.channel.Name)
 	}
 
-	c.channel.log(l, traits)
+	c.channel.log(events.Begin(causedBy), l, traits)
 
 	labels := []string{c.channel.api, channelName}
 	if c.channel.Name != channelName {

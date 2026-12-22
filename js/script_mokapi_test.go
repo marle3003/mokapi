@@ -101,7 +101,7 @@ func TestScript_Mokapi_Every(t *testing.T) {
 		{
 			name: "timer",
 			test: func(t *testing.T, host *enginetest.Host) {
-				host.EveryFunc = func(every string, do func(), opt common.JobOptions) {
+				host.EveryFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					r.Equal(t, "1s", every)
 				}
 				s, err := jstest.New(jstest.WithSource(
@@ -118,7 +118,7 @@ func TestScript_Mokapi_Every(t *testing.T) {
 		{
 			name: "but one time",
 			test: func(t *testing.T, host *enginetest.Host) {
-				host.EveryFunc = func(every string, do func(), opt common.JobOptions) {
+				host.EveryFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					r.Equal(t, 1, opt.Times)
 				}
 				s, err := jstest.New(jstest.WithSource(
@@ -135,7 +135,7 @@ func TestScript_Mokapi_Every(t *testing.T) {
 		{
 			name: "skip immediate first run ",
 			test: func(t *testing.T, host *enginetest.Host) {
-				host.EveryFunc = func(every string, do func(), opt common.JobOptions) {
+				host.EveryFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					r.True(t, opt.SkipImmediateFirstRun)
 				}
 				s, err := jstest.New(jstest.WithSource(
@@ -152,7 +152,7 @@ func TestScript_Mokapi_Every(t *testing.T) {
 		{
 			name: "with custom tags",
 			test: func(t *testing.T, host *enginetest.Host) {
-				host.EveryFunc = func(every string, do func(), opt common.JobOptions) {
+				host.EveryFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					r.Equal(t, "bar", opt.Tags["foo"])
 				}
 				s, err := jstest.New(jstest.WithSource(
@@ -200,7 +200,7 @@ func TestScript_Mokapi_Cron(t *testing.T) {
 		{
 			name: "timer",
 			test: func(t *testing.T, host *enginetest.Host) {
-				host.CronFunc = func(every string, do func(), opt common.JobOptions) {
+				host.CronFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					r.Equal(t, "0/1 0 0 ? * * *", every)
 				}
 				s, err := jstest.New(jstest.WithSource(
@@ -217,7 +217,7 @@ func TestScript_Mokapi_Cron(t *testing.T) {
 		{
 			name: "but one time",
 			test: func(t *testing.T, host *enginetest.Host) {
-				host.CronFunc = func(every string, do func(), opt common.JobOptions) {
+				host.CronFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					r.Equal(t, 1, opt.Times)
 				}
 				s, err := jstest.New(jstest.WithSource(
@@ -234,7 +234,7 @@ func TestScript_Mokapi_Cron(t *testing.T) {
 		{
 			name: "skip immediate first run",
 			test: func(t *testing.T, host *enginetest.Host) {
-				host.CronFunc = func(every string, do func(), opt common.JobOptions) {
+				host.CronFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					r.True(t, opt.SkipImmediateFirstRun)
 				}
 				s, err := jstest.New(jstest.WithSource(
@@ -251,7 +251,7 @@ func TestScript_Mokapi_Cron(t *testing.T) {
 		{
 			name: "with custom tags",
 			test: func(t *testing.T, host *enginetest.Host) {
-				host.CronFunc = func(every string, do func(), opt common.JobOptions) {
+				host.CronFunc = func(every string, do func(cause string), opt common.JobOptions) {
 					r.Equal(t, "bar", opt.Tags["foo"])
 				}
 				s, err := jstest.New(jstest.WithSource(

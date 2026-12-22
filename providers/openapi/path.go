@@ -575,6 +575,31 @@ func sendWebhook(client common.HttpClient, r *http.Request, o *Operation, l *Htt
 	return parseWebhookResponse(o, res, b)
 }
 
+// NewClientLog returns the log of a request that a script sent. res is nil if the request
+// failed, then err tells why. The bodies are passed on, because reading them consumes them.
+func NewClientLog(r *http.Request, requestBody []byte, res *http.Response, responseBody []byte, duration time.Duration, err error) *HttpLog {
+	l := &HttpLog{
+		Request: &HttpRequestLog{
+			Method:      r.Method,
+			Url:         r.URL.String(),
+			ContentType: r.Header.Get("Content-Type"),
+			Body:        string(requestBody),
+		},
+		Duration: duration.Milliseconds(),
+	}
+	for _, name := range slices.Sorted(maps.Keys(r.Header)) {
+		raw := strings.Join(r.Header[name], ",")
+		l.Request.Parameters = append(l.Request.Parameters, HttpParameter{Name: name, Type: string(ParameterHeader), Raw: &raw})
+	}
+	if res != nil {
+		l.Response = newWebhookResponseLog(res, responseBody)
+	}
+	if err != nil {
+		l.Error = err.Error()
+	}
+	return l
+}
+
 func newWebhookResponseLog(res *http.Response, body []byte) *HttpResponseLog {
 	headers := make(map[string]string, len(res.Header))
 	for k, v := range res.Header {

@@ -54,3 +54,7 @@ If you change the script file while a delay is pending, Mokapi reloads the scrip
 isn't aborted: the handler stops at the `await` and Mokapi answers immediately. Changes the handler made to the
 response before the `await` are kept, the code after it doesn't run. Mokapi logs
 `unable to execute event handler: event loop stopped`.
+
+## Timeline
+
+What a handler does after `await delay()` still belongs to the event that ran the handler. In the [Timeline](/docs/get-started/dashboard.md#timeline) it shows as an effect of that event with its offset, for example `+2.0 s`.

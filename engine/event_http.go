@@ -14,8 +14,9 @@ func (sh *scriptHost) OnHttp(filter common.HttpFilter, do common.EventHandlerFun
 	sh.engine.HttpEventDispatcher.Register(sh.name, newEventHandler[common.HttpFilter](sh, "http", filter, do, args))
 }
 
-func (e *HttpEventDispatcher) EmitHttp(req *common.HttpEventRequest, res *common.HttpEventResponse, observers ...common.HandlerObserver) []*common.Action {
+func (e *HttpEventDispatcher) EmitHttp(eventId string, req *common.HttpEventRequest, res *common.HttpEventResponse, observers ...common.HandlerObserver) []*common.Action {
 	return e.emit(emitOptions[common.HttpFilter]{
+		eventId: eventId,
 		shouldEmit: func(f common.HttpFilter) bool {
 			return matchesIfPresent(f.Method, req.Method) &&
 				matchesIfPresent(f.OperationId, req.OperationId) &&

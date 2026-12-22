@@ -26,3 +26,7 @@ export default function() {
     head("https://foo.bar/foo")
 }
 ```
+
+## Dashboard
+
+Mokapi records the request and shows it in the [Timeline](/docs/get-started/dashboard.md#timeline) with the badge `HTTP→`, as an effect of the event whose handler or job sent it.

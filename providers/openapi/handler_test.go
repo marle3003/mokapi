@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
@@ -1698,4 +1699,37 @@ func mustParse(s string) *url.URL {
 		panic(err)
 	}
 	return u
+}
+
+// idRecordingEmitter records the id of the event the handlers run for.
+type idRecordingEmitter struct{ ids []string }
+
+func (e *idRecordingEmitter) EmitHttp(id string, _ *common.HttpEventRequest, _ *common.HttpEventResponse, _ ...common.HandlerObserver) []*common.Action {
+	e.ids = append(e.ids, id)
+	return nil
+}
+
+func TestHandler_Event_IsReservedWhenTheRequestStarts(t *testing.T) {
+	m := &events.StoreManager{}
+	m.SetStore(10, events.NewTraits().WithNamespace("http"))
+	config := &openapi.Config{
+		Info:    openapi.Info{Name: "Testing"},
+		Servers: []*openapi.Server{{Url: "http://localhost"}},
+	}
+	openapitest.AppendPath("/foo", config, openapitest.UseOperation("get", openapitest.NewOperation(
+		openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json")))))
+	emitter := &idRecordingEmitter{}
+	h := openapi.NewHandler(config, emitter, m)
+
+	start := time.Now().Add(-time.Hour)
+	r := httptest.NewRequest("GET", "http://localhost/foo", nil)
+	r.Header.Set("accept", "application/json")
+	r = r.WithContext(context.WithValue(r.Context(), "time", start))
+	require.Nil(t, h.ServeHTTP(httptest.NewRecorder(), r))
+
+	logs := m.GetEvents(events.NewTraits().WithNamespace("http"))
+	require.Len(t, logs, 1)
+	require.Equal(t, []string{logs[0].Id}, emitter.ids, "handlers get the id the log is stored with")
+	require.Equal(t, start, logs[0].Time, "the event starts with the request")
+	require.Empty(t, logs[0].CausedBy)
 }

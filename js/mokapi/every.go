@@ -17,7 +17,7 @@ func (m *Module) Every(every string, do goja.Value, args goja.Value) (int, error
 		panic(m.vm.ToValue(err.Error()))
 	}
 
-	f := func() {
+	f := func(cause string) {
 		_, err := m.loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
 			call, _ := goja.AssertFunction(do)
 			v, err := call(goja.Undefined())
@@ -25,7 +25,7 @@ func (m *Module) Every(every string, do goja.Value, args goja.Value) (int, error
 				return nil, err
 			}
 			return v, nil
-		}, &eventloop.JobContext{})
+		}, &eventloop.JobContext{Cause: cause})
 		if err != nil {
 			panic(m.vm.ToValue(err.Error()))
 		}

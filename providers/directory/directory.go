@@ -56,6 +56,7 @@ func (d *Directory) serveBind(rw ldap.ResponseWriter, r *ldap.Request) {
 		return
 	}
 
+	origin := events.Begin("")
 	var res *ldap.BindResponse
 	var actions []*engine.Action
 	switch msg.Auth {
@@ -63,7 +64,7 @@ func (d *Directory) serveBind(rw ldap.ResponseWriter, r *ldap.Request) {
 		log.Debugf("received bind request with messageId %v, version %v. auth: %v", r.MessageId, msg.Version, msg.Name)
 		res = d.simpleBind(msg)
 		var answer outcome
-		answer, actions = d.emitAnswer(engine.LdapBind, msg.Name,
+		answer, actions = d.emitAnswer(origin.Id, engine.LdapBind, msg.Name,
 			&engine.LdapBindRequest{Api: d.apiName(), Dn: msg.Name, Password: msg.Password},
 			outcome{res.Result, res.Message})
 		res.Result, res.Message = answer.status, answer.message
@@ -77,7 +78,7 @@ func (d *Directory) serveBind(rw ldap.ResponseWriter, r *ldap.Request) {
 
 	m, doMonitor := monitor.LdapFromContext(r.Context)
 	if doMonitor {
-		l := NewBindLogEvent(msg, res, d.eh, d.traits())
+		l := NewBindLogEvent(origin, msg, res, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := r.Context.Value("time")
@@ -153,9 +154,9 @@ func (d *Directory) newLdapEvent(op engine.LdapOperation, dn string, request, re
 
 // emitAnswer runs the handlers of an operation with the answer so far and returns the answer
 // they leave. Handlers run without any lock of the directory held.
-func (d *Directory) emitAnswer(op engine.LdapOperation, dn string, request any, answer outcome) (outcome, []*engine.Action) {
+func (d *Directory) emitAnswer(eventId string, op engine.LdapOperation, dn string, request any, answer outcome) (outcome, []*engine.Action) {
 	res := &engine.LdapResponse{Status: int64(answer.status), Message: answer.message}
-	actions := d.emitter.EmitLdap(d.newLdapEvent(op, dn, request, res))
+	actions := d.emitter.EmitLdap(eventId, d.newLdapEvent(op, dn, request, res))
 
 	if res.Status < 0 || res.Status > math.MaxUint8 {
 		// not a result code: keep the answer and show the mistake in the log
@@ -178,7 +179,8 @@ func answerAfterHandlers(before, after outcome) outcome {
 }
 
 func (d *Directory) serveModify(rw ldap.ResponseWriter, r *ldap.ModifyRequest, ctx context.Context) {
-	answer, actions := d.emitAnswer(engine.LdapModify, r.Dn, engine.NewLdapModifyRequest(d.apiName(), r), outcome{status: ldap.Success})
+	origin := events.Begin("")
+	answer, actions := d.emitAnswer(origin.Id, engine.LdapModify, r.Dn, engine.NewLdapModifyRequest(d.apiName(), r), outcome{status: ldap.Success})
 
 	var res *ldap.ModifyResponse
 	if answer.status != ldap.Success {
@@ -189,7 +191,7 @@ func (d *Directory) serveModify(rw ldap.ResponseWriter, r *ldap.ModifyRequest, c
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewModifyLogEvent(r, res, d.eh, d.traits())
+		l := NewModifyLogEvent(origin, r, res, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
@@ -236,7 +238,7 @@ func (d *Directory) applyModify(r *ldap.ModifyRequest) *ldap.ModifyResponse {
 func (d *Directory) Unbind(ctx context.Context) {
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewUnbindEvent(d.eh, events.NewTraits().WithName(d.config.Info.Name))
+		l := NewUnbindEvent(events.Begin(""), d.eh, events.NewTraits().WithName(d.config.Info.Name))
 		i := ctx.Value("time")
 		if i != nil {
 			t := i.(time.Time)
@@ -248,7 +250,8 @@ func (d *Directory) Unbind(ctx context.Context) {
 }
 
 func (d *Directory) serveAdd(rw ldap.ResponseWriter, r *ldap.AddRequest, ctx context.Context) {
-	answer, actions := d.emitAnswer(engine.LdapAdd, r.Dn, engine.NewLdapAddRequest(d.apiName(), r), outcome{status: ldap.Success})
+	origin := events.Begin("")
+	answer, actions := d.emitAnswer(origin.Id, engine.LdapAdd, r.Dn, engine.NewLdapAddRequest(d.apiName(), r), outcome{status: ldap.Success})
 
 	var res *ldap.AddResponse
 	if answer.status != ldap.Success {
@@ -259,7 +262,7 @@ func (d *Directory) serveAdd(rw ldap.ResponseWriter, r *ldap.AddRequest, ctx con
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewAddLogEvent(r, res, d.eh, d.traits())
+		l := NewAddLogEvent(origin, r, res, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
@@ -293,7 +296,8 @@ func (d *Directory) applyAdd(r *ldap.AddRequest) *ldap.AddResponse {
 }
 
 func (d *Directory) serveDelete(rw ldap.ResponseWriter, r *ldap.DeleteRequest, ctx context.Context) {
-	answer, actions := d.emitAnswer(engine.LdapDelete, r.Dn, &engine.LdapDeleteRequest{Api: d.apiName(), Dn: r.Dn}, outcome{status: ldap.Success})
+	origin := events.Begin("")
+	answer, actions := d.emitAnswer(origin.Id, engine.LdapDelete, r.Dn, &engine.LdapDeleteRequest{Api: d.apiName(), Dn: r.Dn}, outcome{status: ldap.Success})
 
 	var res *ldap.DeleteResponse
 	if answer.status != ldap.Success {
@@ -304,7 +308,7 @@ func (d *Directory) serveDelete(rw ldap.ResponseWriter, r *ldap.DeleteRequest, c
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewDeleteLogEvent(r, res, d.eh, d.traits())
+		l := NewDeleteLogEvent(origin, r, res, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
@@ -338,7 +342,8 @@ func (d *Directory) serveModifyDn(rw ldap.ResponseWriter, r *ldap.ModifyDNReques
 		DeleteOldRdn: r.DeleteOldDn,
 		NewSuperior:  r.NewSuperiorDn,
 	}
-	answer, actions := d.emitAnswer(engine.LdapModifyDn, r.Dn, request, outcome{status: ldap.Success})
+	origin := events.Begin("")
+	answer, actions := d.emitAnswer(origin.Id, engine.LdapModifyDn, r.Dn, request, outcome{status: ldap.Success})
 
 	var res *ldap.ModifyDNResponse
 	if answer.status != ldap.Success {
@@ -349,7 +354,7 @@ func (d *Directory) serveModifyDn(rw ldap.ResponseWriter, r *ldap.ModifyDNReques
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewModifyDNLogEvent(r, res, d.eh, d.traits())
+		l := NewModifyDNLogEvent(origin, r, res, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
@@ -384,12 +389,13 @@ func (d *Directory) serveCompare(rw ldap.ResponseWriter, r *ldap.CompareRequest,
 	res := &ldap.CompareResponse{ResultCode: d.compare(r)}
 
 	request := &engine.LdapCompareRequest{Api: d.apiName(), Dn: r.Dn, Attribute: r.Attribute, Value: r.Value}
-	answer, actions := d.emitAnswer(engine.LdapCompare, r.Dn, request, outcome{res.ResultCode, res.Message})
+	origin := events.Begin("")
+	answer, actions := d.emitAnswer(origin.Id, engine.LdapCompare, r.Dn, request, outcome{res.ResultCode, res.Message})
 	res.ResultCode, res.Message = answer.status, answer.message
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewCompareLogEvent(r, res, d.eh, d.traits())
+		l := NewCompareLogEvent(origin, r, res, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")

@@ -79,7 +79,7 @@ func (sh *scriptHost) Run() (err error) {
 // Every and Cron are only called from the script's event loop (single caller). That keeps the
 // id allocation in Cron safe without holding jobsMu across scheduler.Cron, whose inline
 // immediate run would otherwise deadlock or invert the lock order with the scheduler's mutex.
-func (sh *scriptHost) Every(every string, handler func(), opt common.JobOptions) (int, error) {
+func (sh *scriptHost) Every(every string, handler func(cause string), opt common.JobOptions) (int, error) {
 	// The scheduler may run the job immediately. Holding the lock until the job is
 	// registered makes the first run wait, so it can look up its own job.
 	sh.jobsMu.Lock()
@@ -98,7 +98,7 @@ func (sh *scriptHost) Every(every string, handler func(), opt common.JobOptions)
 	return id, nil
 }
 
-func (sh *scriptHost) Cron(expr string, handler func(), opt common.JobOptions) (int, error) {
+func (sh *scriptHost) Cron(expr string, handler func(cause string), opt common.JobOptions) (int, error) {
 	id := sh.nextJobId()
 
 	entry := sh.newJobEntry(expr, opt)
@@ -145,7 +145,7 @@ func (sh *scriptHost) newJobEntry(schedule string, opt common.JobOptions) *jobEn
 	}
 }
 
-func (sh *scriptHost) newJobFunc(handler func(), entry *jobEntry, id int) func() {
+func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id int) func() {
 	t := events.NewTraits().WithNamespace("job").WithName(entry.tags["name"])
 	if len(sh.sm.GetStores(t)) == 1 {
 		sh.sm.SetStore(int(sh.engine.cfgEvent.Store["Default"].Size), t)
@@ -170,7 +170,10 @@ func (sh *scriptHost) newJobFunc(handler func(), entry *jobEntry, id int) func()
 			Tags:     entry.tags,
 		}
 
-		start := time.Now()
+		// the run is an event of its own: its id is reserved now, so what the handler starts can
+		// point to it, and its time is the start of the run
+		origin := events.Begin("")
+		start := origin.Time
 
 		defer func() {
 			r := recover()
@@ -182,7 +185,7 @@ func (sh *scriptHost) newJobFunc(handler func(), entry *jobEntry, id int) func()
 
 			sh.endEventHandler()
 
-			evt, err := sh.sm.PushEvent(&exec, t)
+			evt, err := sh.sm.PushFrom(origin, &exec, t)
 			if err != nil {
 				log.Errorf("failed to push event: %v", err)
 			}
@@ -196,7 +199,7 @@ func (sh *scriptHost) newJobFunc(handler func(), entry *jobEntry, id int) func()
 
 		sh.startEventHandler(exec.AppendLog)
 
-		handler()
+		handler(origin.Id)
 
 		exec.Duration = time.Now().Sub(start).Milliseconds()
 	}
@@ -333,7 +336,14 @@ func (sh *scriptHost) MailClient() common.MailClient {
 	return sh.engine.mailClient
 }
 
+// HttpClient returns a client that logs every request of the script as an event, caused by the
+// event in opts.CausedBy.
 func (sh *scriptHost) HttpClient(opts common.HttpClientOptions) common.HttpClient {
+	return &loggingHttpClient{client: sh.newHttpClient(opts), host: sh, causedBy: opts.CausedBy}
+}
+
+// newHttpClient returns a client that doesn't log. A webhook logs its own event.
+func (sh *scriptHost) newHttpClient(opts common.HttpClientOptions) common.HttpClient {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 
 	if opts.Insecure {
@@ -394,14 +404,16 @@ func (sh *scriptHost) Cwd() string {
 	return filepath.Dir(u.Opaque)
 }
 
-func (sh *scriptHost) Webhook(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions) (*common.WebhookResponse, error) {
+func (sh *scriptHost) Webhook(name string, url string, args common.WebhookArgs, opts common.HttpClientOptions, causedBy string) (*common.WebhookResponse, error) {
 	wh, api, err := sh.engine.app.Http.Webhook(name, args)
 	if err != nil {
 		return nil, err
 	}
-	res, l, err := wh.RunWebhook(sh.HttpClient(opts), url, args)
+	// the event starts with the request, not when the response is in
+	origin := events.Begin(causedBy)
+	res, l, err := wh.RunWebhook(sh.newHttpClient(opts), url, args)
 	if l != nil {
-		sh.pushWebhookEvent(l, api, name)
+		sh.pushWebhookEvent(origin, l, api, name)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("webhook %s failed: %w", name, err)
@@ -411,7 +423,7 @@ func (sh *scriptHost) Webhook(name string, url string, args common.WebhookArgs, 
 
 // pushWebhookEvent logs a sent webhook request. The event has no path, so the dashboard shows
 // it with the webhooks of the API and not with the incoming requests.
-func (sh *scriptHost) pushWebhookEvent(l *openapi.HttpLog, api, webhook string) {
+func (sh *scriptHost) pushWebhookEvent(origin events.Origin, l *openapi.HttpLog, api, webhook string) {
 	l.Api = api
 	l.Script = sh.file.Info.Key()
 	if sh.sm == nil {
@@ -420,7 +432,7 @@ func (sh *scriptHost) pushWebhookEvent(l *openapi.HttpLog, api, webhook string) 
 
 	traits := openapi.NewRequestTraits().WithName(api).
 		With("webhook", webhook).With("method", strings.ToUpper(l.Request.Method))
-	if err := sh.sm.Push(l, traits); err != nil {
+	if _, err := sh.sm.PushFrom(origin, l, traits); err != nil {
 		log.Errorf("failed to log webhook event: %v", err)
 	}
 }
