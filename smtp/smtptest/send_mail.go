@@ -145,7 +145,7 @@ func WithPlainAuth(username, password string) MailOptions {
 
 func getConn(m *mail) (net.Conn, error) {
 	addr := fmt.Sprintf("%v:%v", m.u.Hostname(), m.u.Port())
-	if m.u.Scheme == "smtps" || m.u.Port() == "587" {
+	if m.u.Scheme == "smtps" || m.u.Port() == "465" {
 		tlsDialer := tls.Dialer{
 			NetDialer: &net.Dialer{
 				Timeout: 30 * time.Second,

@@ -24,11 +24,9 @@ depending on what you configure:
 | 80 | WebSocket mocks whose host has no port, and AsyncAPI specs for WebSocket without `servers` | `servers` of the AsyncAPI spec |
 | 9092 | Kafka brokers whose host has no port | `servers` of the AsyncAPI spec |
 | 1883 | MQTT brokers whose host has no port | `servers` of the AsyncAPI spec |
-| 25, 143, 993 | SMTP, IMAP and IMAPS servers whose host has no port | `servers.<name>.host` of the [mail](/docs/mail/overview.md) config |
+| 25, 465, 143, 993 | SMTP, SMTPS, IMAP and IMAPS servers whose host has no port | `servers.<name>.host` of the [mail](/docs/mail/overview.md) config |
 | none | LDAP: the port is part of `host`, for example `:389`, and `host` is required | `host` of the [LDAP](/docs/ldap/overview.md) config |
 | any | Any port that a spec defines, for example `8081` for `http://localhost:8081` | `servers` of the spec |
-
-For SMTPS servers, set the port explicitly in `servers` instead of relying on a default.
 
 If an HTTP mock uses the same port as the dashboard, for example 8080, both share one server. The same
 applies to the health check and the MCP server when you move them to a port that an HTTP mock uses.

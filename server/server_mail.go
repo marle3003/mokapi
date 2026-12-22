@@ -100,7 +100,7 @@ var mailProtocols = map[string]mailProtocol{
 	"smtp": {"SMTP", "25", func(port string, h runtime.MailHandler, store *cert.Store) MailServer {
 		return service.NewSmtpServer(port, h, store, smtp.StartTls)
 	}},
-	"smtps": {"SMTPS", "587", func(port string, h runtime.MailHandler, store *cert.Store) MailServer {
+	"smtps": {"SMTPS", "465", func(port string, h runtime.MailHandler, store *cert.Store) MailServer {
 		return service.NewSmtpServer(port, h, store, smtp.Implicit)
 	}},
 	"imap": {"IMAP", "143", func(port string, h runtime.MailHandler, store *cert.Store) MailServer {
