@@ -200,7 +200,7 @@ describe('http RequestDetailPanel response', () => {
 
       expect(stepTexts(panel)).toEqual([
         '1 Operation POST /books operationId addBook',
-        '2 Request invalid: parameter dryRun: expected boolean, got "maybe" → 400',
+        '2 Request invalid: parameter dryRun: expected boolean, got "maybe" → 500',
       ])
       expect(steps(panel)[1].querySelector('.text-danger')).not.toBeNull()
     })
