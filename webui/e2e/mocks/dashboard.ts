@@ -1,7 +1,7 @@
 import { app, sleep, type HttpResponse } from 'mokapi'
 import { get, post, fetch } from 'mokapi/http'
 import { clusters as kafkaClusters, events as kafkaEvents, configs as kafkaConfigs } from './kafka'
-import { apps as httpServices, events as httpEvents, configs as httpConfigs } from './http'
+import { apps as httpServices, events as httpEvents, eventsById as httpEventsById, configs as httpConfigs } from './http'
 import { services as mailServices, mailEvents } from './mail'
 import { servers as ldapServers, searches } from './ldap'
 import { clusters as mqttClusters, events as mqttEvents } from './mqtt'
@@ -45,7 +45,7 @@ export default async function() {
             res.data = { items, page, size, total }
         })
         .operation('event', (req, res) => {
-            const event = events.find(x => x.id === req.path['id'])
+            const event = [...events, ...httpEventsById].find(x => x.id === req.path['id'])
             if (!event){
                 res.rebuild(404)
                 return
@@ -125,7 +125,9 @@ export default async function() {
         configData[config.id] = {
             data:   r.body,
             headers: {
-                'Content-Disposition': `inline; filename="${config.filename}"`
+                'Content-Disposition': `inline; filename="${config.filename}"`,
+                // the spec allows any content type ('*'): without it, Mokapi picks one and may encode the content as XML
+                'Content-Type': r.headers['Content-Type']?.[0] ?? 'application/octet-stream'
             }
         }
     }

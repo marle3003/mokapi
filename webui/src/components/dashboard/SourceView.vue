@@ -180,7 +180,7 @@ const onEditorInit = (e: typeof VAceEditor) => {
     const row = e.getDocumentPosition().row
     let from: number
     let to: number
-    if (e.domEvent.shiftKey && startRow.value) {
+    if (e.domEvent.shiftKey && startRow.value !== undefined) {
       from = Math.min(startRow.value, row)
       to = Math.max(startRow.value, row)
     } else {
@@ -213,6 +213,22 @@ function applyHashSelection() {
   startRow.value = Number(m[1]) - 1
   const endRow = Number(m[3] || m[1]) - 1
   updateSelectionDirect(startRow.value, endRow)
+  revealRow(startRow.value)
+}
+
+// Brings the row selected through the URL into view: the editor scrolls itself when it has a
+// maximum height, otherwise the page scrolls. Both only move if the row is not visible yet,
+// so opening a link to a visible line does not jump. It waits for Ace's next render, which draws
+// the marker that the page scroll needs.
+function revealRow(row: number) {
+  const aceEditor = editor.value!
+  aceEditor.renderer.once('afterRender', () => {
+    if (!aceEditor.isRowFullyVisible(row)) {
+      aceEditor.scrollToLine(row, true, false)
+      aceEditor.renderer.updateFull(true) // render the marker now, the page scroll needs its position
+    }
+    aceEditor.container.querySelector('.marker')?.scrollIntoView({ block: 'nearest' })
+  })
 }
 
 watch(
@@ -368,6 +384,9 @@ watch(
 }
 [data-theme="light"] .source-view .marker, .source-view .ace_marker-layer .ace_selection {
   background-color: rgba(9, 105, 218, 0.12);
+}
+.source-view .marker {
+  scroll-margin-top: calc(var(--header-height) + 1rem);
 }
 .ace_gutter-cell {
   cursor: pointer;

@@ -1814,6 +1814,23 @@ const webhookEvents = [
     }
 ]
 
+// A response with 150 lines: the body of a request page is a source view with a maximum height
+// (500px), so it scrolls inside the editor. Only reachable by its id, so that it doesn't change
+// the counts of the event lists.
+const longBody = JSON.stringify(Array.from({ length: 148 }, (_, id) => id), null, 1)
+export const eventsById = [
+    {
+        id: 'c0ffee00-0000-4000-8000-000000000001',
+        traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', path: '/pet/findByStatus', method: 'GET' },
+        time: '2023-02-13T07:00:00.000000+01:00',
+        data: {
+            request: { method: 'GET', url: 'http://127.0.0.1:18080/pet/findByStatus' },
+            response: { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: longBody },
+            duration: 12
+        }
+    }
+]
+
 export const events = [
     ...webhookEvents,
     ...petstoreEvents,
