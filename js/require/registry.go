@@ -96,10 +96,6 @@ func (r *Registry) getModuleProgram(modPath string, file *dynamic.Config) (*goja
 	}
 	r.m.Unlock()
 
-	if e.program != nil && bytes.Equal(e.hash, file.Info.Checksum) {
-		return e.program, nil
-	}
-
 	e.m.Lock()
 	defer e.m.Unlock()
 
@@ -129,10 +125,6 @@ func (r *Registry) GetProgram(file *dynamic.Config) (*goja.Program, error) {
 		r.scripts[path] = e
 	}
 	r.m.Unlock()
-
-	if e.program != nil && bytes.Equal(e.hash, file.Info.Checksum) {
-		return e.program, nil
-	}
 
 	e.m.Lock()
 	defer e.m.Unlock()

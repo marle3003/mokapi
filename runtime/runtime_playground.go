@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -76,6 +77,9 @@ type PlaygroundStore struct {
 
 type playgroundScript struct {
 	PlaygroundScript
+	// run is the checksum of the config event of the current run. A load result of an older run
+	// carries another checksum and is dropped.
+	run     []byte
 	lastSeq int
 	lines   []PlaygroundLine
 }
@@ -118,6 +122,7 @@ func (s *PlaygroundStore) Run(name, source string) (PlaygroundScript, error) {
 	}
 	script := s.get(name)
 	script.Source, script.Status, script.Error = source, PlaygroundRunning, nil
+	script.run = evt.Config.Info.Checksum
 	result := script.PlaygroundScript
 	events, done := s.events, s.done
 	s.m.Unlock()
@@ -189,18 +194,24 @@ func (s *PlaygroundStore) Log(name, level, message, eventId string) {
 	}
 }
 
-// Loaded reports that the engine ran the top-level code of the script.
-func (s *PlaygroundStore) Loaded(name string) {
-	s.Log(name, "log", name+" loaded", "")
-}
-
-// LoadFailed reports that the script can't be loaded, e.g. because of a syntax error or an
-// error in its top-level code.
-func (s *PlaygroundStore) LoadFailed(name string, err error) {
+// Loaded reports that the engine ran the top-level code of the script in the run with the
+// given checksum. The result of an older run is dropped.
+func (s *PlaygroundStore) Loaded(name string, run []byte) {
 	s.m.Lock()
 	defer s.m.Unlock()
 
-	script, ok := s.scripts[name]
+	if script, ok := s.currentRun(name, run); ok {
+		script.add("log", name+" loaded", "")
+	}
+}
+
+// LoadFailed reports that the script can't be loaded in the run with the given checksum, e.g.
+// because of a syntax error or an error in its top-level code. The result of an older run is dropped.
+func (s *PlaygroundStore) LoadFailed(name string, run []byte, err error) {
+	s.m.Lock()
+	defer s.m.Unlock()
+
+	script, ok := s.currentRun(name, run)
 	if !ok {
 		return
 	}
@@ -208,6 +219,15 @@ func (s *PlaygroundStore) LoadFailed(name string, err error) {
 	script.Status = PlaygroundError
 	script.Error = &PlaygroundScriptError{Message: err.Error(), Line: line, Column: column}
 	script.add("error", err.Error(), "")
+}
+
+// currentRun returns the script if it still runs with the given checksum. The caller holds s.m.
+func (s *PlaygroundStore) currentRun(name string, run []byte) (*playgroundScript, bool) {
+	script, ok := s.scripts[name]
+	if !ok || !bytes.Equal(script.run, run) {
+		return nil, false
+	}
+	return script, true
 }
 
 // get returns the script and creates it if necessary. The caller holds s.m.

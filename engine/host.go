@@ -46,11 +46,15 @@ type scriptHost struct {
 	// reported to the store under playgroundName. File scripts have none.
 	playground     *runtime.PlaygroundStore
 	playgroundName string
+	// playgroundRun is the checksum of the event that created this host. It is a snapshot: the
+	// config watcher updates file.Info.Checksum in place when a newer run replaces this host.
+	playgroundRun []byte
 
 	m sync.Mutex
 }
 
-func newScriptHost(file *dynamic.Config, engine *Engine) *scriptHost {
+func newScriptHost(evt dynamic.ConfigEvent, engine *Engine) *scriptHost {
+	file := evt.Config
 	sh := &scriptHost{
 		name:   file.Info.Path(),
 		jobs:   make(map[int]*jobEntry),
@@ -62,6 +66,7 @@ func newScriptHost(file *dynamic.Config, engine *Engine) *scriptHost {
 		if file.Info.Provider == dynamic.PlaygroundProvider {
 			sh.playground = engine.app.Playground
 			sh.playgroundName = strings.TrimPrefix(file.Info.Url.Path, "/")
+			sh.playgroundRun = evt.Checksum
 		}
 	}
 
@@ -77,10 +82,15 @@ func (sh *scriptHost) Run() (err error) {
 		return fmt.Errorf("loader not defined")
 	}
 	if sh.script == nil {
-		sh.script, err = sh.engine.loader.Load(sh.file, sh)
+		// Load without holding sh.m (the script may lock the host), but set the field under it:
+		// a newer run can close this host while it is still loading.
+		script, err := sh.engine.loader.Load(sh.file, sh)
 		if err != nil {
-			return
+			return err
 		}
+		sh.Lock()
+		sh.script = script
+		sh.Unlock()
 	}
 	log.Infof("executing script %v", sh.name)
 	return sh.script.Run()
@@ -350,9 +360,9 @@ func (sh *scriptHost) reportLoadResult(err error) {
 		return
 	}
 	if err != nil {
-		sh.playground.LoadFailed(sh.playgroundName, err)
+		sh.playground.LoadFailed(sh.playgroundName, sh.playgroundRun, err)
 	} else {
-		sh.playground.Loaded(sh.playgroundName)
+		sh.playground.Loaded(sh.playgroundName, sh.playgroundRun)
 	}
 }
 

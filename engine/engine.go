@@ -85,7 +85,7 @@ func (e *Engine) AddScript(evt dynamic.ConfigEvent) error {
 		return nil
 	}
 
-	host := newScriptHost(evt.Config, e)
+	host := newScriptHost(evt, e)
 	e.addOrUpdate(host)
 	e.scripts[host.name] = host
 

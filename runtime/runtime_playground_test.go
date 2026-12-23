@@ -26,6 +26,14 @@ func startPlayground(t *testing.T) (*runtime.PlaygroundStore, chan dynamic.Confi
 	return store, ch
 }
 
+// run starts a script and returns the checksum of its run, which the engine passes back with the load result.
+func run(t *testing.T, store *runtime.PlaygroundStore, ch chan dynamic.ConfigEvent, name, source string) []byte {
+	t.Helper()
+	_, err := store.Run(name, source)
+	require.NoError(t, err)
+	return (<-ch).Config.Info.Checksum
+}
+
 func TestPlaygroundStore_Run(t *testing.T) {
 	t.Run("sends create event with url, source and provider", func(t *testing.T) {
 		store, ch := startPlayground(t)
@@ -158,12 +166,11 @@ func TestPlaygroundStore_Stop(t *testing.T) {
 }
 
 func TestPlaygroundStore_Status(t *testing.T) {
-	store, _ := startPlayground(t)
-	_, err := store.Run("orders.ts", "x")
-	require.NoError(t, err)
+	store, ch := startPlayground(t)
+	current := run(t, store, ch, "orders.ts", "x")
 
 	t.Run("load error with line and column", func(t *testing.T) {
-		store.LoadFailed("orders.ts", errors.New("script error: unexpected \"}\": /orders.ts:3:7"))
+		store.LoadFailed("orders.ts", current, errors.New("script error: unexpected \"}\": /orders.ts:3:7"))
 
 		script := store.List()[0]
 		require.Equal(t, runtime.PlaygroundError, script.Status)
@@ -179,14 +186,14 @@ func TestPlaygroundStore_Status(t *testing.T) {
 	})
 
 	t.Run("runtime error of goja", func(t *testing.T) {
-		store.LoadFailed("orders.ts", errors.New("Error: boom at /orders.ts:8:7(3)"))
+		store.LoadFailed("orders.ts", current, errors.New("Error: boom at /orders.ts:8:7(3)"))
 		script := store.List()[0]
 		require.Equal(t, 8, script.Error.Line)
 		require.Equal(t, 7, script.Error.Column)
 	})
 
 	t.Run("error without position", func(t *testing.T) {
-		store.LoadFailed("orders.ts", errors.New("no default export"))
+		store.LoadFailed("orders.ts", current, errors.New("no default export"))
 		script := store.List()[0]
 		require.Equal(t, runtime.PlaygroundError, script.Status)
 		require.Zero(t, script.Error.Line)
@@ -194,8 +201,7 @@ func TestPlaygroundStore_Status(t *testing.T) {
 	})
 
 	t.Run("run again clears the error", func(t *testing.T) {
-		_, err := store.Run("orders.ts", "y")
-		require.NoError(t, err)
+		current = run(t, store, ch, "orders.ts", "y")
 		script := store.List()[0]
 		require.Equal(t, runtime.PlaygroundRunning, script.Status)
 		require.Nil(t, script.Error)
@@ -203,17 +209,61 @@ func TestPlaygroundStore_Status(t *testing.T) {
 	})
 
 	t.Run("loaded", func(t *testing.T) {
-		store.Loaded("orders.ts")
+		store.Loaded("orders.ts", current)
 		require.Equal(t, runtime.PlaygroundRunning, store.List()[0].Status)
 		lines, _, _ := store.Output("orders.ts", 0)
 		require.Equal(t, "orders.ts loaded", lines[len(lines)-1].Message)
 	})
 
 	t.Run("reports of unknown scripts are ignored", func(t *testing.T) {
-		store.Loaded("unknown.js")
-		store.LoadFailed("unknown.js", errors.New("x"))
+		store.Loaded("unknown.js", nil)
+		store.LoadFailed("unknown.js", nil, errors.New("x"))
 		store.Log("unknown.js", "log", "x", "")
 		require.Len(t, store.List(), 1)
+	})
+}
+
+func TestPlaygroundStore_ResultOfOlderRun(t *testing.T) {
+	t.Run("load error of an older run is ignored", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		older := run(t, store, ch, "orders.js", "x")
+		run(t, store, ch, "orders.js", "x")
+
+		store.LoadFailed("orders.js", older, errors.New("boom"))
+
+		script := store.List()[0]
+		require.Equal(t, runtime.PlaygroundRunning, script.Status)
+		require.Nil(t, script.Error)
+		lines, _, _ := store.Output("orders.js", 0)
+		require.Empty(t, lines)
+	})
+
+	t.Run("loaded of an older run is ignored", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		older := run(t, store, ch, "orders.js", "x")
+		run(t, store, ch, "orders.js", "x")
+
+		store.Loaded("orders.js", older)
+
+		lines, _, _ := store.Output("orders.js", 0)
+		require.Empty(t, lines)
+	})
+
+	t.Run("result of a stopped run is dropped after run again", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		stopped := run(t, store, ch, "orders.js", "x")
+		require.NoError(t, store.Stop("orders.js"))
+		<-ch
+		run(t, store, ch, "orders.js", "x")
+
+		store.LoadFailed("orders.js", stopped, errors.New("boom"))
+		store.Loaded("orders.js", stopped)
+
+		script := store.List()[0]
+		require.Equal(t, runtime.PlaygroundRunning, script.Status)
+		require.Nil(t, script.Error)
+		lines, _, _ := store.Output("orders.js", 0)
+		require.Empty(t, lines)
 	})
 }
 
@@ -303,7 +353,7 @@ func TestPlaygroundStore_Concurrent(t *testing.T) {
 				name := fmt.Sprintf("s%d.js", i%3)
 				_, _ = store.Run(name, "x")
 				store.Log(name, "log", "m", "")
-				store.Loaded(name)
+				store.Loaded(name, nil)
 				store.Output(name, 0)
 				store.List()
 				if j%10 == 0 {
