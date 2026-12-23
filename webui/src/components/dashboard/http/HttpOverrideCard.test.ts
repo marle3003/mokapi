@@ -185,6 +185,10 @@ describe('HttpOverrideCard', () => {
     const card = mountCard(withoutOverride())
     await select(card).setValue('200')
     await delay(card).setValue('1500')
+    // Bootstrap moves the modal to the body and ends its animation with a timer; waiting for
+    // shown.bs.modal keeps that timer from firing after jsdom is torn down
+    const modal = card.get('#override-script').element
+    const shown = new Promise(resolve => modal.addEventListener('shown.bs.modal', resolve, { once: true }))
 
     await showScript(card).trigger('click')
 
@@ -194,6 +198,7 @@ describe('HttpOverrideCard', () => {
     expect(script).toContain('await delay(1500)')
     expect(script).toContain('response.rebuild(200)')
     expect(fetchStub).not.toHaveBeenCalled()
+    await shown
   })
 
   it('names the script file after the operation', async () => {
