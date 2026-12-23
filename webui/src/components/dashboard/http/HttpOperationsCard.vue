@@ -95,6 +95,7 @@ function errorMessages(operation: HttpOperationInfo): string {
                                         <i class="bi bi-x-circle-fill red" style="vertical-align: middle;" v-if="operation.status !== 'valid'" role="img" aria-label="Operation status invalid"></i>
                                     </span>
                                 </router-link>
+                                <span v-if="operation.override" class="badge operation override ms-1">override</span>
                             </td>
                             <td>{{ operation.operationId }}</td>
                             <td>{{ operation.summary }}</td>

@@ -251,6 +251,18 @@ const http: Shot[] = [
       await page.getByRole('navigation', { name: 'Tabs' }).getByRole('button', { name: /^Pin/ }).click()
     },
   },
+  {
+    name: 'http-operation-override',
+    file: 'http/dashboard-operation-override.png',
+    url: `${petstoreUrl}/pet/%7BpetId%7D/get`,
+    steps: async (page) => {
+      const card = page.getByTestId('override-card')
+      await card.getByLabel('Status', { exact: true }).selectOption('404')
+      await card.getByLabel('Delay').fill('1500')
+      await card.getByRole('button', { name: 'Apply' }).click()
+      await card.getByTestId('override-active').waitFor()
+    },
+  },
 ]
 
 // ---- kafka, mqtt, websocket, mail and ldap: the same four views per protocol ----

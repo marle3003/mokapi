@@ -71,6 +71,52 @@ the schema and validates your own data, see
 [Generate sample data](/docs/get-started/dashboard.md#generate-sample-data-from-the-specification).
 A deprecated operation shows a warning.
 
+## Override an operation
+
+The **Override** card of the operation view changes the response of this operation without
+touching your spec or your scripts. Use it to see how your client reacts to a `503` or to a slow
+response while the app is running.
+
+<img src="/docs/http/dashboard-operation-override.png" width="700" alt="The Override card of an operation with a status of 404, a delay of 1500 ms and the active override" />
+
+| Field  | Description                                                                              |
+|--------|------------------------------------------------------------------------------------------|
+| Status | A response defined for the operation, or `no change`. For `default` and ranges such as `4XX`, a second field takes the concrete code. |
+| Delay  | Milliseconds Mokapi waits before it sends the response. Empty or `0` is no delay.        |
+
+Choose a status, a delay or both and click **Apply**. **Remove** deletes the override. The card
+shows "Active since" with the time you set it. The status list contains only the responses of the
+specification, so you can't pick a code that the operation doesn't define.
+
+An override applies after all [Mokapi Scripts](/docs/http/scripting.md), also after a handler
+called `stopPropagation()`. Mokapi rebuilds the response from the specification, like
+[`response.rebuild(status)`](/docs/javascript-api/mokapi/eventhandler/httpresponse.md#rebuilding-a-response),
+with the generated data and headers of that response, and holds it back for the delay. It sets no
+extra header, so the client can't tell an override from a response of the spec. Three cases are
+different:
+
+- A request that fails validation keeps its error response, the override doesn't change it.
+- If a handler started a [stream](/docs/http/streaming-responses.md), Mokapi doesn't apply the
+  override. The request details show that it wasn't applied.
+- If the client closes the connection during the delay, there is nobody left to answer.
+
+The override lives in memory and is gone when Mokapi restarts. It survives a reload of the spec or
+of the scripts as long as the operation and the status still exist. Otherwise Mokapi removes it and
+writes a message to the log.
+
+Operations with an override show an `override` badge in the lists of operations and in the header of the
+operation view. In the request log, a request that the override
+changed has the same badge next to the method.
+
+**Show as script** opens a Mokapi Script that behaves almost like the override. Save it in your
+project to keep the override across restarts. The script runs after the other handlers through
+`priority: -100`, but unlike the dashboard override a handler that calls `stopPropagation()` stops
+it. The comment in the script says so. The card is disabled in the
+[demo dashboard](/dashboard-demo), which can't write overrides.
+
+The card uses the [REST API](/docs/configuration/dashboard-api.md#override-an-operation), so you can
+set overrides from a test or a script too.
+
 ## Webhooks
 
 If the OpenAPI specification has a `webhooks` section, the API view gets a **Webhooks** sub tab after
@@ -145,7 +191,10 @@ highlighted. The panel has up to four sub tabs:
 | Trace    | How Mokapi built the response, see [Trace](#trace). Only shown if Mokapi recorded a trace. |
 
 The card at the top links the matched operation (method and path template, for example
-`GET /pet/{petId}`, linking to the endpoint page) and the API.
+`GET /pet/{petId}`, linking to the endpoint page) and the API. If an
+[override](#override-an-operation) changed the request, an **Override** field shows the status code
+and the delay, for example `503 after 500 ms`. If the override wasn't applied because a handler started a
+stream, the field reads `not applied: a handler started a stream`.
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click

@@ -30,6 +30,14 @@ declare interface HttpWebhookOperationInfo {
     tags?: string[]
 }
 
+// Live override of an operation set in the dashboard: applies after all handlers.
+// `statusCode` and `delay` (ms) are missing when unset, `since` is an RFC 3339 time.
+declare interface HttpOverride {
+    statusCode?: number
+    delay?: number
+    since: string
+}
+
 declare interface HttpOperationInfo {
     method: string
     summary: string
@@ -41,6 +49,7 @@ declare interface HttpOperationInfo {
     errors?: Error[]
     // true if a response has a streaming media type (SSE, JSONL, JSON-seq)
     streaming?: boolean
+    override?: HttpOverride
     metrics: {
         requests_total: number
         requests_errors_total: number
@@ -62,6 +71,7 @@ declare interface HttpOperation {
     tags: string[]
     status: string
     errors?: Error[]
+    override?: HttpOverride
 }
 
 declare interface HttpParameter {
@@ -87,10 +97,19 @@ declare interface HttpEventData {
     actions: Action[]
     // how Mokapi came to the response, missing for webhook calls and requests without an operation
     trace?: HttpTraceStep[]
+    // the override of the operation that replaced the response, missing when none applied
+    override?: HttpEventOverride
     clientIP: string
     // config id of the script that sent a webhook
     script?: string
     error?: string
+}
+
+// `delay` in ms. `skipped` is set when a handler started a stream, so the override had no effect.
+declare interface HttpEventOverride {
+    statusCode?: number
+    delay?: number
+    skipped?: 'stream'
 }
 
 // A step of the trace of a request. A failing step has `error` and is the last one.

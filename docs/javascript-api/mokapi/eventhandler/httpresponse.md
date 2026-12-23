@@ -186,6 +186,7 @@ Calling rebuild will:
 - Generate valid response data based on the response schema 
 - Generate valid response headers defined in the specification 
 - Replace previously generated response data and headers
+- Clear `body` and any `data` you set before, including data meant for a stream. A `body` you set earlier no longer replaces the generated data
 
 This ensures the response remains valid after changing the status code.
 

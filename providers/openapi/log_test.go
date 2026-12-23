@@ -162,6 +162,36 @@ func TestHttpLog_Snapshot(t *testing.T) {
 	})
 }
 
+func TestHttpLog_OverrideJson(t *testing.T) {
+	t.Run("a log without override has no override field", func(t *testing.T) {
+		b, err := json.Marshal(&openapi.HttpLog{})
+		require.NoError(t, err)
+		require.NotContains(t, string(b), `"override"`)
+	})
+
+	t.Run("status code and delay in milliseconds", func(t *testing.T) {
+		b, err := json.Marshal(&openapi.HttpLog{Override: &openapi.HttpOverrideLog{StatusCode: 503, Delay: 2000}})
+		require.NoError(t, err)
+		require.Contains(t, string(b), `"override":{"statusCode":503,"delay":2000}`)
+	})
+
+	t.Run("skipped override", func(t *testing.T) {
+		b, err := json.Marshal(&openapi.HttpLog{Override: &openapi.HttpOverrideLog{StatusCode: 503, Skipped: "stream"}})
+		require.NoError(t, err)
+		require.Contains(t, string(b), `"override":{"statusCode":503,"skipped":"stream"}`)
+	})
+
+	t.Run("snapshot is a copy", func(t *testing.T) {
+		l := &openapi.HttpLog{Override: &openapi.HttpOverrideLog{StatusCode: 503}}
+
+		snapshot := l.Snapshot()
+		snapshot.Override.StatusCode = 404
+
+		require.Equal(t, 503, l.Override.StatusCode)
+		require.Equal(t, 404, snapshot.Override.StatusCode)
+	})
+}
+
 func TestHttpLog_TraceJson(t *testing.T) {
 	t.Run("a log without trace has no trace field", func(t *testing.T) {
 		b, err := json.Marshal(&openapi.HttpLog{})

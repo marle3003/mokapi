@@ -65,7 +65,7 @@ export const dashboard: Dashboard = {
             operations.value = response.data ? response.data : null
             isLoading.value = response.isLoading
         })
-        return {operations, isLoading, close: response.close} 
+        return {operations, isLoading, refresh: response.refresh, close: response.close}
     },
 
     getHttpWebhooks(serviceName: string, name: string, method?: string) {
@@ -81,7 +81,7 @@ export const dashboard: Dashboard = {
             operations.value = response.data ? response.data : null
             isLoading.value = response.isLoading
         })
-        return {operations, isLoading, close: response.close}
+        return {operations, isLoading, refresh: response.refresh, close: response.close}
     },
 
     getKafkaChannel(serviceName: string, channelName: string) {

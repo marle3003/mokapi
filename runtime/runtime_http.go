@@ -32,6 +32,9 @@ type HttpInfo struct {
 	seenWebhooks map[string]bool
 	// feeds lives as long as the API, so open feeds survive a reload of scripts and specs
 	feeds *openapi.FeedRegistry
+	// overrides lives as long as the API, an override stays after a reload while its operation
+	// and status are still defined
+	overrides *openapi.OverrideRegistry
 }
 
 type httpHandler struct {
@@ -69,6 +72,7 @@ func NewHttpInfo(cfg *openapi.Config) *HttpInfo {
 		seenPaths:    map[string]bool{},
 		seenWebhooks: map[string]bool{},
 		feeds:        openapi.NewFeedRegistry(),
+		overrides:    openapi.NewOverrideRegistry(),
 	}
 	hi.publish(cfg)
 	return hi
@@ -101,6 +105,7 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 	}
 	hc.add(c, mergeHttpConfigs(s.reader))
 	hc.feeds.CloseUnlessIn(hc.Config())
+	hc.overrides.RemoveUnlessIn(name, hc.Config())
 
 	if cfg.Paths != nil {
 		for it := cfg.Paths.Iter(); it.Next(); {
@@ -165,8 +170,10 @@ func (s *HttpStore) Remove(c *dynamic.Config) {
 
 	if remaining := hc.Config(); remaining != nil {
 		hc.feeds.CloseUnlessIn(remaining)
+		hc.overrides.RemoveUnlessIn(name, remaining)
 	} else {
 		hc.feeds.CloseAll()
+		hc.overrides.RemoveUnlessIn(name, nil)
 		delete(s.infos, name)
 		s.events.ResetStores(httpApiTraits(name))
 	}
@@ -174,8 +181,13 @@ func (s *HttpStore) Remove(c *dynamic.Config) {
 
 // Handler serves requests with cfg, the snapshot the caller already holds.
 func (c *HttpInfo) Handler(cfg *openapi.Config, http *monitor.Http, emitter common.HttpEventEmitter, eh events.Handler) openapi.Handler {
-	h := openapi.NewHandler(cfg, emitter, eh, c.feeds)
+	h := openapi.NewHandler(cfg, emitter, eh, openapi.WithFeeds(c.feeds), openapi.WithOverrides(c.overrides))
 	return &httpHandler{http: http, next: h}
+}
+
+// Overrides returns the overrides of the operations of the API.
+func (c *HttpInfo) Overrides() *openapi.OverrideRegistry {
+	return c.overrides
 }
 
 // SendToFeeds sends item to the open feeds of the API that path addresses and returns how many

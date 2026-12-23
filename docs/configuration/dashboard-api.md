@@ -25,6 +25,87 @@ The endpoints:
 | GET /api/search/query?q=...       | Full-text search, see [Search panel](/docs/get-started/dashboard.md#search-panel)       |
 | POST /api/services/http/validate  | Validate an HTTP request and response, see below          |
 | POST /api/services/websocket/validate | Validate a WebSocket message, see [Validate a WebSocket message](#validate-a-websocket-message) |
+| GET /api/services/http/{api}/override | The override of an HTTP operation, see [Override an operation](#override-an-operation) |
+| PUT /api/services/http/{api}/override | Set the override of an HTTP operation                     |
+| DELETE /api/services/http/{api}/override | Remove the override of an HTTP operation               |
+
+## Override an operation
+
+`/api/services/http/{api}/override` reads, sets and removes the override of one operation, the
+same one that the dashboard sets, see [Override an operation](/docs/http/dashboard.md#override-an-operation).
+An override changes the status code of the response, delays it, or both, after all scripts ran.
+It changes state, so it is the only place where the API accepts `PUT` and `DELETE`. Every other
+path answers these methods with `405`.
+
+`{api}` is the `info.title` of the OpenAPI specification. The operation is addressed by two query
+parameters:
+
+| Parameter | Description                                                                          |
+|-----------|--------------------------------------------------------------------------------------|
+| method    | HTTP method of the operation, case-insensitive                                       |
+| path      | The path as written in the specification, for example `/pets/{petId}`, not a request path |
+
+Curl treats `{` and `}` as a pattern, so use `-g` or write `%7B` and `%7D`:
+
+```bash
+curl -g -X PUT "http://localhost:8080/api/services/http/Petstore/override?method=get&path=/pets/{petId}" \
+  -H "Content-Type: application/json" \
+  -d '{"statusCode": 503, "delay": 2000}'
+```
+
+| Field      | Description                                                                       |
+|------------|-----------------------------------------------------------------------------------|
+| statusCode | A status code between 100 and 599 that the operation defines, directly, as a range (`4XX`) or as `default`. Omit it to keep the status of the handlers. |
+| delay      | Milliseconds Mokapi holds the response back. Omit it for no delay.                |
+
+Send at least one of them. A new `PUT` replaces the override of the operation. Mokapi answers with
+the override:
+
+```json
+{
+  "method": "get",
+  "path": "/pets/{petId}",
+  "statusCode": 503,
+  "delay": 2000,
+  "since": "2026-12-22T10:15:30.123456+01:00"
+}
+```
+
+`GET` returns the same object. `DELETE` removes the override and answers with `204`, also if the
+operation had none.
+
+```bash
+curl -g "http://localhost:8080/api/services/http/Petstore/override?method=get&path=/pets/%7BpetId%7D"
+curl -g -X DELETE "http://localhost:8080/api/services/http/Petstore/override?method=get&path=/pets/{petId}"
+```
+
+| Status | Description                                                                          |
+|--------|--------------------------------------------------------------------------------------|
+| 200    | `GET` and `PUT`: the override                                                        |
+| 204    | `DELETE`: the override is removed                                                    |
+| 400    | A missing `method` or `path`, invalid JSON or an empty body, neither `statusCode` nor `delay`, a code outside 100 to 599, a code the operation doesn't define, or a negative `delay` |
+| 404    | The API or the operation doesn't exist. `GET` also answers `404` with `{ "message": "no override for GET /pets/{petId}" }` if the operation has none. |
+
+Errors use the format `{ "message": "..." }`, except for an unknown API, which answers `404` without a body.
+
+What the override does to a response:
+
+- It applies after all handlers, also after `stopPropagation()`. Mokapi rebuilds the response from the
+  specification like [`response.rebuild(status)`](/docs/javascript-api/mokapi/eventhandler/httpresponse.md#rebuilding-a-response)
+  and then waits for the delay.
+- A request that fails validation keeps its error response (`500`).
+- If a handler started a stream, Mokapi doesn't apply the override.
+- Mokapi keeps overrides in memory, one per operation. They survive a reload of specs and scripts while the
+  operation and the status exist, and are gone after a restart.
+- The response has no marker header.
+
+The override also appears in the data of the dashboard. The operations in `GET /api/services/http/{api}`
+and `GET /api/services/http/{api}/operations` have an `override` object with `statusCode`, `delay` and
+`since`. The data of an HTTP event in `GET /api/events` has an `override` object with `statusCode` and
+`delay` if the override changed the request. If it was skipped because of a stream, `skipped` is `"stream"`.
+
+Like all endpoints, this one has no authentication, see [CORS](#cors). By default a web page in any browser
+on your machine can set an override. Restrict the origins with `--api-cors-origins` if that matters.
 
 ## Validate a request and response
 
@@ -206,7 +287,7 @@ answers with `204` and these headers:
 
 ```
 Access-Control-Allow-Origin: *
-Access-Control-Allow-Methods: GET, POST
+Access-Control-Allow-Methods: GET, POST, PUT, DELETE
 Access-Control-Allow-Headers: Content-Type
 ```
 

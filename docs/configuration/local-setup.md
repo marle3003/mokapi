@@ -64,7 +64,8 @@ it. You can move it with `--api-port` and `--api-path`, but not switch it off.
 
 None of these interfaces checks credentials. By default the REST API answers with
 `Access-Control-Allow-Origin: *`, so a web page opened in any browser on your machine can read from it,
-including the contents of your configuration files. It can also write, for example produce Kafka messages. If
+including the contents of your configuration files. It can also write, for example produce Kafka messages or set
+an [override](/docs/http/dashboard.md#override-an-operation) that changes the responses of an HTTP operation. If
 the health check or the MCP server share the port of the REST API, they get the same CORS header.
 
 [`--api-cors-origins`](/docs/configuration/static/cli-flags#api-cors-origins) restricts this. It defaults to
@@ -97,6 +98,11 @@ status code is the first 2xx response of the operation. To decide the response y
 [script](/docs/javascript-api/overview.md) with `on('http', ...)`. You can't pick an example or a status
 code per request with a header or a query parameter. The [REST API](/docs/configuration/dashboard-api.md) lets
 you check a request and its response against your contracts.
+
+To change the status code or the delay of one HTTP operation while Mokapi runs, set an
+[override](/docs/http/dashboard.md#override-an-operation) in the dashboard or with the
+[REST API](/docs/configuration/dashboard-api.md#override-an-operation). It applies to every request of that
+operation until you remove it or restart Mokapi. Like the rest of the REST API, it needs no authentication.
 
 ## Shared machines and CI
 

@@ -3,6 +3,7 @@ import { computed, onUnmounted, type PropType, type Ref } from 'vue'
 import { useRoute } from '@/router'
 import HttpOperationView from './HttpOperationView.vue'
 import Requests from './Requests.vue'
+import HttpOverrideCard from './HttpOverrideCard.vue'
 import { useDashboard } from '@/composables/dashboard'
 import { useBreadcrumb } from '@/composables/breadcrumb.ts'
 
@@ -49,7 +50,13 @@ useBreadcrumb(() => {
                     &nbsp;{{ path.path }}
                 </router-link>
             </span>
+            <span v-if="operation.override" class="badge operation override ms-2" data-testid="override-badge">override</span>
         </template>
-        <requests :service-name="service.name" :path="path.path" :method="operation.method.toUpperCase()" />
+        <div class="w-100">
+            <div class="card-group">
+                <http-override-card :service-name="service.name" :path="path.path" :operation="operation" @changed="result.refresh()" />
+            </div>
+            <requests :service-name="service.name" :path="path.path" :method="operation.method.toUpperCase()" />
+        </div>
     </http-operation-view>
 </template>

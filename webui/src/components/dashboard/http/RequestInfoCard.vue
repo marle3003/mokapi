@@ -6,6 +6,7 @@ import { usePrettyHttp } from '@/composables/http'
 import { useRoute } from 'vue-router';
 import { configLabel, httpEventOperationRoute, httpServiceRoute, httpWebhookRoute } from '@/composables/breadcrumb';
 import { getRouteName, useDashboard } from '@/composables/dashboard'
+import { describeEventOverride } from '@/composables/http-override'
 
 const prop = defineProps({
     event: { type: Object as PropType<ServiceEvent>, required: true },
@@ -111,6 +112,12 @@ const apiRoute = computed(() => {
                 <div class="col-2" v-if="!isWebhook">
                     <p class="label">Client IP</p>
                     <p>{{ eventData.clientIP }}</p>
+                </div>
+            </div>
+            <div class="row mb-2" v-if="eventData.override">
+                <div class="col">
+                    <p class="label">Override</p>
+                    <p data-testid="override">{{ describeEventOverride(eventData.override) }}</p>
                 </div>
             </div>
             <div class="row mb-2" v-if="eventData.error">

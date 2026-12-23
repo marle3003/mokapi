@@ -193,6 +193,17 @@ func firstStep(trace []any, kind string) map[string]any {
 func (suite *HttpScriptingSuite) eventData(path string) map[string]any {
 	t := suite.T()
 	t.Helper()
+	all := suite.eventsData(path)
+	if len(all) == 0 {
+		t.Fatalf("no event for %s", path)
+	}
+	return all[0]
+}
+
+// eventsData returns the data of the dashboard events of the GET requests for a path of /pet/{petId}.
+func (suite *HttpScriptingSuite) eventsData(path string) []map[string]any {
+	t := suite.T()
+	t.Helper()
 	var page struct {
 		Items []struct {
 			Id   string `json:"id"`
@@ -205,17 +216,17 @@ func (suite *HttpScriptingSuite) eventData(path string) map[string]any {
 	}
 	suite.getJSON(fmt.Sprintf("http://127.0.0.1:%d/api/events?traits[namespace]=http&traits[path]=%s&size=1000",
 		suite.cfg.Api.Port, url.QueryEscape("/pet/{petId}")), &page)
+	var all []map[string]any
 	for _, e := range page.Items {
 		if strings.HasSuffix(e.Data.Request.Url, path) {
 			var event struct {
 				Data map[string]any `json:"data"`
 			}
 			suite.getJSON(fmt.Sprintf("http://127.0.0.1:%d/api/events/%s", suite.cfg.Api.Port, e.Id), &event)
-			return event.Data
+			all = append(all, event.Data)
 		}
 	}
-	t.Fatalf("no event for %s", path)
-	return nil
+	return all
 }
 
 func (suite *HttpScriptingSuite) getJSON(url string, v any) {
@@ -226,4 +237,47 @@ func (suite *HttpScriptingSuite) getJSON(url string, v any) {
 	defer res.Body.Close()
 	require.Equal(t, http.StatusOK, res.StatusCode, url)
 	require.NoError(t, json.NewDecoder(res.Body).Decode(v))
+}
+
+// TestDashboardOverrideReplacesScriptedStatus verifies that an override set through the dashboard
+// REST API wins over the status a script handler sets, holds the response back and is gone after removal.
+func (suite *HttpScriptingSuite) TestDashboardOverrideReplacesScriptedStatus() {
+	t := suite.T()
+	overrideUrl := fmt.Sprintf("http://127.0.0.1:%d/api/services/http/%s/override?%s", suite.cfg.Api.Port,
+		url.PathEscape("Pet Store"), url.Values{"method": {"get"}, "path": {"/pet/{petId}"}}.Encode())
+	removeOverride := func() {
+		try.Request(t, http.MethodDelete, overrideUrl, nil, nil, try.HasStatusCode(http.StatusNoContent))
+	}
+	defer removeOverride()
+
+	suite.getPet(999, try.HasStatusCode(http.StatusNotFound))
+
+	try.Request(t, http.MethodPut, overrideUrl, map[string]string{"Content-Type": "application/json"},
+		strings.NewReader(`{"statusCode":200,"delay":300}`), try.HasStatusCode(http.StatusOK))
+
+	var operations []map[string]any
+	suite.getJSON(fmt.Sprintf("http://127.0.0.1:%d/api/services/http/%s/operations?%s", suite.cfg.Api.Port,
+		url.PathEscape("Pet Store"), url.Values{"method": {"get"}, "path": {"/pet/{petId}"}}.Encode()), &operations)
+	require.Len(t, operations, 1)
+	override, ok := operations[0]["override"].(map[string]any)
+	require.True(t, ok, "operation has no override: %v", operations[0])
+	require.Equal(t, float64(200), override["statusCode"])
+
+	start := time.Now()
+	// the response is the one of the spec: nothing the handlers set is left, and Mokapi adds no marker
+	suite.getPet(999, try.HasStatusCode(http.StatusOK), try.HasHeader("Cache-Control", ""),
+		try.HasHeader("Content-Type", "application/json"), hasPet(func(t *testing.T, pet map[string]any) {}))
+	require.GreaterOrEqual(t, time.Since(start), 300*time.Millisecond, "the response must be delayed")
+
+	overridden := 0
+	for _, data := range suite.eventsData("/pet/999") {
+		if data["override"] != nil {
+			overridden++
+			require.Equal(t, map[string]any{"statusCode": float64(200), "delay": float64(300)}, data["override"])
+		}
+	}
+	require.Equal(t, 1, overridden, "the log of the overridden request must say so")
+
+	removeOverride()
+	suite.getPet(999, try.HasStatusCode(http.StatusNotFound), try.HasBody(""))
 }

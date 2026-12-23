@@ -1,4 +1,4 @@
-import { app } from 'mokapi'
+import { app, type HttpRequest, type HttpResponse } from 'mokapi'
 import { metrics, sum, max} from './metrics'
 import { streamFormat } from '../../lib/http-stream'
 
@@ -47,6 +47,7 @@ export default function () {
                                     status: o.status,
                                     ...('errors' in o ? { errors: o.errors } : {}),
                                     ...(hasStreamingResponse(o) ? { streaming: true } : {}),
+                                    ...('override' in o ? { override: o.override } : {}),
                                     metrics: {
                                         requests_total: sum('http_requests_total', { name: 'service', value: service.name }, { name: 'endpoint', value: p.path }, { name: 'method', value: o.method.toUpperCase() }),
                                         requests_errors_total: sum('http_requests_errors_total', { name: 'service', value: service.name }, { name: 'endpoint', value: p.path }, { name: 'method', value: o.method.toUpperCase() }),
@@ -108,6 +109,39 @@ export default function () {
             }
             res.data = operations
         })
+        // The override endpoints answer like the real API but keep no state: PUT validates and echoes
+        // the body, DELETE answers 204. Only POST /Zorem/... of the Petstore has an override (fixed data).
+        .operation('getHttpOverride', (req, res) => {
+            const found = findOverrideTarget(req, res)
+            if (!found) {
+                return
+            }
+            const { operation, method, path } = found
+            if (!('override' in operation) || !operation.override) {
+                overrideError(res, 404, `no override for ${method} ${path}`)
+                return
+            }
+            res.data = { method: method.toLowerCase(), path, ...operation.override }
+        })
+        .operation('setHttpOverride', (req, res) => {
+            const found = findOverrideTarget(req, res)
+            if (!found) {
+                return
+            }
+            const { operation, method, path } = found
+            const message = validateOverride(operation, method, path, req.body)
+            if (message) {
+                overrideError(res, 400, message)
+                return
+            }
+            res.data = { method: method.toLowerCase(), path, ...req.body, since: overrideSince }
+        })
+        .operation('removeHttpOverride', (req, res) => {
+            if (!findOverrideTarget(req, res)) {
+                return
+            }
+            res.rebuild(204)
+        })
         .operation('httpOpenApi', (req, res) => {
             const serviceName = req.path['name']
             const format = req.path['format']
@@ -129,6 +163,58 @@ export default function () {
                     throw new Error(`Unsupported format: ${format}`)
             }
         })
+}
+
+// The time a stateless override of the mock is "set"
+const overrideSince = '2023-02-15T12:00:00+01:00'
+
+function overrideError(res: HttpResponse, statusCode: number, message: string) {
+    res.rebuild(statusCode)
+    res.data = { message }
+}
+
+// The operation of `?method=&path=` or the error answer (and undefined) when it can't be found
+function findOverrideTarget(req: HttpRequest, res: HttpResponse) {
+    const service = apps.find(x => x.name === req.path['name'])
+    if (!service) {
+        res.rebuild(404)
+        return undefined
+    }
+    const method = req.query['method']
+    const path = req.query['path']
+    if (!method || !path) {
+        overrideError(res, 400, `query parameter ${!method ? 'method' : 'path'} is required`)
+        return undefined
+    }
+    const operation = service.paths.find(p => p.path === path)?.operations.find(o => o.method.toLowerCase() === String(method).toLowerCase())
+    if (!operation) {
+        overrideError(res, 404, `operation ${String(method).toUpperCase()} ${path} not found`)
+        return undefined
+    }
+    return { operation, method: String(method).toUpperCase(), path: String(path) }
+}
+
+// The status of an override has to be defined by the operation: exact, as range (2XX) or default.
+function validateOverride(operation: { method: string, responses?:{ statusCode: number | string }[] }, method: string, path: string, body: { statusCode?: number, delay?: number } | undefined): string | undefined {
+    const statusCode = body?.statusCode
+    const delay = body?.delay
+    if (statusCode === undefined && delay === undefined) {
+        return 'override needs a status code or a delay'
+    }
+    if (statusCode !== undefined) {
+        if (statusCode < 100 || statusCode > 599) {
+            return `status code ${statusCode} must be between 100 and 599`
+        }
+        const keys = (operation.responses ?? []).map(r => String(r.statusCode).toUpperCase())
+        const defined = [String(statusCode), `${Math.floor(statusCode / 100)}XX`, 'DEFAULT'].some(k => keys.includes(k))
+        if (!defined) {
+            return `status code ${statusCode} is not defined for ${method} ${path}`
+        }
+    }
+    if (delay !== undefined && delay < 0) {
+        return 'delay must not be negative'
+    }
+    return undefined
 }
 
 // Like `Operation.HasStreamingResponse()` of the backend: a response has a streaming media type.
@@ -787,6 +873,8 @@ export const apps = [
                         summary: "A long path example",
                         tags: ["custom", "post"],
                         status: 'valid',
+                        // the only override of the mock: 503 is not defined, so it comes from `default`
+                        override: { statusCode: 503, delay: 2000, since: '2023-02-14T10:30:00+01:00' },
                         requestBody: {
                             description: "Create a new pet in the store",
                             contents: [
@@ -1002,6 +1090,31 @@ export const apps = [
             }
         ]
     }
+]
+
+// Requests of the operation that has the override of the mock (POST of the long path, see `apps`),
+// older than all other events so the order of the other logs stays. 2 got the override (503 after
+// 2000 ms), 1 didn't: a handler had started a stream.
+const overriddenPath = '/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'
+
+function overrideEvent(n: number, response: object, override: { statusCode?: number, delay?: number, skipped?: 'stream' }) {
+    return {
+        id: `0e0000${n}0-0000-4000-8000-00000000000${n}`,
+        traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', path: overriddenPath, method: 'POST' },
+        time: `2023-02-10T10:0${n}:00.000000+01:00`,
+        data: {
+            request: { method: 'POST', url: `http://127.0.0.1:18080${overriddenPath}`, contentType: 'application/json', body: '{"name":"Rex"}' },
+            response,
+            duration: 2010,
+            override,
+            clientIP: '10.0.0.7'
+        }
+    }
+}
+
+const overrideEvents = [
+    overrideEvent(2, { statusCode: 503, headers: { 'Content-Type': 'application/json' }, body: '{"message":"unavailable"}' }, { statusCode: 503, delay: 2000 }),
+    overrideEvent(1, { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: '{"name":"Rex"}' }, { statusCode: 503, delay: 2000, skipped: 'stream' })
 ]
 
 const petstoreEvents = [
@@ -1648,6 +1761,7 @@ const webhookEvents = [
 export const events = [
     ...webhookEvents,
     ...petstoreEvents,
+    ...overrideEvents,
     ...booksEvents,
     ...streamEvents,
     ...streamMessages

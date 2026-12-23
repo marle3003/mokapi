@@ -48,7 +48,7 @@ func OpenFeed(t testing.TB, eh events.Handler) *Feed {
 	)
 	registry := openapi.NewFeedRegistry()
 	handler := keepOpenHandler{opened: make(chan struct{})}
-	h := openapi.NewHandler(cfg, handler, eh, registry)
+	h := openapi.NewHandler(cfg, handler, eh, openapi.WithFeeds(registry))
 
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), "time", time.Now()))
 	f := &Feed{cfg: cfg, registry: registry, cancel: cancel, done: make(chan struct{})}

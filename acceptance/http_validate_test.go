@@ -120,7 +120,7 @@ func (suite *HttpValidateSuite) TestPreflight() {
 	try.Request(suite.T(), http.MethodOptions, suite.apiUrl+"/services/http/validate", nil, nil,
 		try.HasStatusCode(http.StatusNoContent),
 		try.HasHeader("Access-Control-Allow-Origin", "*"),
-		try.HasHeader("Access-Control-Allow-Methods", "GET, POST"),
+		try.HasHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE"),
 		try.HasHeader("Access-Control-Allow-Headers", "Content-Type"))
 }
 

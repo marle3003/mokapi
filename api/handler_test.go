@@ -297,7 +297,7 @@ func TestHandler_CorsPreflight(t *testing.T) {
 			validate: func(t *testing.T, rr *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusNoContent, rr.Code)
 				require.Equal(t, "*", rr.Header().Get("Access-Control-Allow-Origin"))
-				require.Equal(t, "GET, POST", rr.Header().Get("Access-Control-Allow-Methods"))
+				require.Equal(t, "GET, POST, PUT, DELETE", rr.Header().Get("Access-Control-Allow-Methods"))
 				require.Equal(t, "Content-Type", rr.Header().Get("Access-Control-Allow-Headers"))
 				require.Empty(t, rr.Body.String())
 			},
@@ -309,13 +309,38 @@ func TestHandler_CorsPreflight(t *testing.T) {
 			url:    "http://foo.api/mokapi/api/services/http/validate",
 			validate: func(t *testing.T, rr *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusNoContent, rr.Code)
-				require.Equal(t, "GET, POST", rr.Header().Get("Access-Control-Allow-Methods"))
+				require.Equal(t, "GET, POST, PUT, DELETE", rr.Header().Get("Access-Control-Allow-Methods"))
 			},
 		},
 		{
 			name:   "PUT on api path is still not allowed",
 			method: http.MethodPut,
 			url:    "http://foo.api/api/anything",
+			validate: func(t *testing.T, rr *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusMethodNotAllowed, rr.Code)
+			},
+		},
+		{
+			name:   "PUT on an HTTP service route is routed",
+			method: http.MethodPut,
+			url:    "http://foo.api/api/services/http/foo/override?method=get&path=/foo",
+			validate: func(t *testing.T, rr *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, rr.Code)
+			},
+		},
+		{
+			name:   "DELETE on an HTTP service route is routed below the configured path prefix",
+			path:   "/mokapi",
+			method: http.MethodDelete,
+			url:    "http://foo.api/mokapi/api/services/http/foo/override?method=get&path=/foo",
+			validate: func(t *testing.T, rr *httptest.ResponseRecorder) {
+				require.Equal(t, http.StatusNotFound, rr.Code)
+			},
+		},
+		{
+			name:   "DELETE on another api path is still not allowed",
+			method: http.MethodDelete,
+			url:    "http://foo.api/api/services/kafka/foo",
 			validate: func(t *testing.T, rr *httptest.ResponseRecorder) {
 				require.Equal(t, http.StatusMethodNotAllowed, rr.Code)
 			},

@@ -16,6 +16,9 @@
 .operation.stream {
     background-color: var(--color-grey);
 }
+.operation.override {
+    background-color: var(--color-purple);
+}
 [data-theme="light"] .status-code.default {
     color: #000;
 }

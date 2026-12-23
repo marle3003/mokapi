@@ -118,6 +118,8 @@ components:
                         $ref: 'common.yml#/components/schemas/Error'
                     streaming:
                       type: boolean
+                    override:
+                      $ref: '#/components/schemas/Override'
                 metrics:
                   type: object
                   properties:
@@ -127,9 +129,44 @@ components:
                       type: integer
                     request_timestamp:
                       type: integer
+    Override:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+        delay:
+          type: integer
+          description: delay in milliseconds
+        since:
+          type: string
+          format: date-time
+    HttpOverrideSet:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+        delay:
+          type: integer
+          description: delay in milliseconds
+    HttpOverrideResult:
+      type: object
+      properties:
+        method:
+          type: string
+        path:
+          type: string
+        statusCode:
+          type: integer
+        delay:
+          type: integer
+        since:
+          type: string
+          format: date-time
     Operation:
       type: object
       properties:
+        override:
+          $ref: '#/components/schemas/Override'
         requestBody:
           type: object
           properties:

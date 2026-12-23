@@ -355,7 +355,7 @@ export interface HttpResponse {
     /**
      * Rebuilds the entire HTTP response using the OpenAPI response definition.
      *
-     * This resets the status code, headers, and response body/data
+     * This resets the status code, headers, `body` and `data`
      * based on the OpenAPI specification.
      *
      * - If `statusCode` is omitted, the OpenAPI `default` response is used.

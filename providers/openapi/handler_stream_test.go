@@ -1158,6 +1158,8 @@ func TestHandler_ScriptedStream_HandlerStillRunning(t *testing.T) {
 type feedTest struct {
 	config   *openapi.Config
 	registry *openapi.FeedRegistry
+	// overrides is the registry of overrides, default none
+	overrides *openapi.OverrideRegistry
 	// handler runs as the event handler of the request, it must call res.Stream
 	handler func(res *common.HttpEventResponse) []*common.Action
 	// target is the URL of the request, default http://localhost/chat
@@ -1192,7 +1194,7 @@ func (ft feedTest) open(t *testing.T) *openFeed {
 	}
 	sm := newStreamStoreManager(idx, 1000)
 	ran := make(chan struct{})
-	h := openapi.NewHandler(ft.config, ft.eventHandler(ran), sm, ft.registry)
+	h := openapi.NewHandler(ft.config, ft.eventHandler(ran), sm, openapi.WithFeeds(ft.registry), openapi.WithOverrides(ft.overrides))
 
 	target := ft.target
 	if target == "" {
@@ -1424,7 +1426,7 @@ func TestHandler_Feed(t *testing.T) {
 		h := openapi.NewHandler(c, enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
 			keepOpen(res)
 			return nil
-		}), events.NewStoreManager(&index{}), reg)
+		}), events.NewStoreManager(&index{}), openapi.WithFeeds(reg))
 		served := make(chan struct{})
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer close(served)

@@ -72,7 +72,7 @@ func TestHandler_Cors_AllowAll(t *testing.T) {
 		rr := f.do(http.MethodOptions, "http://foo.api/api/info", "http://evil.example")
 		require.Equal(t, http.StatusNoContent, rr.Code)
 		require.Equal(t, "*", rr.Header().Get("Access-Control-Allow-Origin"))
-		require.Equal(t, "GET, POST", rr.Header().Get("Access-Control-Allow-Methods"))
+		require.Equal(t, "GET, POST, PUT, DELETE", rr.Header().Get("Access-Control-Allow-Methods"))
 		require.Empty(t, rr.Header().Values("Vary"))
 	})
 }
@@ -98,7 +98,7 @@ func TestHandler_Cors_Restricted(t *testing.T) {
 		rr := f.do(http.MethodOptions, "http://foo.api/api/info", storybook)
 		require.Equal(t, http.StatusNoContent, rr.Code)
 		require.Equal(t, storybook, rr.Header().Get("Access-Control-Allow-Origin"))
-		require.Equal(t, "GET, POST", rr.Header().Get("Access-Control-Allow-Methods"))
+		require.Equal(t, "GET, POST, PUT, DELETE", rr.Header().Get("Access-Control-Allow-Methods"))
 		require.Equal(t, "Content-Type", rr.Header().Get("Access-Control-Allow-Headers"))
 		require.Equal(t, []string{"Origin"}, rr.Header().Values("Vary"))
 	})

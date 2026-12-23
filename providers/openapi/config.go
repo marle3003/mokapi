@@ -256,6 +256,19 @@ func (c *Config) SecurityOf(o *Operation) []SecurityRequirement {
 	return c.Security
 }
 
+// OperationOf returns the operation of a method and a path of the specification (/pets/{petId},
+// not a concrete request path), nil if there is none.
+func (c *Config) OperationOf(method, path string) *Operation {
+	if c.Paths == nil {
+		return nil
+	}
+	p, ok := c.Paths.Get(path)
+	if !ok || p == nil || p.Value == nil {
+		return nil
+	}
+	return p.Value.Operation(method)
+}
+
 func (c *Config) GetStatus() Status {
 	if c.Paths == nil {
 		return StatusValid

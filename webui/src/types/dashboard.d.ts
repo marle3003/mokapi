@@ -69,6 +69,8 @@ export interface ServiceResult {
 export interface HttpOperationsResult {
     operations: Ref<HttpOperation[] | null>
     isLoading: Ref<boolean>
+    // loads the operations again, e.g. after an override was set (nothing to do in the demo)
+    refresh(): void
     close(): void
 }
 

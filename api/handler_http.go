@@ -16,8 +16,10 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gorilla/mux"
+	log "github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v3"
 )
 
@@ -66,10 +68,11 @@ type operationInfo struct {
 	Deprecated  bool     `json:"deprecated"`
 	Tags        []string `json:"tags,omitempty"`
 	// Streaming is true if a response is sent as a sequence of items, e.g. server-sent events
-	Streaming bool        `json:"streaming,omitempty"`
-	Status    string      `json:"status"`
-	Errors    []errorData `json:"errors,omitempty"`
-	Metrics   httpMetrics `json:"metrics"`
+	Streaming bool          `json:"streaming,omitempty"`
+	Status    string        `json:"status"`
+	Errors    []errorData   `json:"errors,omitempty"`
+	Metrics   httpMetrics   `json:"metrics"`
+	Override  *overrideInfo `json:"override,omitempty"`
 }
 
 type operation struct {
@@ -87,6 +90,27 @@ type operation struct {
 	Status      string                `json:"status"`
 	Errors      []errorData           `json:"errors,omitempty"`
 	Metrics     *httpMetrics          `json:"metrics,omitempty"`
+	Override    *overrideInfo         `json:"override,omitempty"`
+}
+
+// overrideInfo is the override of an operation, Delay is in milliseconds.
+type overrideInfo struct {
+	StatusCode int       `json:"statusCode,omitempty"`
+	Delay      int64     `json:"delay,omitempty"`
+	Since      time.Time `json:"since"`
+}
+
+// overrideResult is an override together with the operation it belongs to.
+type overrideResult struct {
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	overrideInfo
+}
+
+// overrideRequest is the body of PUT .../override, Delay is in milliseconds.
+type overrideRequest struct {
+	StatusCode int   `json:"statusCode"`
+	Delay      int64 `json:"delay"`
 }
 
 type errorData struct {
@@ -209,6 +233,9 @@ func (h *handler) setupHttp() {
 	r.HandleFunc("/{api}/openapi.{ext}", h.exportHttp).Methods(http.MethodGet)
 	r.HandleFunc("/{api}/bruno.{format}", h.exportHttpBruno).Methods(http.MethodGet)
 	r.HandleFunc("/{api}/operations", h.getHttpOperations).Methods(http.MethodGet)
+	r.HandleFunc("/{api}/override", h.getHttpOverride).Methods(http.MethodGet)
+	r.HandleFunc("/{api}/override", h.setHttpOverride).Methods(http.MethodPut)
+	r.HandleFunc("/{api}/override", h.removeHttpOverride).Methods(http.MethodDelete)
 	r.HandleFunc("/{api}/webhooks", h.getHttpWebhooks).Methods(http.MethodGet)
 }
 
@@ -231,23 +258,110 @@ func (h *handler) getHttpApi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	write(w, h.getHttpService(cfg, files))
+	write(w, h.getHttpService(cfg, files, info.Overrides()))
 }
 
 func (h *handler) getHttpOperations(w http.ResponseWriter, r *http.Request) {
-	cfg := h.httpConfigOrNotFound(w, r)
+	info, cfg := h.httpInfoOrNotFound(w, r)
 	if cfg == nil {
 		return
 	}
 
 	method := r.URL.Query().Get("method")
 	p := r.URL.Query().Get("path")
-	result := getOperations(cfg, p, method, h.app.Monitor.Http)
+	result := getOperations(cfg, p, method, h.app.Monitor.Http, info.Overrides())
 	write(w, result)
 }
 
+// httpOperationOrFail returns the API and the method and path (as written in the specification)
+// of the operation the request addresses with its query. It answers 404 if the API or the
+// operation does not exist and 400 if the query is incomplete, and returns false.
+func (h *handler) httpOperationOrFail(w http.ResponseWriter, r *http.Request) (info *runtime.HttpInfo, method, path string, ok bool) {
+	info, cfg := h.httpInfoOrNotFound(w, r)
+	if cfg == nil {
+		return nil, "", "", false
+	}
+	method, path = r.URL.Query().Get("method"), r.URL.Query().Get("path")
+	for name, value := range map[string]string{"method": method, "path": path} {
+		if value == "" {
+			writeError(w, fmt.Errorf("query parameter %v is required", name), http.StatusBadRequest)
+			return nil, "", "", false
+		}
+	}
+	if err := openapi.RequireOperation(cfg, method, path); err != nil {
+		writeError(w, err, http.StatusNotFound)
+		return nil, "", "", false
+	}
+	return info, method, path, true
+}
+
+func (h *handler) getHttpOverride(w http.ResponseWriter, r *http.Request) {
+	info, method, path, ok := h.httpOperationOrFail(w, r)
+	if !ok {
+		return
+	}
+	o, found := info.Overrides().Get(method, path)
+	if !found {
+		writeError(w, fmt.Errorf("no override for %v", operationLabel(method, path)), http.StatusNotFound)
+		return
+	}
+	write(w, newOverrideResult(method, path, o))
+}
+
+func (h *handler) setHttpOverride(w http.ResponseWriter, r *http.Request) {
+	info, method, path, ok := h.httpOperationOrFail(w, r)
+	if !ok {
+		return
+	}
+	var req overrideRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, fmt.Errorf("invalid body: %w", err), http.StatusBadRequest)
+		return
+	}
+	o := openapi.Override{StatusCode: req.StatusCode, Delay: time.Duration(req.Delay) * time.Millisecond}
+	if err := openapi.ValidateOverride(info.Config(), method, path, o); err != nil {
+		writeError(w, err, http.StatusBadRequest)
+		return
+	}
+	o = info.Overrides().Set(method, path, o)
+	log.Infof("override of %v in API '%v' set: status %v, delay %v", operationLabel(method, path), info.Config().Info.Name, o.StatusCode, o.Delay)
+	write(w, newOverrideResult(method, path, o))
+}
+
+func (h *handler) removeHttpOverride(w http.ResponseWriter, r *http.Request) {
+	info, method, path, ok := h.httpOperationOrFail(w, r)
+	if !ok {
+		return
+	}
+	info.Overrides().Remove(method, path)
+	log.Infof("override of %v in API '%v' removed", operationLabel(method, path), info.Config().Info.Name)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// operationLabel names an operation in messages, e.g. "GET /pets/{petId}".
+func operationLabel(method, path string) string {
+	return strings.ToUpper(method) + " " + path
+}
+
+// getOverrideInfo returns the override of an operation, nil if it has none.
+func getOverrideInfo(overrides *openapi.OverrideRegistry, method, path string) *overrideInfo {
+	o, ok := overrides.Get(method, path)
+	if !ok {
+		return nil
+	}
+	return newOverrideInfo(o)
+}
+
+func newOverrideInfo(o openapi.Override) *overrideInfo {
+	return &overrideInfo{StatusCode: o.StatusCode, Delay: o.Delay.Milliseconds(), Since: o.Since}
+}
+
+func newOverrideResult(method, path string, o openapi.Override) overrideResult {
+	return overrideResult{Method: strings.ToLower(method), Path: path, overrideInfo: *newOverrideInfo(o)}
+}
+
 func (h *handler) getHttpWebhooks(w http.ResponseWriter, r *http.Request) {
-	cfg := h.httpConfigOrNotFound(w, r)
+	_, cfg := h.httpInfoOrNotFound(w, r)
 	if cfg == nil {
 		return
 	}
@@ -255,23 +369,23 @@ func (h *handler) getHttpWebhooks(w http.ResponseWriter, r *http.Request) {
 	write(w, getWebhookOperations(cfg, r.URL.Query().Get("name"), r.URL.Query().Get("method")))
 }
 
-// httpConfigOrNotFound returns the config of the API in the request. It answers 404 and returns
-// nil if the API or its config does not exist.
-func (h *handler) httpConfigOrNotFound(w http.ResponseWriter, r *http.Request) *openapi.Config {
+// httpInfoOrNotFound returns the API in the request and its config. It answers 404 and returns
+// nil for the config if the API or its config does not exist.
+func (h *handler) httpInfoOrNotFound(w http.ResponseWriter, r *http.Request) (*runtime.HttpInfo, *openapi.Config) {
 	info := h.app.Http.Get(mux.Vars(r)["api"])
 	if info == nil {
 		w.WriteHeader(404)
-		return nil
+		return nil, nil
 	}
 	cfg := info.Config()
 	if cfg == nil {
 		w.WriteHeader(404)
-		return nil
+		return nil, nil
 	}
-	return cfg
+	return info, cfg
 }
 
-func (h *handler) getHttpService(s *openapi.Config, configs []*dynamic.Config) httpInfo {
+func (h *handler) getHttpService(s *openapi.Config, configs []*dynamic.Config, overrides *openapi.OverrideRegistry) httpInfo {
 	result := httpInfo{
 		Name:        s.Info.Name,
 		Description: s.Info.Description,
@@ -347,6 +461,7 @@ func (h *handler) getHttpService(s *openapi.Config, configs []*dynamic.Config) h
 					Status:      o.Status.String(),
 					Errors:      getErrors(o.Errors),
 					Metrics:     data,
+					Override:    getOverrideInfo(overrides, method, p.Value.Path),
 				})
 			}
 			result.Paths = append(result.Paths, pi)
@@ -409,7 +524,7 @@ func operationMethods(p *openapi.Path, method string) []string {
 	return slices.Sorted(maps.Keys(p.Operations()))
 }
 
-func getOperations(s *openapi.Config, path, method string, monitor *monitor.Http) []operation {
+func getOperations(s *openapi.Config, path, method string, monitor *monitor.Http, overrides *openapi.OverrideRegistry) []operation {
 	var paths []string
 	if path != "" {
 		paths = append(paths, path)
@@ -433,6 +548,7 @@ func getOperations(s *openapi.Config, path, method string, monitor *monitor.Http
 
 			op := newOperation(s, p.Value, m, o)
 			op.Path = ps
+			op.Override = getOverrideInfo(overrides, m, ps)
 
 			op.Metrics = &httpMetrics{
 				Requests: monitor.RequestCounter.Sum(metrics.NewQuery(

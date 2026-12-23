@@ -3,15 +3,16 @@
 // `resolve.alias` of vite.config.ts when VITEST is set and in `paths` of tsconfig.json.
 // The runtime types these values by the OpenAPI operation; handlers compare them with numbers.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-interface HttpRequest {
+export interface HttpRequest {
   operationId: string
+  body: any
   path: Record<string, any>
   query: Record<string, any>
   header: Record<string, any>
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-interface HttpResponse {
+export interface HttpResponse {
   data: unknown
   headers: Record<string, string>
   rebuild(statusCode: number): void

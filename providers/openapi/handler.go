@@ -38,24 +38,35 @@ type responseHandler struct {
 	config       *Config
 	eventEmitter common.HttpEventEmitter
 	feeds        *FeedRegistry
+	// overrides is nil if the API has none
+	overrides *OverrideRegistry
 }
 
-// NewHandler returns the handler of an API. Its feeds are registered in the first registry
-// of feeds; without one, the handler keeps its own.
-func NewHandler(config *Config, eventEmitter common.HttpEventEmitter, eh events.Handler, feeds ...*FeedRegistry) Handler {
-	registry := NewFeedRegistry()
-	if len(feeds) > 0 {
-		registry = feeds[0]
+// HandlerOption configures the handler of an API.
+type HandlerOption func(*responseHandler)
+
+// WithFeeds registers the feeds of the handler in registry. Without this option, the handler
+// keeps its own.
+func WithFeeds(registry *FeedRegistry) HandlerOption {
+	return func(h *responseHandler) { h.feeds = registry }
+}
+
+// WithOverrides applies the overrides of registry to the responses of the handler.
+func WithOverrides(registry *OverrideRegistry) HandlerOption {
+	return func(h *responseHandler) { h.overrides = registry }
+}
+
+// NewHandler returns the handler of an API.
+func NewHandler(config *Config, eventEmitter common.HttpEventEmitter, eh events.Handler, opts ...HandlerOption) Handler {
+	next := &responseHandler{
+		config:       config,
+		eventEmitter: eventEmitter,
+		feeds:        NewFeedRegistry(),
 	}
-	return &operationHandler{
-		config: config,
-		next: &responseHandler{
-			config:       config,
-			eventEmitter: eventEmitter,
-			feeds:        registry,
-		},
-		eh: eh,
+	for _, opt := range opts {
+		opt(next)
 	}
+	return &operationHandler{config: config, next: next, eh: eh}
 }
 
 func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
@@ -179,11 +190,26 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		// the stream is committed already, so the response is complete while a feed is open
 		logHttp.addTrace(scripted.responseStep)
 	}
+	override, hasOverride := h.overrides.Get(r.Method, op.Path.Path)
+	if hasOverride && streamed {
+		logHttp.setOverride(override.log(overrideSkippedStream))
+	}
 	// a feed is already published when its handler returns
 	logHttp.republish()
 	if streamed {
 		scripted.holdOpen(r.Context(), h.feeds)
 		return
+	}
+
+	if hasOverride {
+		if err = h.applyOverride(r, request, response, op, override); err != nil {
+			if r.Context().Err() == nil {
+				h.fail(rw, r, TraceStep{Kind: TraceResponse}, err)
+			}
+			// otherwise the client is gone and there is nobody to answer
+			return
+		}
+		logHttp.setOverride(override.log(""))
 	}
 
 	emitted, err := h.resolveEmittedResponse(rw, r, op, chosen, response)
@@ -286,6 +312,26 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		logHttp.Response.Body = string(body)
 		logHttp.Response.Size = len(body)
 	}
+}
+
+// applyOverride replaces the response of the handlers with the response of the override
+// and holds it back for its delay. It fails if the request ends during the delay.
+func (h *responseHandler) applyOverride(r *http.Request, request *common.HttpEventRequest, response *common.HttpEventResponse, op *Operation, o Override) error {
+	if o.StatusCode != 0 {
+		if err := rebuildResponse(response, request, op, o.StatusCode, ""); err != nil {
+			return err
+		}
+	}
+	if o.Delay > 0 {
+		timer := time.NewTimer(o.Delay)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-r.Context().Done():
+			return r.Context().Err()
+		}
+	}
+	return nil
 }
 
 // fail ends the trace with the failing step and answers with the error.
@@ -770,52 +816,59 @@ func drainRequestBody(r *http.Request) {
 	}
 }
 
+// setResponseRebuild provides response.rebuild(status, contentType) to the handlers. A failure
+// panics, so the script that called it fails.
 func setResponseRebuild(response *common.HttpEventResponse, request *common.HttpEventRequest, op *Operation) {
 	response.Rebuild = func(statusCode int, contentType string) {
 		if response.Streaming {
 			log.Warn("response already streaming, rebuild ignored")
 			return
 		}
-		res := op.Responses.GetResponse(statusCode)
-		if res == nil {
-			res = op.getResponse(0)
-			if res == nil {
-				panic(
-					fmt.Sprintf(
-						"no configuration was found for HTTP status code %v, https://swagger.io/docs/specification/describing-responses",
-						statusCode,
-					),
-				)
-			}
-		}
-		var mediaType *MediaType
-		if contentType != "" {
-			mediaType = res.Content[contentType]
-			if mediaType == nil {
-				panic(fmt.Sprintf("content type '%s' is not specified for HTTP status code %v", contentType, statusCode))
-			}
-		} else {
-			for name, mt := range res.Content {
-				contentType = name
-				mediaType = mt
-			}
-		}
-
-		response.StatusCode = statusCode
-		response.Headers = map[string]any{}
-
-		_, err := setResponseData(response, mediaType, request)
-		if err != nil {
-			panic(err)
-		}
-
-		if contentType != "" {
-			response.Headers["Content-Type"] = contentType
-		}
-
-		err = setResponseHeader(response, res.Headers)
-		if err != nil {
+		if err := rebuildResponse(response, request, op, statusCode, contentType); err != nil {
 			panic(err)
 		}
 	}
+}
+
+// rebuildResponse replaces the entire response with the response of the specification for
+// statusCode (or its default): status code, headers, data and body. Without contentType the
+// content type is taken from the response definition.
+func rebuildResponse(response *common.HttpEventResponse, request *common.HttpEventRequest, op *Operation, statusCode int, contentType string) error {
+	res := op.Responses.GetResponse(statusCode)
+	if res == nil {
+		res = op.getResponse(0)
+		if res == nil {
+			return fmt.Errorf(
+				"no configuration was found for HTTP status code %v, https://swagger.io/docs/specification/describing-responses",
+				statusCode,
+			)
+		}
+	}
+	var mediaType *MediaType
+	if contentType != "" {
+		mediaType = res.Content[contentType]
+		if mediaType == nil {
+			return fmt.Errorf("content type '%s' is not specified for HTTP status code %v", contentType, statusCode)
+		}
+	} else {
+		for name, mt := range res.Content {
+			contentType = name
+			mediaType = mt
+		}
+	}
+
+	response.StatusCode = statusCode
+	response.Headers = map[string]any{}
+	response.Body = ""
+	response.Data = nil
+
+	if _, err := setResponseData(response, mediaType, request); err != nil {
+		return err
+	}
+
+	if contentType != "" {
+		response.Headers["Content-Type"] = contentType
+	}
+
+	return setResponseHeader(response, res.Headers)
 }

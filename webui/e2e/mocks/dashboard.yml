@@ -81,6 +81,78 @@ paths:
                 type: array
                 items:
                   $ref: 'http.yml#/components/schemas/Operation'
+  /api/services/http/{name}/override:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: method
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: path
+        in: query
+        required: false
+        schema:
+          type: string
+    get:
+      summary: The override of an operation
+      operationId: getHttpOverride
+      responses:
+        "200":
+          description: the override
+          content:
+            application/json:
+              schema:
+                $ref: 'http.yml#/components/schemas/HttpOverrideResult'
+        "400":
+          description: method or path missing
+          $ref: '#/components/responses/Error'
+        "404":
+          description: no override, or unknown api or operation
+          $ref: '#/components/responses/Error'
+    put:
+      summary: Sets or replaces the override of an operation
+      operationId: setHttpOverride
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'http.yml#/components/schemas/HttpOverrideSet'
+      responses:
+        "200":
+          description: the stored override
+          content:
+            application/json:
+              schema:
+                $ref: 'http.yml#/components/schemas/HttpOverrideResult'
+        "400":
+          description: invalid override
+          $ref: '#/components/responses/Error'
+        "404":
+          description: unknown api or operation
+          $ref: '#/components/responses/Error'
+    delete:
+      summary: Removes the override of an operation
+      operationId: removeHttpOverride
+      responses:
+        "204":
+          description: removed, also when there was none
+        "400":
+          description: method or path missing
+          $ref: '#/components/responses/Error'
+        "404":
+          description: unknown api or operation
+          $ref: '#/components/responses/Error'
+    options:
+      summary: preflight
+      responses:
+        204:
+          description: no content
   /api/services/http/{name}/webhooks:
     get:
       summary: Operations of the webhooks of the http service

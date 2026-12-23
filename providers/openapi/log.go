@@ -44,6 +44,8 @@ type HttpLog struct {
 	// Trace is how the response came about, in the order of the steps. A request without
 	// operation, like a webhook call, has none.
 	Trace []TraceStep `json:"trace,omitempty"`
+	// Override is set if an override of the operation changed the response or was skipped
+	Override *HttpOverrideLog `json:"override,omitempty"`
 
 	mu        sync.RWMutex
 	publisher *logPublisher
@@ -59,6 +61,15 @@ type logPublisher struct {
 	// log is created, so the handlers get the id before the log is stored.
 	origin    events.Origin
 	published atomic.Bool
+}
+
+// HttpOverrideLog tells which override applied to a request. A skipped override changed nothing.
+type HttpOverrideLog struct {
+	StatusCode int `json:"statusCode,omitempty"`
+	// Delay is in milliseconds
+	Delay int64 `json:"delay,omitempty"`
+	// Skipped is why the override was not applied, e.g. "stream"
+	Skipped string `json:"skipped,omitempty"`
 }
 
 type HttpLogInfo struct {
@@ -192,6 +203,14 @@ func (l *HttpLog) addTrace(step TraceStep) {
 	l.modify(func() { l.Trace = append(l.Trace, step) })
 }
 
+// setOverride sets the override of the request, nothing happens for a nil log.
+func (l *HttpLog) setOverride(o *HttpOverrideLog) {
+	if l == nil {
+		return
+	}
+	l.modify(func() { l.Override = o })
+}
+
 // Snapshot returns a copy of the log that the caller can read and change without a lock, while
 // the log is still written to. The request is shared, it does not change after the request started.
 func (l *HttpLog) Snapshot() *HttpLog {
@@ -215,6 +234,10 @@ func (l *HttpLog) Snapshot() *HttpLog {
 		response := *l.Response
 		response.Headers = maps.Clone(l.Response.Headers)
 		s.Response = &response
+	}
+	if l.Override != nil {
+		override := *l.Override
+		s.Override = &override
 	}
 	return s
 }

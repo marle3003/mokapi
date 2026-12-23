@@ -13,8 +13,8 @@ test.describe('Visit HTTP dashboard', () => {
 
         const log = new HttpRequestLogModel(page)
         const rows = log.rows
-        // 12 Books API, 6 Petstore and 4 streamed responses of the Chat API
-        await expect(rows).toHaveCount(22)
+        // 12 Books API, 8 Petstore and 4 streamed responses of the Chat API
+        await expect(rows).toHaveCount(24)
 
         const resetFilters = async() => {
             await page.evaluate(() => {
@@ -39,7 +39,7 @@ test.describe('Visit HTTP dashboard', () => {
             await expect(rows).toHaveCount(12)
 
             await names.selectOption('Swagger Petstore')
-            await expect(rows).toHaveCount(6)
+            await expect(rows).toHaveCount(8)
 
             await closePopover(popover)
             await expect(log.chips).toHaveText(['Service: Swagger Petstore'])
@@ -54,7 +54,7 @@ test.describe('Visit HTTP dashboard', () => {
             await closePopover(popover)
             await expect(log.chips).toHaveText(['Method: POST'])
 
-            await expect(rows).toHaveCount(5)
+            await expect(rows).toHaveCount(7)
         })
 
         await test.step('Verify URL', async() => {
@@ -98,16 +98,16 @@ test.describe('Visit HTTP dashboard', () => {
             const popover = await log.openAddFilter('Status Code')
             const status = popover.getByRole('textbox', { name: 'Status Code' })
             await status.fill('200')
-            await expect(rows).toHaveCount(12)
+            await expect(rows).toHaveCount(13)
 
             await status.fill('200-400')
-            await expect(rows).toHaveCount(16)
+            await expect(rows).toHaveCount(17)
 
             await status.fill('2xx')
-            await expect(rows).toHaveCount(16)
+            await expect(rows).toHaveCount(17)
 
             await status.fill('!2xx')
-            await expect(rows).toHaveCount(6)
+            await expect(rows).toHaveCount(7)
 
             await closePopover(popover)
             await expect(log.chips).toHaveText(['Status: !2xx'])
@@ -117,7 +117,7 @@ test.describe('Visit HTTP dashboard', () => {
             await page.reload()
 
             await expect(log.chips).toHaveText(['Status: !2xx'])
-            await expect(rows).toHaveCount(6)
+            await expect(rows).toHaveCount(7)
         })
 
         await test.step('Verify response header', async() => {
@@ -127,14 +127,14 @@ test.describe('Visit HTTP dashboard', () => {
 
             await popover.getByRole('textbox', { name: 'Response Header Name 1' }).fill('Content-Type')
             await popover.getByRole('textbox', { name: 'Response Header Value 1' }).fill('application/json')
-            await expect(rows).toHaveCount(18)
+            await expect(rows).toHaveCount(20)
 
             await resetFilters()
             popover = await log.openAddFilter('Response Header')
 
             await popover.getByRole('textbox', { name: 'Response Header Name 1' }).fill('Set-Cookie')
             // a header needs a name and a value, so the filter is not applied yet
-            await expect(rows).toHaveCount(22)
+            await expect(rows).toHaveCount(24)
 
             await popover.getByRole('textbox', { name: 'Response Header Value 1' }).fill('sessionId=38afes6v3')
             await expect(rows).toHaveCount(1)

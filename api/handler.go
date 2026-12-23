@@ -159,7 +159,7 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 		h.servePreflight(w, origin)
 		return
 	}
-	if r.Method != "GET" && r.Method != "POST" {
+	if !h.isMethodAllowed(r) {
 		http.Error(w, fmt.Sprintf("method %v is not allowed", r.Method), http.StatusMethodNotAllowed)
 		return
 	}
@@ -237,6 +237,20 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// isMethodAllowed reports whether the API serves the method of r. Only the routes of the HTTP
+// services change state with PUT and DELETE (overrides of operations), all other routes read
+// with GET or run an action with POST.
+func (h *handler) isMethodAllowed(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodPost:
+		return true
+	case http.MethodPut, http.MethodDelete:
+		return strings.HasPrefix(strings.TrimPrefix(r.URL.Path, h.path), "/api/services/http/")
+	default:
+		return false
+	}
+}
+
 // isApiPreflight reports whether r is a CORS preflight request for the REST API, which
 // browser clients on another origin (e.g. Storybook) send before a POST with a JSON body.
 func (h *handler) isApiPreflight(r *http.Request) bool {
@@ -245,7 +259,7 @@ func (h *handler) isApiPreflight(r *http.Request) bool {
 
 func (h *handler) servePreflight(w http.ResponseWriter, origin string) {
 	h.cors.allowOrigin(w, origin)
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 	w.WriteHeader(http.StatusNoContent)
 }

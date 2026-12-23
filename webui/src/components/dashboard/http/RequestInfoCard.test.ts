@@ -160,4 +160,24 @@ describe('RequestInfoCard', () => {
     it('shows the duration of a finished request', () => {
         expect(text(field(mountCard(petstoreEvent()).element, 'Duration')!)).toBe('12 [ms]')
     })
+
+    describe('Override', () => {
+        const overridden = (override: HttpEventOverride) => {
+            const event = petstoreEvent()
+            Object.assign(event.data, { override })
+            return mountCard(event).element
+        }
+
+        it('shows the status and the delay of the override', () => {
+            expect(text(field(overridden({ statusCode: 503, delay: 2000 }), 'Override'))).toBe('503 after 2000 ms')
+        })
+
+        it('says that the override was not applied when a handler started a stream', () => {
+            expect(text(field(overridden({ statusCode: 503, skipped: 'stream' }), 'Override'))).toBe('not applied: a handler started a stream')
+        })
+
+        it('has no Override field for a request no override touched', () => {
+            expect(field(mountCard(petstoreEvent()).element, 'Override')).toBeUndefined()
+        })
+    })
 })

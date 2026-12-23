@@ -56,6 +56,11 @@ function eventData(event: ServiceEvent): HttpEventData{
     return <HttpEventData>event.data
 }
 
+// An override that was skipped (a handler started a stream) changed nothing
+function isOverridden(data: HttpEventData): boolean {
+    return !!data.override && !data.override.skipped
+}
+
 function statusText(data: HttpEventData): string {
     return data.response ? formatStatusCode(data.response.statusCode.toString()) : ''
 }
@@ -106,6 +111,7 @@ const hasDeprecatedRequests = computed(() => {
                                         {{ event.traits.method }}
                                     </span>
                                     <span v-if="isStreamResponse(eventData(event))" class="badge operation stream ms-1">stream</span>
+                                    <span v-if="isOverridden(eventData(event))" class="badge operation override ms-1">override</span>
                                 </td>
                                 <td>
                                     <router-link custom :to="{ name: getRouteName('httpRequest').value, params: {id: event.id} }" v-slot="{ href }">

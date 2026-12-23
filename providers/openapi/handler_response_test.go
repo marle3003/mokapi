@@ -2,6 +2,7 @@ package openapi_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
@@ -592,4 +593,87 @@ func TestHandler_ResponseResolvedAfterHandlers(t *testing.T) {
 			require.Equal(t, tc.body, rr.Body.String())
 		})
 	}
+}
+
+// TestHandler_ResponseRebuild covers response.rebuild(status): the whole response is built again
+// from the specification, whatever the handlers set before.
+func TestHandler_ResponseRebuild(t *testing.T) {
+	config := func() *openapi.Config {
+		return openapitest.NewConfig("3.0", openapitest.WithInfo("Test", "", ""),
+			openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet,
+				openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json",
+					openapitest.WithSchema(schematest.New("string")))),
+				openapitest.WithResponse(http.StatusNotFound,
+					openapitest.WithResponseHeader("X-Reason", "", schematest.New("string", schematest.WithEnum([]any{"missing"}))),
+					openapitest.WithContent("application/json",
+						openapitest.WithSchema(schematest.New("string")),
+						openapitest.WithExampleValue("not found"))),
+				openapitest.WithResponse(http.StatusGone,
+					openapitest.WithContent("text/event-stream",
+						openapitest.WithItemSchema(schematest.New("string")))),
+			)))
+	}
+	serve := func(t *testing.T, handler func(res *common.HttpEventResponse)) *httptest.ResponseRecorder {
+		logrus.SetOutput(io.Discard)
+		h := openapi.NewHandler(config(), enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+			handler(res)
+			return nil
+		}), &events.StoreManager{})
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest("GET", "http://localhost/pets", nil))
+		return rr
+	}
+
+	t.Run("status, headers and data come from the specification", func(t *testing.T) {
+		rr := serve(t, func(res *common.HttpEventResponse) {
+			res.Headers["X-Other"] = "foo"
+			res.Rebuild(http.StatusNotFound, "")
+		})
+
+		require.Equal(t, http.StatusNotFound, rr.Code)
+		require.Equal(t, `"not found"`, rr.Body.String())
+		require.Equal(t, "missing", rr.Header().Get("X-Reason"))
+		require.Empty(t, rr.Header().Get("X-Other"))
+		require.Equal(t, "application/json", rr.Header().Get("Content-Type"))
+	})
+
+	t.Run("body set before is reset", func(t *testing.T) {
+		rr := serve(t, func(res *common.HttpEventResponse) {
+			res.Body = "set by the handler"
+			res.Rebuild(http.StatusNotFound, "")
+		})
+
+		require.Equal(t, `"not found"`, rr.Body.String())
+	})
+
+	t.Run("data set before is reset for a streaming media type", func(t *testing.T) {
+		var data any = "unset"
+		serve(t, func(res *common.HttpEventResponse) {
+			res.Data = "set by the handler"
+			res.Rebuild(http.StatusGone, "")
+			data = res.Data
+		})
+
+		require.Nil(t, data)
+	})
+
+	t.Run("status without definition panics with the known message", func(t *testing.T) {
+		var recovered any
+		serve(t, func(res *common.HttpEventResponse) {
+			defer func() { recovered = recover() }()
+			res.Rebuild(http.StatusTeapot, "")
+		})
+
+		require.Equal(t, "no configuration was found for HTTP status code 418, https://swagger.io/docs/specification/describing-responses", fmt.Sprint(recovered))
+	})
+
+	t.Run("content type without definition panics with the known message", func(t *testing.T) {
+		var recovered any
+		serve(t, func(res *common.HttpEventResponse) {
+			defer func() { recovered = recover() }()
+			res.Rebuild(http.StatusNotFound, "text/plain")
+		})
+
+		require.Equal(t, "content type 'text/plain' is not specified for HTTP status code 404", fmt.Sprint(recovered))
+	})
 }

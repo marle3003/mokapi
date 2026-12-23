@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/json"
+	"fmt"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
@@ -1184,4 +1186,245 @@ func TestHandler_Http_ExportBruno_InvalidBaseUrl(t *testing.T) {
 
 	try.Handler(t, http.MethodGet, "http://foo.api/api/services/http/foo/bruno.yaml?baseUrl=%25zz", nil, "", New(app, static.Api{}),
 		try.HasStatusCode(400))
+}
+
+// petstoreWithOverrides returns an app with GET /pets/{petId} (200, 404, 5XX) and POST /pets (201,
+// default) and the handler of its API server.
+func petstoreWithOverrides() (*runtime.App, http.Handler) {
+	content := openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("string")))
+	cfg := openapitest.NewConfig("3.0.0",
+		openapitest.WithInfo("Petstore", "", ""),
+		openapitest.WithPath("/pets/{petId}", openapitest.WithOperation("get",
+			openapitest.WithOperationId("getPetById"),
+			openapitest.WithResponse(http.StatusOK, content),
+			openapitest.WithResponse(http.StatusNotFound, content),
+		)),
+		openapitest.WithPath("/pets", openapitest.WithOperation("post",
+			openapitest.WithResponse(http.StatusCreated, content),
+		)),
+	)
+	get, _ := cfg.Paths.Get("/pets/{petId}")
+	get.Value.Get.Responses.Set("5XX", &openapi.ResponseRef{Value: openapitest.NewResponse(content)})
+	post, _ := cfg.Paths.Get("/pets")
+	post.Value.Post.Responses.Set("default", &openapi.ResponseRef{Value: openapitest.NewResponse(content)})
+
+	app := runtimetest.NewHttpApp(cfg)
+	return app, New(app, static.Api{})
+}
+
+func TestHandler_Http_Override(t *testing.T) {
+	const overrideUrl = "http://foo.api/api/services/http/Petstore/override?method=get&path=/pets/{petId}"
+
+	put := func(t *testing.T, h http.Handler, url, body string, conditions ...try.ResponseCondition) {
+		t.Helper()
+		try.Handler(t, http.MethodPut, url, map[string]string{"Content-Type": "application/json"}, body, h, conditions...)
+	}
+
+	t.Run("PUT sets the override and answers with it", func(t *testing.T) {
+		app, h := petstoreWithOverrides()
+
+		put(t, h, overrideUrl, `{"statusCode":503,"delay":2000}`,
+			try.HasStatusCode(http.StatusOK),
+			try.HasHeader("Content-Type", "application/json"),
+			try.AssertBody(func(t *testing.T, body string) {
+				var res map[string]any
+				require.NoError(t, json.Unmarshal([]byte(body), &res))
+				since, err := time.Parse(time.RFC3339, res["since"].(string))
+				require.NoError(t, err)
+				require.WithinDuration(t, time.Now(), since, time.Minute)
+				delete(res, "since")
+				require.Equal(t, map[string]any{"method": "get", "path": "/pets/{petId}", "statusCode": float64(503), "delay": float64(2000)}, res)
+			}))
+
+		o, ok := app.Http.Get("Petstore").Overrides().Get("GET", "/pets/{petId}")
+		require.True(t, ok)
+		require.Equal(t, 503, o.StatusCode)
+		require.Equal(t, 2*time.Second, o.Delay)
+	})
+
+	t.Run("PUT with status only or delay only", func(t *testing.T) {
+		_, h := petstoreWithOverrides()
+
+		put(t, h, overrideUrl, `{"statusCode":404}`, try.HasStatusCode(http.StatusOK),
+			try.BodyContains(`"statusCode":404,"since"`))
+		put(t, h, overrideUrl, `{"delay":300}`, try.HasStatusCode(http.StatusOK),
+			try.BodyContains(`"delay":300,"since"`))
+	})
+
+	t.Run("PUT replaces the override", func(t *testing.T) {
+		app, h := petstoreWithOverrides()
+
+		put(t, h, overrideUrl, `{"statusCode":503}`, try.HasStatusCode(http.StatusOK))
+		put(t, h, overrideUrl, `{"delay":300}`, try.HasStatusCode(http.StatusOK))
+
+		o, _ := app.Http.Get("Petstore").Overrides().Get("GET", "/pets/{petId}")
+		require.Equal(t, 0, o.StatusCode)
+		require.Equal(t, 300*time.Millisecond, o.Delay)
+	})
+
+	t.Run("method is case-insensitive and falls back to default", func(t *testing.T) {
+		_, h := petstoreWithOverrides()
+
+		put(t, h, "http://foo.api/api/services/http/Petstore/override?method=POST&path=/pets", `{"statusCode":400}`,
+			try.HasStatusCode(http.StatusOK), try.BodyContains(`"method":"post"`))
+	})
+
+	t.Run("GET returns the override", func(t *testing.T) {
+		_, h := petstoreWithOverrides()
+		put(t, h, overrideUrl, `{"statusCode":503}`, try.HasStatusCode(http.StatusOK))
+
+		try.Handler(t, http.MethodGet, overrideUrl, nil, "", h,
+			try.HasStatusCode(http.StatusOK),
+			try.BodyContains(`{"method":"get","path":"/pets/{petId}","statusCode":503,"since":"`))
+	})
+
+	t.Run("GET without override", func(t *testing.T) {
+		_, h := petstoreWithOverrides()
+
+		try.Handler(t, http.MethodGet, overrideUrl, nil, "", h,
+			try.HasStatusCode(http.StatusNotFound),
+			try.HasBody(`{"message":"no override for GET /pets/{petId}"}`))
+	})
+
+	t.Run("DELETE removes the override, also without one", func(t *testing.T) {
+		app, h := petstoreWithOverrides()
+		put(t, h, overrideUrl, `{"statusCode":503}`, try.HasStatusCode(http.StatusOK))
+
+		try.Handler(t, http.MethodDelete, overrideUrl, nil, "", h, try.HasStatusCode(http.StatusNoContent), try.HasBody(""))
+		_, ok := app.Http.Get("Petstore").Overrides().Get("GET", "/pets/{petId}")
+		require.False(t, ok)
+
+		try.Handler(t, http.MethodDelete, overrideUrl, nil, "", h, try.HasStatusCode(http.StatusNoContent))
+	})
+
+	invalid := []struct {
+		name    string
+		url     string
+		body    string
+		message string
+	}{
+		{name: "status without definition", url: overrideUrl, body: `{"statusCode":400}`, message: "status code 400 is not defined for GET /pets/{petId}"},
+		{name: "status below 100", url: overrideUrl, body: `{"statusCode":99}`, message: "status code 99 must be between 100 and 599"},
+		{name: "status above 599", url: overrideUrl, body: `{"statusCode":600}`, message: "status code 600 must be between 100 and 599"},
+		{name: "negative delay", url: overrideUrl, body: `{"statusCode":503,"delay":-1}`, message: "delay must not be negative"},
+		{name: "empty override", url: overrideUrl, body: `{}`, message: "override needs a status code or a delay"},
+		{name: "status is not a number", url: overrideUrl, body: `{"statusCode":"503"}`, message: "invalid body: json: cannot unmarshal string into Go struct field overrideRequest.statusCode of type int"},
+		{name: "bad JSON", url: overrideUrl, body: `{`, message: "invalid body: unexpected EOF"},
+		{name: "no body", url: overrideUrl, body: ``, message: "invalid body: EOF"},
+		{name: "missing method", url: "http://foo.api/api/services/http/Petstore/override?path=/pets/{petId}", body: `{"statusCode":503}`, message: "query parameter method is required"},
+		{name: "missing path", url: "http://foo.api/api/services/http/Petstore/override?method=get", body: `{"statusCode":503}`, message: "query parameter path is required"},
+	}
+	for _, tc := range invalid {
+		t.Run("PUT with "+tc.name+" is rejected", func(t *testing.T) {
+			app, h := petstoreWithOverrides()
+
+			put(t, h, tc.url, tc.body,
+				try.HasStatusCode(http.StatusBadRequest),
+				try.HasHeader("Content-Type", "application/json"),
+				try.HasBody(fmt.Sprintf(`{"message":%q}`, tc.message)))
+
+			_, ok := app.Http.Get("Petstore").Overrides().Get("GET", "/pets/{petId}")
+			require.False(t, ok)
+		})
+	}
+
+	t.Run("GET and DELETE need method and path", func(t *testing.T) {
+		_, h := petstoreWithOverrides()
+		for _, m := range []string{http.MethodGet, http.MethodDelete} {
+			try.Handler(t, m, "http://foo.api/api/services/http/Petstore/override?path=/pets/{petId}", nil, "", h,
+				try.HasStatusCode(http.StatusBadRequest))
+			try.Handler(t, m, "http://foo.api/api/services/http/Petstore/override?method=get", nil, "", h,
+				try.HasStatusCode(http.StatusBadRequest))
+		}
+	})
+
+	t.Run("unknown operation is not found for every method", func(t *testing.T) {
+		_, h := petstoreWithOverrides()
+		for _, query := range []string{"method=get&path=/dogs", "method=delete&path=/pets/{petId}"} {
+			url := "http://foo.api/api/services/http/Petstore/override?" + query
+			put(t, h, url, `{"statusCode":200}`, try.HasStatusCode(http.StatusNotFound),
+				try.BodyContains(`"message":"operation `))
+			try.Handler(t, http.MethodGet, url, nil, "", h, try.HasStatusCode(http.StatusNotFound))
+			try.Handler(t, http.MethodDelete, url, nil, "", h, try.HasStatusCode(http.StatusNotFound))
+		}
+	})
+
+	t.Run("unknown API is not found for every method", func(t *testing.T) {
+		_, h := petstoreWithOverrides()
+		url := "http://foo.api/api/services/http/Unknown/override?method=get&path=/pets/{petId}"
+		put(t, h, url, `{"statusCode":200}`, try.HasStatusCode(http.StatusNotFound))
+		try.Handler(t, http.MethodGet, url, nil, "", h, try.HasStatusCode(http.StatusNotFound))
+		try.Handler(t, http.MethodDelete, url, nil, "", h, try.HasStatusCode(http.StatusNotFound))
+	})
+
+	t.Run("API without config is not found", func(t *testing.T) {
+		app := runtimetest.NewApp(func(app *runtime.App) { app.Http.Set("Petstore", runtime.NewHttpInfo(nil)) })
+		h := New(app, static.Api{})
+
+		put(t, h, overrideUrl, `{"statusCode":200}`, try.HasStatusCode(http.StatusNotFound))
+		try.Handler(t, http.MethodGet, overrideUrl, nil, "", h, try.HasStatusCode(http.StatusNotFound))
+		try.Handler(t, http.MethodDelete, overrideUrl, nil, "", h, try.HasStatusCode(http.StatusNotFound))
+	})
+}
+
+func TestHandler_Http_OverrideInLists(t *testing.T) {
+	const operationsUrl = "http://foo.api/api/services/http/Petstore/operations?method=get&path=/pets/{petId}"
+
+	t.Run("operation without override has no override field", func(t *testing.T) {
+		_, h := petstoreWithOverrides()
+
+		try.Handler(t, http.MethodGet, operationsUrl, nil, "", h,
+			try.HasStatusCode(http.StatusOK), try.AssertBody(func(t *testing.T, body string) { require.NotContains(t, body, "override") }))
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/http/Petstore", nil, "", h,
+			try.HasStatusCode(http.StatusOK), try.AssertBody(func(t *testing.T, body string) { require.NotContains(t, body, "override") }))
+	})
+
+	t.Run("operations show the override", func(t *testing.T) {
+		app, h := petstoreWithOverrides()
+		app.Http.Get("Petstore").Overrides().Set("GET", "/pets/{petId}", openapi.Override{StatusCode: 503, Delay: 2 * time.Second})
+
+		try.Handler(t, http.MethodGet, operationsUrl, nil, "", h,
+			try.HasStatusCode(http.StatusOK),
+			try.AssertBody(func(t *testing.T, body string) {
+				var ops []struct {
+					Override map[string]any `json:"override"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(body), &ops))
+				require.Len(t, ops, 1)
+				require.Equal(t, float64(503), ops[0].Override["statusCode"])
+				require.Equal(t, float64(2000), ops[0].Override["delay"])
+				require.Contains(t, ops[0].Override, "since")
+			}))
+	})
+
+	t.Run("service shows the override at its operation only", func(t *testing.T) {
+		app, h := petstoreWithOverrides()
+		app.Http.Get("Petstore").Overrides().Set("GET", "/pets/{petId}", openapi.Override{Delay: 300 * time.Millisecond})
+
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/http/Petstore", nil, "", h,
+			try.HasStatusCode(http.StatusOK),
+			try.AssertBody(func(t *testing.T, body string) {
+				var svc struct {
+					Paths []struct {
+						Path       string `json:"path"`
+						Operations []struct {
+							Method   string         `json:"method"`
+							Override map[string]any `json:"override"`
+						} `json:"operations"`
+					} `json:"paths"`
+				}
+				require.NoError(t, json.Unmarshal([]byte(body), &svc))
+				require.Len(t, svc.Paths, 2)
+				for _, p := range svc.Paths {
+					for _, o := range p.Operations {
+						if p.Path == "/pets/{petId}" {
+							require.Equal(t, float64(300), o.Override["delay"])
+							require.NotContains(t, o.Override, "statusCode")
+						} else {
+							require.Nil(t, o.Override)
+						}
+					}
+				}
+			}))
+	})
 }

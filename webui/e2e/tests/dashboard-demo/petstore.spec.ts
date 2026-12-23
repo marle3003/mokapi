@@ -322,3 +322,18 @@ test('Metric tiles of the http page', async ({ page, baseURL }) => {
     await expect(last.value).toHaveText(/ ago$/)
     await expect(last.additional).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
 })
+
+test('Override card of the Petstore demo is disabled', async ({ page, baseURL }) => {
+    // only the recording is read-only, a running Mokapi can set the override
+    test.skip(baseURL === 'http://localhost:8080', 'a live Mokapi allows overrides')
+    await page.goto(`${demoDashboardPath(baseURL)}/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get`)
+
+    const card = page.getByRole('region', { name: 'Override' })
+    await expect(card).toBeVisible()
+    await expect(card).toContainText('Overrides are not available in the demo.')
+    await expect(card.getByLabel('Status', { exact: true })).toBeDisabled()
+    await expect(card.getByLabel('Delay')).toBeDisabled()
+    await expect(card.getByRole('button', { name: 'Apply' })).toBeDisabled()
+    await expect(card.getByRole('button', { name: 'Remove' })).toBeDisabled()
+    await expect(card.getByRole('button', { name: 'Show as script' })).toBeDisabled()
+})

@@ -90,7 +90,7 @@ export function useDemoDashboard() {
                 }) || []
                 isLoading.value = db.isLoading
             })
-            return { operations, isLoading, close: () => {} }
+            return { operations, isLoading, refresh: () => {}, close: () => {} }
         },
 
         // like the Kafka channels, every webhook is recorded under its own key
@@ -106,7 +106,7 @@ export function useDemoDashboard() {
                 operations.value = result?.filter((op: HttpOperation) => !method || op.method.toLowerCase() === method.toLowerCase()) || []
                 isLoading.value = db.isLoading
             })
-            return { operations, isLoading, close: () => {} }
+            return { operations, isLoading, refresh: () => {}, close: () => {} }
         },
 
         getKafkaChannel(serviceName: string, topicName: string) {

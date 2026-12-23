@@ -188,6 +188,7 @@ function operationCssClass(operation: HttpOperationInfo): string {
                                         <span class="bi bi-exclamation-triangle-fill yellow" style="vertical-align: middle;" v-if="operation.deprecated"></span>
                                         <span class="bi bi-x-circle-fill red" style="vertical-align: middle;" v-if="operation.status !== 'valid'"></span>
                                     </span>
+                                    <span v-if="operation.override" class="badge operation override me-1">override</span>
                                 </router-link>
                             </td>
                             <td>

@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -1166,5 +1167,95 @@ func TestHttpInfo_Feeds(t *testing.T) {
 
 		requireClosed(t, news)
 		requireOpen(t, chat)
+	})
+}
+
+func TestHttpInfo_Overrides(t *testing.T) {
+	// newApi has GET /pets/{petId} with 200 and the given further statuses and GET /dogs
+	newApi := func(paths map[string][]int) *dynamic.Config {
+		opts := []openapitest.ConfigOptions{openapitest.WithInfo("Petstore", "", "")}
+		for path, statuses := range paths {
+			var responses []openapitest.OperationOptions
+			for _, s := range statuses {
+				responses = append(responses, openapitest.WithResponse(s))
+			}
+			opts = append(opts, openapitest.WithPath(path, openapitest.WithOperation(http.MethodGet, responses...)))
+		}
+		// the same url, so adding it again is a reload
+		return newConfig(openapitest.NewConfig("3.0", opts...))
+	}
+	setup := func(t *testing.T) (*runtime.App, *dynamic.Config, *openapi.OverrideRegistry, *logrustest.Hook) {
+		t.Helper()
+		logrus.SetOutput(io.Discard)
+		hook := logrustest.NewGlobal()
+		app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+		cfg := newApi(map[string][]int{"/pets/{petId}": {200, 503}, "/dogs": {200}})
+		app.Http.Add(cfg)
+		overrides := app.Http.Get("Petstore").Overrides()
+		overrides.Set("GET", "/pets/{petId}", openapi.Override{StatusCode: 503})
+		overrides.Set("GET", "/dogs", openapi.Override{Delay: time.Second})
+		return app, cfg, overrides, hook
+	}
+	has := func(o *openapi.OverrideRegistry, path string) bool {
+		_, ok := o.Get("GET", path)
+		return ok
+	}
+	messages := func(hook *logrustest.Hook) []string {
+		var m []string
+		for _, e := range hook.AllEntries() {
+			m = append(m, e.Message)
+		}
+		return m
+	}
+
+	t.Run("reload that keeps operations and statuses keeps the overrides", func(t *testing.T) {
+		app, _, overrides, hook := setup(t)
+
+		app.Http.Add(newApi(map[string][]int{"/pets/{petId}": {200, 503, 404}, "/dogs": {200}, "/cats": {200}}))
+
+		require.True(t, has(overrides, "/pets/{petId}"))
+		require.True(t, has(overrides, "/dogs"))
+		require.NotContains(t, messages(hook), "override of GET /pets/{petId} in API 'Petstore' removed: operation no longer defined")
+	})
+
+	t.Run("reload without the operation removes its override", func(t *testing.T) {
+		app, _, overrides, hook := setup(t)
+
+		app.Http.Add(newApi(map[string][]int{"/pets/{petId}": {200, 503}}))
+
+		require.True(t, has(overrides, "/pets/{petId}"))
+		require.False(t, has(overrides, "/dogs"))
+		require.Contains(t, messages(hook), "override of GET /dogs in API 'Petstore' removed: operation no longer defined")
+	})
+
+	t.Run("reload without the status removes the override", func(t *testing.T) {
+		app, _, overrides, hook := setup(t)
+
+		app.Http.Add(newApi(map[string][]int{"/pets/{petId}": {200}, "/dogs": {200}}))
+
+		require.False(t, has(overrides, "/pets/{petId}"))
+		require.True(t, has(overrides, "/dogs"), "a delay needs no status")
+		require.Contains(t, messages(hook), "override of GET /pets/{petId} in API 'Petstore' removed: status 503 no longer defined")
+	})
+
+	t.Run("removing the API removes the overrides", func(t *testing.T) {
+		app, cfg, overrides, hook := setup(t)
+
+		app.Http.Remove(cfg)
+
+		require.False(t, has(overrides, "/pets/{petId}"))
+		require.False(t, has(overrides, "/dogs"))
+		require.Contains(t, messages(hook), "override of GET /pets/{petId} in API 'Petstore' removed: API no longer defined")
+	})
+
+	t.Run("handler applies the overrides of the API", func(t *testing.T) {
+		app, _, _, _ := setup(t)
+		info := app.Http.Get("Petstore")
+
+		h := info.Handler(info.Config(), monitor.NewHttp(), enginetest.NewEngine(), app.Events)
+		rr := httptest.NewRecorder()
+		require.Nil(t, h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "http://localhost/pets/1", nil)))
+
+		require.Equal(t, http.StatusServiceUnavailable, rr.Code)
 	})
 }

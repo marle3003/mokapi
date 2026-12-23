@@ -312,6 +312,10 @@ Each handler lists its tags. Mokapi sets `name`, `file`, `fileKey` and `event` i
 own with the `tags` option, for example `app.http().get('/pet/{petId}', handler, { tags: { owner: 'pets' } })`.
 See [EventArgs](/docs/javascript-api/mokapi/eventhandler/eventargs.md).
 
+To try a status code or a delay without writing a handler, use the **Override** card of the operation. **Show as
+script** turns it into a script that you can keep, see
+[Override an operation](/docs/http/dashboard.md#override-an-operation).
+
 Requests that your handler sends with `mokapi/http` and webhooks appear in the Timeline. See [Timeline](/docs/get-started/dashboard.md#timeline).
 
 ## Reference

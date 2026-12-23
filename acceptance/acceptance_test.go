@@ -55,6 +55,7 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(GitRefSuite))
 	suite.Run(t, new(GitRefReloadSuite))
 	suite.Run(t, new(HttpScriptingSuite))
+	suite.Run(t, new(HttpOverrideSuite))
 	suite.Run(t, new(WebhookSuite))
 	suite.Run(t, new(MqttScriptingSuite))
 	suite.Run(t, new(MqttBindingsScriptingSuite))
