@@ -57,6 +57,9 @@ export default defineConfig(({ mode, isSsrBuild }) => {
     ssr: { noExternal: true },
     build: { copyPublicDir: !isSsrBuild },
     server: {
+      // Setting fs.allow replaces Vite's default (the workspace root, i.e. webui/), so keep it.
+      // The playground reads the TypeScript definitions of the JavaScript API (see playground-types.ts).
+      fs: { allow: ['.', '../npm/go-mokapi/types'] },
       proxy: {
         // MOKAPI_DASHBOARD_API: used by scripts/docs-screenshots to point the dashboard at a live Mokapi
         '/api': process.env.MOKAPI_DASHBOARD_API ?? 'http://localhost:8090'

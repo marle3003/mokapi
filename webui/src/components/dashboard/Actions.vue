@@ -5,6 +5,7 @@ import type { PropType } from 'vue'
 import ActionParameters from './ActionParameters.vue'
 import { usePrettyText } from '@/composables/usePrettyText'
 import { getRouteName } from '@/composables/dashboard'
+import ScriptName from './ScriptName.vue'
 
 defineProps({
     actions: { type: Object as PropType<Action[]>, required: true },
@@ -116,8 +117,9 @@ function getStatus(action: Action) {
                                             <td>{{ key }}</td>
                                             <td>
                                                 <router-link v-if="key === 'file' && action.tags.fileKey" :to="{ name: getRouteName('config').value, params: { id: action.tags.fileKey } }">
-                                                {{ value }}
+                                                    <script-name :name="value" />
                                                 </router-link>
+                                                <script-name v-else-if="key === 'file'" :name="value" />
                                                 <span v-else>{{ value }}</span>
                                             </td>
                                         </tr>

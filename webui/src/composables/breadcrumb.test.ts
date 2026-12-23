@@ -244,6 +244,10 @@ describe('outsideServiceBreadcrumb', () => {
 })
 
 describe('configLabel', () => {
+  it('shows a playground script with its URL', () => {
+    expect(configLabel('playground:///orders.ts')).toBe('playground:/orders.ts')
+  })
+
   it('is the file name', () => {
     expect(configLabel('file:///etc/mokapi/petstore.yml')).toBe('petstore.yml')
   })

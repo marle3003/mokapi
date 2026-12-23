@@ -17,6 +17,11 @@ describe('section visibility', () => {
     expect(sectionVisibility(appInfo(false), false, 'demo').faker).toBe(false)
   })
 
+  it('shows Playground in the live and the demo dashboard', () => {
+    expect(sectionVisibility(appInfo(false), false, 'live').playground).toBe(true)
+    expect(sectionVisibility(appInfo(false), false, 'demo').playground).toBe(true)
+  })
+
   it('shows Search only when enabled and not in the demo dashboard', () => {
     expect(sectionVisibility(appInfo(true), false, 'live').search).toBe(true)
     expect(sectionVisibility(appInfo(false), false, 'live').search).toBe(false)

@@ -3,12 +3,13 @@ import { useDashboard, type Mode } from './dashboard'
 import { useMetrics } from './metrics'
 import type { AppInfo } from '@/types/dashboard'
 
-// Jobs, Faker and Search are only available under these conditions,
+// Jobs, Faker, Playground and Search are only available under these conditions,
 // in the classic tabs as well as in the activity bar.
 export function sectionVisibility(appInfo: AppInfo, hasJobs: boolean, mode: Mode) {
     return {
         jobs: hasJobs,
         faker: mode === 'live',
+        playground: true,
         search: appInfo.search.enabled && mode !== 'demo',
     }
 }

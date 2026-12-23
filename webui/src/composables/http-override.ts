@@ -254,7 +254,7 @@ function overrideUrl(api: string, method: string, path: string): string {
 }
 
 // Mokapi explains a rejected override as { message }
-async function failure(res: Response): Promise<Error> {
+export async function requestFailure(res: Response): Promise<Error> {
     const isJson = res.headers.get('content-type')?.includes('application/json')
     const message = isJson ? (await res.json())?.message : undefined
     return new Error(message || `${res.status} ${res.statusText}`)
@@ -267,13 +267,13 @@ export async function applyOverride(api: string, method: string, path: string, b
         headers: { 'Content-Type': 'application/json' },
     })
     if (!res.ok) {
-        throw await failure(res)
+        throw await requestFailure(res)
     }
 }
 
 export async function removeOverride(api: string, method: string, path: string): Promise<void> {
     const res = await useConnection().monitoredFetch(overrideUrl(api, method, path), { method: 'DELETE' })
     if (!res.ok) {
-        throw await failure(res)
+        throw await requestFailure(res)
     }
 }

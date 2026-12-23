@@ -119,6 +119,10 @@ describe('traceStepParts', () => {
     it('names only the name tag when there is no file', () => {
       expect(handlerName({ kind: 'handler', tags: { name: 'getPet' } })).toBe('"getPet"')
     })
+
+    it('names a playground script by its URL, it has no directory', () => {
+      expect(handlerName({ kind: 'handler', tags: { file: 'playground:///orders.ts', name: 'getPet' } })).toBe('playground:/orders.ts · "getPet"')
+    })
   })
 
   describe('override', () => {

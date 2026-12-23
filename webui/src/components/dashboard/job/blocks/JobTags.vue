@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { sitePath } from '@/composables/site-base'
 import { getRouteName } from '@/composables/dashboard'
+import ScriptName from '@/components/dashboard/ScriptName.vue'
 
 // The tags of a job. The tag `file` links to the config of the script.
 defineProps<{ tags: JobExecution['tags'] }>()
@@ -25,8 +26,9 @@ defineProps<{ tags: JobExecution['tags'] }>()
                 <td>{{ key }}</td>
                 <td>
                     <router-link v-if="key === 'file' && tags.fileKey" :to="{ name: getRouteName('config').value, params: { id: tags.fileKey } }">
-                        {{ value }}
+                        <script-name :name="value" />
                     </router-link>
+                    <script-name v-else-if="key === 'file'" :name="value" />
                     <span v-else>{{ value }}</span>
                 </td>
             </tr>

@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import { configLabel } from '@/composables/breadcrumb'
+import { formatScriptName, isPlaygroundScript } from '@/composables/playground-script'
 import { jobStatus } from '@/composables/job'
 import { ldapHeadText } from '@/composables/ldap'
 import { mailStatus } from '@/composables/mail'
@@ -184,7 +185,10 @@ type RowParts = Pick<TimelineRow, 'title'> & Partial<Pick<TimelineRow, 'status' 
 // until the configs are loaded.
 export function scriptLabel(script: string | undefined, configs: Config[]): string | undefined {
     const config = configs.find(c => c.id === script)
-    return config ? configLabel(config.url) : script?.split(/[\\/]/).pop()
+    if (config) {
+        return configLabel(config.url)
+    }
+    return script && isPlaygroundScript(script) ? formatScriptName(script) : script?.split(/[\\/]/).pop()
 }
 
 function httpRow(event: ServiceEvent, label: string): RowParts & { label: string } {

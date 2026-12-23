@@ -8,6 +8,12 @@ const everyTags = {
     file: "every.js",
     fileKey: "0c3a5d52-7d6e-4b0f-8a3e-4c7a6d9b1e21",
 }
+// A job of a script that runs from the dashboard playground, the file is as Mokapi reports it
+const playgroundTags = {
+    name: "sync",
+    file: "playground:///orders.ts",
+    fileKey: "5d8e2c71-3b0a-4f6e-9c14-7a2b6e0d1f35",
+}
 // A job with its own tags: the name comes from the tags, not from the script file
 const cleanupTags = {
     name: "cleanup",
@@ -165,6 +171,7 @@ function lastRun(eventId: string, status: 'success' | 'warning' | 'error') {
 //             3 cleanup  every 30m, not run yet, next run in 30 minutes (same name as the job of every.js)
 //   every.js  0 every    every 1m, 3 / 10 runs, next run in 2 hours, success
 //             1 cleanup  every 24h, 1 run, custom tag team, success
+//   playground:///orders.ts
 //             2 sync     every 10m, 1 run, the event of the run could not be stored (lastRun without eventId)
 export const jobList = [
     {
@@ -231,14 +238,14 @@ export const jobList = [
         lastRun: lastRun('7001', 'success'),
     },
     {
-        id: `${everyTags.fileKey}-2`,
+        id: `${playgroundTags.fileKey}-2`,
         name: 'sync',
         schedule: '10m',
         maxRuns: -1,
         runs: 1,
         state: 'scheduled',
         nextRun: inFuture(10 * 60 * 1000),
-        tags: { ...everyTags, name: 'sync' },
+        tags: playgroundTags,
         lastRun: { eventId: '', time: '2025-05-01T09:10:00Z', duration: 40, status: 'success' },
     },
 ]
@@ -259,5 +266,13 @@ export const config = {
         time: '2025-05-01T08:49:25.482366+01:00',
         data: "import { every } from 'mokapi'; export default function() { every('1m', function() {}); }",
         filename: 'every.js'
+    },
+    [playgroundTags.fileKey]: {
+        id: playgroundTags.fileKey,
+        url: playgroundTags.file,
+        provider: 'playground',
+        time: '2025-05-01T08:49:25.482366+01:00',
+        data: "import { every } from 'mokapi'; export default function() { every('10m', function() {}); }",
+        filename: 'orders.ts'
     }
 }

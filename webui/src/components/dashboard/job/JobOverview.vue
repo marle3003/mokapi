@@ -7,6 +7,7 @@ import { jobStateLabel, jobStatusLabel, nextRunLabel, runsLabel } from '@/compos
 import { useNow } from '@/composables/use-now'
 import Loading from '@/components/Loading.vue'
 import JobStatusBadge from './blocks/JobStatusBadge.vue'
+import ScriptName from '../ScriptName.vue'
 
 // One row per registered job. A click on the row (outside the links) or on the
 // name button (keyboard) selects the job.
@@ -66,9 +67,9 @@ function onRowClick(job: JobInfo) {
                     </td>
                     <td>
                         <router-link v-if="job.tags.fileKey" :to="{ name: getRouteName('config').value, params: { id: job.tags.fileKey } }" @click.stop>
-                            {{ job.tags.file }}
+                            <script-name :name="job.tags.file" />
                         </router-link>
-                        <template v-else>{{ job.tags.file }}</template>
+                        <script-name v-else :name="job.tags.file" />
                     </td>
                 </tr>
             </tbody>

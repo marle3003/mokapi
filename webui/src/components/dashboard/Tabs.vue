@@ -25,6 +25,7 @@ const tabItems = computed(() => [
   { text: 'Jobs', isVisible: sections.value.jobs, to: { name: getRouteName('jobs').value }  },
   { text: 'Configs', isVisible: true, to: { name: getRouteName('configs').value }  },
   { text: 'Faker', isVisible: sections.value.faker, to: { name: getRouteName('faker').value }  },
+  { text: 'Playground', isVisible: sections.value.playground, to: { name: getRouteName('playground').value }  },
   { text: 'Search', isVisible: sections.value.search, to: { name: getRouteName('search').value }  },
 ]);
 const route = useRoute();

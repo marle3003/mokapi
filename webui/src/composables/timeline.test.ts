@@ -356,6 +356,14 @@ describe('formatTime', () => {
 })
 
 describe('scriptLabel', () => {
+    it('names a playground script by its URL, as config and as event of a script request', () => {
+        const playground = { id: 'p1', url: 'playground:///orders.ts' } as Config
+
+        expect(scriptLabel('p1', [playground])).toBe('playground:/orders.ts')
+        expect(scriptLabel('playground:///orders.ts', [])).toBe('playground:/orders.ts')
+    })
+
+
     const configs = [{ id: '66313031', url: 'file:///mocks/orders.js?x=1' }] as Config[]
 
     it('shows the file name of the config that the id of an event names', () => {

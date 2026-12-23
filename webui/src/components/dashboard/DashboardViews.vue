@@ -42,6 +42,8 @@ import Job from '@/components/dashboard/job/Job.vue'
 import Timeline from '@/components/dashboard/timeline/Timeline.vue'
 import ConfigCard from '@/components/dashboard/ConfigCard.vue'
 import FakerExplorer from '@/components/dashboard/faker/FakerExplorer.vue'
+// loaded on the route only, the editor of the playground is large
+const PlaygroundView = defineAsyncComponent(() => import('@/components/dashboard/playground/PlaygroundView.vue'))
 
 import Config from '@/components/dashboard/Config.vue'
 import WebsocketService from '@/components/dashboard/websocket/WebsocketService.vue'
@@ -50,7 +52,7 @@ import { getRouteName } from '@/composables/dashboard'
 import { useDashboardLayout } from '@/composables/dashboard-layout'
 import type { AppInfo } from '@/types/dashboard'
 import { outsideServiceBreadcrumb, provideBreadcrumb } from '@/composables/breadcrumb'
-import { computed, type PropType } from 'vue'
+import { computed, defineAsyncComponent, type PropType } from 'vue'
 import { useRoute } from 'vue-router'
 
 const props = defineProps({
@@ -256,6 +258,7 @@ function isAnyServiceAvailable() {
         </div>
     </div>
     <faker-explorer v-if="$route.name === getRouteName('faker').value" />
+    <playground-view v-if="$route.name === getRouteName('playground').value" :enabled="appInfo.playground.enabled" />
 
     <div v-if="$route.name === getRouteName('search').value">
         <search v-if="$route.name === 'search'"></search>

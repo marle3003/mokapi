@@ -2,7 +2,9 @@
 import { computed, reactive, watch } from 'vue'
 import ActionParameters from '../ActionParameters.vue'
 import ResponseDiff from './ResponseDiff.vue'
+import PlaygroundBadge from '../PlaygroundBadge.vue'
 import { httpEventOperationRoute } from '@/composables/breadcrumb'
+import { isPlaygroundScript } from '@/composables/playground-script'
 import { bodyChangesText, changeText, handlerAction, listedChanges, moreChangesText, responseDiffs, traceRowNumber, traceRows, traceStepError, traceStepParts, traceStepTitle, unchangedHandlersText, unlistedChanges, type TraceRow } from '@/composables/http-trace'
 
 // A compact trace is for a narrow view: a handler and the override list status code and header
@@ -84,6 +86,7 @@ function actionOf(step: HttpTraceStep): Action | undefined {
                         <span v-else><span class="badge operation" :class="row.step.method.toLowerCase()">{{ row.step.method }}</span> <span class="path">{{ row.step.path }}</span></span>
                     </template>
                     <span v-if="stepParts(row.step).length > 0">{{ stepParts(row.step).join(' · ') }}</span>
+                    <playground-badge v-if="row.step.kind === 'handler' && isPlaygroundScript(row.step.tags?.file)" />
                     <span v-if="traceStepError(row.step)" class="text-danger">{{ traceStepError(row.step) }}</span>
                     <span v-if="row.step.error && failedStatus" class="text-danger">→ {{ failedStatus }}</span>
                 </div>

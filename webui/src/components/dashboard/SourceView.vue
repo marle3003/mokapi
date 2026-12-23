@@ -8,6 +8,7 @@ import HexEditor from '../HexEditor.vue'
 import { Range } from 'ace-builds'
 import { useRoute, useRouter } from '@/router'
 import { useTheme } from '@/composables/theme'
+import { downloadFile } from '@/composables/download-file'
 
 interface AceMouseEvent {
   domEvent: MouseEvent
@@ -100,18 +101,7 @@ const { theme: pageTheme } = useTheme()
 const theme = computed(() => `mokapi-${pageTheme.value}`)
 
 function download(event: MouseEvent) {
-  const element = document.createElement('a')
-  element.setAttribute('href', `data:${current.value?.data.contentType};charset=utf-8,${encodeURIComponent(current.value?.data.content ?? '')}`)
-  let filename = props.filename
-  if (!filename) {
-    filename = 'file.dat'
-  }
-  element.setAttribute('download', filename)
-
-  element.style.display = 'none'
-  document.body.appendChild(element)
-  element.click()
-  document.body.removeChild(element)
+  downloadFile(props.filename || 'file.dat', current.value?.data.contentType ?? '', current.value?.data.content ?? '')
   event.preventDefault()
 }
 

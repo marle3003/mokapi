@@ -3,6 +3,7 @@ import { computed, onUnmounted, type Ref } from 'vue'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { useRouter } from '@/router'
 import { getRouteName, useDashboard } from '@/composables/dashboard'
+import ScriptName from './ScriptName.vue'
 
 const { format } = usePrettyDates()
 
@@ -83,7 +84,7 @@ function formatProvider(config: ConfigRef) {
                 <tr scope="row" v-for="config in configs" :key="config.url" @mouseup.left="gotToConfig(config)" @mousedown.middle="gotToConfig(config, true)">
                     <td>
                         <router-link @click.stop class="row-link" :to="{ name: getRouteName('config').value, params: { id: config.id } }">
-                            {{ config.url }}
+                            <script-name :name="config.url" />
                         </router-link>
                     </td>
                     <td class="text-center">{{ formatProvider(config) }}</td>

@@ -18,6 +18,7 @@ const pageLabels: Record<string, string> = {
     configs: 'Configs',
     config: 'Config',
     faker: 'Faker',
+    playground: 'Playground',
     timeline: 'Timeline',
     httpLog: 'Requests',
     ldapLog: 'Requests',

@@ -16,11 +16,11 @@ import { formatDateTime } from '../helpers/format'
 //   3 cron     cron.js   3s          2 / 2, finished, last run 8134 error
 //   4 cron     cron.js   1h          1, cancelled, last run 81344 warning
 //   5 every    every.js  1m          3 / 10, scheduled, next run in 2 hours, last run 7001 success
-//   6 sync     every.js  10m         1, scheduled, last run without event id (the event could not be stored)
+//   6 sync     playground:///orders.ts  10m  1, scheduled, last run without event id (the event could not be stored)
 const cronKey = '6f5cab53-9f51-4bbe-bb32-fe41ee71d542'
 const everyKey = '0c3a5d52-7d6e-4b0f-8a3e-4c7a6d9b1e21'
 const names = ['cleanup', 'cleanup', 'cron', 'cron', 'cron', 'every', 'sync']
-const files = ['cron.js', 'every.js', 'cron.js', 'cron.js', 'cron.js', 'every.js', 'every.js']
+const files = ['cron.js', 'every.js', 'cron.js', 'cron.js', 'cron.js', 'every.js', 'playground:/orders.ts playground']
 const schedules = ['30m', '24h', '0 * * * *', '3s', '1h', '1m', '10m']
 const states = ['Scheduled', 'Scheduled', 'Scheduled', 'Finished', 'Cancelled', 'Scheduled', 'Scheduled']
 const runs = ['0', '1', '4', '2 / 2', '1', '3 / 10', '1']

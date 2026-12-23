@@ -5,6 +5,7 @@ import { fullViewOf, formatTime, timelineProtocols, type TimelineRow } from '@/c
 import { useTimeline } from '@/composables/use-timeline'
 import Loading from '@/components/Loading.vue'
 import Paging from '../Paging.vue'
+import ScriptName from '../ScriptName.vue'
 import LogPauseButton from '../log/LogPauseButton.vue'
 import TimelineDetailPanel from './TimelineDetailPanel.vue'
 
@@ -88,7 +89,10 @@ function onMenuFocusOut(e: FocusEvent) {
                                 <td class="text-center">
                                     <span v-if="row.status" class="badge" :class="toneClass[row.status.tone]">{{ row.status.text }}</span>
                                 </td>
-                                <td>{{ row.depth === 0 ? row.service : scriptOf(row) }}</td>
+                                <td>
+                                    <template v-if="row.depth === 0">{{ row.service }}</template>
+                                    <script-name v-else-if="scriptOf(row)" :name="scriptOf(row)!" />
+                                </td>
                                 <td class="text-center">
                                     <template v-if="row.depth === 0 && chainSize.get(row.event.id)! > 1">
                                         {{ chainSize.get(row.event.id) }} events

@@ -1582,7 +1582,7 @@ const addBookTrace: HttpTraceStep[] = [
             { path: 'data.draft', kind: 'removed', old: 'true' }
         ]
     },
-    { kind: 'handler', tags: { name: 'audit', file: 'examples/mokapi/audit.js' }, duration: 0 },
+    { kind: 'handler', tags: { name: 'audit', file: 'playground:///audit.ts' }, duration: 0 },
     {
         kind: 'handler', tags: { name: 'cors', file: booksHandlerFile, fileKey: booksHandlerKey }, duration: 1, action: 1,
         changes: corsChanges, moreChanges: 14, stoppedPropagation: true

@@ -7,6 +7,7 @@ import { useRoute } from 'vue-router';
 import { configLabel, httpEventOperationRoute, httpServiceRoute, httpWebhookRoute } from '@/composables/breadcrumb';
 import { getRouteName, useDashboard } from '@/composables/dashboard'
 import { describeEventOverride } from '@/composables/http-override'
+import ScriptName from '../ScriptName.vue'
 
 const prop = defineProps({
     event: { type: Object as PropType<ServiceEvent>, required: true },
@@ -73,7 +74,7 @@ const apiRoute = computed(() => {
                 </div>
                 <div class="col" v-if="eventData.script">
                     <p class="label">Script</p>
-                    <router-link :to="{ name: getRouteName('config').value, params: { id: eventData.script } }" class="text-truncate">{{ scriptLabel ?? eventData.script }}</router-link>
+                    <router-link :to="{ name: getRouteName('config').value, params: { id: eventData.script } }" class="text-truncate"><script-name :name="scriptLabel ?? eventData.script" /></router-link>
                 </div>
             </div>
             <div class="row mb-2" v-if="operationRoute || apiRoute">

@@ -2,6 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 
+const playgroundJob: JobInfo = {
+  id: 'job-2',
+  name: 'sync',
+  schedule: 'every 10m',
+  maxRuns: 0,
+  runs: 0,
+  state: 'scheduled',
+  tags: { file: 'playground:///orders.ts', fileKey: 'def' },
+}
+
 const job: JobInfo = {
   id: 'job-1',
   name: 'cleanup',
@@ -14,7 +24,7 @@ const job: JobInfo = {
 }
 
 vi.mock('@/composables/dashboard', () => ({
-  useDashboard: () => ({ dashboard: ref({ getJobs: () => ({ data: ref([job]), isLoading: ref(false), close: vi.fn() }) }) }),
+  useDashboard: () => ({ dashboard: ref({ getJobs: () => ({ data: ref([job, playgroundJob]), isLoading: ref(false), close: vi.fn() }) }) }),
   getRouteName: (name: string) => computed(() => name),
 }))
 
@@ -30,7 +40,7 @@ describe('JobOverview', () => {
   it('selects the job once when its name button is clicked', async () => {
     const overview = mountOverview()
 
-    await overview.get('button.row-link').trigger('click')
+    await overview.findAll('button.row-link')[0].trigger('click')
 
     expect(overview.emitted('select')).toEqual([['cleanup']])
   })
@@ -51,5 +61,13 @@ describe('JobOverview', () => {
     }
 
     expect(overview.emitted('select')).toBeUndefined()
+  })
+
+  it('shows the file of a playground script with its URL and a badge, other files as they are', () => {
+    const overview = mountOverview()
+
+    const files = overview.findAll('tbody tr').map(row => row.findAll('td')[6])
+    expect(files.map(file => file.text())).toEqual(['jobs.js', 'playground:/orders.ts playground'])
+    expect(files.map(file => file.findAll('.badge').length)).toEqual([0, 1])
   })
 })

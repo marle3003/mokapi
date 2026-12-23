@@ -2,6 +2,7 @@
 import { type InjectionKey, type Ref, inject, provide, ref, watchEffect, onUnmounted } from 'vue'
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from 'vue-router'
 import { getRouteName } from '@/composables/dashboard'
+import { formatScriptName, isPlaygroundScript } from '@/composables/playground-script'
 
 const key: InjectionKey<Ref<BreadcrumbItem[]>> = Symbol('breadcrumb-tail')
 
@@ -122,8 +123,11 @@ export function outsideServiceBreadcrumb(route: Pick<RouteLocationNormalizedLoad
   return []
 }
 
-/** The file name of a config URL, the full URL when it has none */
+/** The file name of a config URL, the full URL when it has none, `playground:/orders.ts` for a playground script */
 export function configLabel(url: string): string {
+  if (isPlaygroundScript(url)) {
+    return formatScriptName(url)
+  }
   return url.split(/[?#]/)[0].split('/').pop() || url
 }
 

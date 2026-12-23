@@ -8,6 +8,7 @@ import Loading from '@/components/Loading.vue'
 import Message from '@/components/Message.vue'
 import ConfigCard from '@/components/dashboard/ConfigCard.vue'
 import SourceView from './SourceView.vue'
+import ScriptName from './ScriptName.vue'
 import { useDashboard } from '@/composables/dashboard'
 import { configLabel, useBreadcrumb } from '@/composables/breadcrumb'
 
@@ -71,7 +72,7 @@ const provider = computed(() => {
                     <div class="row">
                         <div class="col header mb-3">
                             <p id="url" class="label">URL</p>
-                            <p aria-labelledby="url">{{ config.url }}</p>
+                            <p aria-labelledby="url"><script-name :name="config.url" /></p>
                         </div>
                         <div class="col text-end">
                             <span v-for="tag of config.tags" :key="tag" class="badge bg-primary ms-1">

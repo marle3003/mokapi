@@ -45,6 +45,26 @@ describe('HttpTrace', () => {
     expect(wrapper.findAll('.accordion pre')).toHaveLength(0)
   })
 
+  describe('playground script', () => {
+    const handlers = (wrapper: ReturnType<typeof mount>) => wrapper.findAll('li[data-kind="handler"]')
+
+    it('names the handler of a playground script by its URL and marks it with a badge', () => {
+      const wrapper = mount(HttpTrace, { props: { event: eventOf(booksPost) } })
+
+      const audit = handlers(wrapper).find(li => li.text().includes('"audit"'))!
+      expect(audit.get('.summary').text()).toContain('playground:/audit.ts · "audit"')
+      expect(audit.findAll('.badge').map(badge => badge.text())).toEqual(['playground'])
+    })
+
+    it('marks no other handler', () => {
+      const wrapper = mount(HttpTrace, { props: { event: eventOf(booksPost) } })
+
+      const others = handlers(wrapper).filter(li => !li.text().includes('"audit"'))
+      expect(others).not.toHaveLength(0)
+      expect(others.flatMap(li => li.findAll('.badge'))).toHaveLength(0)
+    })
+  })
+
   describe('override step', () => {
     const overrideStep = (wrapper: ReturnType<typeof mount>) => wrapper.get('li[data-kind="override"]')
 

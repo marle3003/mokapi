@@ -4,6 +4,9 @@ FROM node:26.13.1@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d183
 
 COPY ./webui ./webui
 
+# type definitions of the JavaScript API, bundled into the playground editor
+COPY ./npm/go-mokapi/types ./npm/go-mokapi/types
+
 WORKDIR webui
 
 COPY ./docs ./src/assets/docs

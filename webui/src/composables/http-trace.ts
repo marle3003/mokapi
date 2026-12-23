@@ -1,6 +1,7 @@
 import { formatParameter } from '@/composables/action-parameter'
 import { describeEventOverride } from '@/composables/http-override'
 import { collapseUnchanged, diffLines, type DiffRow } from '@/composables/line-diff'
+import { formatScriptName, isPlaygroundScript } from '@/composables/playground-script'
 
 // The wording of the trace of an HTTP request. Mokapi sends reason codes (providers/openapi/trace.go),
 // the texts belong to the dashboard.
@@ -21,10 +22,12 @@ export function traceStepTitle(step: HttpTraceStep): string {
 }
 
 // The name of an event handler: the file name of its script and its `name` tag. A handler without a
-// name tag is named after its file URL by Mokapi, which would only repeat the file.
+// name tag is named after its file URL by Mokapi, which would only repeat the file. A playground
+// script is shown with its URL, it has no directory.
 export function handlerName(step: HttpTraceHandlerStep): string {
     const { file, name } = step.tags ?? {}
-    return [file?.split(/[/\\]/).pop(), name && name !== file ? `"${name}"` : undefined].filter(Boolean).join(' · ')
+    const fileName = file && isPlaygroundScript(file) ? formatScriptName(file) : file?.split(/[/\\]/).pop()
+    return [fileName, name && name !== file ? `"${name}"` : undefined].filter(Boolean).join(' · ')
 }
 
 // What a step says after its title, in the order the parts are shown (joined with " · ").
