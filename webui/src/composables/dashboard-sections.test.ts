@@ -3,7 +3,7 @@ import { sectionVisibility } from './dashboard-sections'
 import type { AppInfo } from '@/types/dashboard'
 
 function appInfo(searchEnabled: boolean): AppInfo {
-  return { version: '1.0', activeServices: [], search: { enabled: searchEnabled } }
+  return { version: '1.0', activeServices: [], search: { enabled: searchEnabled }, playground: { enabled: false } }
 }
 
 describe('section visibility', () => {

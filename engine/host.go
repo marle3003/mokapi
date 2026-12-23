@@ -9,6 +9,7 @@ import (
 	"mokapi/config/dynamic/provider/file"
 	"mokapi/engine/common"
 	"mokapi/providers/openapi"
+	"mokapi/runtime"
 	"mokapi/runtime/events"
 	"mokapi/schema/json/generator"
 	"net/http"
@@ -41,6 +42,11 @@ type scriptHost struct {
 	cleanupFuncs  []func()
 	sm            *events.StoreManager
 
+	// playground is set for a script of the dashboard playground: its output and load result are
+	// reported to the store under playgroundName. File scripts have none.
+	playground     *runtime.PlaygroundStore
+	playgroundName string
+
 	m sync.Mutex
 }
 
@@ -53,6 +59,10 @@ func newScriptHost(file *dynamic.Config, engine *Engine) *scriptHost {
 	}
 	if engine.app != nil {
 		sh.sm = engine.app.Events
+		if file.Info.Provider == dynamic.PlaygroundProvider {
+			sh.playground = engine.app.Playground
+			sh.playgroundName = strings.TrimPrefix(file.Info.Url.Path, "/")
+		}
 	}
 
 	return sh
@@ -181,6 +191,7 @@ func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id
 				log.Debugf("script error %v: %v", sh.Name(), string(debug.Stack()))
 				log.Errorf("script error %v: %v", sh.Name(), r)
 				exec.Error = &common.Error{Message: fmt.Sprintf("%v", r)}
+				sh.writeOutput("error", exec.Error.Message, origin.Id)
 			}
 
 			sh.endEventHandler()
@@ -197,7 +208,7 @@ func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id
 			})
 		}()
 
-		sh.startEventHandler(exec.AppendLog)
+		sh.startEventHandler(sh.withOutput(exec.AppendLog, origin.Id))
 
 		handler(origin.Id)
 
@@ -279,16 +290,78 @@ func (sh *scriptHost) SetEventLogger(logger func(level, message string)) {
 	sh.eventLogger = logger
 }
 
+// logEvent adds the message to the log of the running handler or job. The output of a playground
+// script gets every level, also the ones the log filters out, and also top-level messages.
 func (sh *scriptHost) logEvent(configuredLevel, eventLevel string, args ...any) {
-	if !sh.IsLevelEnabled(configuredLevel) {
+	capture := sh.playground != nil
+	if !capture && !sh.IsLevelEnabled(configuredLevel) {
 		return
 	}
 
+	message := fmt.Sprint(args...)
 	sh.eventLoggerMu.RLock()
 	defer sh.eventLoggerMu.RUnlock()
-	if sh.eventLogger != nil {
-		sh.eventLogger(eventLevel, fmt.Sprint(args...))
+	switch {
+	case sh.eventLogger != nil:
+		sh.eventLogger(eventLevel, message)
+	case capture:
+		sh.writeOutput(eventLevel, message, "")
 	}
+}
+
+// withOutput returns an event logger that also writes to the output of a playground script, with
+// the id of the event the handler runs for. The event keeps the level filter of the log.
+func (sh *scriptHost) withOutput(eventLog func(level, message string), eventId string) func(level, message string) {
+	if sh.playground == nil {
+		return eventLog
+	}
+	return func(level, message string) {
+		sh.writeOutput(level, message, eventId)
+		if eventLog != nil && sh.IsLevelEnabled(configuredLevel(level)) {
+			eventLog(level, message)
+		}
+	}
+}
+
+// captureOutput makes an event handler write its log and its error to the output of a playground script.
+func (sh *scriptHost) captureOutput(f common.EventHandlerFunc) common.EventHandlerFunc {
+	if sh.playground == nil {
+		return f
+	}
+	return func(ctx *common.EventContext) (bool, error) {
+		ctx.EventLogger = sh.withOutput(ctx.EventLogger, ctx.EventId)
+		handled, err := f(ctx)
+		if err != nil {
+			sh.writeOutput("error", err.Error(), ctx.EventId)
+		}
+		return handled, err
+	}
+}
+
+func (sh *scriptHost) writeOutput(level, message, eventId string) {
+	if sh.playground != nil {
+		sh.playground.Log(sh.playgroundName, level, message, eventId)
+	}
+}
+
+// reportLoadResult tells the playground whether the script could be loaded.
+func (sh *scriptHost) reportLoadResult(err error) {
+	if sh.playground == nil {
+		return
+	}
+	if err != nil {
+		sh.playground.LoadFailed(sh.playgroundName, err)
+	} else {
+		sh.playground.Loaded(sh.playgroundName)
+	}
+}
+
+// configuredLevel is the log level of an event log level, console.log is logged at info.
+func configuredLevel(eventLevel string) string {
+	if eventLevel == "log" {
+		return "info"
+	}
+	return eventLevel
 }
 
 func (sh *scriptHost) IsLevelEnabled(level string) bool {

@@ -58,6 +58,7 @@ Everything else needs another layer:
 | [REST API](/docs/configuration/dashboard-api.md) | on | 8080, `/api` | none | cannot be turned off |
 | [Health check](/docs/configuration/health-check) | on | 8080, `/health` | none | [`--health-enabled=false`](/docs/configuration/static/cli-flags#health-enabled) |
 | [MCP server](/docs/configuration/use-cases/mcp-server.md) | on | 8080, `/mcp` | none | [`--mcp-server-enabled=false`](/docs/configuration/static/cli-flags#mcp-server-enabled) |
+| [Script playground](#script-playground) | off | 8080, `/api/playground` | none | enabled with [`--api-playground`](/docs/configuration/static/cli-flags#api-playground) |
 
 `--api-dashboard=false` removes only the web UI. The REST API keeps running, because Mokapi always starts
 it. You can move it with `--api-port` and `--api-path`, but not switch it off.
@@ -82,6 +83,39 @@ Entries are compared case-insensitively. Leave out default ports, because browse
 Behind a reverse proxy that rewrites the `Host` header or terminates TLS, the dashboard no longer looks like
 the same origin, so add its origin to the list, see
 [Dashboard behind a reverse proxy](/docs/configuration/use-cases/reverse-proxy.md#cors-and-the-dashboard-origin).
+
+## Script playground
+
+The playground lets you write and run scripts in the dashboard. It is off by default. Turn it on with
+[`--api-playground`](/docs/configuration/static/cli-flags#api-playground):
+
+```bash
+mokapi --api-playground
+```
+
+A script from the playground runs with the rights of the Mokapi process, like a script file you load
+yourself. It can read files, call other hosts and, on a cloud instance, use the credentials of the instance's
+IAM role. Mokapi listens on all network interfaces and the API needs no authentication, so enable the
+playground only on a machine where you trust everyone who can reach port 8080.
+
+The playground doesn't accept `*` in `api.cors.origins`, because any web page in your browser could otherwise
+send code to Mokapi. A request is accepted only if both checks pass:
+
+- It has no `Origin` header (curl, a script), the `Origin` of the API server itself, or an origin that you list
+  explicitly in `api.cors.origins`.
+- Its `Host` header is `localhost`, a loopback address such as `127.0.0.1` or `[::1]`, or the host of a listed
+  origin. This stops DNS rebinding, where a foreign page makes your browser treat the address of Mokapi as its own.
+
+Every other request answers `403`. If you open the dashboard through a LAN address such as
+`http://192.168.1.5:8080`, add that origin to the list, even if the list contains `*`:
+
+```yaml
+api:
+  playground: true
+  cors:
+    origins:
+      - http://192.168.1.5:8080
+```
 
 ## Changes while running
 
@@ -112,6 +146,7 @@ Treat the defaults as meant for a developer machine. On a shared host, a build a
   your orchestrator needs it) and `--api-dashboard=false`.
 - Don't publish or expose port 8080. The REST API stays reachable on it, even without the dashboard.
 - Block the other mock ports with the firewall if only local tests use them.
+- Leave `--api-playground` off. It runs code with the rights of the Mokapi process.
 - Set `--api-cors-origins` to the origins you trust, for example `http://localhost:6006`. Without it, a browser
   can call the REST API of a Mokapi on `localhost` from any web page because of the CORS header.
 

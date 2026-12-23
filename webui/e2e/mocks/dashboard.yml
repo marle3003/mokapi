@@ -819,6 +819,113 @@ paths:
                 type: string
         "404":
           description: faker node not found
+  /api/playground/scripts:
+    get:
+      summary: The scripts that run in the playground
+      operationId: getPlaygroundScripts
+      responses:
+        "200":
+          description: the scripts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlaygroundScript'
+        "403":
+          description: the playground is disabled or the origin is not allowed
+          $ref: '#/components/responses/Error'
+    options:
+      summary: preflight
+      responses:
+        204:
+          description: no content
+  /api/playground/scripts/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      summary: Runs a script, replaces a running one of the same name
+      operationId: runPlaygroundScript
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaygroundRunRequest'
+      responses:
+        "200":
+          description: the script, status is error if it failed to load
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaygroundScript'
+        "400":
+          description: invalid name or source
+          $ref: '#/components/responses/Error'
+        "403":
+          description: the playground is disabled or the origin is not allowed
+          $ref: '#/components/responses/Error'
+        "503":
+          description: Mokapi has not started the scripts yet
+          $ref: '#/components/responses/Error'
+    delete:
+      summary: Stops a script
+      operationId: stopPlaygroundScript
+      responses:
+        "204":
+          description: stopped
+        "400":
+          description: invalid name
+          $ref: '#/components/responses/Error'
+        "403":
+          description: the playground is disabled or the origin is not allowed
+          $ref: '#/components/responses/Error'
+    options:
+      summary: preflight
+      responses:
+        204:
+          description: no content
+  /api/playground/scripts/{name}/output:
+    get:
+      summary: The output of a script
+      operationId: getPlaygroundOutput
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: since
+          in: query
+          description: sequence number from which on lines are returned (the next of the last answer)
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: the lines since the sequence number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaygroundOutput'
+        "400":
+          description: since is not a number
+          $ref: '#/components/responses/Error'
+        "403":
+          description: the playground is disabled or the origin is not allowed
+          $ref: '#/components/responses/Error'
+        "404":
+          description: the script is not running
+          $ref: '#/components/responses/Error'
+    options:
+      summary: preflight
+      responses:
+        204:
+          description: no content
   /api/search/query:
     get:
       summary: search mock data
@@ -967,6 +1074,58 @@ components:
                 type: string
               message:
                 type: string
+    PlaygroundRunRequest:
+      type: object
+      required: [source]
+      properties:
+        source:
+          type: string
+    PlaygroundScript:
+      type: object
+      properties:
+        name:
+          type: string
+        source:
+          type: string
+        status:
+          type: string
+          enum: [running, error]
+        error:
+          $ref: '#/components/schemas/PlaygroundScriptError'
+    PlaygroundScriptError:
+      type: object
+      properties:
+        message:
+          type: string
+        line:
+          type: integer
+          description: 0 if the message has no position
+        column:
+          type: integer
+    PlaygroundOutput:
+      type: object
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaygroundLine'
+        next:
+          type: integer
+    PlaygroundLine:
+      type: object
+      properties:
+        seq:
+          type: integer
+        time:
+          type: string
+          format: date-time
+        level:
+          type: string
+        message:
+          type: string
+        eventId:
+          type: string
+          description: id of the event that was handled when the line was written
     SearchResult:
       type: object
       properties:

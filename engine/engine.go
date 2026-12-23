@@ -144,6 +144,7 @@ func (e *Engine) removeScript(name string) {
 
 func (e *Engine) run(host *scriptHost) error {
 	err := host.Run()
+	host.reportLoadResult(err)
 
 	if host.CanClose() {
 		if e.parallel {

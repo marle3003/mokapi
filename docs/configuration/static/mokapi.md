@@ -42,6 +42,7 @@ mokapi [flags] [CONFIG-URL|DIRECTORY|FILE]...
 | --[api-path](#api-path) | Path prefix for the API and dashboard |
 | --[api-base](#api-base) | Base path used when the API is behind a reverse proxy |
 | --[api-dashboard](#api-dashboard) | Enable the web dashboard |
+| --[api-playground](#api-playground) | Enable the script playground in the dashboard |
 | --[api-cors-origins](#api-cors-origins) | Origins that may call the API server from a browser |
 | --[api-search-enabled](#api-search-enabled) | Enable search functionality in the dashboard |
 | --[api-search-index-path](#api-search-index-path) | Set storage location for the dashboard search index |
@@ -279,6 +280,27 @@ MOKAPI_API_DASHBOARD=false
 ```yaml tab=File
 api:
   dashboard: false
+```
+
+## <a id="api-playground" name="api-playground"></a>api-playground
+
+Lets you write and run scripts in the dashboard (Playground). A script runs like a script file, changes your mocks and shows its console output next to the editor. Stopping a script removes its handlers and jobs. Scripts only live in memory and are lost when Mokapi restarts.
+A script from the playground runs with the rights of the Mokapi process: it can read files and call other hosts. It can only import Mokapi modules (mokapi, mokapi/faker, ...), not other files.
+Off by default. Playground requests ignore an api.cors.origins value of "*": they are only accepted without an Origin header, from the origin of the API server itself or from an origin you list explicitly, and only for the Host localhost, a loopback address or a listed origin. Every other request answers 403.
+
+| Flag | Env | Config file | Type | Default |
+|------|------|-------------|:----:|:-------:|
+| --api-playground | MOKAPI_API_PLAYGROUND | api.playground | bool | false |
+
+```bash tab=CLI
+--api-playground
+```
+```bash tab=Env
+MOKAPI_API_PLAYGROUND=true
+```
+```yaml tab=File
+api:
+  playground: true
 ```
 
 ## <a id="api-cors-origins" name="api-cors-origins"></a>api-cors-origins

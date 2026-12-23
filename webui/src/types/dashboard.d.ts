@@ -40,10 +40,11 @@ export interface Dashboard {
 export interface AppInfo {
     version: string
     activeServices: string[]
-    search: Search
+    search: Feature
+    playground: Feature
 }
 
-export interface Search {
+export interface Feature {
     enabled: boolean
 }
 

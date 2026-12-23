@@ -8,6 +8,7 @@ func RegisterApiFlags(cmd *cli.Command) {
 	cmd.Flags().String("api-path", "", apiPath)
 	cmd.Flags().String("api-base", "", apiBase)
 	cmd.Flags().Bool("api-dashboard", true, apiDashboard)
+	cmd.Flags().Bool("api-playground", false, apiPlayground)
 	cmd.Flags().StringSlice("api-cors-origins", []string{"*"}, false, apiCorsOrigins)
 	cmd.Flags().Bool("api-search-enabled", true, apiSearch)
 	cmd.Flags().String("api-search-index-path", "", apiSearchIndexPath)
@@ -72,6 +73,22 @@ When disabled, the API server continues to run, but the dashboard UI is not expo
 				{Title: "CLI", Source: "--api-dashboard true\n--api-dashboard\n--no-api-dashboard"},
 				{Title: "Env", Source: "MOKAPI_API_DASHBOARD=false"},
 				{Title: "File", Source: "api:\n  dashboard: false", Language: "yaml"},
+			},
+		},
+	},
+}
+
+var apiPlayground = cli.FlagDoc{
+	Short: "Enable the script playground in the dashboard",
+	Long: `Lets you write and run scripts in the dashboard (Playground). A script runs like a script file, changes your mocks and shows its console output next to the editor. Stopping a script removes its handlers and jobs. Scripts only live in memory and are lost when Mokapi restarts.
+A script from the playground runs with the rights of the Mokapi process: it can read files and call other hosts. It can only import Mokapi modules (mokapi, mokapi/faker, ...), not other files.
+Off by default. Playground requests ignore an api.cors.origins value of "*": they are only accepted without an Origin header, from the origin of the API server itself or from an origin you list explicitly, and only for the Host localhost, a loopback address or a listed origin. Every other request answers 403.`,
+	Examples: []cli.Example{
+		{
+			Codes: []cli.Code{
+				{Title: "CLI", Source: "--api-playground"},
+				{Title: "Env", Source: "MOKAPI_API_PLAYGROUND=true"},
+				{Title: "File", Source: "api:\n  playground: true", Language: "yaml"},
 			},
 		},
 	},

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/dop251/goja"
 	"github.com/pkg/errors"
@@ -48,6 +49,10 @@ func (m *module) requireModule(modPath string) *goja.Object {
 		loader(m.vm, mod)
 		return mod
 	}
+	if m.isPlaygroundScript() {
+		panic(m.vm.ToValue(fmt.Sprintf("playground scripts can only import Mokapi modules (%v): '%v' is not supported",
+			strings.Join(m.registry.nativeModules(), ", "), original)))
+	}
 	if u, err := url.Parse(modPath); err == nil && len(u.Scheme) > 0 {
 		src, err := m.host.OpenFile(modPath, "")
 		if err == nil {
@@ -73,6 +78,12 @@ func (m *module) requireModule(modPath string) *goja.Object {
 	}
 
 	panic(m.vm.ToValue(fmt.Sprintf("module %v not found in %v", original, cmp)))
+}
+
+// isPlaygroundScript reports whether the running script comes from the dashboard playground. Such a
+// script has no folder, so it can't import files and node modules.
+func (m *module) isPlaygroundScript() bool {
+	return m.currentSource != nil && m.currentSource.Info.Provider == dynamic.PlaygroundProvider
 }
 
 func (m *module) loadFileModule(modPath string) (*goja.Object, error) {

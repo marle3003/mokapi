@@ -79,8 +79,10 @@ type Api struct {
 	Path      string
 	Base      string
 	Dashboard bool
-	Search    Search
-	Cors      Cors
+	// Playground enables running scripts from the dashboard. They run with the rights of the Mokapi process.
+	Playground bool
+	Search     Search
+	Cors       Cors
 }
 
 // Cors restricts which web pages may use the API server from a browser.

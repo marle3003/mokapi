@@ -116,6 +116,7 @@ func createServer(cfg *static.Config) (*server.Server, error) {
 	watcher := server.NewConfigWatcher(cfg)
 	app := runtime.New(cfg, watcher)
 	app.EnableLogHook()
+	watcher.AddProvider(dynamic.PlaygroundProvider, app.Playground)
 
 	scriptEngine := engine.New(watcher, app, cfg, true)
 	app.Engine = scriptEngine

@@ -36,6 +36,7 @@ func Require(vm *goja.Runtime, module *goja.Object) {
 		rt:   vm,
 		host: host,
 	}
+	m.parent = o.Get("file").Export().(*dynamic.Config)
 	obj := module.Get("exports").(*goja.Object)
 	_ = obj.Set("read", m.Read)
 	_ = obj.Set("writeString", m.WriteString)
@@ -43,6 +44,9 @@ func Require(vm *goja.Runtime, module *goja.Object) {
 }
 
 func (m *Module) open(file string, args map[string]interface{}) (any, error) {
+	if err := m.rejectRelativePathOfPlaygroundScript(file); err != nil {
+		return "", err
+	}
 	f, err := m.host.OpenFile(file, "")
 	if err != nil {
 		return "", err
@@ -129,7 +133,28 @@ func (m *Module) AppendString(path, s string) error {
 	return nil
 }
 
+// rejectRelativePathOfPlaygroundScript fails for a relative path, because a script of the dashboard
+// playground has no folder to resolve it against.
+func (m *Module) rejectRelativePathOfPlaygroundScript(path string) error {
+	if m.parent == nil || m.parent.Info.Provider != dynamic.PlaygroundProvider {
+		return nil
+	}
+	if isRelative(path) {
+		return fmt.Errorf("playground scripts have no folder: relative path '%v' is not supported, use an absolute path or a URL", path)
+	}
+	return nil
+}
+
+// isRelative reports whether path is neither an absolute file path nor a URL with a scheme.
+func isRelative(path string) bool {
+	u, err := url.Parse(path)
+	return (err != nil || len(u.Scheme) == 0 || len(u.Opaque) > 0) && !filepath.IsAbs(path)
+}
+
 func (m *Module) resolvePath(path string) (string, error) {
+	if err := m.rejectRelativePathOfPlaygroundScript(path); err != nil {
+		return "", err
+	}
 	u, err := url.Parse(path)
 	if err != nil || len(u.Scheme) == 0 || len(u.Opaque) > 0 {
 		if !filepath.IsAbs(path) {

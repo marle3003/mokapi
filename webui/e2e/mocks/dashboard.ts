@@ -28,7 +28,8 @@ export default async function() {
             res.data = { 
                 version: "0.11.0", 
                 activeServices: ["http", "kafka", "ldap", "mail", "mqtt", "websocket"],
-                search: { enabled: true }
+                search: { enabled: true },
+                playground: { enabled: false }
             }
         })
         .operation('services', (req, res) => {

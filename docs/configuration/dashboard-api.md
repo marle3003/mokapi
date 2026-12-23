@@ -29,13 +29,18 @@ The endpoints:
 | PUT /api/services/http/{api}/override | Set the override of an HTTP operation                     |
 | DELETE /api/services/http/{api}/override | Remove the override of an HTTP operation               |
 
+The dashboard also uses `/api/playground/...` endpoints to run scripts. They are internal, not part of the
+documented API and may change without notice. They answer `403` unless you turn on
+[`--api-playground`](/docs/configuration/static/cli-flags#api-playground), and even then they ignore `*` in
+`api.cors.origins`, see [Local Setup and Defaults](/docs/configuration/local-setup.md#script-playground).
+
 ## Override an operation
 
 `/api/services/http/{api}/override` reads, sets and removes the override of one operation, the
 same one that the dashboard sets, see [Override an operation](/docs/http/dashboard.md#override-an-operation).
 An override changes the status code of the response, delays it, or both, after all scripts ran.
-It changes state, so it is the only place where the API accepts `PUT` and `DELETE`. Every other
-path answers these methods with `405`.
+It changes state, so apart from the internal playground endpoints it is the only place where the API
+accepts `PUT` and `DELETE`. Every other path answers these methods with `405`.
 
 `{api}` is the `info.title` of the OpenAPI specification. The operation is addressed by two query
 parameters:

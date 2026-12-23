@@ -11,6 +11,9 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+// PlaygroundProvider is the Provider of scripts that run from the dashboard playground.
+const PlaygroundProvider = "playground"
+
 type ConfigInfo struct {
 	Provider    string
 	Url         *url.URL

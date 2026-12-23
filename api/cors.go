@@ -3,7 +3,9 @@ package api
 import (
 	"fmt"
 	"mokapi/config/static"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -63,4 +65,39 @@ func (p corsPolicy) allowOrigin(w http.ResponseWriter, origin string) {
 	case origin != "":
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 	}
+}
+
+// allowPlayground decides whether a request may run code in Mokapi. Unlike the rest of the API,
+// the playground ignores "*": the request must come without an Origin header, from the origin of
+// the API server or from a listed origin (allows, which never matches "*"), and it must address
+// the API server as localhost, a loopback address or the host of a listed origin. The Host check
+// stops DNS rebinding, where a foreign page is its own "same origin" on the address of the API server.
+func (p corsPolicy) allowPlayground(r *http.Request) error {
+	if !p.allows(r) {
+		return fmt.Errorf("origin %v is not allowed to use the playground, add it to api.cors.origins", r.Header.Get("Origin"))
+	}
+	if !p.isLocalOrListedHost(r.Host) {
+		return fmt.Errorf("host %v is not allowed to use the playground, add its origin to api.cors.origins", r.Host)
+	}
+	return nil
+}
+
+func (p corsPolicy) isLocalOrListedHost(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = strings.Trim(hostport, "[]")
+	}
+	if host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return true
+	}
+	return slices.ContainsFunc(p.origins, func(o string) bool {
+		u, err := url.Parse(o)
+		return err == nil && strings.EqualFold(u.Hostname(), host)
+	})
 }

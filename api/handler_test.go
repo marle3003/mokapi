@@ -60,7 +60,7 @@ func TestHandler_ServeHTTP(t *testing.T) {
 					h,
 					try.HasStatusCode(200),
 					try.HasHeader("Content-Type", "application/json"),
-					try.HasBody(`{"version":"0.0.0","buildTime":"","search":{"enabled":false}}`))
+					try.HasBody(`{"version":"0.0.0","buildTime":"","search":{"enabled":false},"playground":{"enabled":false}}`))
 			},
 		},
 		{
@@ -108,7 +108,7 @@ func TestHandler_Api_Info(t *testing.T) {
 					h,
 					try.HasStatusCode(200),
 					try.HasHeader("Content-Type", "application/json"),
-					try.HasBody(`{"version":"1.0","buildTime":"2025-01-04T23:20:50.52Z","search":{"enabled":false}}`))
+					try.HasBody(`{"version":"1.0","buildTime":"2025-01-04T23:20:50.52Z","search":{"enabled":false},"playground":{"enabled":false}}`))
 			},
 		},
 		{
@@ -123,7 +123,7 @@ func TestHandler_Api_Info(t *testing.T) {
 					h,
 					try.HasStatusCode(200),
 					try.HasHeader("Content-Type", "application/json"),
-					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["http"],"search":{"enabled":false}}`))
+					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["http"],"search":{"enabled":false},"playground":{"enabled":false}}`))
 			},
 		},
 		{
@@ -138,7 +138,7 @@ func TestHandler_Api_Info(t *testing.T) {
 					h,
 					try.HasStatusCode(200),
 					try.HasHeader("Content-Type", "application/json"),
-					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["kafka"],"search":{"enabled":false}}`))
+					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["kafka"],"search":{"enabled":false},"playground":{"enabled":false}}`))
 			},
 		},
 		{
@@ -153,7 +153,7 @@ func TestHandler_Api_Info(t *testing.T) {
 					h,
 					try.HasStatusCode(200),
 					try.HasHeader("Content-Type", "application/json"),
-					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["mail"],"search":{"enabled":false}}`))
+					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["mail"],"search":{"enabled":false},"playground":{"enabled":false}}`))
 			},
 		},
 		{
@@ -168,7 +168,7 @@ func TestHandler_Api_Info(t *testing.T) {
 					h,
 					try.HasStatusCode(200),
 					try.HasHeader("Content-Type", "application/json"),
-					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["ldap"],"search":{"enabled":false}}`))
+					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["ldap"],"search":{"enabled":false},"playground":{"enabled":false}}`))
 			},
 		},
 		{
@@ -183,7 +183,7 @@ func TestHandler_Api_Info(t *testing.T) {
 					h,
 					try.HasStatusCode(200),
 					try.HasHeader("Content-Type", "application/json"),
-					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["mqtt"],"search":{"enabled":false}}`))
+					try.HasBody(`{"version":"0.0.0","buildTime":"","activeServices":["mqtt"],"search":{"enabled":false},"playground":{"enabled":false}}`))
 			},
 		},
 	}
@@ -212,6 +212,14 @@ func TestHandler_NoDashboard(t *testing.T) {
 		try.HasBody("not found\n"))
 }
 
+func TestHandler_PlaygroundEnabled(t *testing.T) {
+	h := api.New(runtime.New(&static.Config{}, &dynamictest.Reader{}), static.Api{Playground: true})
+
+	try.Handler(t, http.MethodGet, "http://foo.api/api/info", nil, "", h,
+		try.HasStatusCode(200),
+		try.HasBody(`{"version":"0.0.0","buildTime":"","search":{"enabled":false},"playground":{"enabled":true}}`))
+}
+
 func TestHandler_SearchEnabled(t *testing.T) {
 	h := api.New(runtime.New(&static.Config{}, &dynamictest.Reader{}), static.Api{Dashboard: true, Search: static.Search{Enabled: true, InMemory: true}})
 	try.Handler(t,
@@ -222,7 +230,7 @@ func TestHandler_SearchEnabled(t *testing.T) {
 		h,
 		try.HasStatusCode(200),
 		try.HasHeader("Content-Type", "application/json"),
-		try.HasBody(`{"version":"0.0.0","buildTime":"","search":{"enabled":true}}`))
+		try.HasBody(`{"version":"0.0.0","buildTime":"","search":{"enabled":true},"playground":{"enabled":false}}`))
 }
 
 func TestHandler_Health(t *testing.T) {

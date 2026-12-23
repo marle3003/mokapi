@@ -127,5 +127,5 @@ func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, eventId s
 
 func newEventHandler[F any](sh *scriptHost, event string, filter F, f common.EventHandlerFunc, args common.EventArgs) *eventHandler[F] {
 	addDefaultTags(&args, sh, event)
-	return &eventHandler[F]{Filter: filter, Execute: f, Args: args}
+	return &eventHandler[F]{Filter: filter, Execute: sh.captureOutput(f), Args: args}
 }

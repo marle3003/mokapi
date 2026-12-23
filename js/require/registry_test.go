@@ -376,3 +376,34 @@ func mustParse(s string) *url.URL {
 	}
 	return u
 }
+
+// A playground script and a file script can have the same path (playground:/orders.ts and a file
+// in the root folder). The checksum keeps their programs apart.
+func TestRegistry_GetProgramSamePathForPlaygroundAndFile(t *testing.T) {
+	reg, err := require.NewRegistry(nil)
+	r.NoError(t, err)
+
+	newConfig := func(rawUrl, provider, source string, checksum byte) *dynamic.Config {
+		u, err := url.Parse(rawUrl)
+		r.NoError(t, err)
+		return &dynamic.Config{
+			Info: dynamic.ConfigInfo{Provider: provider, Url: u, Checksum: []byte{checksum}},
+			Raw:  []byte(source),
+		}
+	}
+	file := newConfig("file:///orders.ts", "file", "const x: number = 1", 1)
+	playground := newConfig("playground:/orders.ts", dynamic.PlaygroundProvider, "const x: number = 2", 2)
+
+	for range 2 {
+		filePrg, err := reg.GetProgram(file)
+		r.NoError(t, err)
+		playgroundPrg, err := reg.GetProgram(playground)
+		r.NoError(t, err)
+
+		r.NotSame(t, filePrg, playgroundPrg)
+		vm := goja.New()
+		_, err = vm.RunProgram(playgroundPrg)
+		r.NoError(t, err)
+		r.Equal(t, int64(2), vm.Get("x").ToInteger())
+	}
+}

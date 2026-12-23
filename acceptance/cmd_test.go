@@ -42,6 +42,7 @@ func Start(cfg *static.Config) (*Cmd, error) {
 
 	watcher := server.NewConfigWatcher(cfg)
 	app := runtime.New(cfg, watcher)
+	watcher.AddProvider(dynamic.PlaygroundProvider, app.Playground)
 	generator.SetConfig(cfg.DataGen)
 
 	certStore, err := cert.NewStore(cfg)

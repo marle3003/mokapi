@@ -51,6 +51,53 @@ func TestRoot_Api(t *testing.T) {
 			},
 		},
 		{
+			name: "playground off by default",
+			cmd: func(t *testing.T) *cli.Command {
+				cmd := mokapi.NewCmdMokapi()
+				cmd.SetArgs([]string{})
+				return cmd
+			},
+			test: func(t *testing.T, cfg *static.Config, flags *cli.FlagSet) {
+				require.False(t, cfg.Api.Playground)
+			},
+		},
+		{
+			name: "playground cli",
+			cmd: func(t *testing.T) *cli.Command {
+				cmd := mokapi.NewCmdMokapi()
+				cmd.SetArgs([]string{"--api-playground"})
+				return cmd
+			},
+			test: func(t *testing.T, cfg *static.Config, flags *cli.FlagSet) {
+				require.True(t, cfg.Api.Playground)
+			},
+		},
+		{
+			name: "playground env",
+			cmd: func(t *testing.T) *cli.Command {
+				t.Setenv("MOKAPI_API_PLAYGROUND", "true")
+				cmd := mokapi.NewCmdMokapi()
+				cmd.SetArgs([]string{})
+				return cmd
+			},
+			test: func(t *testing.T, cfg *static.Config, flags *cli.FlagSet) {
+				require.True(t, cfg.Api.Playground)
+			},
+		},
+		{
+			name: "playground file",
+			cmd: func(t *testing.T) *cli.Command {
+				f := filepath.Join(t.TempDir(), "mokapi.yaml")
+				require.NoError(t, os.WriteFile(f, []byte("api:\n  playground: true\n"), 0644))
+				cmd := mokapi.NewCmdMokapi()
+				cmd.SetArgs([]string{"--config-file", f})
+				return cmd
+			},
+			test: func(t *testing.T, cfg *static.Config, flags *cli.FlagSet) {
+				require.True(t, cfg.Api.Playground)
+			},
+		},
+		{
 			name: "cors origins default",
 			cmd: func(t *testing.T) *cli.Command {
 				cmd := mokapi.NewCmdMokapi()

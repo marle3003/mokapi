@@ -71,9 +71,10 @@ mokapi --api-dashboard true
 mokapi --api-dashboard false
 mokapi --no-api-dashboard
 mokapi --no-api-dashboard true
+mokapi --api-playground
 ```
 
-Enabling the dashboard is not necessary as this is the default behavior. The last three examples turn the dashboard off.
+Enabling the dashboard is not necessary as this is the default behavior. The three examples with `false` or `--no-` turn the dashboard off. `--api-playground` turns the script playground on, which is off by default.
 
 ### Integer
 

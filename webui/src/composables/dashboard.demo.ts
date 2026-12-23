@@ -16,7 +16,8 @@ export function useDemoDashboard() {
                 data: {
                     version: '0.0.0',
                     activeServices: [],
-                    search: { enabled: false }
+                    search: { enabled: false },
+                    playground: { enabled: false }
                 },
                 isLoading: true,
                 error: '',
@@ -29,7 +30,8 @@ export function useDemoDashboard() {
                 if (!db.data) {
                     return
                 }
-                response.data = db.data.info
+                // recordings made before the playground existed have no such field
+                response.data = { playground: { enabled: false }, ...db.data.info }
             })
             return response
         },

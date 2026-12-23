@@ -16,14 +16,15 @@ import (
 )
 
 type App struct {
-	Version   string
-	BuildTime string
-	Http      *HttpStore
-	Ldap      *LdapStore
-	Kafka     *KafkaStore
-	Mqtt      *MqttStore
-	Websocket *WebsocketStore
-	Mail      *MailStore
+	Version    string
+	BuildTime  string
+	Http       *HttpStore
+	Ldap       *LdapStore
+	Kafka      *KafkaStore
+	Mqtt       *MqttStore
+	Websocket  *WebsocketStore
+	Mail       *MailStore
+	Playground *PlaygroundStore
 
 	Monitor *monitor.Monitor
 	Events  *events.StoreManager
@@ -71,6 +72,7 @@ func New(cfg *static.Config, reader dynamic.Reader) *App {
 		Websocket:   &WebsocketStore{monitor: m, cfg: cfg, index: index, events: em, reader: reader},
 		Ldap:        &LdapStore{cfg: cfg, events: em, index: index},
 		Mail:        &MailStore{cfg: cfg, sm: em, index: index},
+		Playground:  &PlaygroundStore{},
 		cfg:         cfg,
 		searchIndex: index,
 		reader:      reader,

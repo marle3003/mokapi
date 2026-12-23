@@ -1,0 +1,316 @@
+package runtime_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"mokapi/config/dynamic"
+	"mokapi/runtime"
+	"mokapi/safe"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+// startPlayground starts the store like the config watcher does and returns the events it sends.
+func startPlayground(t *testing.T) (*runtime.PlaygroundStore, chan dynamic.ConfigEvent) {
+	t.Helper()
+	store := &runtime.PlaygroundStore{}
+	ch := make(chan dynamic.ConfigEvent, 100)
+	pool := safe.NewPool(context.Background())
+	t.Cleanup(pool.Stop)
+	require.NoError(t, store.Start(ch, pool))
+	return store, ch
+}
+
+func TestPlaygroundStore_Run(t *testing.T) {
+	t.Run("sends create event with url, source and provider", func(t *testing.T) {
+		store, ch := startPlayground(t)
+
+		script, err := store.Run("orders.ts", "export default function() {}")
+		require.NoError(t, err)
+		require.Equal(t, "orders.ts", script.Name)
+		require.Equal(t, runtime.PlaygroundRunning, script.Status)
+
+		evt := <-ch
+		require.Equal(t, dynamic.Create, evt.Event)
+		require.Equal(t, "playground:/orders.ts", evt.Name)
+		require.Equal(t, "playground:/orders.ts", evt.Config.Info.Url.String())
+		require.Equal(t, dynamic.PlaygroundProvider, evt.Config.Info.Provider)
+		require.Equal(t, "export default function() {}", string(evt.Config.Raw))
+		require.NotEmpty(t, evt.Config.Info.Checksum)
+	})
+
+	t.Run("run again with unchanged source sends update with new checksum", func(t *testing.T) {
+		store, ch := startPlayground(t)
+
+		_, err := store.Run("orders.js", "same")
+		require.NoError(t, err)
+		_, err = store.Run("orders.js", "same")
+		require.NoError(t, err)
+
+		first, second := <-ch, <-ch
+		require.Equal(t, dynamic.Create, first.Event)
+		require.Equal(t, dynamic.Update, second.Event)
+		require.NotEqual(t, first.Config.Info.Checksum, second.Config.Info.Checksum)
+	})
+
+	t.Run("script is listed with its source", func(t *testing.T) {
+		store, _ := startPlayground(t)
+		_, err := store.Run("b.js", "b")
+		require.NoError(t, err)
+		_, err = store.Run("a.ts", "a")
+		require.NoError(t, err)
+
+		list := store.List()
+		require.Len(t, list, 2)
+		require.Equal(t, "a.ts", list[0].Name)
+		require.Equal(t, "a", list[0].Source)
+		require.Equal(t, "b.js", list[1].Name)
+	})
+
+	t.Run("invalid input", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		tooLarge := strings.Repeat("a", runtime.PlaygroundMaxSourceSize+1)
+
+		for _, tc := range []struct{ name, source string }{
+			{"", "x"},
+			{"orders", "x"},
+			{"orders.txt", "x"},
+			{".js", "x"},
+			{"a/b.js", "x"},
+			{"..\\b.js", "x"},
+			{"my script.js", "x"},
+			{"orders.js", tooLarge},
+		} {
+			_, err := store.Run(tc.name, tc.source)
+			require.ErrorIs(t, err, runtime.ErrPlaygroundInvalidInput, tc.name)
+		}
+		require.Empty(t, ch, "nothing is sent")
+		require.Empty(t, store.List())
+	})
+
+	t.Run("source of exactly the maximum size is accepted", func(t *testing.T) {
+		store, _ := startPlayground(t)
+		_, err := store.Run("orders.js", strings.Repeat("a", runtime.PlaygroundMaxSourceSize))
+		require.NoError(t, err)
+	})
+
+	t.Run("before start is rejected", func(t *testing.T) {
+		store := &runtime.PlaygroundStore{}
+		_, err := store.Run("orders.js", "x")
+		require.ErrorIs(t, err, runtime.ErrPlaygroundNotStarted)
+	})
+
+	t.Run("after shutdown is rejected instead of blocking", func(t *testing.T) {
+		store := &runtime.PlaygroundStore{}
+		pool := safe.NewPool(context.Background())
+		require.NoError(t, store.Start(make(chan dynamic.ConfigEvent), pool))
+		pool.Stop()
+
+		_, err := store.Run("orders.js", "x")
+		require.ErrorIs(t, err, runtime.ErrPlaygroundNotStarted)
+	})
+}
+
+func TestPlaygroundStore_Stop(t *testing.T) {
+	t.Run("sends delete by name and removes script with output", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		_, err := store.Run("orders.js", "x")
+		require.NoError(t, err)
+		<-ch
+		store.Log("orders.js", "log", "hello", "")
+
+		require.NoError(t, store.Stop("orders.js"))
+
+		evt := <-ch
+		require.Equal(t, dynamic.Delete, evt.Event)
+		require.Equal(t, "playground:/orders.js", evt.Name)
+		require.Empty(t, store.List())
+		_, _, ok := store.Output("orders.js", 0)
+		require.False(t, ok)
+	})
+
+	t.Run("unknown script is not an error and sends nothing", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		require.NoError(t, store.Stop("orders.js"))
+		require.Empty(t, ch)
+	})
+
+	t.Run("invalid name", func(t *testing.T) {
+		store, _ := startPlayground(t)
+		require.ErrorIs(t, store.Stop("a/b.js"), runtime.ErrPlaygroundInvalidInput)
+	})
+
+	t.Run("run after stop is a create event again", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		_, _ = store.Run("orders.js", "x")
+		_ = store.Stop("orders.js")
+		_, _ = store.Run("orders.js", "x")
+
+		<-ch
+		<-ch
+		require.Equal(t, dynamic.Create, (<-ch).Event)
+	})
+}
+
+func TestPlaygroundStore_Status(t *testing.T) {
+	store, _ := startPlayground(t)
+	_, err := store.Run("orders.ts", "x")
+	require.NoError(t, err)
+
+	t.Run("load error with line and column", func(t *testing.T) {
+		store.LoadFailed("orders.ts", errors.New("script error: unexpected \"}\": /orders.ts:3:7"))
+
+		script := store.List()[0]
+		require.Equal(t, runtime.PlaygroundError, script.Status)
+		require.NotNil(t, script.Error)
+		require.Equal(t, `script error: unexpected "}": /orders.ts:3:7`, script.Error.Message)
+		require.Equal(t, 3, script.Error.Line)
+		require.Equal(t, 7, script.Error.Column)
+
+		lines, _, _ := store.Output("orders.ts", 0)
+		require.Len(t, lines, 1)
+		require.Equal(t, "error", lines[0].Level)
+		require.Equal(t, script.Error.Message, lines[0].Message)
+	})
+
+	t.Run("runtime error of goja", func(t *testing.T) {
+		store.LoadFailed("orders.ts", errors.New("Error: boom at /orders.ts:8:7(3)"))
+		script := store.List()[0]
+		require.Equal(t, 8, script.Error.Line)
+		require.Equal(t, 7, script.Error.Column)
+	})
+
+	t.Run("error without position", func(t *testing.T) {
+		store.LoadFailed("orders.ts", errors.New("no default export"))
+		script := store.List()[0]
+		require.Equal(t, runtime.PlaygroundError, script.Status)
+		require.Zero(t, script.Error.Line)
+		require.Zero(t, script.Error.Column)
+	})
+
+	t.Run("run again clears the error", func(t *testing.T) {
+		_, err := store.Run("orders.ts", "y")
+		require.NoError(t, err)
+		script := store.List()[0]
+		require.Equal(t, runtime.PlaygroundRunning, script.Status)
+		require.Nil(t, script.Error)
+		require.Equal(t, "y", script.Source)
+	})
+
+	t.Run("loaded", func(t *testing.T) {
+		store.Loaded("orders.ts")
+		require.Equal(t, runtime.PlaygroundRunning, store.List()[0].Status)
+		lines, _, _ := store.Output("orders.ts", 0)
+		require.Equal(t, "orders.ts loaded", lines[len(lines)-1].Message)
+	})
+
+	t.Run("reports of unknown scripts are ignored", func(t *testing.T) {
+		store.Loaded("unknown.js")
+		store.LoadFailed("unknown.js", errors.New("x"))
+		store.Log("unknown.js", "log", "x", "")
+		require.Len(t, store.List(), 1)
+	})
+}
+
+func TestPlaygroundStore_Output(t *testing.T) {
+	t.Run("lines have increasing seq, level, message and event id", func(t *testing.T) {
+		store, _ := startPlayground(t)
+		_, _ = store.Run("orders.js", "x")
+
+		store.Log("orders.js", "log", "first", "")
+		store.Log("orders.js", "warn", "second", "event-1")
+
+		lines, next, ok := store.Output("orders.js", 0)
+		require.True(t, ok)
+		require.Len(t, lines, 2)
+		require.Equal(t, 1, lines[0].Seq)
+		require.Equal(t, "first", lines[0].Message)
+		require.Empty(t, lines[0].EventId)
+		require.Equal(t, 2, lines[1].Seq)
+		require.Equal(t, "warn", lines[1].Level)
+		require.Equal(t, "event-1", lines[1].EventId)
+		require.False(t, lines[1].Time.IsZero())
+		require.Equal(t, 2, next)
+	})
+
+	t.Run("since returns only newer lines", func(t *testing.T) {
+		store, _ := startPlayground(t)
+		_, _ = store.Run("orders.js", "x")
+		store.Log("orders.js", "log", "1", "")
+		store.Log("orders.js", "log", "2", "")
+		store.Log("orders.js", "log", "3", "")
+
+		lines, next, _ := store.Output("orders.js", 1)
+		require.Len(t, lines, 2)
+		require.Equal(t, "2", lines[0].Message)
+		require.Equal(t, 3, next)
+
+		lines, next, _ = store.Output("orders.js", next)
+		require.Empty(t, lines)
+		require.Equal(t, 3, next, "next stays when nothing is new")
+	})
+
+	t.Run("buffer keeps the newest 500 lines", func(t *testing.T) {
+		store, _ := startPlayground(t)
+		_, _ = store.Run("orders.js", "x")
+		for i := 1; i <= runtime.PlaygroundMaxOutputLines+10; i++ {
+			store.Log("orders.js", "log", fmt.Sprint(i), "")
+		}
+
+		lines, next, _ := store.Output("orders.js", 0)
+		require.Len(t, lines, runtime.PlaygroundMaxOutputLines)
+		require.Equal(t, "11", lines[0].Message)
+		require.Equal(t, 11, lines[0].Seq)
+		require.Equal(t, runtime.PlaygroundMaxOutputLines+10, next)
+	})
+
+	t.Run("run again keeps the output", func(t *testing.T) {
+		store, _ := startPlayground(t)
+		_, _ = store.Run("orders.js", "x")
+		store.Log("orders.js", "log", "before", "")
+		_, _ = store.Run("orders.js", "y")
+
+		lines, _, _ := store.Output("orders.js", 0)
+		require.Len(t, lines, 1)
+	})
+}
+
+func TestPlaygroundStore_Read(t *testing.T) {
+	store := &runtime.PlaygroundStore{}
+	u, _ := url.Parse("playground:/orders.js")
+	_, err := store.Read(u)
+	require.Error(t, err, "playground scripts can't import each other")
+}
+
+func TestPlaygroundStore_Concurrent(t *testing.T) {
+	store, ch := startPlayground(t)
+	go func() {
+		for range ch {
+		}
+	}()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			for j := 0; j < 50; j++ {
+				name := fmt.Sprintf("s%d.js", i%3)
+				_, _ = store.Run(name, "x")
+				store.Log(name, "log", "m", "")
+				store.Loaded(name)
+				store.Output(name, 0)
+				store.List()
+				if j%10 == 0 {
+					_ = store.Stop(name)
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
+}

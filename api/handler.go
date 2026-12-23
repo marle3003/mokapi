@@ -43,13 +43,14 @@ type handler struct {
 }
 
 type info struct {
-	Version        string     `json:"version"`
-	BuildTime      string     `json:"buildTime"`
-	ActiveServices []string   `json:"activeServices,omitempty"`
-	Search         searchInfo `json:"search"`
+	Version        string      `json:"version"`
+	BuildTime      string      `json:"buildTime"`
+	ActiveServices []string    `json:"activeServices,omitempty"`
+	Search         featureInfo `json:"search"`
+	Playground     featureInfo `json:"playground"`
 }
 
-type searchInfo struct {
+type featureInfo struct {
 	Enabled bool `json:"enabled"`
 }
 
@@ -118,6 +119,7 @@ func New(app *runtime.App, config static.Api) Handler {
 	h.setupWebsocket()
 	h.setupFaker()
 	h.setupEvents()
+	h.setupPlayground()
 
 	return h
 }
@@ -197,6 +199,8 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 		h.getJobs(w, r)
 	case strings.HasPrefix(p, "/api/search"):
 		h.getSearchResults(w, r)
+	case strings.HasPrefix(p, "/api/playground"):
+		h.servePlayground(w, r)
 	case strings.HasPrefix(p, h.healthPath) && h.healthHandler != nil:
 		h.healthHandler.ServeHTTP(w, r)
 	case strings.HasPrefix(p, h.mcpPath) && h.mcpHandler != nil:
@@ -238,14 +242,15 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 }
 
 // isMethodAllowed reports whether the API serves the method of r. Only the routes of the HTTP
-// services change state with PUT and DELETE (overrides of operations), all other routes read
-// with GET or run an action with POST.
+// services (overrides of operations) and of the playground (run and stop a script) change state
+// with PUT and DELETE, all other routes read with GET or run an action with POST.
 func (h *handler) isMethodAllowed(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodGet, http.MethodPost:
 		return true
 	case http.MethodPut, http.MethodDelete:
-		return strings.HasPrefix(strings.TrimPrefix(r.URL.Path, h.path), "/api/services/http/")
+		p := strings.TrimPrefix(r.URL.Path, h.path)
+		return strings.HasPrefix(p, "/api/services/http/") || strings.HasPrefix(p, "/api/playground/")
 	default:
 		return false
 	}
@@ -296,6 +301,10 @@ func (h *handler) getServices(w http.ResponseWriter, r *http.Request) {
 
 func writeError(w http.ResponseWriter, err error, status int) {
 	log.Error(err)
+	respondError(w, err, status)
+}
+
+func respondError(w http.ResponseWriter, err error, status int) {
 	data, err := json.Marshal(apiError{Message: err.Error()})
 	if err != nil {
 		http.Error(w, err.Error(), status)
@@ -312,7 +321,7 @@ func writeError(w http.ResponseWriter, err error, status int) {
 func (h *handler) getInfo(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	i := info{Version: h.app.Version, BuildTime: h.app.BuildTime, Search: searchInfo{Enabled: h.config.Search.Enabled}}
+	i := info{Version: h.app.Version, BuildTime: h.app.BuildTime, Search: featureInfo{Enabled: h.config.Search.Enabled}, Playground: featureInfo{Enabled: h.config.Playground}}
 	if h.app.Http.Len() > 0 {
 		i.ActiveServices = append(i.ActiveServices, "http")
 	}

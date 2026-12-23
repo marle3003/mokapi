@@ -80,6 +80,7 @@ api:
     path: ""
     base: ""
     dashboard: true
+    playground: false
     search:
         enabled: true
         indexPath: ""

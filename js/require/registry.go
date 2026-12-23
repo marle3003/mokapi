@@ -7,6 +7,7 @@ import (
 	"mokapi/js/compiler"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sync"
 	"text/template"
 
@@ -71,6 +72,19 @@ func (r *Registry) RegisterNativeModule(name string, loader ModuleLoader) {
 	defer r.m.Unlock()
 
 	r.native[name] = loader
+}
+
+// nativeModules returns the names of the modules that Mokapi provides, sorted.
+func (r *Registry) nativeModules() []string {
+	r.m.Lock()
+	defer r.m.Unlock()
+
+	names := make([]string, 0, len(r.native))
+	for name := range r.native {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 func (r *Registry) getModuleProgram(modPath string, file *dynamic.Config) (*goja.Program, error) {

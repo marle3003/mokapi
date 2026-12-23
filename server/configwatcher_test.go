@@ -8,6 +8,7 @@ import (
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
 	"mokapi/providers/openapi"
+	"mokapi/runtime"
 	"mokapi/safe"
 	"mokapi/server"
 	"mokapi/try"
@@ -1020,4 +1021,59 @@ func (s *slowUnmarshal) UnmarshalYAML(node *yaml.Node) error {
 	}
 	*s = slowUnmarshal(tmp)
 	return nil
+}
+
+// A script of the playground is a config like a file: a run reaches the listeners with the source
+// as data, and a stop removes the config by its name.
+func TestConfigWatcher_PlaygroundProvider(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	w := server.NewConfigWatcher(&static.Config{})
+	w.AddProvider(dynamic.PlaygroundProvider, app.Playground)
+
+	var mu sync.Mutex
+	var received []dynamic.ConfigEvent
+	w.AddListener(func(e dynamic.ConfigEvent) {
+		mu.Lock()
+		defer mu.Unlock()
+		received = append(received, e)
+	})
+	last := func() (dynamic.ConfigEvent, int) {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(received) == 0 {
+			return dynamic.ConfigEvent{}, 0
+		}
+		return received[len(received)-1], len(received)
+	}
+
+	pool := safe.NewPool(context.Background())
+	defer pool.Stop()
+	require.NoError(t, w.Start(pool))
+
+	_, err := app.Playground.Run("orders.ts", "export default function() {}")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { _, n := last(); return n == 1 }, 2*time.Second, 5*time.Millisecond)
+	evt, _ := last()
+	require.Equal(t, "playground:/orders.ts", evt.Config.Info.Url.String())
+	require.Equal(t, "export default function() {}", evt.Config.Data())
+
+	// the same source again is a reload, because the run counter changes the checksum
+	_, err = app.Playground.Run("orders.ts", "export default function() {}")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { _, n := last(); return n == 2 }, 2*time.Second, 5*time.Millisecond)
+
+	require.NoError(t, app.Playground.Stop("orders.ts"))
+	require.Eventually(t, func() bool { e, _ := last(); return e.Event == dynamic.Delete }, 2*time.Second, 5*time.Millisecond)
+	evt, _ = last()
+	require.Equal(t, "playground:/orders.ts", evt.Config.Info.Url.String())
+
+	// the watcher forgot the config: the same run is a new config again
+	_, err = app.Playground.Run("orders.ts", "export default function() {}")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { e, _ := last(); return e.Event == dynamic.Create }, 2*time.Second, 5*time.Millisecond)
+
+	// scripts can't import each other
+	_, err = w.Read(mustParse("playground:/other.ts"), nil)
+	require.Error(t, err)
 }
