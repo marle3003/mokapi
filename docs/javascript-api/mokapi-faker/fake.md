@@ -11,6 +11,9 @@ to build responses for your mocked APIs, so fake is useful whenever a script nee
 when you call it, so an invalid schema throws an error at the call and changing the schema object afterwards doesn't
 affect the result. An error while generating, such as a `minimum` greater than `maximum`, rejects the promise.
 
+fake doesn't resolve `$ref`. A schema copied from the dashboard keeps the `$ref` next to the resolved fields, and
+those fields define the value. A schema with only a `$ref` generates an arbitrary value.
+
 | Parameter       | Type   | Description                                                                                                                                                 |
 |-----------------|--------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | schema          | object | [OpenAPI Schema](https://swagger.io/docs/specification/data-models/) or [JSON Schema](https://json-schema.org) object that describes the value to generate. |

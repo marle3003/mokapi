@@ -23,8 +23,8 @@ function goldenOf(id: string): string {
     return golden[`../../../acceptance/playground-templates/${id}.ts`]
 }
 
-const pet = { type: 'object', required: ['id', 'name'], properties: { id: { type: 'integer', format: 'int64' }, name: { type: 'string' } } }
-const error = { type: 'object', required: ['message'], properties: { message: { type: 'string' } } }
+const pet = { $ref: '#/components/schemas/Pet', type: 'object', required: ['id', 'name'], properties: { id: { type: 'integer', format: 'int64' }, name: { type: 'string' } } }
+const error = { $ref: '#/components/schemas/Error', type: 'object', required: ['message'], properties: { message: { type: 'string' } } }
 
 function response(statusCode: string, schema: object, example?: unknown) {
     return { statusCode, description: '', headers: [], contents: [{ type: 'application/json', schema, example }] }

@@ -29,6 +29,9 @@ fake({ oneOf: [{ type: "string" }, { type: "number" }] });
 fake({ allOf: [{ type: "object" }, { type: "object" }] });
 fake({ shuffleItems: true });
 fake({ uniqueItems: true });
+// the dashboard writes the $ref of an OpenAPI schema next to the resolved fields
+fake({ $ref: "#/components/schemas/Pet", type: "object", properties: { id: { type: "integer" } } });
+fake({ $ref: "#/components/schemas/Pet", type: "array", items: { $ref: "#/components/schemas/Pet", type: "object" } });
 
 // @ts-expect-error
 fakeAsync();

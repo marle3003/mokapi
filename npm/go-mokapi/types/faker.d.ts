@@ -200,6 +200,12 @@ export interface Context {
  */
 export interface JSONSchema {
     /**
+     * Reference to the schema this one was resolved from, e.g. `#/components/schemas/Pet`.
+     * fake() doesn't resolve it: the other fields of the schema define the value.
+     */
+    $ref?: string;
+
+    /**
      * Specifies the data type for a schema.
      */
     type?: SchemaType | SchemaType[];
@@ -361,6 +367,12 @@ export interface JSONSchema {
 export type SchemaType = "object" | "array" | "number" | "integer" | "string" | "boolean" | "null";
 
 export interface Schema {
+    /**
+     * Reference to the schema this one was resolved from, e.g. `#/components/schemas/Pet`.
+     * fake() doesn't resolve it: the other fields of the schema define the value.
+     */
+    $ref?: string;
+
     /** Type of fake value */
     type?: SchemaType | SchemaType[];
 

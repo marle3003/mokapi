@@ -6,6 +6,7 @@ export default function() {
     app.api('Petstore').http()
         .operation('getPetById', (request: HttpRequest, response: HttpResponse) => {
             response.data = fake({
+                $ref: '#/components/schemas/Pet',
                 type: 'object',
                 required: ['id', 'name'],
                 properties: {
