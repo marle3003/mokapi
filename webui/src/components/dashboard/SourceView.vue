@@ -361,12 +361,12 @@ watch(
   background-color: transparent;
   color: #C9D1DE;
 }
-.marker, .source-view .ace_marker-layer .ace_selection {
+.source-view .marker, .source-view .ace_marker-layer .ace_selection {
   position:absolute;
   background-color: rgba(56, 139, 253, 0.15);
   z-index:20
 }
-[data-theme="light"] .marker, .source-view .ace_marker-layer .ace_selection {
+[data-theme="light"] .source-view .marker, .source-view .ace_marker-layer .ace_selection {
   background-color: rgba(9, 105, 218, 0.12);
 }
 .ace_gutter-cell {

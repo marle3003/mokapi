@@ -371,3 +371,87 @@ test.describe('Playground badge', () => {
         await expect(url.getByText('playground', { exact: true })).toBeVisible()
     })
 })
+
+// The hover of the code editor (error message of a marker) must be readable in both themes: the text
+// needs WCAG AA contrast (4.5) against what is actually behind it, and the parts of the hover must not
+// lie on top of each other. Colors are composed over the layers behind the text.
+test.describe('Playground editor tooltip', () => {
+    type Part = { text: string; color: string; background: string; ratio: number; box: { x: number; y: number; width: number; height: number } }
+
+    async function measureHover(page: Page): Promise<Part[]> {
+        return page.evaluate(() => {
+            type Rgba = [number, number, number, number]
+            const parse = (value: string): Rgba => {
+                const [r, g, b, a = 1] = (value.match(/[\d.]+/g) ?? []).map(Number)
+                return [r, g, b, a]
+            }
+            const over = (top: Rgba, below: Rgba): Rgba => {
+                const a = top[3] + below[3] * (1 - top[3])
+                const mix = (i: number) => (top[i] * top[3] + below[i] * below[3] * (1 - top[3])) / a
+                return [mix(0), mix(1), mix(2), a]
+            }
+            const backgroundOf = (element: Element): Rgba => {
+                const layers: Rgba[] = []
+                for (let e: Element | null = element; e; e = e.parentElement) layers.push(parse(getComputedStyle(e).backgroundColor))
+                return layers.reduceRight((below, layer) => over(layer, below), [255, 255, 255, 1] as Rgba)
+            }
+            const luminance = ([r, g, b]: Rgba) => {
+                const channel = (c: number) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+                return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+            }
+            const hover = document.querySelector('.monaco-hover:not(.hidden)')!
+            const withText = [...hover.querySelectorAll('*')].filter(e => [...e.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== ''))
+            return withText.map(e => {
+                const color = over(parse(getComputedStyle(e).color), backgroundOf(e))
+                const background = backgroundOf(e)
+                const [light, dark] = [luminance(color), luminance(background)].sort((a, b) => b - a)
+                const { x, y, width, height } = e.getBoundingClientRect()
+                return {
+                    text: e.textContent!.trim().slice(0, 40),
+                    color: getComputedStyle(e).color,
+                    background: `rgb(${background.slice(0, 3).map(Math.round).join(', ')})`,
+                    ratio: Math.round(((light + 0.05) / (dark + 0.05)) * 100) / 100,
+                    box: { x, y, width, height }
+                }
+            })
+        })
+    }
+
+    const overlaps = (a: Part['box'], b: Part['box']) =>
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+    for (const theme of ['light', 'dark'] as const) {
+        test.describe(`${theme} theme`, () => {
+            test.beforeEach(async ({ page }) => {
+                await page.addInitScript(t => localStorage.setItem('theme', t), theme)
+                await page.route('**/api/playground/scripts', route => route.fulfill({
+                    json: [{
+                        name: 'broken.js',
+                        source: "const a = 1\nconst = 2\n",
+                        status: 'error',
+                        error: { message: 'SyntaxError: Unexpected token =', line: 2, column: 7 }
+                    }]
+                }))
+                await enablePlayground(page)
+            })
+
+            test('the hover of an error marker is readable', async ({ page }) => {
+                const playground = usePlayground(page)
+                await playground.open()
+                // the squiggle lies in a layer below the text, so force skips the check that it receives
+                // the pointer; the mouse still moves to the middle of the marked character
+                const marker = playground.editor.locator('.squiggly-error')
+                await expect(marker).toBeVisible()
+                await marker.hover({ force: true })
+                const hover = page.locator('.monaco-hover:not(.hidden)')
+                await expect(hover).toContainText('SyntaxError: Unexpected token =')
+
+                const parts = await measureHover(page)
+                const report = JSON.stringify(parts, null, 1)
+                expect(parts.filter(p => p.ratio < 4.5), `contrast below 4.5\n${report}`).toEqual([])
+                const stacked = parts.filter((p, i) => parts.some((q, j) => i < j && overlaps(p.box, q.box)))
+                expect(stacked, `parts on top of each other\n${report}`).toEqual([])
+            })
+        })
+    }
+})
