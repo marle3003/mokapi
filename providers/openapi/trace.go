@@ -28,6 +28,7 @@ const (
 	TraceContentType TraceStepKind = "contentType"
 	TraceData        TraceStepKind = "data"
 	TraceHandler     TraceStepKind = "handler"
+	TraceOverride    TraceStepKind = "override"
 	TraceResponse    TraceStepKind = "response"
 )
 
@@ -71,10 +72,24 @@ type TraceStep struct {
 	StoppedPropagation bool          `json:"stoppedPropagation,omitempty"`
 	// Action is the index into the actions of the event, nil for a handler without action
 	Action *int `json:"action,omitempty"`
-	// Before is the JSON of the response before the first handler ran, in the shape of the response
-	// in the parameters of an action, with body and data cut like there. Only the first handler
-	// step has it, the response before a later handler is the one after the previous handler.
+	// Before is the JSON of the response before the first handler ran (override: before the
+	// override), in the shape of the response in the parameters of an action, with body and data
+	// cut like there. Only the first handler step has it, the response before a later handler is the
+	// one after the previous handler. An override step has it only if it has changes.
 	Before string `json:"before,omitempty"`
+
+	// override: StatusCode is the status of the override, 0 for a delay only, and Changes list what
+	// it changed of the response of the handlers (or the response Mokapi built, if no handler ran)
+	// Delay is in milliseconds
+	Delay int64 `json:"delay,omitempty"`
+	// Skipped is why the override was not applied, as in HttpOverrideLog
+	Skipped string `json:"skipped,omitempty"`
+	// After is the JSON of the response after the override, like Before. Only a step with changes
+	// has it.
+	After string `json:"after,omitempty"`
+	// Elapsed is how long the request waited in milliseconds if it ended during the delay. It is a
+	// pointer so that 0 is not lost.
+	Elapsed *int64 `json:"elapsed,omitempty"`
 
 	// response: Response is the key of the specification (404, 4XX or default)
 	Response          string `json:"response,omitempty"`
@@ -150,6 +165,23 @@ func (t *handlerTracer) AfterHandler(call common.HandlerCall) {
 		t.actions++
 	}
 	t.log.addTrace(step)
+}
+
+// beginOverride makes the response Mokapi built the baseline of the override step if no handler ran.
+func (t *handlerTracer) beginOverride() {
+	if !t.started {
+		t.changes.begin()
+	}
+}
+
+// recordOverrideChanges adds to the step what the override changed since the previous call, with
+// the snapshots of the response before and after. A step without changes has no snapshots.
+func (t *handlerTracer) recordOverrideChanges(step *TraceStep) {
+	before := t.changes.state
+	step.Changes, step.MoreChanges = t.changes.changes()
+	if len(step.Changes) > 0 || step.MoreChanges > 0 {
+		step.Before, step.After = string(before), string(t.changes.state)
+	}
 }
 
 // responseTracker lists what event handlers change in a response. Each call of changes compares

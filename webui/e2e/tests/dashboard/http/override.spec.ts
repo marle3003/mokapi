@@ -221,4 +221,44 @@ test.describe('Override of an HTTP operation', () => {
             await expect(log.panel.element.getByTestId('override')).toHaveText('not applied: a handler started a stream')
         })
     })
+    test.describe('trace', () => {
+        const overriddenId = '0e000020-0000-4000-8000-000000000002'
+        const skippedId = '0e000010-0000-4000-8000-000000000001'
+
+        test('the Trace tab shows the Override between Handler and Response with its changes', async ({ page }) => {
+            await page.goto(operationUrl)
+            const log = new HttpRequestLogModel(page)
+
+            await log.cell(log.rows.nth(0), 'Time').click()
+            await log.panel.tab('Trace').click()
+
+            const steps = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li')
+            await expect(steps).toHaveCount(8)
+            await expect(steps.nth(5)).toContainText('Handler')
+            await expect(steps.nth(6)).toContainText('Override')
+            await expect(steps.nth(6)).toContainText('503 after 2000 ms')
+            await expect(steps.nth(6)).toContainText('statusCode 404 → 503')
+            await expect(steps.nth(6)).toContainText('data: 1 change')
+            await expect(steps.nth(6).getByLabel('Response changes')).toHaveCount(0)
+            await expect(steps.nth(7)).toContainText('Response')
+        })
+
+        test('the full view shows the response before and after the override as a diff', async ({ page }) => {
+            await page.goto(`/dashboard/http/requests/${overriddenId}`)
+
+            const override = page.getByRole('region', { name: 'Trace' }).locator('li[data-kind="override"]')
+            const diff = override.getByLabel('Response changes')
+            await expect(diff).toContainText('"statusCode": 404')
+            await expect(diff).toContainText('"statusCode": 503')
+            await expect(override.getByRole('button')).toHaveCount(0)
+        })
+
+        test('a request where a handler started a stream says the override was not applied', async ({ page }) => {
+            await page.goto(`/dashboard/http/requests/${skippedId}`)
+
+            const override = page.getByRole('region', { name: 'Trace' }).locator('li[data-kind="override"]')
+            await expect(override).toContainText('not applied: a handler started a stream')
+            await expect(override.getByLabel('Response changes')).toHaveCount(0)
+        })
+    })
 })

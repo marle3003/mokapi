@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bodyChangesText, changeText, handlerAction, handlerDiffs, handlerName, listedChanges, moreChangesText, traceRowNumber, traceRows, traceStepError, traceStepParts, traceStepTitle, unchangedHandlersText, unlistedChanges } from './http-trace'
+import type { DiffRow } from './line-diff'
+import { bodyChangesText, changeText, handlerAction, handlerName, listedChanges, moreChangesText, responseDiffs, traceRowNumber, traceRows, traceStepError, traceStepParts, traceStepTitle, unchangedHandlersText, unlistedChanges } from './http-trace'
 
 describe('traceStepTitle', () => {
   it.each([
@@ -9,6 +10,7 @@ describe('traceStepTitle', () => {
     ['contentType', 'Content type'],
     ['data', 'Data'],
     ['handler', 'Handler'],
+    ['override', 'Override'],
     ['response', 'Response'],
   ] as const)('names %s', (kind, title) => {
     expect(traceStepTitle({ kind } as HttpTraceStep)).toBe(title)
@@ -119,6 +121,39 @@ describe('traceStepParts', () => {
     })
   })
 
+  describe('override', () => {
+    const changes: HttpTraceChange[] = [{ path: 'statusCode', kind: 'changed', old: '200', new: '503' }]
+
+    it('names status and delay', () => {
+      expect(parts({ kind: 'override', statusCode: 503, delay: 2000, changes })).toEqual(['503 after 2000 ms'])
+      expect(parts({ kind: 'override', statusCode: 503, changes })).toEqual(['503'])
+    })
+
+    it('says "no changes" for a delay that changed nothing', () => {
+      expect(parts({ kind: 'override', delay: 2000 })).toEqual(['after 2000 ms', 'no changes'])
+    })
+
+    it('does not say "no changes" when only more changes exist', () => {
+      expect(parts({ kind: 'override', statusCode: 503, moreChanges: 4 })).toEqual(['503'])
+    })
+
+    it('says the override was not applied after a stream, which is not "no changes"', () => {
+      expect(parts({ kind: 'override', statusCode: 503, delay: 2000, skipped: 'stream' })).toEqual(['not applied: a handler started a stream'])
+    })
+
+    it('says when the request ended during the delay', () => {
+      expect(parts({ kind: 'override', statusCode: 503, delay: 2000, elapsed: 800, changes })).toEqual(['503', 'request ended after 800 of 2000 ms'])
+      expect(parts({ kind: 'override', delay: 2000, elapsed: 0 })).toEqual(['request ended after 0 of 2000 ms', 'no changes'])
+    })
+
+    it('names a failed override without "no changes", the failure is shown by traceStepError', () => {
+      const step: HttpTraceOverrideStep = { kind: 'override', statusCode: 599, error: 'status code 599 is not defined' }
+
+      expect(parts(step)).toEqual(['599'])
+      expect(traceStepError(step)).toBe('status code 599 is not defined')
+    })
+  })
+
   describe('response', () => {
     it('names the spec response and the sources of content type and body', () => {
       expect(parts({ kind: 'response', response: '404', contentTypeSource: 'header', bodySource: 'data' }))
@@ -175,6 +210,14 @@ describe('changes of a handler in a narrow view', () => {
     expect(listedChanges(step).map(c => c.path)).toEqual(['statusCode', 'headers.X-Id'])
   })
 
+  it('summarizes the changes of an override step like those of a handler', () => {
+    const step: HttpTraceOverrideStep = { kind: 'override', statusCode: 503, changes: [change('statusCode'), change('headers.X-Id', 'added'), change('data.id')], moreChanges: 2 }
+
+    expect(listedChanges(step).map(c => c.path)).toEqual(['statusCode', 'headers.X-Id'])
+    expect(bodyChangesText(step)).toBe('data: 3 changes')
+    expect(unlistedChanges(step)).toBe(0)
+  })
+
   it('does not take a header named like data for a data change', () => {
     const step = handler([change('headers.data'), change('headers.dataset')])
 
@@ -212,17 +255,17 @@ describe('changes of a handler in a narrow view', () => {
   })
 })
 
-describe('handlerDiffs', () => {
+describe('responseDiffs', () => {
   const response = (statusCode: number, data: unknown, headers: object = {}) => JSON.stringify({ statusCode, headers, body: '', data, schema: { type: 'object' }, context: {} })
   const action = (after: string): Action => ({ tags: { event: 'http' }, parameters: ['{}', after], logs: [] } as unknown as Action)
   const changed: HttpTraceChange[] = [{ path: 'data.name', kind: 'changed' }]
   const first = (actionIndex?: number, changes: HttpTraceChange[] = changed, before?: string): HttpTraceHandlerStep => ({ kind: 'handler', action: actionIndex, changes, before })
-  const texts = (rows: ReturnType<typeof handlerDiffs> extends Map<number, infer R> ? R : never) => rows.map(r => r.kind === 'skipped' ? `skip ${r.count}` : `${{ same: ' ', added: '+', removed: '-' }[r.kind]}${r.text}`)
+  const texts = (rows: ReturnType<typeof responseDiffs> extends Map<number, infer R> ? R : never) => rows.map(r => r.kind === 'skipped' ? `skip ${r.count}` : `${{ same: ' ', added: '+', removed: '-' }[r.kind]}${r.text}`)
 
   it('compares the response before the first handler with the response of its action', () => {
     const trace: HttpTraceStep[] = [{ kind: 'status', statusCode: 200, reason: 'firstSuccess' }, first(0, changed, response(200, { name: 'Rex' }))]
 
-    const diffs = handlerDiffs(trace, [action(response(200, { name: 'Bob' }))])
+    const diffs = responseDiffs(trace, [action(response(200, { name: 'Bob' }))])
 
     expect([...diffs.keys()]).toEqual([1])
     expect(texts(diffs.get(1)!)).toEqual([
@@ -244,7 +287,7 @@ describe('handlerDiffs', () => {
       first(1, [{ path: 'statusCode', kind: 'changed' }]),
     ]
 
-    const diffs = handlerDiffs(trace, [action(response(200, { name: 'Bob' })), action(response(404, { name: 'Bob' }))])
+    const diffs = responseDiffs(trace, [action(response(200, { name: 'Bob' })), action(response(404, { name: 'Bob' }))])
 
     expect([...diffs.keys()]).toEqual([0, 2])
     const second = texts(diffs.get(2)!)
@@ -257,7 +300,7 @@ describe('handlerDiffs', () => {
   it('shows only headers, status code, body and data of the response', () => {
     const trace: HttpTraceStep[] = [first(0, changed, response(200, { name: 'Rex' }))]
 
-    const rows = handlerDiffs(trace, [action(response(200, { name: 'Bob' }, { 'X-Id': 'a' }))]).get(0)!
+    const rows = responseDiffs(trace, [action(response(200, { name: 'Bob' }, { 'X-Id': 'a' }))]).get(0)!
 
     const lines = texts(rows).join('\n')
     expect(lines).toContain('"X-Id": "a"')
@@ -271,19 +314,19 @@ describe('handlerDiffs', () => {
       first(undefined, changed),
     ]
 
-    expect(handlerDiffs(trace, [action(response(200, { name: 'Rex' }))]).size).toBe(0)
+    expect(responseDiffs(trace, [action(response(200, { name: 'Rex' }))]).size).toBe(0)
   })
 
   it('has no diff when the response before the first handler is missing or not readable', () => {
-    expect(handlerDiffs([first(0)], [action(response(200, {}))]).size).toBe(0)
-    expect(handlerDiffs([first(0, changed, 'not json')], [action(response(200, {}))]).size).toBe(0)
+    expect(responseDiffs([first(0)], [action(response(200, {}))]).size).toBe(0)
+    expect(responseDiffs([first(0, changed, 'not json')], [action(response(200, {}))]).size).toBe(0)
   })
 
   it('shows a truncated body or data as its preview', () => {
     const truncated = { truncated: true, size: 3000, sha256: 'x', preview: '{"items":' }
     const trace: HttpTraceStep[] = [first(0, changed, response(200, truncated))]
 
-    const rows = handlerDiffs(trace, [action(response(404, truncated))]).get(0)!
+    const rows = responseDiffs(trace, [action(response(404, truncated))]).get(0)!
 
     expect(texts(rows).join('\n')).toContain('{"items":…"')
   })
@@ -292,9 +335,41 @@ describe('handlerDiffs', () => {
     const data = (name: string) => ({ a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, name })
     const trace: HttpTraceStep[] = [first(0, changed, response(200, data('Rex')))]
 
-    const rows = handlerDiffs(trace, [action(response(200, data('Bob')))]).get(0)!
+    const rows = responseDiffs(trace, [action(response(200, data('Bob')))]).get(0)!
 
     expect(texts(rows).some(l => l.startsWith('skip '))).toBe(true)
+  })
+})
+
+describe('responseDiffs of an override step', () => {
+  const response = (statusCode: number, data: unknown = { name: 'Bob' }) => JSON.stringify({ statusCode, headers: {}, body: '', data, schema: { type: 'object' }, context: {} })
+  const action = (after: string): Action => ({ tags: { event: 'http' }, parameters: ['{}', after], logs: [] } as unknown as Action)
+  const handler: HttpTraceHandlerStep = { kind: 'handler', action: 0, changes: [{ path: 'data.name', kind: 'changed' }], before: response(200, { name: 'Rex' }) }
+  const lines = (rows: DiffRow[] | undefined) => (rows ?? []).map(r => r.kind === 'skipped' ? `skip ${r.count}` : `${{ same: ' ', added: '+', removed: '-' }[r.kind]}${r.text}`)
+
+  it('compares the stored snapshots, also without handlers', () => {
+    const override: HttpTraceOverrideStep = { kind: 'override', statusCode: 503, changes: [{ path: 'statusCode', kind: 'changed' }], before: response(200), after: response(503) }
+
+    const diffs = responseDiffs([override], [])
+
+    expect(lines(diffs.get(0))).toContain('-  "statusCode": 200,')
+    expect(lines(diffs.get(0))).toContain('+  "statusCode": 503,')
+  })
+
+  it('leaves the diff of a handler as it is', () => {
+    const override: HttpTraceOverrideStep = { kind: 'override', statusCode: 503, changes: [{ path: 'statusCode', kind: 'changed' }], before: response(200), after: response(503) }
+
+    const diffs = responseDiffs([handler, override], [action(response(200))])
+
+    expect([...diffs.keys()]).toEqual([0, 1])
+    expect(lines(diffs.get(0))).toContain('-    "name": "Rex"')
+    expect(lines(diffs.get(0))).toContain('+    "name": "Bob"')
+  })
+
+  it('has no diff for an override step without changes or without snapshots', () => {
+    expect(responseDiffs([{ kind: 'override', delay: 100 }], []).size).toBe(0)
+    expect(responseDiffs([{ kind: 'override', statusCode: 503, changes: [{ path: 'statusCode', kind: 'changed' }] }], []).size).toBe(0)
+    expect(responseDiffs([{ kind: 'override', moreChanges: 1, before: 'not json', after: response(503) }], []).size).toBe(0)
   })
 })
 
@@ -331,6 +406,13 @@ describe('traceRows', () => {
   it('groups a tracked handler without logs', () => {
     const tracked: HttpTraceHandlerStep = { ...idle, action: 0 }
     expect(kinds(traceRows([tracked, tracked], [action()]))).toEqual(['group 0,1'])
+  })
+
+  it('never groups an override step and ends a run before it', () => {
+    const override: HttpTraceStep = { kind: 'override', delay: 100 }
+
+    expect(kinds(traceRows([idle, idle, override, idle, idle], []))).toEqual(['group 0,1', 'step 2', 'group 3,4'])
+    expect(kinds(traceRows([idle, override, override], []))).toEqual(['step 0', 'step 1', 'step 2'])
   })
 
   it('keeps the positions in the trace as step indexes', () => {

@@ -103,6 +103,7 @@ The override also appears in the data of the dashboard. The operations in `GET /
 and `GET /api/services/http/{api}/operations` have an `override` object with `statusCode`, `delay` and
 `since`. The data of an HTTP event in `GET /api/events` has an `override` object with `statusCode` and
 `delay` if the override changed the request. If it was skipped because of a stream, `skipped` is `"stream"`.
+The `trace` of the event has a step of kind `override` with the status code, the delay and the changes.
 
 Like all endpoints, this one has no authentication, see [CORS](#cors). By default a web page in any browser
 on your machine can set an override. Restrict the origins with `--api-cors-origins` if that matters.

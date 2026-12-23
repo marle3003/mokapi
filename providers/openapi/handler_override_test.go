@@ -177,11 +177,21 @@ func TestHandler_Override(t *testing.T) {
 		time.AfterFunc(20*time.Millisecond, cancel)
 
 		start := time.Now()
-		rr, _ := s.serve(t, ctx, "http://localhost/pets")
+		rr, l := s.serve(t, ctx, "http://localhost/pets")
 
 		require.Less(t, time.Since(start), 10*time.Second)
 		require.Empty(t, rr.Body.String())
 		require.Empty(t, rr.Header())
+		require.Zero(t, l.Response.StatusCode)
+		require.Nil(t, l.Override)
+		last := l.Trace[len(l.Trace)-1]
+		require.Equal(t, openapi.TraceOverride, last.Kind)
+		require.Equal(t, http.StatusServiceUnavailable, last.StatusCode)
+		require.NotNil(t, last.Elapsed)
+		require.GreaterOrEqual(t, *last.Elapsed, int64(10))
+		require.Less(t, *last.Elapsed, int64(10000))
+		require.NotEmpty(t, last.Changes, "what the override changed is listed although the request ended")
+		require.Empty(t, last.Error)
 	})
 
 	t.Run("status that is not defined fails the request", func(t *testing.T) {
@@ -194,8 +204,11 @@ func TestHandler_Override(t *testing.T) {
 		require.Contains(t, rr.Body.String(), "no configuration was found for HTTP status code 418")
 		require.Nil(t, l.Override)
 		last := l.Trace[len(l.Trace)-1]
-		require.Equal(t, openapi.TraceResponse, last.Kind)
+		require.Equal(t, openapi.TraceOverride, last.Kind, "the failed override ends the trace, there is no response step")
+		require.Equal(t, http.StatusTeapot, last.StatusCode)
 		require.Contains(t, last.Error, "418")
+		require.Empty(t, last.Changes)
+		require.NotContains(t, kinds(l.Trace), openapi.TraceResponse)
 	})
 
 	t.Run("request with invalid parameters keeps its error", func(t *testing.T) {
@@ -269,6 +282,9 @@ func TestHandler_Override_Stream(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.status)
 		l := requestEvents(sm)[0].Data.(*openapi.HttpLog)
 		require.Equal(t, &openapi.HttpOverrideLog{StatusCode: http.StatusCreated, Delay: 50, Skipped: "stream"}, l.Override)
+		skipped := overrideTraceStep(t, l.Trace)
+		require.Equal(t, openapi.TraceStep{Kind: openapi.TraceOverride, StatusCode: http.StatusCreated, Delay: 50, Skipped: "stream"}, skipped)
+		require.Equal(t, []openapi.TraceStepKind{openapi.TraceOverride, openapi.TraceResponse}, kinds(l.Trace[len(l.Trace)-2:]))
 	})
 
 	t.Run("feed is not overridden", func(t *testing.T) {
@@ -284,7 +300,10 @@ func TestHandler_Override_Stream(t *testing.T) {
 		}.open(t)
 		defer f.cancel()
 
-		require.Equal(t, &openapi.HttpOverrideLog{StatusCode: http.StatusCreated, Delay: 50, Skipped: "stream"}, f.openLog(t).Snapshot().Override)
+		l := f.openLog(t).Snapshot()
+		require.Equal(t, &openapi.HttpOverrideLog{StatusCode: http.StatusCreated, Delay: 50, Skipped: "stream"}, l.Override)
+		require.Equal(t, "stream", overrideTraceStep(t, l.Trace).Skipped)
+		require.Equal(t, []openapi.TraceStepKind{openapi.TraceOverride, openapi.TraceResponse}, kinds(l.Trace[len(l.Trace)-2:]))
 		require.Equal(t, http.StatusOK, f.rec.status)
 	})
 
@@ -299,5 +318,140 @@ func TestHandler_Override_Stream(t *testing.T) {
 		require.Equal(t, http.StatusCreated, rec.status)
 		l := requestEvents(sm)[0].Data.(*openapi.HttpLog)
 		require.Equal(t, &openapi.HttpOverrideLog{StatusCode: http.StatusCreated, Delay: 50}, l.Override)
+		step := overrideTraceStep(t, l.Trace)
+		require.Empty(t, step.Skipped)
+		require.Equal(t, http.StatusCreated, step.StatusCode)
 	})
+}
+
+func overrideTraceStep(t *testing.T, trace []openapi.TraceStep) openapi.TraceStep {
+	t.Helper()
+	return step(t, trace, openapi.TraceOverride)
+}
+
+func TestHandler_Override_Trace(t *testing.T) {
+	serve := func(t *testing.T, handlers string, o openapi.Override, target string) []openapi.TraceStep {
+		t.Helper()
+		registry := openapi.NewOverrideRegistry()
+		registry.Set("GET", "/pets", o)
+		var emitter common.HttpEventEmitter
+		if handlers != "" {
+			emitter = scriptEngine(t, `app.http().get('/pets', (req, res) => {`+handlers+`})`)
+		}
+		_, trace := serveTraced(t, overrideHandlerConfig(), httptest.NewRequest("GET", target, nil), emitter, openapi.WithOverrides(registry))
+		return trace
+	}
+	hasChange := func(step openapi.TraceStep, change openapi.TraceChange) bool {
+		return slices.Contains(step.Changes, change)
+	}
+	statusOnly := openapi.Override{StatusCode: http.StatusServiceUnavailable}
+
+	testcases := []struct {
+		name string
+		test func(t *testing.T)
+	}{
+		{
+			name: "step sits between the last handler and the response",
+			test: func(t *testing.T) {
+				trace := serve(t, `res.statusCode = 404`, openapi.Override{StatusCode: http.StatusServiceUnavailable, Delay: 10 * time.Millisecond}, "http://localhost/pets")
+
+				n := len(trace)
+				require.Equal(t, openapi.TraceHandler, trace[n-3].Kind)
+				require.Equal(t, openapi.TraceOverride, trace[n-2].Kind)
+				require.Equal(t, openapi.TraceResponse, trace[n-1].Kind)
+				step := trace[n-2]
+				require.Equal(t, http.StatusServiceUnavailable, step.StatusCode)
+				require.Equal(t, int64(10), step.Delay)
+				require.Empty(t, step.Skipped)
+				require.Empty(t, step.Error)
+				require.Nil(t, step.Elapsed)
+			},
+		},
+		{
+			name: "changes are against the response after the handlers",
+			test: func(t *testing.T) {
+				trace := serve(t, `res.statusCode = 404; res.headers['X-Handler'] = 'yes'`, statusOnly, "http://localhost/pets")
+
+				step := step(t, trace, openapi.TraceOverride)
+				require.True(t, hasChange(step, openapi.TraceChange{Path: "statusCode", Kind: openapi.TraceChanged, Old: "404", New: "503"}), "%v", step.Changes)
+				require.True(t, hasChange(step, openapi.TraceChange{Path: "headers.X-Handler", Kind: openapi.TraceRemoved, Old: `"yes"`}), "%v", step.Changes)
+				require.NotEmpty(t, step.Before)
+				require.NotEmpty(t, step.After)
+				require.Contains(t, step.Before, `"statusCode":404`)
+				require.Contains(t, step.After, `"statusCode":503`)
+			},
+		},
+		{
+			name: "without handlers changes are against the response Mokapi built",
+			test: func(t *testing.T) {
+				trace := serve(t, "", statusOnly, "http://localhost/pets")
+
+				step := step(t, trace, openapi.TraceOverride)
+				require.True(t, hasChange(step, openapi.TraceChange{Path: "statusCode", Kind: openapi.TraceChanged, Old: "200", New: "503"}), "%v", step.Changes)
+				require.True(t, hasChange(step, openapi.TraceChange{Path: "headers.X-Ok", Kind: openapi.TraceRemoved, Old: `"ok"`}), "%v", step.Changes)
+				require.Contains(t, step.Before, `"statusCode":200`)
+				require.Contains(t, step.After, `"statusCode":503`)
+			},
+		},
+		{
+			name: "delay only has no changes and no snapshots",
+			test: func(t *testing.T) {
+				trace := serve(t, `res.statusCode = 404`, openapi.Override{Delay: 10 * time.Millisecond}, "http://localhost/pets")
+
+				step := step(t, trace, openapi.TraceOverride)
+				require.Equal(t, int64(10), step.Delay)
+				require.Zero(t, step.StatusCode)
+				require.Empty(t, step.Changes)
+				require.Empty(t, step.Before)
+				require.Empty(t, step.After)
+			},
+		},
+		{
+			name: "changes beyond the limit are only counted",
+			test: func(t *testing.T) {
+				trace := serve(t, `for (let i = 0; i < 60; i++) { res.headers['X-H' + i] = 'v' }`, statusOnly, "http://localhost/pets")
+
+				step := step(t, trace, openapi.TraceOverride)
+				require.Len(t, step.Changes, 50)
+				require.Greater(t, step.MoreChanges, 0)
+			},
+		},
+		{
+			name: "no override, no step",
+			test: func(t *testing.T) {
+				_, trace := serveTraced(t, overrideHandlerConfig(), httptest.NewRequest("GET", "http://localhost/pets", nil), nil,
+					openapi.WithOverrides(openapi.NewOverrideRegistry()))
+
+				require.NotContains(t, kinds(trace), openapi.TraceOverride)
+			},
+		},
+		{
+			name: "override of another operation, no step",
+			test: func(t *testing.T) {
+				registry := openapi.NewOverrideRegistry()
+				registry.Set("GET", "/dogs", statusOnly)
+
+				_, trace := serveTraced(t, overrideHandlerConfig(), httptest.NewRequest("GET", "http://localhost/pets", nil), nil,
+					openapi.WithOverrides(registry))
+
+				require.NotContains(t, kinds(trace), openapi.TraceOverride)
+			},
+		},
+		{
+			name: "invalid request fails before the override",
+			test: func(t *testing.T) {
+				registry := openapi.NewOverrideRegistry()
+				registry.Set("GET", "/dogs", statusOnly)
+
+				_, trace := serveTraced(t, overrideHandlerConfig(), httptest.NewRequest("GET", "http://localhost/dogs", nil), nil,
+					openapi.WithOverrides(registry))
+
+				require.NotContains(t, kinds(trace), openapi.TraceOverride)
+				require.NotEmpty(t, trace[len(trace)-1].Error)
+			},
+		},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) { tc.test(t) })
+	}
 }

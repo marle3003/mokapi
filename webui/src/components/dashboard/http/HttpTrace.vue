@@ -3,18 +3,18 @@ import { computed, reactive, watch } from 'vue'
 import ActionParameters from '../ActionParameters.vue'
 import ResponseDiff from './ResponseDiff.vue'
 import { httpEventOperationRoute } from '@/composables/breadcrumb'
-import { bodyChangesText, changeText, handlerAction, handlerDiffs, listedChanges, moreChangesText, traceRowNumber, traceRows, traceStepError, traceStepParts, traceStepTitle, unchangedHandlersText, unlistedChanges, type TraceRow } from '@/composables/http-trace'
+import { bodyChangesText, changeText, handlerAction, listedChanges, moreChangesText, responseDiffs, traceRowNumber, traceRows, traceStepError, traceStepParts, traceStepTitle, unchangedHandlersText, unlistedChanges, type TraceRow } from '@/composables/http-trace'
 
-// A compact trace is for a narrow view: a handler lists status code and header changes and sums up
-// the changes of body and data in one line. Otherwise a handler with changes shows the response
-// before and after it as a diff.
+// A compact trace is for a narrow view: a handler and the override list status code and header
+// changes and sum up the changes of body and data in one line. Otherwise a step with changes shows
+// the response before and after it as a diff.
 const props = defineProps<{ event: ServiceEvent, compact?: boolean }>()
 
 const eventData = computed(() => props.event.data as HttpEventData)
 const trace = computed(() => eventData.value.trace ?? [])
 const actions = computed(() => eventData.value.actions ?? [])
 
-const diffs = computed(() => props.compact ? new Map() : handlerDiffs(trace.value, actions.value))
+const diffs = computed(() => props.compact ? new Map() : responseDiffs(trace.value, actions.value))
 
 const operationRoute = computed(() => httpEventOperationRoute(props.event.traits))
 
@@ -88,7 +88,7 @@ function actionOf(step: HttpTraceStep): Action | undefined {
                     <span v-if="row.step.error && failedStatus" class="text-danger">→ {{ failedStatus }}</span>
                 </div>
 
-                <template v-if="row.step.kind === 'handler'">
+                <template v-if="row.step.kind === 'handler' || row.step.kind === 'override'">
                     <response-diff v-if="diffs.get(row.index)" :rows="diffs.get(row.index)!" />
                     <ul v-else-if="compact && (listedChanges(row.step).length || bodyChangesText(row.step) || unlistedChanges(row.step))" class="changes list-unstyled mb-0">
                         <li v-for="(change, changeIndex) in listedChanges(row.step)" :key="changeIndex">
@@ -103,6 +103,8 @@ function actionOf(step: HttpTraceStep): Action | undefined {
                         </li>
                         <li v-if="row.step.moreChanges" class="text-muted">{{ moreChangesText(row.step.moreChanges) }}</li>
                     </ul>
+                </template>
+                <template v-if="row.step.kind === 'handler'">
                     <template v-if="actionOf(row.step)">
                         <div v-if="actionOf(row.step)!.error" class="text-danger">{{ actionOf(row.step)!.error!.message }}</div>
                         <ul v-if="actionOf(row.step)!.logs?.length" class="logs list-unstyled mb-0">

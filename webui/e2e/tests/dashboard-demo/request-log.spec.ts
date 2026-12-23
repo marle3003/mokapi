@@ -18,7 +18,7 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await expect(log.rows).toHaveCount(16)
+        await expect(log.rows).toHaveCount(17)
         await expect(log.cell(log.rows.nth(15), 'URL')).toHaveText('http://localhost/v2/pet/10')
     })
 
@@ -93,6 +93,18 @@ test.describe('Request log in the demo dashboard', () => {
         await expect(handler).toContainText('User found')
     })
 
+    test('the Trace of the overridden request shows the Override step', async ({ page }) => {
+        await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
+
+        const log = new HttpRequestLogModel(page)
+        await log.rows.filter({ hasText: 'http://localhost/v2/pet/11' }).click()
+        await log.panel.tab('Trace').click()
+
+        const override = log.panel.content.getByRole('list', { name: 'Trace' }).locator('li[data-kind="override"]')
+        await expect(override).toHaveCount(1)
+        await expect(override).toContainText('404 after 1500 ms')
+    })
+
     test('an unknown request id shows that the request is not found', async ({ page }) => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore?request=00000000-0000-4000-8000-000000000000`)
 
@@ -108,7 +120,7 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await expect(log.rows).toHaveCount(16)
+        await expect(log.rows).toHaveCount(17)
         await expect(log.pause).toHaveCount(0)
     })
 })

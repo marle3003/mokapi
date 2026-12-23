@@ -274,10 +274,35 @@ func (suite *HttpScriptingSuite) TestDashboardOverrideReplacesScriptedStatus() {
 		if data["override"] != nil {
 			overridden++
 			require.Equal(t, map[string]any{"statusCode": float64(200), "delay": float64(300)}, data["override"])
+			assertOverrideTraceStep(t, data["trace"])
 		}
 	}
 	require.Equal(t, 1, overridden, "the log of the overridden request must say so")
 
 	removeOverride()
 	suite.getPet(999, try.HasStatusCode(http.StatusNotFound), try.HasBody(""))
+}
+
+// assertOverrideTraceStep checks that the trace ends with the Override step followed by the
+// Response step, and that the Override step lists what it changed of the script's response.
+func assertOverrideTraceStep(t *testing.T, trace any) {
+	t.Helper()
+	steps, ok := trace.([]any)
+	require.True(t, ok, "event has no trace: %v", trace)
+	require.GreaterOrEqual(t, len(steps), 2)
+	last := steps[len(steps)-1].(map[string]any)
+	require.Equal(t, "response", last["kind"])
+	step := steps[len(steps)-2].(map[string]any)
+	require.Equal(t, "override", step["kind"])
+	require.Equal(t, float64(200), step["statusCode"])
+	require.Equal(t, float64(300), step["delay"])
+	changes, _ := step["changes"].([]any)
+	require.Contains(t, changes, map[string]any{"path": "statusCode", "kind": "changed", "old": "404", "new": "200"})
+	var removed []any
+	for _, c := range changes {
+		if c.(map[string]any)["kind"] == "removed" {
+			removed = append(removed, c.(map[string]any)["path"])
+		}
+	}
+	require.Contains(t, removed, "headers.Cache-Control")
 }

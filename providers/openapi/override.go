@@ -35,6 +35,11 @@ func (o Override) log(skipped string) *HttpOverrideLog {
 	return &HttpOverrideLog{StatusCode: o.StatusCode, Delay: o.Delay.Milliseconds(), Skipped: skipped}
 }
 
+// overrideStep is the step of the trace for an override that was applied or tried.
+func overrideStep(o Override) TraceStep {
+	return TraceStep{Kind: TraceOverride, StatusCode: o.StatusCode, Delay: o.Delay.Milliseconds()}
+}
+
 // OverrideRegistry keeps the overrides of an API, one per operation. It lives as long as the
 // API, so the overrides survive a reload of scripts and specs as long as their operation and
 // status are still defined.

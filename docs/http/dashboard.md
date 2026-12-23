@@ -97,8 +97,9 @@ different:
 
 - A request that fails validation keeps its error response, the override doesn't change it.
 - If a handler started a [stream](/docs/http/streaming-responses.md), Mokapi doesn't apply the
-  override. The request details show that it wasn't applied.
-- If the client closes the connection during the delay, there is nobody left to answer.
+  override. The request details and the [trace](#trace) show that it wasn't applied.
+- If the client closes the connection during the delay, there is nobody left to answer. The
+  [trace](#trace) ends with the Override step and shows how long Mokapi waited.
 
 The override lives in memory and is gone when Mokapi restarts. It survives a reload of the spec or
 of the scripts as long as the operation and the status still exist. Otherwise Mokapi removes it and
@@ -235,7 +236,8 @@ The steps appear in the order Mokapi runs them:
 | Content type | The chosen type and why: the `Accept` header and the entry it matched, no `Accept` header, or a random type for a wildcard entry |
 | Data         | Where the data came from: a named example (`random, 1 of N`), an example, generated from the schema or no content defined. For an array, the number of items. |
 | Handler      | One step for each event handler that Mokapi called, in call order                 |
-| Response     | The response of the specification that Mokapi used after the handlers, where the content type came from (the `Content-Type` header or negotiated) and where the body came from (data, set by a script, a stream or no body) |
+| Override     | The [override](#override-an-operation) of the operation: the status code and delay it sets, and what it changed in the response |
+| Response     | The response of the specification that Mokapi used after the handlers and the override, where the content type came from (the `Content-Type` header or negotiated) and where the body came from (data, set by a script, a stream or no body) |
 
 A trace can be shorter. A request that is invalid ends the trace at the Request step.
 
@@ -282,6 +284,29 @@ the status code the client got:
 ```
 1  Operation     GET /pet/{petId} · operationId getPetById
 2  Request       invalid: parameter petId: expected integer, got "abc"  → 500
+```
+
+The Override step appears whenever the operation of the request has an override, between the last
+handler and the Response step. It shows the status code and the delay that the override sets, for
+example `503 after 2000 ms`, `503` or `after 2000 ms`. Below it, the step lists what the override changed
+in the response after the last handler (or in the response Mokapi built, if no handler ran). It follows
+the same rules and the same display as a handler step, including the diff in the full view. An override
+with only a delay shows `after 2000 ms · no changes`.
+
+Three cases look different:
+
+- If a handler started a stream, Mokapi doesn't apply the override. The step shows
+  `not applied: a handler started a stream` and no changes.
+- If Mokapi can't build the response (for example, the status code is no longer defined after a reload),
+  the trace ends with the Override step and the error, for example
+  `no response defined for status 503 → 500`. The Response step doesn't carry this error.
+- If the client closes the connection during the delay, the trace ends with the Override step, for example
+  `503 · request ended after 800 of 2000 ms`.
+
+```
+6  Handler       pets.js · 2 ms · statusCode 200 → 404
+7  Override      503 after 2000 ms · statusCode 404 → 503 · data replaced
+8  Response      503 · spec response "503" · body from data
 ```
 
 Mokapi compares the response of a handler on a preview of the data. If `data` or `body` is larger

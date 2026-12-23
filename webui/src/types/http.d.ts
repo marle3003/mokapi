@@ -120,6 +120,7 @@ declare type HttpTraceStep =
     | HttpTraceContentTypeStep
     | HttpTraceDataStep
     | HttpTraceHandlerStep
+    | HttpTraceOverrideStep
     | HttpTraceResponseStep
 
 declare interface HttpTraceOperationStep {
@@ -179,6 +180,27 @@ declare interface HttpTraceHandlerStep {
     // the response before the first handler ran as JSON, like the second parameter of an action.
     // Only the first handler step has it.
     before?: string
+}
+
+// The override of the operation, after the handlers. Its `changes` are against the response before it
+// (the response after the last handler, or the one Mokapi built when no handler ran).
+declare interface HttpTraceOverrideStep {
+    kind: 'override'
+    // a failing override (status code the specification doesn't define) is the last step
+    error?: string
+    statusCode?: number
+    // milliseconds
+    delay?: number
+    // set when a handler started a stream, so the override had no effect
+    skipped?: 'stream'
+    changes?: HttpTraceChange[]
+    moreChanges?: number
+    // the response before and after the override as JSON, like `before` of a handler step.
+    // Only set when the override has changes.
+    before?: string
+    after?: string
+    // milliseconds from the start of the delay, only when the request ended during the delay
+    elapsed?: number
 }
 
 declare interface HttpTraceResponseStep {

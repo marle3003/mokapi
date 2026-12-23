@@ -1,4 +1,5 @@
 import { formatParameter } from '@/composables/action-parameter'
+import { describeEventOverride } from '@/composables/http-override'
 import { collapseUnchanged, diffLines, type DiffRow } from '@/composables/line-diff'
 
 // The wording of the trace of an HTTP request. Mokapi sends reason codes (providers/openapi/trace.go),
@@ -11,6 +12,7 @@ const titles: Record<HttpTraceStep['kind'], string> = {
     contentType: 'Content type',
     data: 'Data',
     handler: 'Handler',
+    override: 'Override',
     response: 'Response',
 }
 
@@ -42,6 +44,8 @@ export function traceStepParts(step: HttpTraceStep, request?: HttpEventRequest):
             return dataParts(step)
         case 'handler':
             return handlerParts(step)
+        case 'override':
+            return overrideParts(step)
         case 'response':
             return responseParts(step)
     }
@@ -75,25 +79,28 @@ export function moreChangesText(count: number): string {
     return `… and ${count} more`
 }
 
+// The steps that change the response and list what they changed
+type ChangingStep = HttpTraceHandlerStep | HttpTraceOverrideStep
+
 const isBodyChange = (change: HttpTraceChange) => change.path === 'body'
 const isDataChange = (change: HttpTraceChange) => change.path === 'data' || /^data[.[]/.test(change.path)
 
-// The changes of a handler that a narrow view shows one by one: status code and headers. The
+// The changes of a handler or override that a narrow view shows one by one: status code and headers. The
 // changes of body and data are summarized, see bodyChangesText.
-export function listedChanges(step: HttpTraceHandlerStep): HttpTraceChange[] {
+export function listedChanges(step: ChangingStep): HttpTraceChange[] {
     return (step.changes ?? []).filter(c => !isBodyChange(c) && !isDataChange(c))
 }
 
 // The changes that are not listed (moreChanges) are data changes when the last listed change is
 // one, because the changes are listed in the order status code, headers, body, data.
-function moreChangesAreData(step: HttpTraceHandlerStep): boolean {
+function moreChangesAreData(step: ChangingStep): boolean {
     const last = step.changes?.[step.changes.length - 1]
     return !!last && isDataChange(last)
 }
 
 // One line for all changes of body and data of a handler, without their values: `body changed`,
 // `data: 7 changes` or `data replaced`. Undefined if the handler changed neither.
-export function bodyChangesText(step: HttpTraceHandlerStep): string | undefined {
+export function bodyChangesText(step: ChangingStep): string | undefined {
     const changes = step.changes ?? []
     const parts: string[] = []
 
@@ -111,7 +118,7 @@ export function bodyChangesText(step: HttpTraceHandlerStep): string | undefined 
 }
 
 // The changes that neither listedChanges nor bodyChangesText account for.
-export function unlistedChanges(step: HttpTraceHandlerStep): number {
+export function unlistedChanges(step: ChangingStep): number {
     return moreChangesAreData(step) ? 0 : step.moreChanges ?? 0
 }
 
@@ -137,15 +144,22 @@ function responseText(raw: string): string | undefined {
     }
 }
 
-// The response before and after each handler that changed it, as diff rows, by step index. The
-// response before the first handler is stored in its step, the response after a handler is the
-// second parameter of its action. A handler without action (`track: false`) has no response to
-// show, so the diff of the next handler with an action includes its changes. A handler without
-// diff has no entry.
-export function handlerDiffs(trace: HttpTraceStep[], actions: Action[]): Map<number, DiffRow[]> {
+// The response before and after each handler and the override that changed it, as diff rows, by
+// step index. The response before the first handler is stored in its step, the response after a
+// handler is the second parameter of its action. A handler without action (`track: false`) has no
+// response to show, so the diff of the next handler with an action includes its changes. The
+// override step stores both responses itself. A step without diff has no entry.
+export function responseDiffs(trace: HttpTraceStep[], actions: Action[]): Map<number, DiffRow[]> {
     const diffs = new Map<number, DiffRow[]>()
     let before: string | undefined
     trace.forEach((step, index) => {
+        if (step.kind === 'override') {
+            const diff = overrideDiff(step)
+            if (diff) {
+                diffs.set(index, diff)
+            }
+            return
+        }
         if (step.kind !== 'handler') {
             return
         }
@@ -163,6 +177,15 @@ export function handlerDiffs(trace: HttpTraceStep[], actions: Action[]): Map<num
         before = after
     })
     return diffs
+}
+
+function overrideDiff(step: HttpTraceOverrideStep): DiffRow[] | undefined {
+    const before = step.before === undefined ? undefined : responseText(step.before)
+    const after = step.after === undefined ? undefined : responseText(step.after)
+    if (before === undefined || after === undefined || !(step.changes?.length || step.moreChanges)) {
+        return undefined
+    }
+    return collapseUnchanged(diffLines(before.split('\n'), after.split('\n')))
 }
 
 // The action of a handler step, missing for a handler without action (`track: false`) and for
@@ -305,6 +328,18 @@ function handlerParts(step: HttpTraceHandlerStep): string[] {
         parts.push('no changes')
     }
     return parts.filter(Boolean)
+}
+
+// Without `no changes` for a failed override: the failure is its outcome. Not applied is its own
+// outcome too.
+function overrideParts(step: HttpTraceOverrideStep): string[] {
+    const parts = step.elapsed === undefined
+        ? [describeEventOverride(step)]
+        : [step.statusCode === undefined ? undefined : String(step.statusCode), `request ended after ${step.elapsed} of ${step.delay ?? 0} ms`]
+    if (!step.skipped && !step.error && !step.changes?.length && !step.moreChanges) {
+        parts.push('no changes')
+    }
+    return parts.filter(isPresent)
 }
 
 const contentTypeSources = { header: 'content type from Content-Type header', negotiated: 'content type negotiated' }

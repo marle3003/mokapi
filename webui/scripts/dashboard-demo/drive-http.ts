@@ -1,4 +1,16 @@
 export async function driveHttp() {
+  // the oldest request of the log is overridden, so its Trace shows an Override step. The override
+  // is removed again, so no operation keeps a badge in the recording
+  const override = 'http://localhost:8080/api/services/http/Swagger%20Petstore/override?' +
+    new URLSearchParams({ method: 'get', path: '/pet/{petId}' })
+  await fetch(override, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ statusCode: 404, delay: 1500 })
+  })
+  await fetch('http://localhost/v2/pet/11', { headers: { Accept: 'application/json', api_key: 'demo' }})
+  await fetch(override, { method: 'DELETE' })
+
   await fetch('http://localhost/v2/pet/10', { headers: { Accept: 'application/json', api_key: 'demo' }})
   await fetch('http://localhost/v2/pet', {
     method: 'POST',

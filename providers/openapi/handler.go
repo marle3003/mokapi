@@ -180,19 +180,23 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	actions := h.eventEmitter.EmitHttp(logHttp.eventId(), request, response, newHandlerTracer(logHttp, response))
+	tracer := newHandlerTracer(logHttp, response)
+	actions := h.eventEmitter.EmitHttp(logHttp.eventId(), request, response, tracer)
 	if logHttp != nil {
 		logHttp.modify(func() { logHttp.Actions = actions })
 	}
 
+	override, hasOverride := h.overrides.Get(r.Method, op.Path.Path)
 	streamed := scripted.finish(response, actions)
 	if streamed {
+		if hasOverride {
+			step := overrideStep(override)
+			step.Skipped = overrideSkippedStream
+			logHttp.addTrace(step)
+			logHttp.setOverride(override.log(overrideSkippedStream))
+		}
 		// the stream is committed already, so the response is complete while a feed is open
 		logHttp.addTrace(scripted.responseStep)
-	}
-	override, hasOverride := h.overrides.Get(r.Method, op.Path.Path)
-	if hasOverride && streamed {
-		logHttp.setOverride(override.log(overrideSkippedStream))
 	}
 	// a feed is already published when its handler returns
 	logHttp.republish()
@@ -202,13 +206,17 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 
 	if hasOverride {
-		if err = h.applyOverride(r, request, response, op, override); err != nil {
+		step, err := h.applyOverride(r, request, response, op, override, tracer)
+		if err != nil {
 			if r.Context().Err() == nil {
-				h.fail(rw, r, TraceStep{Kind: TraceResponse}, err)
+				h.fail(rw, r, step, err)
+			} else {
+				// the client is gone and there is nobody to answer
+				logHttp.addTrace(step)
 			}
-			// otherwise the client is gone and there is nobody to answer
 			return
 		}
+		logHttp.addTrace(step)
 		logHttp.setOverride(override.log(""))
 	}
 
@@ -315,23 +323,30 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 }
 
 // applyOverride replaces the response of the handlers with the response of the override
-// and holds it back for its delay. It fails if the request ends during the delay.
-func (h *responseHandler) applyOverride(r *http.Request, request *common.HttpEventRequest, response *common.HttpEventResponse, op *Operation, o Override) error {
+// and holds it back for its delay. The step tells what the override did; it is not added to the
+// trace. The error is why the override failed, or the end of the request during the delay.
+func (h *responseHandler) applyOverride(r *http.Request, request *common.HttpEventRequest, response *common.HttpEventResponse, op *Operation, o Override, tracer *handlerTracer) (TraceStep, error) {
+	step := overrideStep(o)
+	tracer.beginOverride()
 	if o.StatusCode != 0 {
 		if err := rebuildResponse(response, request, op, o.StatusCode, ""); err != nil {
-			return err
+			return step, err
 		}
+		tracer.recordOverrideChanges(&step)
 	}
 	if o.Delay > 0 {
+		start := time.Now()
 		timer := time.NewTimer(o.Delay)
 		defer timer.Stop()
 		select {
 		case <-timer.C:
 		case <-r.Context().Done():
-			return r.Context().Err()
+			elapsed := time.Since(start).Milliseconds()
+			step.Elapsed = &elapsed
+			return step, r.Context().Err()
 		}
 	}
-	return nil
+	return step, nil
 }
 
 // fail ends the trace with the failing step and answers with the error.

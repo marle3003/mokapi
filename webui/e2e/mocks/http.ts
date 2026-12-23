@@ -1097,7 +1097,59 @@ export const apps = [
 // 2000 ms), 1 didn't: a handler had started a stream.
 const overriddenPath = '/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'
 
-function overrideEvent(n: number, response: object, override: { statusCode?: number, delay?: number, skipped?: 'stream' }) {
+// The trace of both requests. The handler of 2 answers 404, the override then replaces it with 503
+// (the data of the new response is generated again). In 1 the handler started a stream.
+const overrideSnapshot = (statusCode: number, data: object) => JSON.stringify({ statusCode, headers: {}, body: '', data, schema: { type: 'object' }, context: {} })
+const overrideHandlerTags = { name: 'findPet', file: 'examples/mokapi/pets.js', fileKey: 'b6fea8ac-56c7-4e73-a9c0-6887640bdca8' }
+const overrideTraceStart: HttpTraceStep[] = [
+    { kind: 'operation', method: 'POST', path: overriddenPath },
+    { kind: 'request' },
+    { kind: 'status', statusCode: 200, reason: 'firstSuccess' },
+    { kind: 'contentType', contentType: 'application/json', reason: 'noAccept' },
+    { kind: 'data', source: 'schema' }
+]
+
+const overrideActions = [{
+    duration: 2,
+    tags: { ...overrideHandlerTags, event: 'http' },
+    logs: [],
+    parameters: [
+        JSON.stringify({ method: 'POST', url: `http://127.0.0.1:18080${overriddenPath}`, body: { name: 'Rex' } }),
+        overrideSnapshot(404, { message: 'pet not found' })
+    ]
+}]
+
+const overrideTrace: HttpTraceStep[] = [
+    ...overrideTraceStart,
+    {
+        kind: 'handler', tags: overrideHandlerTags, duration: 2, action: 0,
+        before: overrideSnapshot(200, { name: 'Rex' }),
+        changes: [
+            { path: 'statusCode', kind: 'changed', old: '200', new: '404' },
+            { path: 'data.name', kind: 'removed', old: '"Rex"' },
+            { path: 'data.message', kind: 'added', new: '"pet not found"' }
+        ]
+    },
+    {
+        kind: 'override', statusCode: 503, delay: 2000,
+        before: overrideSnapshot(404, { message: 'pet not found' }),
+        after: overrideSnapshot(503, { message: 'unavailable' }),
+        changes: [
+            { path: 'statusCode', kind: 'changed', old: '404', new: '503' },
+            { path: 'data.message', kind: 'changed', old: '"pet not found"', new: '"unavailable"' }
+        ]
+    },
+    { kind: 'response', response: 'default', contentTypeSource: 'negotiated', bodySource: 'data' }
+]
+
+const overrideSkippedTrace: HttpTraceStep[] = [
+    ...overrideTraceStart,
+    { kind: 'handler', tags: overrideHandlerTags, duration: 2, startedStream: true },
+    { kind: 'override', statusCode: 503, delay: 2000, skipped: 'stream' },
+    { kind: 'response', contentTypeSource: 'negotiated', bodySource: 'stream' }
+]
+
+function overrideEvent(n: number, response: object, override: { statusCode?: number, delay?: number, skipped?: 'stream' }, trace: HttpTraceStep[], actions: object[] = []) {
     return {
         id: `0e0000${n}0-0000-4000-8000-00000000000${n}`,
         traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', path: overriddenPath, method: 'POST' },
@@ -1106,6 +1158,8 @@ function overrideEvent(n: number, response: object, override: { statusCode?: num
             request: { method: 'POST', url: `http://127.0.0.1:18080${overriddenPath}`, contentType: 'application/json', body: '{"name":"Rex"}' },
             response,
             duration: 2010,
+            actions,
+            trace,
             override,
             clientIP: '10.0.0.7'
         }
@@ -1113,8 +1167,8 @@ function overrideEvent(n: number, response: object, override: { statusCode?: num
 }
 
 const overrideEvents = [
-    overrideEvent(2, { statusCode: 503, headers: { 'Content-Type': 'application/json' }, body: '{"message":"unavailable"}' }, { statusCode: 503, delay: 2000 }),
-    overrideEvent(1, { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: '{"name":"Rex"}' }, { statusCode: 503, delay: 2000, skipped: 'stream' })
+    overrideEvent(2, { statusCode: 503, headers: { 'Content-Type': 'application/json' }, body: '{"message":"unavailable"}' }, { statusCode: 503, delay: 2000 }, overrideTrace, overrideActions),
+    overrideEvent(1, { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: '{"name":"Rex"}' }, { statusCode: 503, delay: 2000, skipped: 'stream' }, overrideSkippedTrace)
 ]
 
 const petstoreEvents = [

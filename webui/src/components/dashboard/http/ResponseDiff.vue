@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DiffRow } from '@/composables/line-diff'
 
-// The response before and after a handler as a unified diff. `rows` come from handlerDiffs.
+// The response before and after a handler or the override as a unified diff. `rows` come from responseDiffs.
 defineProps<{ rows: DiffRow[] }>()
 
 const marks = { same: ' ', added: '+', removed: '-' }

@@ -21,7 +21,7 @@ import (
 
 // serveTraced serves the request and returns the response and the trace of the logged request.
 // emitter is the event emitter of the handler, nil without scripts.
-func serveTraced(t *testing.T, cfg *openapi.Config, r *http.Request, emitter common.HttpEventEmitter) (*httptest.ResponseRecorder, []openapi.TraceStep) {
+func serveTraced(t *testing.T, cfg *openapi.Config, r *http.Request, emitter common.HttpEventEmitter, opts ...openapi.HandlerOption) (*httptest.ResponseRecorder, []openapi.TraceStep) {
 	t.Helper()
 	logrus.SetOutput(io.Discard)
 	m := &events.StoreManager{}
@@ -31,7 +31,7 @@ func serveTraced(t *testing.T, cfg *openapi.Config, r *http.Request, emitter com
 	}
 
 	rr := httptest.NewRecorder()
-	h := openapi.NewHandler(cfg, emitter, m)
+	h := openapi.NewHandler(cfg, emitter, m, opts...)
 	if err := h.ServeHTTP(rr, r); err != nil {
 		return rr, err.Trace
 	}
