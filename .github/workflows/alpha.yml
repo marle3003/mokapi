@@ -8,7 +8,6 @@ env:
   image-name: mokapi/mokapi:${GITHUB_REF##*/v}-alpha
   image-artifact-name: mokapi-image
   artifact-test-report: playwright-report
-  report-publish-path: reports/${{ github.ref_name }}
 
 jobs:
   setup:
@@ -55,7 +54,6 @@ jobs:
       image-name: ${{ needs.setup.outputs.image-name }}
       image-artifact-name: mokapi-image
       artifact-test-report: playwright-report
-      report-publish-path: reports/${{ github.ref_name }}
       version: ${{ needs.setup.outputs.version }}
       latest-tag: ${{ needs.setup.outputs.latest-tag }}
 

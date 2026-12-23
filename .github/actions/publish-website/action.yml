@@ -76,6 +76,7 @@ runs:
       with:
         name: website-test-report
         path: webui/playwright-report
+        retention-days: 14
     - name: test .htaccess
       working-directory: ./webui
       run: npm run test-htaccess

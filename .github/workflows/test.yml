@@ -11,9 +11,6 @@ on:
       artifact-test-report:
         required: true
         type: string
-      report-publish-path:
-        required: true
-        type: string
       version:
         required: true
         description: "The version of mokapi to build"
@@ -23,7 +20,7 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   lint-webui:
@@ -101,17 +98,3 @@ jobs:
         run: |
           npm install -D typescript
           npx tsc
-
-  publish-report:
-    name: Publish Playwright Report
-    if: "(success() || needs.test.result == 'failure') && github.event.pull_request.head.repo.full_name == 'marle3003/mokapi'"
-    needs: [ test ]
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - name: Check out code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: ./.github/actions/publish-test-report
-        with:
-          artifact-test-report: ${{ inputs.artifact-test-report }}
-          test-report-path: ${{ inputs.report-publish-path }}

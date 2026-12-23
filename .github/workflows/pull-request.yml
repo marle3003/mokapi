@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   pull-request:
@@ -13,5 +13,4 @@ jobs:
       image-name: mokapi/mokapi:${GITHUB_REF##*/}-alpha
       image-artifact-name: mokapi-image
       artifact-test-report: playwright-report
-      report-publish-path: reports/${{ github.ref_name }}
       version: dev
