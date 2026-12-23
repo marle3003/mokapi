@@ -109,7 +109,7 @@ async function applyName() {
             <h2 class="h4 mb-0">Playground</h2>
             <div class="dropdown" @focusout="onMenuFocusOut">
                 <button type="button" class="btn btn-sm btn-primary dropdown-toggle" aria-haspopup="true" :aria-expanded="newOpen" @click="newOpen = !newOpen">New</button>
-                <div class="dropdown-menu dropdown-menu-end" :class="{ show: newOpen }" role="menu" aria-label="New">
+                <div class="dropdown-menu dropdown-menu-end" data-bs-popper="static" :class="{ show: newOpen }" role="menu" aria-label="New">
                     <button type="button" class="dropdown-item" role="menuitem" @click="startNaming(false)">Empty</button>
                     <button type="button" class="dropdown-item" role="menuitem" @click="openTemplates">Template...</button>
                 </div>

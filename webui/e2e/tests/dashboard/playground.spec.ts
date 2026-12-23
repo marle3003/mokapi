@@ -273,6 +273,27 @@ test.describe('Playground with the option on', () => {
     })
 })
 
+test.describe('Playground New menu', () => {
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 375, height: 667 }]) {
+        test(`opens right below the New button, aligned to its right edge and inside the viewport (${viewport.width}px)`, async ({ page }) => {
+            await page.setViewportSize(viewport)
+            const playground = usePlayground(page)
+            await playground.open()
+            await playground.region.getByRole('button', { name: 'New' }).click()
+
+            const button = (await playground.region.getByRole('button', { name: 'New' }).boundingBox())!
+            const menu = (await playground.region.getByRole('menu', { name: 'New' }).boundingBox())!
+
+            // Bootstrap leaves a gap of 2px between toggle and menu
+            expect(menu.y).toBeGreaterThanOrEqual(button.y + button.height)
+            expect(menu.y).toBeLessThanOrEqual(button.y + button.height + 4)
+            expect(Math.abs(menu.x + menu.width - (button.x + button.width))).toBeLessThanOrEqual(2)
+            expect(menu.x).toBeGreaterThanOrEqual(0)
+            expect(menu.x + menu.width).toBeLessThanOrEqual(viewport.width)
+        })
+    }
+})
+
 test.describe('Playground templates', () => {
     async function openTemplates(page: Page) {
         const playground = usePlayground(page)
