@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useDashboard } from '@/composables/dashboard'
 import { downloadFile } from '@/composables/download-file'
 import { runScript, stopScript } from '@/composables/playground-api'
 import { downloadOf, usePlaygroundDrafts } from '@/composables/playground-drafts'
@@ -7,13 +8,17 @@ import { markersOf, usePlaygroundOutput } from '@/composables/playground-output'
 import OutputPanel from './OutputPanel.vue'
 import ScriptEditor from './ScriptEditor.vue'
 import ScriptList from './ScriptList.vue'
+import TemplateDialog from './TemplateDialog.vue'
 
 const props = defineProps<{
     // the option --api-playground
     enabled: boolean
 }>()
 
-const runHint = 'Start Mokapi with --api-playground to run scripts'
+// the recorded demo has no Mokapi that runs scripts
+const isDemo = useDashboard().getMode() === 'demo'
+const runHint = isDemo ? 'Running scripts is not available in the demo' : 'Start Mokapi with --api-playground to run scripts'
+const canRun = computed(() => props.enabled && !isDemo)
 
 const store = usePlaygroundDrafts(stopScript)
 const selectedName = ref<string>()
@@ -59,6 +64,17 @@ function download() {
 }
 
 const newOpen = ref(false)
+const templateOpen = ref(false)
+
+function openTemplates() {
+    newOpen.value = false
+    templateOpen.value = true
+}
+
+function createFromTemplate(name: string, source: string) {
+    store.create(name, source)
+    selectedName.value = name
+}
 
 // The menu closes when the focus leaves it.
 function onMenuFocusOut(e: FocusEvent) {
@@ -95,6 +111,7 @@ async function applyName() {
                 <button type="button" class="btn btn-sm btn-primary dropdown-toggle" aria-haspopup="true" :aria-expanded="newOpen" @click="newOpen = !newOpen">New</button>
                 <div class="dropdown-menu dropdown-menu-end" :class="{ show: newOpen }" role="menu" aria-label="New">
                     <button type="button" class="dropdown-item" role="menuitem" @click="startNaming(false)">Empty</button>
+                    <button type="button" class="dropdown-item" role="menuitem" @click="openTemplates">Template...</button>
                 </div>
             </div>
         </div>
@@ -119,14 +136,14 @@ async function applyName() {
                         <span v-if="isModified" class="text-body-secondary small">modified</span>
                     </div>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-primary" :disabled="!enabled || busy" @click="run">Run</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="!enabled || busy || status === 'stopped'" @click="stop">Stop</button>
+                        <button type="button" class="btn btn-sm btn-primary" :disabled="!canRun || busy" @click="run">Run</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="!canRun || busy || status === 'stopped'" @click="stop">Stop</button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" @click="download">Download</button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="startNaming(true)">Rename</button>
                         <button type="button" class="btn btn-sm btn-outline-danger" :disabled="busy" @click="remove">Delete</button>
                     </div>
                 </div>
-                <p v-if="!enabled" class="text-body-secondary small" data-testid="playground-hint">{{ runHint }}</p>
+                <p v-if="!canRun" class="text-body-secondary small" data-testid="playground-hint">{{ runHint }}</p>
                 <div v-if="failure" class="alert alert-danger py-2 px-3 small" role="alert">{{ failure }}</div>
                 <div class="mb-2" style="height: 400px;">
                     <ScriptEditor :key="current.name" v-model="source" :file-name="current.name" :markers="markers" />
@@ -135,5 +152,6 @@ async function applyName() {
             </div>
             <p v-else class="col-md-9 text-body-secondary">No script yet. Create one with New.</p>
         </div>
+        <TemplateDialog v-if="templateOpen" :existing="store.drafts.value.map(d => d.name)" @create="createFromTemplate" @close="templateOpen = false" />
     </section>
 </template>

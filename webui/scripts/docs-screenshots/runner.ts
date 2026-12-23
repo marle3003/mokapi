@@ -10,6 +10,9 @@ import type { Shot } from './shots.ts'
 const vitePort = 5175
 const viteOrigin = `http://localhost:${vitePort}`
 
+// Running scripts is only allowed for origins listed explicitly, "*" doesn't count.
+const playgroundEnv = { MOKAPI_API_PLAYGROUND: 'true', MOKAPI_API_CORS_ORIGINS: viteOrigin }
+
 // The binary from MOKAPI_BIN (e2e.sh builds it once), otherwise built once into $TMPDIR.
 function mokapiBinary(): string {
   if (process.env.MOKAPI_BIN) return process.env.MOKAPI_BIN
@@ -94,7 +97,7 @@ export async function runShots(selected: Shot[], theme: string): Promise<number>
   try {
     // registered before the start, so a failing start doesn't leak Mokapi
     stops.push(stopMokapi, closeKafka)
-    await startMokapi({ bin: mokapiBinary(), quiet: true })
+    await startMokapi({ bin: mokapiBinary(), quiet: true, env: playgroundEnv })
     process.chdir(demoDir)
     await driveAll()
     process.chdir(webuiDir)

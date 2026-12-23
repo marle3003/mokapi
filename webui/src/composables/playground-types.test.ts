@@ -41,6 +41,18 @@ describe('registerMokapiTypes', () => {
     )
   })
 
+  it('declares the console of the Mokapi runtime without the DOM library', async () => {
+    const defaults = fakeDefaults()
+
+    await registerMokapiTypes([defaults])
+
+    const consoleLib = defaults.addExtraLib.mock.calls.find(([, path]) => path === 'file:///mokapi-console.d.ts')
+    expect(consoleLib![0]).toContain('declare const console')
+    for (const method of ['log', 'warn', 'error', 'debug']) {
+      expect(consoleLib![0]).toContain(`${method}(`)
+    }
+  })
+
   it('configures every given language', async () => {
     const typescript = fakeDefaults()
     const javascript = fakeDefaults()

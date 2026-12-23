@@ -29,6 +29,18 @@ describe('playground script names', () => {
   })
 })
 
+describe('unique script name', () => {
+  it('keeps a free proposal', async () => {
+    const { uniqueScriptName } = await load()
+    expect(uniqueScriptName('orders.ts', ['sensors.ts'])).toBe('orders.ts')
+  })
+
+  it('numbers a taken proposal before the extension', async () => {
+    const { uniqueScriptName } = await load()
+    expect(uniqueScriptName('orders.ts', ['orders.ts', 'orders-2.ts'])).toBe('orders-3.ts')
+  })
+})
+
 describe('drafts', () => {
   it('creates a draft with the given source', async () => {
     const { drafts } = await load()

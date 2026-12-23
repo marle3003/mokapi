@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { useTable } from '../components/table'
 
-// The Faker view: region "Faker tree" (filter, Custom only, Reload, tree "Nodes"), region "Playground"
+// The Faker view: region "Faker tree" (filter, Custom only, Reload, tree "Nodes"), region "Try it"
 // and region "Node details". The accessible names are the contract of the UI.
 export class FakerModel {
     readonly tree: Locator
@@ -20,7 +20,7 @@ export class FakerModel {
         this.reload = this.tree.getByRole('button', { name: 'Reload' })
         this.nodes = this.tree.getByRole('tree', { name: 'Nodes' })
         this.noMatch = this.tree.getByText('No nodes match')
-        this.playground = new PlaygroundModel(page.getByRole('region', { name: 'Playground' }))
+        this.playground = new PlaygroundModel(page.getByRole('region', { name: 'Try it' }))
         this.detail = new NodeDetailModel(page.getByRole('region', { name: 'Node details' }))
     }
 

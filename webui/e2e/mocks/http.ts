@@ -76,6 +76,8 @@ export default function () {
                             if (!method || o.method.toLowerCase() === method.toLowerCase()) {
                                 operations.push({
                                     ...o,
+                                    // like the real API: the operation names its path
+                                    path: p.path,
                                     metrics: {
                                         requests_total: sum('http_requests_total', { name: 'service', value: service.name }, { name: 'endpoint', value: p.path}, { name: 'method', value: o.method.toUpperCase() }),
                                         requests_errors_total: sum('http_requests_errors_total', { name: 'service', value: service.name }, { name: 'endpoint', value: p.path}, { name: 'method', value: o.method.toUpperCase() }),

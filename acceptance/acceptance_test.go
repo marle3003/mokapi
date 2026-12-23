@@ -67,6 +67,7 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(ApiCorsSuite))
 	suite.Run(t, new(PlaygroundSuite))
 	suite.Run(t, new(PlaygroundOffSuite))
+	suite.Run(t, new(PlaygroundTemplatesSuite))
 }
 
 // waitForScript waits until the fixture script of a simulation endpoint has run. The script

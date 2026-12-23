@@ -1,0 +1,24 @@
+asyncapi: 3.0.0
+info:
+  title: Sensor Service
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__MQTT__
+    protocol: mqtt
+defaultContentType: application/json
+channels:
+  humidity:
+    address: sensors/humidity
+    messages:
+      humidity:
+        payload:
+          type: object
+          required: [sensorId, value]
+          properties:
+            sensorId: { type: string }
+            value: { type: number, minimum: 0, maximum: 100 }
+operations:
+  receiveHumidity:
+    action: receive
+    channel: { $ref: '#/channels/humidity' }

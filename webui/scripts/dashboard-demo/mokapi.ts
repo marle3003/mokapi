@@ -12,13 +12,15 @@ type StartOptions = {
   quiet?: boolean
   /** extra time after the start, e.g. to get a useful memory usage metric */
   warmUpMs?: number
+  /** extra Mokapi configuration, e.g. `MOKAPI_API_PLAYGROUND: 'true'` */
+  env?: Record<string, string>
 }
 
 // Starts Mokapi with the demo configs and waits until all demo services are listed. Spawns the
 // binary itself (not `go run`), so SIGTERM reaches the process that holds the ports.
-export async function startMokapi({ bin = 'mokapi', quiet = false, warmUpMs = 0 }: StartOptions = {}) {
+export async function startMokapi({ bin = 'mokapi', quiet = false, warmUpMs = 0, env: extraEnv = {} }: StartOptions = {}) {
   // MOKAPI_* variables are Mokapi configuration, so MOKAPI_BIN must not reach the process
-  const env = { ...process.env }
+  const env = { ...process.env, ...extraEnv }
   delete env.MOKAPI_BIN
   proc = spawn(bin, ['./'], { cwd: demoConfigsDir, stdio: quiet ? 'ignore' : 'inherit', env })
 

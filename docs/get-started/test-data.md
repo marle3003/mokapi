@@ -507,7 +507,7 @@ Open the dashboard at `http://localhost:8080` and click Faker in the activity ba
 shows which node generates a value, so you can check that your own node is used before you call
 the API. See [Using Mokapi Dashboard](/docs/get-started/dashboard.md#faker) for an overview.
 
-<img src="/docs/get-started/dashboard-faker-explorer.png" width="700" alt="The Faker page with the tree, the playground and the details of a node" />
+<img src="/docs/get-started/dashboard-faker-explorer.png" width="700" alt="The Faker page with the tree, the Try it card and the details of a node" />
 
 ### Find your node
 
@@ -525,7 +525,7 @@ Click **Reload** after a script has changed it.
 
 ### Test a value
 
-The playground generates a value and explains how Mokapi got it. Enter a property path, a
+The **Try it** card generates a value and explains how Mokapi got it. Enter a property path, a
 schema, or both, and click **Generate**:
 
 | Field         | Example                                    |

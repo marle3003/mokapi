@@ -1,0 +1,25 @@
+asyncapi: 3.0.0
+info:
+  title: Pet Events
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__KAFKA__
+    protocol: kafka
+defaultContentType: application/json
+channels:
+  pets:
+    address: pets
+    bindings: { kafka: { partitions: 1 } }
+    messages:
+      petAdded:
+        payload:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+operations:
+  sendPets:
+    action: send
+    channel: { $ref: '#/channels/pets' }

@@ -11,6 +11,14 @@ const typesRoot = 'file:///node_modules/@types/mokapi/'
 // Monaco's ModuleResolutionKind.NodeJs. A literal, so this file doesn't depend on Monaco.
 const nodeJsModuleResolution = 2
 
+// Mokapi's runtime provides console (js/console), but without the DOM library TypeScript doesn't know it.
+const consoleDeclaration = `declare const console: {
+  log(...args: unknown[]): void
+  warn(...args: unknown[]): void
+  error(...args: unknown[]): void
+  debug(...args: unknown[]): void
+}`
+
 // The subset of Monaco's typescriptDefaults/javascriptDefaults that is needed here.
 export interface LanguageDefaults {
   addExtraLib(content: string, filePath?: string): unknown
@@ -34,5 +42,6 @@ export async function registerMokapiTypes(languages: LanguageDefaults[]): Promis
       defaults.addExtraLib(source, typesRoot + name)
     }
     defaults.addExtraLib(packageJson, typesRoot + 'package.json')
+    defaults.addExtraLib(consoleDeclaration, 'file:///mokapi-console.d.ts')
   }
 }

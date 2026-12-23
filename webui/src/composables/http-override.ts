@@ -179,7 +179,7 @@ export function describeEventOverride(override: HttpEventOverride): string {
 // Methods that have their own function on the router of the script API
 const routerMethods = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace', 'query']
 
-function quote(value: string): string {
+export function quote(value: string): string {
     return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
 }
 
@@ -189,8 +189,8 @@ function summary({ method, path, statusCode, delay }: OverrideScriptInput): stri
     return `${method.toUpperCase()} ${path} ${what}${when}.`
 }
 
-// The statements of the handler, indented by `indent`
-function handlerBody({ statusCode, delay }: OverrideScriptInput, indent: string): string[] {
+// The statements of the handler
+function handlerBody({ statusCode, delay }: OverrideScriptInput): string[] {
     const lines = []
     if (delay !== undefined) {
         lines.push(`await delay(${delay})`)
@@ -198,30 +198,51 @@ function handlerBody({ statusCode, delay }: OverrideScriptInput, indent: string)
     if (statusCode !== undefined) {
         lines.push(`response.rebuild(${statusCode})`)
     }
-    return lines.map(line => indent + line)
+    return lines
 }
 
 const handlerIndent = ' '.repeat(12)
 
-// The registration of the handler, indented for the chain after `app.api(...).http()`
-function registration(input: OverrideScriptInput): string[] {
-    const handler = `${input.delay === undefined ? '' : 'async '}(request, response) => {`
-    const method = input.method.toLowerCase()
-    const end = '        }, { priority: -100 })'
-    if (input.operationId) {
-        return [`        .operation(${quote(input.operationId)}, ${handler}`, ...handlerBody(input, handlerIndent), end]
+// Where a handler of a script is registered: an operation of an HTTP API
+export interface HandlerTarget {
+    method: string
+    path: string
+    operationId?: string
+}
+
+// The handler to register: `params` is the parameter list with parentheses, `options` the
+// optional last argument of the registration (e.g. `{ priority: -100 }`), `body` the statements.
+export interface HandlerSource {
+    async: boolean
+    params: string
+    body: string[]
+    options?: string
+}
+
+// The registration of the handler, indented for the chain after `app.api(...).http()`.
+// Without a target the handler is a middleware for all requests of the API.
+export function registerHandler(target: HandlerTarget | undefined, handler: HandlerSource): string[] {
+    const header = `${handler.async ? 'async ' : ''}${handler.params} => {`
+    const body = handler.body.map(line => handlerIndent + line)
+    const end = `        }${handler.options ? `, ${handler.options}` : ''})`
+    if (!target) {
+        return [`        .use(${header}`, ...body, end]
+    }
+    const method = target.method.toLowerCase()
+    if (target.operationId) {
+        return [`        .operation(${quote(target.operationId)}, ${header}`, ...body, end]
     }
     if (routerMethods.includes(method)) {
-        return [`        .${method}(${quote(input.path)}, ${handler}`, ...handlerBody(input, handlerIndent), end]
+        return [`        .${method}(${quote(target.path)}, ${header}`, ...body, end]
     }
     // a route reaches all methods of the path, so the handler checks the method itself
     return [
-        `        .route(${quote(input.path)})`,
-        `        .use(${handler}`,
-        `            if (request.method !== ${quote(input.method.toUpperCase())}) {`,
+        `        .route(${quote(target.path)})`,
+        `        .use(${header}`,
+        `            if (request.method !== ${quote(target.method.toUpperCase())}) {`,
         '                return',
         '            }',
-        ...handlerBody(input, handlerIndent),
+        ...body,
         end,
     ]
 }
@@ -237,7 +258,12 @@ export function overrideScript(input: OverrideScriptInput): string {
         '    // priority -100 runs this handler after the others. Unlike the dashboard override,',
         '    // a handler that calls stopPropagation() stops it.',
         `    app.api(${quote(input.api)}).http()`,
-        ...registration(input),
+        ...registerHandler(input, {
+            async: input.delay !== undefined,
+            params: '(request, response)',
+            body: handlerBody(input),
+            options: '{ priority: -100 }',
+        }),
         '}',
         '',
     ].join('\n')

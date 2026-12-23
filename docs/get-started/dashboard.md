@@ -32,7 +32,8 @@ The icons of the activity bar open the main areas:
 | Jobs     | Opens the scheduled jobs as a tab. Always shown.                                    |
 | Timeline | Opens the Timeline as a tab. Always shown. See [Timeline](#timeline).               |
 | Configs  | Opens all configuration files as a tab.                                             |
-| Faker    | Opens the Faker explorer as a tab, with the tree, a playground and the node details. Shown only in the live dashboard, not in the demo. |
+| Faker    | Opens the Faker explorer as a tab, with the tree, a "Try it" card and the node details. Shown only in the live dashboard, not in the demo. |
+| Playground | Opens the script playground as a tab, see [Playground](#playground). Needs [`--api-playground`](/docs/configuration/static/cli-flags#api-playground) to run scripts. |
 
 Press `/` anywhere in the dashboard to open the search panel and focus its input. If the sidebar
 is collapsed, Mokapi expands it, or opens the overlay in a narrow window. In the Classic view,
@@ -384,18 +385,93 @@ The Faker page shows the tree of nodes that Mokapi uses to generate data, and le
 generator. See [Validate in the Dashboard](/docs/get-started/test-data.md#validate-in-the-dashboard)
 for a walkthrough.
 
-<img src="/docs/get-started/dashboard-faker-explorer.png" width="700" alt="The Faker page with the tree, the playground and the details of a node" />
+<img src="/docs/get-started/dashboard-faker-explorer.png" width="700" alt="The Faker page with the tree, the Try it card and the details of a node" />
 
 The page has three cards:
 
 | Card         | Description                                                                                  |
 |--------------|----------------------------------------------------------------------------------------------|
 | Faker tree   | The nodes with their attributes. Filter by name or attribute, switch on **Custom only** to show only nodes changed by a script, or click **Reload** to fetch the tree again. |
-| Playground   | Enter a property path and a schema, click **Generate** and see the value and which node produced each part of it. |
+| Try it       | Enter a property path and a schema, click **Generate** and see the value and which node produced each part of it. |
 | Node details | Name, path, attributes, weight, dependencies and whether the node is custom. **Generate** creates a value from this node. |
 
 Scripts can add and change nodes while Mokapi runs, so the page doesn't refresh by itself. Click
 **Reload** to see the current tree. The selected node is part of the address, so you can share it.
+
+### Playground
+
+The Playground lets you write and run Mokapi scripts in the dashboard, without a script file on disk. A
+script changes your mocks like any other script, for example with an event handler or a job. Open the page with
+the Playground icon of the activity bar.
+
+Running scripts is off by default. Start Mokapi with
+[`--api-playground`](/docs/configuration/static/cli-flags#api-playground) to turn it on:
+
+```bash
+mokapi --api-playground
+```
+
+Without the flag you can still open the page and edit scripts, but **Run** and **Stop** are disabled and a hint
+tells you how to enable them. A script runs with the rights of the Mokapi process, so read the
+[security note](/docs/configuration/local-setup.md#script-playground) before you enable it.
+
+<img src="/docs/get-started/dashboard-playground.png" width="700" alt="The Playground with the script list, the editor, the Run button and the output panel" />
+
+#### Scripts
+
+The list on the left shows your scripts with a status icon. The status is also a badge next to the name of the
+selected script:
+
+| Status  | Description                                                              |
+|---------|--------------------------------------------------------------------------|
+| running | Mokapi runs the script. Its handlers and jobs are active.                |
+| stopped | The script isn't running. This is the status of a new script.            |
+| error   | The script failed. The editor marks the line of the error, if Mokapi knows it. |
+
+Next to the badge, **modified** means that you changed the script after you ran it. Click **Run** again to apply
+your changes. **Stop** removes the handlers and jobs of the script, **Rename** and **Delete** do what they say, and
+**Download** saves the script as a file with the name of the script.
+
+**New** has two entries:
+
+- **Empty** asks for a name and creates an empty script. A name ends with `.js` or `.ts`.
+- **Template...** opens the dialog described in [Templates](#templates).
+
+Your scripts are drafts that the dashboard saves in the localStorage of your browser. A script that runs lives in
+the memory of Mokapi. If Mokapi restarts, the running scripts are gone, but your drafts stay in the browser and you
+can run them again. Use **Download** to keep a copy, because clearing the site data of your browser deletes the drafts.
+
+A script can import only Mokapi modules, for example `mokapi`, `mokapi/http` or `mokapi/faker`. A relative import
+such as `./helper` fails.
+
+#### Templates
+
+**New > Template...** creates a script that runs without changes. Pick a template, choose the API, topic or
+operation it uses, edit the name and click **Create**. Mokapi fills the choices from the APIs it has loaded.
+
+| Group           | Templates                                                                                     |
+|-----------------|-----------------------------------------------------------------------------------------------|
+| HTTP            | Change the response (status, data), Simulate an error with a delay, Middleware with use()     |
+| Async protocols | Kafka message on an HTTP request, MQTT message every 10 s with every, WebSocket answer        |
+| Data            | fake() with a schema, Shared state between handlers                                           |
+
+A template is disabled if no API it needs is loaded, for example the Kafka template without a Kafka API. Two
+templates need a bit more: "fake() with a schema" needs an HTTP operation with a response schema, and "Shared state
+between handlers" needs a path with both a POST and a GET operation. Hover over a disabled template to see the reason.
+
+#### Output
+
+The Output panel under the editor shows what the script logs, with time and level. Warnings and errors are colored.
+If a line belongs to an event, for example a request that your handler answered, **View event** opens it. Click
+**Clear** to empty the panel.
+
+#### Playground scripts in other views
+
+A script from the playground has the name `playground:/<name>`, for example `playground:/orders.ts`. Wherever the
+dashboard shows the script, for example as the file of a job or a handler, it adds a **playground** badge to the name.
+
+In the [demo dashboard](/dashboard-demo) the page opens, but **Run** and **Stop** are disabled with the hint
+"Running scripts is not available in the demo".
 
 ### Generate sample data from the specification
 

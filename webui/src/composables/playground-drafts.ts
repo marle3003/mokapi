@@ -34,6 +34,16 @@ export function validateScriptName(name: string, existing: string[]): string | u
     }
 }
 
+// The proposal, or with a number before the extension (`orders-2.ts`) if the name is taken
+export function uniqueScriptName(proposal: string, existing: string[]): string {
+    const dot = proposal.lastIndexOf('.')
+    let name = proposal
+    for (let n = 2; existing.includes(name); n++) {
+        name = `${proposal.slice(0, dot)}-${n}${proposal.slice(dot)}`
+    }
+    return name
+}
+
 export function downloadOf(draft: Draft) {
     const contentType = draft.name.endsWith('.ts') ? 'application/typescript' : 'application/javascript'
     return { filename: draft.name, contentType, content: draft.source }

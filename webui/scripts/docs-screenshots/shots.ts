@@ -263,6 +263,31 @@ const http: Shot[] = [
       await card.getByTestId('override-active').waitFor()
     },
   },
+  {
+    name: 'playground',
+    file: 'get-started/dashboard-playground.png',
+    url: `${dashboard}/playground`,
+    steps: async (page) => {
+      const playground = page.getByRole('region', { name: 'Playground' })
+      await playground.getByRole('button', { name: 'New' }).click()
+      await playground.getByRole('menuitem', { name: 'Template...' }).click()
+      const dialog = page.locator('#playground-template')
+      await dialog.getByLabel('Middleware with use()').check()
+      await dialog.getByLabel('HTTP API').selectOption('Swagger Petstore')
+      await dialog.getByRole('button', { name: 'Create' }).click()
+      await playground.getByLabel('Script editor').locator('.view-lines').waitFor()
+
+      await playground.getByRole('button', { name: 'Run', exact: true }).click()
+      await playground.getByRole('button', { name: 'Stop', exact: true }).waitFor()
+      // the script registers its handler a moment after the start, so request until it logged
+      const output = playground.getByRole('region', { name: 'Output' }).getByTestId('output-line').filter({ hasText: 'GET /v2/pet/' })
+      for (let i = 0; i < 20 && (await output.count()) === 0; i++) {
+        await fetch('http://localhost/v2/pet/10', { headers: { Accept: 'application/json', api_key: 'demo' } })
+        await page.waitForTimeout(500)
+      }
+      await output.first().waitFor()
+    },
+  },
 ]
 
 // ---- kafka, mqtt, websocket, mail and ldap: the same four views per protocol ----
@@ -507,7 +532,7 @@ const orderLineSchema = (...properties: string[]) =>
   JSON.stringify({ type: 'object', required: properties, properties: Object.fromEntries(properties.map((name) => [name, { type: 'string' }])) })
 
 async function generateOrderLine(page: Page, schema: string) {
-  const playground = page.getByRole('region', { name: 'Playground' })
+  const playground = page.getByRole('region', { name: 'Try it' })
   await playground.getByLabel('Schema').fill(schema)
   await playground.getByRole('button', { name: 'Generate' }).click()
   await playground.getByRole('table', { name: 'Matches' }).locator('tbody tr').first().waitFor()

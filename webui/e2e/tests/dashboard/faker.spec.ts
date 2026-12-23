@@ -431,7 +431,7 @@ test.describe('Faker node detail', () => {
     })
 })
 
-test.describe('Faker playground', () => {
+test.describe('Faker Try it', () => {
     test('shows the node and tokens of a property path', async ({ page }) => {
         const { playground } = new FakerModel(page)
         await page.goto(fakerPath)

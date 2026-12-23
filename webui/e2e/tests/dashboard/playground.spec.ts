@@ -273,6 +273,41 @@ test.describe('Playground with the option on', () => {
     })
 })
 
+test.describe('Playground templates', () => {
+    async function openTemplates(page: Page) {
+        const playground = usePlayground(page)
+        await playground.open()
+        await playground.region.getByRole('button', { name: 'New' }).click()
+        await playground.region.getByRole('menuitem', { name: 'Template...' }).click()
+        const dialog = page.locator('#playground-template')
+        await expect(dialog.getByRole('heading', { name: 'New script from a template' })).toBeVisible()
+        return { playground, dialog }
+    }
+
+    test('inserts a template filled with an operation of a loaded API', async ({ page }) => {
+        const { playground, dialog } = await openTemplates(page)
+        await dialog.getByLabel('HTTP operation').selectOption('Swagger Petstore · POST /pet/{petId}')
+        await expect(dialog.getByLabel('Name')).toHaveValue('change-response.ts')
+        await dialog.getByRole('button', { name: 'Create' }).click()
+
+        await expect(playground.region.getByRole('heading', { name: 'change-response.ts' })).toBeVisible()
+        await expect(playground.scripts.getByRole('listitem')).toHaveText(['change-response.ts'])
+        await expect(playground.editor).toContainText("app.api('Swagger Petstore').http()")
+        await expect(playground.editor).toContainText("'/pet/{petId}'")
+        await expect(dialog).toBeHidden()
+    })
+
+    test('disables a template when no API of its protocol is loaded', async ({ page }) => {
+        await page.route('**/api/services?type=kafka', route => route.fulfill({ json: [] }))
+        const { dialog } = await openTemplates(page)
+
+        const kafka = dialog.locator('.form-check').filter({ hasText: 'Kafka message on an HTTP request' })
+        await expect(kafka.getByRole('radio')).toBeDisabled()
+        await expect(kafka).toHaveAttribute('title', 'no Kafka API loaded')
+        await expect(dialog.locator('.form-check').filter({ hasText: 'MQTT message every 10 s' }).getByRole('radio')).toBeEnabled()
+    })
+})
+
 // Scripts that run from the playground are marked wherever the dashboard names a script. The mock has
 // the handler `audit` in the trace of a request (e2e/mocks/http.ts) and the job `sync` with its config
 // (e2e/mocks/jobs.ts) with the file `playground:///orders.ts`.

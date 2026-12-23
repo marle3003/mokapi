@@ -83,7 +83,7 @@ function selectFromResult(path: string) {
             <div class="card-group">
                 <section class="card" aria-labelledby="faker-playground-title">
                     <div class="card-body">
-                        <h2 id="faker-playground-title" class="card-title">Playground</h2>
+                        <h2 id="faker-playground-title" class="card-title">Try it</h2>
                         <faker-playground @select-node="selectFromResult" />
                     </div>
                 </section>
