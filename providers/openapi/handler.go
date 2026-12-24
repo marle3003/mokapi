@@ -599,6 +599,7 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 			method := err.Traits.Get("method")
 
 			m.LastRequest.WithLabel(h.config.Info.Name, path, method).Set(float64(time.Now().Unix()))
+			m.RequestCounter.WithLabel(h.config.Info.Name, path, method).Add(1)
 			m.RequestErrorCounter.WithLabel(h.config.Info.Name, path, method).Add(1)
 		}
 	}

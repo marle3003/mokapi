@@ -66,8 +66,7 @@ list of problems.
 There is one tile per active protocol, and a **Job runs** tile once a job has run. It shows the number
 of requests, messages or mails, the failed events and the last activity. The failed number counts the
 events in the list, while the total counts since the start and leaves out some rejections, such as a
-request without a matching endpoint or a rejected Kafka message. A tile can therefore show `0` and
-`3 failed`.
+rejected Kafka message. A tile can therefore show `0` and `3 failed`.
 
 Click a tile to open the page of that protocol with its metrics, services and log. The **Job runs**
 tile opens the Jobs page. Ctrl+click, Cmd+click or middle click opens a page in a new tab, as

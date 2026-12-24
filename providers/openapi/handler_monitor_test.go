@@ -29,6 +29,7 @@ func TestHandler_Monitor(t *testing.T) {
 		return httptest.NewRequest(http.MethodGet, "http://localhost"+path, nil)
 	}
 	byEndpoint := metrics.NewQuery(metrics.ByLabel("endpoint", "/pets/{petId}"))
+	withoutEndpoint := metrics.NewQuery(metrics.ByLabel("endpoint", ""))
 
 	t.Run("a request is counted for its endpoint", func(t *testing.T) {
 		m, err, rr := serve(petConfig(jsonResponse), pet("/pets/1"))
@@ -47,22 +48,42 @@ func TestHandler_Monitor(t *testing.T) {
 		m, _, rr := serve(petConfig(jsonResponse), r)
 
 		require.Equal(t, http.StatusInternalServerError, rr.Code)
+		require.Equal(t, float64(1), m.RequestCounter.Sum(byEndpoint))
 		require.Equal(t, float64(1), m.RequestErrorCounter.Sum(byEndpoint))
 	})
 
-	t.Run("an error without operation is counted when it is recorded", func(t *testing.T) {
+	t.Run("no matching endpoint is counted as request and as error of the service when it is recorded", func(t *testing.T) {
 		m, err, _ := serve(petConfig(jsonResponse), pet("/unknown"))
 
 		require.NotNil(t, err)
+		require.Equal(t, http.StatusNotFound, err.StatusCode)
 		err.Record()
+		require.Equal(t, float64(1), m.RequestCounter.Sum(metrics.NewQuery()))
 		require.Equal(t, float64(1), m.RequestErrorCounter.Sum(metrics.NewQuery()))
+		require.Equal(t, float64(1), m.RequestCounter.Sum(withoutEndpoint))
+		require.Equal(t, float64(1), m.RequestErrorCounter.Sum(withoutEndpoint))
 	})
 
-	t.Run("an invalid parameter is counted for its operation when it is recorded", func(t *testing.T) {
+	t.Run("method not allowed is counted as request and as error of the service when it is recorded", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodPost, "http://localhost/pets/1", nil)
+
+		m, err, _ := serve(petConfig(jsonResponse), r)
+
+		require.NotNil(t, err)
+		require.Equal(t, http.StatusMethodNotAllowed, err.StatusCode)
+		err.Record()
+		require.Equal(t, float64(1), m.RequestCounter.Sum(metrics.NewQuery()))
+		require.Equal(t, float64(1), m.RequestErrorCounter.Sum(metrics.NewQuery()))
+		require.Equal(t, float64(1), m.RequestCounter.Sum(withoutEndpoint))
+		require.Equal(t, float64(1), m.RequestErrorCounter.Sum(withoutEndpoint))
+	})
+
+	t.Run("an invalid parameter is counted as request and as error for its operation when it is recorded", func(t *testing.T) {
 		m, err, _ := serve(petConfig(jsonResponse), pet("/pets/abc"))
 
 		require.NotNil(t, err)
 		err.Record()
+		require.Equal(t, float64(1), m.RequestCounter.Sum(byEndpoint))
 		require.Equal(t, float64(1), m.RequestErrorCounter.Sum(byEndpoint))
 	})
 

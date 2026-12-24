@@ -40,7 +40,7 @@ test('Visit Dashboard Demo Overview', async ({ page, baseURL }) => {
     })
 
     for (const { label, value, route } of [
-        { label: 'HTTP requests', value: '16', route: 'http' },
+        { label: 'HTTP requests', value: '17', route: 'http' },
         { label: 'Kafka messages', value: '6', route: 'kafka' },
         { label: 'Mails', value: '2', route: 'mail' },
         { label: 'LDAP requests', value: '10', route: 'ldap' },

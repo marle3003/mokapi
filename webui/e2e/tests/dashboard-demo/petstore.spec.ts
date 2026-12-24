@@ -315,9 +315,10 @@ test('Metric tiles of the http page', async ({ page, baseURL }) => {
     await page.goto(`${demoDashboardPath(baseURL)}/http`)
     const { count, second, last } = new ProtocolMetricsModel(page, 'http')
 
-    await expect(count.value).toHaveText('16')
+    // the login without a password counts as request and as error
+    await expect(count.value).toHaveText('17')
     await expect(second.value).toHaveText('1')
-    await expect(second.additional).toHaveText('6.3 %')
+    await expect(second.additional).toHaveText('5.9 %')
     // the recording is renewed on every build, so only the format of the time is fixed
     await expect(last.value).toHaveText(/ ago$/)
     await expect(last.additional).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
