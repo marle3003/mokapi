@@ -45,15 +45,13 @@ tooltip `deprecated`. Each deprecated method badge still has its warning triangl
 
 ## Metrics
 
-In the new layout, the HTTP page starts with three tiles: **Requests**, **Errors** and
-**Last Request**. **Errors** is red when it's greater than 0 and shows the error rate in percent
-below the value, or `-` if there were no requests. **Last Request** shows the time of the latest
-request as relative time (for example "2 minutes ago") with the absolute time below it, or `-` if
-there was no activity yet.
+The HTTP page starts with three tiles: **Requests**, **Errors** and **Last Request**. **Errors** is
+red when it's greater than 0 and shows the error rate in percent below the value, or `-` if there
+were no requests. **Last Request** shows the time of the latest request as relative time (for
+example "2 minutes ago") with the absolute time below it, or `-` if there was no activity yet.
 
 The values cover all HTTP APIs, and a value that doesn't exist yet shows `0`. They update with
-[auto refresh](/docs/get-started/dashboard.md#auto-refresh). The Classic view keeps the metric
-cards.
+[auto refresh](/docs/get-started/dashboard.md#auto-refresh).
 
 ## Endpoint view
 
@@ -237,9 +235,8 @@ opens on **Request** instead. Once you pick a sub tab, the log keeps it for the 
 select.
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
-Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row. In the Classic view, only the link with the path
-opens a browser tab this way.
+Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
+on a row does the same without selecting the row.
 
 The full view shows a **Trace** card instead of the sub tab, see [Trace](#trace).
 

@@ -5,8 +5,6 @@ import { HttpRequestLogModel } from '../../models/http'
 import { pauseClock } from '../../helpers/clock'
 import { boxOf, dashboardView, expectNoHorizontalScrolling, patchList } from '../../helpers/log-layout'
 
-test.use({ layout: 'new' })
-
 // The twelve Books API requests of the mock (e2e/mocks/http.ts), newest first: id(12) is the first
 // row. id(11) is a POST with parameters, a body and response headers.
 const id = (n: number) => `dd0000${String(n).padStart(2, '0')}-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`
@@ -1127,52 +1125,6 @@ test.describe('HTTP request log: Pause', () => {
     })
 })
 
-// The Classic layout is the default of the fixture, this file uses the new one.
-test.describe('HTTP request log: Classic layout', () => {
-    test.use({ layout: 'classic' })
-
-    test('a request can be selected', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.element).toContainText('POST')
-        await expect(log.panel.element).toContainText('http://127.0.0.1:18080/books')
-        await expect(log.selectedRow).toHaveCount(1)
-    })
-
-    test('a filter can be added and removed', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Status Code')
-        await popover.getByRole('textbox', { name: 'Status Code' }).fill('404')
-        await page.keyboard.press('Escape')
-        await expect(log.chips).toHaveText(['Status: 404'])
-        await expect(log.rows).toHaveCount(2)
-
-        await log.chip('Status: 404').remove.click()
-
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.rows).toHaveCount(12)
-    })
-
-    test('the log can be paused and resumed', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(12)
-
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-        await log.resume.click()
-
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
-    })
-})
-
 // whether the element has room for its first characters and an ellipsis
 async function showsCharacters(locator: Locator, count: number) {
     return locator.evaluate((el, count) => {
@@ -1553,32 +1505,5 @@ test.describe('HTTP request log: layout', () => {
         await expect(log.table).toHaveCSS('opacity', '0.5')
         await expect(log.panel.content.getByRole('table').first()).toHaveCSS('opacity', '1')
         await expect(log.panel.element.locator('dd').first()).toHaveCSS('opacity', '1')
-    })
-})
-
-test.describe('HTTP request log: layout in the Classic view', () => {
-    test.use({ layout: 'classic' })
-
-    test('the panel covers the log where there is too little room, Requests restores the window', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.setViewportSize({ width: 800, height: 420 })
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-        const row = log.row(id(2))
-        await row.scrollIntoViewIfNeeded()
-        const scrolled = await page.evaluate(() => window.scrollY)
-        expect(scrolled).toBeGreaterThan(0)
-
-        await log.cell(row, 'Time').click()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.table).toBeHidden()
-        await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeInViewport()
-
-        await log.panel.element.getByRole('button', { name: 'Requests' }).click()
-
-        await expect(log.table).toBeVisible()
-        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled)
-        await isFocused(row.getByRole('link'))
     })
 })

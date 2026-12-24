@@ -102,17 +102,13 @@ test.describe('Connection to Mokapi', () => {
 })
 
 test.describe('Demo dashboard layout', () => {
-    // the live dashboard (baseURL :8080) can switch to Classic view, only the demo dashboard can't
-    test.skip(({ baseURL }) => baseURL === 'http://localhost:8080')
-
-    test('shows the new layout without a Classic view switch', async ({ page }) => {
+    test('shows activity bar, sidebar and tab bar', async ({ page }) => {
         const { activityBar, sidebar, tabBar } = new DashboardModel(page)
         await page.goto('/dashboard-demo')
 
         await expect(activityBar).toBeVisible()
         await expect(sidebar).toBeVisible()
         await expect(tabBar).toBeVisible()
-        await expect(page.getByRole('banner').getByRole('button', { name: /Classic view|New view/ })).toHaveCount(0)
     })
 
     test('does not hide the layout behind the demo banner', async ({ page }) => {

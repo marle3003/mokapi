@@ -6,21 +6,9 @@ import { HttpRequestLogModel } from '../models/http'
 import { JobOverviewModel } from '../models/job-overview'
 
 test.describe('Playground entry', () => {
-    test.describe('new layout', () => {
-        test.use({ layout: 'new' })
-
-        test('opens from the Activity Bar', async ({ page }) => {
-            await page.goto('/dashboard')
-            await layoutLocators(page).activityBar.getByRole('link', { name: 'Playground' }).click()
-
-            await expect(page).toHaveURL(/\/dashboard\/playground/)
-            await expect(page.getByRole('region', { name: 'Playground' })).toBeVisible()
-        })
-    })
-
-    test('opens from the tab of the Classic view', async ({ page }) => {
+    test('opens from the Activity Bar', async ({ page }) => {
         await page.goto('/dashboard')
-        await page.locator('.dashboard-tabs').getByRole('link', { name: 'Playground' }).click()
+        await layoutLocators(page).activityBar.getByRole('link', { name: 'Playground' }).click()
 
         await expect(page).toHaveURL(/\/dashboard\/playground/)
         await expect(page.getByRole('region', { name: 'Playground' })).toBeVisible()
@@ -333,8 +321,6 @@ test.describe('Playground templates', () => {
 // the handler `audit` in the trace of a request (e2e/mocks/http.ts) and the job `sync` with its config
 // (e2e/mocks/jobs.ts) with the file `playground:///orders.ts`.
 test.describe('Playground badge', () => {
-    test.use({ layout: 'new' })
-
     test('marks the handler of a playground script in the trace of a request', async ({ page }) => {
         const log = new HttpRequestLogModel(page)
         await page.goto('/dashboard/http/log/Books%20API')

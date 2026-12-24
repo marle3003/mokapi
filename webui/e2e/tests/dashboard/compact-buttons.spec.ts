@@ -3,8 +3,6 @@ import { test, expect } from '../models/fixture-dashboard'
 import { HttpRequestLogModel } from '../models/http'
 import { pauseClock } from '../helpers/clock'
 
-test.use({ layout: 'new' })
-
 // Pause, "Add filter", Export and the A-Z/By tag switch are toolbar buttons of the same size. They
 // don't share a page: Export and the tag switch are on the service page, Pause (only shown with
 // auto refresh) and "Add filter" in the request log.

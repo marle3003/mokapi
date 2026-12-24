@@ -11,7 +11,6 @@ import { useTheme } from '@/composables/theme';
 import { usePromo } from '@/composables/promo';
 import NavDocItem from './NavDocItem.vue';
 import { isExternalWebsiteLink, toWebsiteUrl } from '@/composables/website-url';
-import LayoutSwitch from '@/components/dashboard/layout/LayoutSwitch.vue';
 
 const isDashboard = import.meta.env.VITE_DASHBOARD === 'true'
 const useDemo = import.meta.env.VITE_USE_DEMO === 'true'
@@ -241,9 +240,6 @@ async function navigateAndClose(path: string) {
 function isDashboardDisplayed() {
   return route.matched.some(r => r.name?.toString().startsWith('dashboard'));
 }
-// Classic view is a fallback of the live dashboard. The switch reads localStorage, so it only exists
-// on a dashboard route, which is never rendered on the server: the website HTML stays the same.
-const isLiveDashboard = computed(() => route.meta.mode === 'live')
 </script>
 
 <template>
@@ -261,7 +257,6 @@ const isLiveDashboard = computed(() => route.meta.mode === 'live')
       <div class="container-fluid">
         <a class="navbar-brand" href="./" title="Mokapi home"><img src="/logo-header.png" width="181" height="30" alt="Mokapi - Open-Source Multi-Protocol Mock API Tool"/></a>
         <div class="d-flex ms-auto align-items-center tools d-none">
-            <layout-switch v-if="isLiveDashboard" />
             <a href="https://github.com/marle3003/mokapi" target="_blank" rel="noopener" class="star-link me-2" title="Star Mokapi on GitHub" aria-label="Star Mokapi on GitHub"><span class="bi bi-github" aria-hidden="true"></span><span class="d-none d-sm-inline ms-1">Star</span></a>
             <a href="https://github.com/marle3003/mokapi" class="version pe-2" v-if="appInfo?.data">v{{appInfo.data.version}}</a>
             <button id="search-button" class="btn icon" aria-label="Search" data-bs-toggle="modal" data-bs-target="#search-docs">
@@ -331,7 +326,6 @@ const isLiveDashboard = computed(() => route.meta.mode === 'live')
           </div>
 
           <div class="d-flex ms-auto align-items-center tools">
-            <layout-switch v-if="isLiveDashboard" />
             <a href="https://github.com/marle3003/mokapi" target="_blank" rel="noopener" class="star-link me-2" title="Star Mokapi on GitHub" aria-label="Star Mokapi on GitHub"><span class="bi bi-github" aria-hidden="true"></span><span class="d-none d-sm-inline ms-1">Star</span></a>
             <a href="https://github.com/marle3003/mokapi" class="version me-lg-2" v-if="appInfo?.data">v{{appInfo.data.version}}</a>
             <button class="btn icon" aria-label="Search" data-bs-toggle="modal" data-bs-target="#search-docs">
@@ -486,12 +480,6 @@ header .container-fluid {
   margin-left: 6px;
   cursor: pointer;
   font-size: 1.3rem;
-}
-.tools .layout-switch {
-  font-size: 0.8rem;
-  padding: 0 0.5rem;
-  margin-right: 0.25rem;
-  color: var(--color-text);
 }
 .tools .btn.icon {
   transition: background 0.2s, transform 0.1s;

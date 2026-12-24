@@ -38,7 +38,7 @@ async function loadHeader() {
 async function mountHeader() {
   const { Header, router, reload } = await loadHeader()
   const wrapper = mount(Header, {
-    global: { plugins: [router], provide: { nav: {} }, config: { errorHandler }, stubs: { LayoutSwitch: true, RouterLink: true } },
+    global: { plugins: [router], provide: { nav: {} }, config: { errorHandler }, stubs: { RouterLink: true } },
   })
   return { wrapper, reload }
 }
@@ -97,7 +97,6 @@ describe('Header', () => {
       await router.push('/')
 
       const app = createSSRApp(Header).use(router).provide('nav', {})
-      app.component('LayoutSwitch', () => null)
 
       const html = await renderToString(app)
 

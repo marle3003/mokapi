@@ -5,8 +5,6 @@ import { KafkaMessageLogModel } from '../../models/kafka'
 import { pauseClock } from '../../helpers/clock'
 import { boxOf, dashboardView, expectNoHorizontalScrolling, patchList, setLogWidth } from '../../helpers/log-layout'
 
-test.use({ layout: 'new' })
-
 // The twelve message events of the Kafka mock (e2e/mocks/kafka.ts), in this order: the four
 // original ones, then the eight added for the log. The first six of the new ones are on
 // mokapi.shop.products (partitions 0, 0, 1, 2, 2, 2), the last two on the template topic
@@ -601,74 +599,5 @@ test.describe('Kafka message log: layout', () => {
         await expect(log.panel.tab('Headers')).toHaveAttribute('aria-selected', 'true')
         await expect(log.row(newId(3))).toHaveAttribute('aria-selected', 'true')
         expect(Math.abs((await boxOf(log.row(newId(3)))).y - before)).toBeLessThanOrEqual(2)
-    })
-})
-
-// The Classic layout is the default of the fixture, this file uses the new one.
-test.describe('Kafka message log: Classic layout', () => {
-    test.use({ layout: 'classic' })
-
-    test('a message can be selected', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(13)
-
-        await log.time(log.row(newId(1))).click()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.element.getByLabel('Kafka Key', { exact: true })).toHaveText('GGOEWXXX0829')
-        await expect(log.selectedRow).toHaveCount(1)
-    })
-
-    test('the panel covers the log where there is too little room, Messages restores the window', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.setViewportSize({ width: 800, height: 420 })
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(13)
-        const row = log.row(newId(3))
-        await row.scrollIntoViewIfNeeded()
-        const scrolled = await page.evaluate(() => window.scrollY)
-        expect(scrolled).toBeGreaterThan(0)
-
-        await log.time(row).click()
-
-        await expect(log.table).toBeHidden()
-        await expect(log.panel.element.getByRole('button', { name: 'Messages' })).toBeInViewport()
-
-        await log.panel.element.getByRole('button', { name: 'Messages' }).click()
-
-        await expect(log.table).toBeVisible()
-        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled)
-        await expect(log.entry(row)).toBeFocused()
-    })
-
-    test('a filter can be added and removed', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(13)
-
-        const popover = await log.openAddFilter('Partition')
-        await popover.getByRole('spinbutton', { name: 'Partition' }).fill('1')
-        await page.keyboard.press('Escape')
-        await expect(log.chips).toHaveText(['Partition: 1'])
-        await expect(log.rows).toHaveCount(1)
-
-        await log.chip('Partition: 1').remove.click()
-
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.rows).toHaveCount(13)
-    })
-
-    test('the log can be paused and resumed', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(13)
-
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-        await log.resume.click()
-
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
     })
 })

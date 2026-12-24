@@ -3,7 +3,6 @@ import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 import { JobLogModel } from '../models/job'
 import { JobOverviewModel } from '../models/job-overview'
-import { useDashboardTabs } from '../components/dashboard'
 import { pauseClock } from '../helpers/clock'
 import { countdownSeconds } from '../helpers/countdown'
 import { formatDateTime } from '../helpers/format'
@@ -47,8 +46,6 @@ async function serveJobs(page: Page, change: () => (jobs: JobInfo[]) => JobInfo[
         return route.fulfill({ response, json: change()(await response.json()) })
     })
 }
-
-test.use({ layout: 'new' })
 
 test.describe('Job overview: tabs', () => {
     test('opens the overview on the Jobs tab', async ({ page }) => {
@@ -358,30 +355,5 @@ test.describe('Job overview: refresh', () => {
         await expect(overview.rows).toHaveCount(8)
         await expect(overview.column('Name').last()).toHaveText('zeta')
         await expect.poll(async () => countdownSeconds(await nextRun.textContent())).toBe(before - 1)
-    })
-})
-
-test.describe('Job overview: Classic layout', () => {
-    test.use({ layout: 'classic' })
-
-    test('the Jobs tab shows the overview and Runs the log', async ({ page }) => {
-        const { overview, log } = useJobsPage(page)
-        await page.goto('/dashboard')
-        await useDashboardTabs(page).jobs.click()
-
-        await expect(overview.rows).toHaveCount(7)
-
-        await overview.runsTab.click()
-
-        await expect(log.rows).toHaveCount(14)
-    })
-
-    test('the tab bar still hides Jobs when no job ran', async ({ page }) => {
-        const tabs = useDashboardTabs(page)
-        await page.route('**/api/metrics/app', route => route.fulfill({ json: [] }))
-        await page.goto('/dashboard')
-
-        await expect(tabs.configs).toBeVisible()
-        await expect(tabs.jobs).toHaveCount(0)
     })
 })

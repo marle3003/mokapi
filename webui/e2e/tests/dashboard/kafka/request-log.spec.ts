@@ -22,8 +22,6 @@ function useRequestLog(page: Page) {
 }
 
 test.describe('Kafka request log', () => {
-    test.use({ layout: 'new' })
-
     test.describe('detail panel', () => {
         test('a click on a row opens the panel with the head and highlights the row', async ({ page }) => {
             const { log, view } = useRequestLog(page)
@@ -281,35 +279,5 @@ test.describe('Kafka request log', () => {
             expect(events.loads()).toBe(before)
             await expect(log.rows).toHaveCount(5)
         })
-    })
-})
-
-// The Classic layout is the default of the fixture.
-test.describe('Kafka request log: Classic layout', () => {
-    test.use({ layout: 'classic' })
-
-    test('a request can be selected', async ({ page }) => {
-        const { log, view } = useRequestLog(page)
-        await page.goto(client)
-        await expect(log.rows).toHaveCount(5)
-
-        await log.time(log.row(joinGroup.id)).click()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(view.field(log.panel.element, 'API Key')).toHaveText('JoinGroup (11)')
-        await expect(log.selectedRow).toHaveCount(1)
-    })
-
-    test('the log can be paused and resumed', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(`${client}?refresh=1`)
-        await expect(log.rows).toHaveCount(5)
-
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-        await log.resume.click()
-
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
     })
 })

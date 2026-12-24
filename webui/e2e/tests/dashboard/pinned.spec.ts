@@ -2,8 +2,6 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 
-test.use({ layout: 'new' })
-
 function usePinned(page: Page) {
     const layout = layoutLocators(page)
     const pinned = layout.sidebar.getByRole('list', { name: 'Pinned' })
@@ -149,17 +147,6 @@ test.describe('Dashboard pinned: star in a list row', () => {
         await page.getByRole('link', { name: 'mokapi.shop.products' }).first().click()
 
         await expect(tabs.first().getByRole('button', { name: 'Pin mokapi.shop.products' })).toHaveAttribute('aria-pressed', 'true')
-    })
-})
-
-test.describe('Dashboard pinned: Classic view', () => {
-    test.use({ layout: 'classic' })
-
-    test('rows have no star', async ({ page }) => {
-        await page.goto('/dashboard/kafka/service/Kafka%20World')
-
-        await expect(page.getByRole('link', { name: 'mokapi.shop.products' }).first()).toBeVisible()
-        await expect(page.getByRole('button', { name: /^Pin / })).toHaveCount(0)
     })
 })
 

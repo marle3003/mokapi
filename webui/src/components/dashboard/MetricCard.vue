@@ -3,7 +3,6 @@ const props = defineProps<{
     title: string
     value?: string | number
     additional?: string
-    additionalLabel?: string
     live?: "off" | "assertive" | "polite" | undefined
 }>()
 
@@ -17,7 +16,7 @@ const labelId = 'metric-'+props.title.replaceAll(' ', '-')
             <div class="card-text metric-value" role="status" :aria-live="live" :aria-labelledby="labelId">
                 <slot name="value">{{ value }}</slot>
             </div>
-            <div class="card-additional" v-if="additional" :aria-label="additionalLabel">{{ additional }}</div>
+            <div class="card-additional" v-if="additional">{{ additional }}</div>
         </div>
     </div>
 </template>

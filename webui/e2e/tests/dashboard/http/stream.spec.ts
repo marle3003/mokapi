@@ -328,8 +328,6 @@ test.describe('HTTP Streaming tab', () => {
 })
 
 test.describe('HTTP Streaming tab: Open as tab', () => {
-    test.use({ layout: 'new' })
-
     test('the log opens in a tab named after the API', async ({ page }) => {
         const { tabs } = layoutLocators(page)
         const streams = new HttpStreamLogModel(page)

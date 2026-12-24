@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { Metric } from './metric'
 
-// The three tiles at the top of a protocol page in the new layout.
+// The three tiles at the top of a protocol page.
 export class ProtocolMetricsModel {
     readonly grid: Locator
     readonly count: Metric

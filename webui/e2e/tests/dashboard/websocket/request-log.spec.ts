@@ -25,8 +25,6 @@ function useRequestLog(page: Page) {
 }
 
 test.describe('WebSocket connection request log', () => {
-    test.use({ layout: 'new' })
-
     test.describe('detail panel', () => {
         test('a click on a Connect row opens the panel with the head and highlights the row', async ({ page }) => {
             const { log } = useRequestLog(page)

@@ -46,8 +46,6 @@ async function seedStorage(page: Page, key: string, value: unknown) {
     }, [key, JSON.stringify(value)])
 }
 
-test.use({ layout: 'new' })
-
 test.describe('LDAP request log: routes', () => {
     test('the log of one service opens in a tab named after the service', async ({ page }) => {
         const { tabs, log } = useRequestLog(page)

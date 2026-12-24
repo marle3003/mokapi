@@ -21,8 +21,6 @@ const orphan = '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a05'
 
 const newTab = { modifiers: ['ControlOrMeta' as const] }
 
-test.use({ layout: 'new' })
-
 // All roots on one page, so a test finds its rows.
 async function useBigPage(page: Page, size = 1000) {
     await page.addInitScript((value) => localStorage.setItem('page_size', String(value)), size)

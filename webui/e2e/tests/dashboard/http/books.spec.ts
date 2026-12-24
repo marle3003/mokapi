@@ -4,10 +4,10 @@ import { test, expect } from '../../models/fixture-dashboard'
 test.describe('Visit Books API', () => {
     test.use({ colorScheme: 'dark' })
 
-    test('Verify overview', async ({ dashboard, page }) => {
-        await dashboard.open()
+    test('Verify overview', async ({ page }) => {
+        await page.goto('/dashboard/http')
 
-        const service = page.getByRole('link', { name: 'Books API' })
+        const service = page.getByRole('table', { name: 'HTTP APIs' }).getByRole('link', { name: 'Books API' })
         await expect(service.getByRole('img')).toBeVisible();
 
         await service.click();
@@ -86,7 +86,7 @@ test.describe('Visit Books API', () => {
             await test.step('Verify badges stay compact', async () => {
                 expect(await badgeLineCount(await getCellByColumnName(table, 'Operations', rows.nth(0)))).toBe(1);
 
-                await page.setViewportSize({ width: 1600, height: 900 });
+                await page.setViewportSize({ width: 1920, height: 900 });
                 const sixMethods = await getCellByColumnName(table, 'Operations', rows.nth(1));
                 expect(await badgeLineCount(sixMethods)).toBeLessThanOrEqual(2);
             });

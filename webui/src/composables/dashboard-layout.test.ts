@@ -1,74 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
-// useLocalStorage and the dashboard mode keep state at module level, so every test gets fresh modules.
+// useLocalStorage and the sidebar state live at module level, so every test gets fresh modules.
 async function load() {
   vi.resetModules()
-  const { useDashboard } = await import('./dashboard')
   const { useDashboardLayout } = await import('./dashboard-layout')
-  return { dashboard: useDashboard(), layout: useDashboardLayout() }
+  return { layout: useDashboardLayout() }
 }
 
 describe('dashboard layout', () => {
   beforeEach(() => {
     localStorage.clear()
-  })
-
-  describe('layout', () => {
-    it('is the new layout in the live dashboard by default', async () => {
-      const { layout } = await load()
-
-      expect(layout.layout.value).toBe('new')
-    })
-
-    it('is read from localStorage in the live dashboard', async () => {
-      localStorage.setItem('dashboard-layout', JSON.stringify('classic'))
-
-      const { layout } = await load()
-
-      expect(layout.layout.value).toBe('classic')
-    })
-
-    it('treats an unknown stored value as the new layout', async () => {
-      localStorage.setItem('dashboard-layout', JSON.stringify('compact'))
-
-      const { layout } = await load()
-
-      expect(layout.layout.value).toBe('new')
-    })
-
-    it('treats a stored value that is not valid JSON as the new layout', async () => {
-      localStorage.setItem('dashboard-layout', 'classic')
-
-      const { layout } = await load()
-
-      expect(layout.layout.value).toBe('new')
-    })
-
-    it('can be switched to the classic layout and back, and is saved', async () => {
-      const { layout } = await load()
-
-      layout.setLayout('classic')
-      await nextTick()
-
-      expect(layout.layout.value).toBe('classic')
-      expect(localStorage.getItem('dashboard-layout')).toBe(JSON.stringify('classic'))
-
-      layout.setLayout('new')
-      await nextTick()
-
-      expect(layout.layout.value).toBe('new')
-      expect(localStorage.getItem('dashboard-layout')).toBe(JSON.stringify('new'))
-    })
-
-    it('is always the new layout in the demo dashboard', async () => {
-      localStorage.setItem('dashboard-layout', JSON.stringify('classic'))
-      const { dashboard, layout } = await load()
-
-      dashboard.setMode('demo')
-
-      expect(layout.layout.value).toBe('new')
-    })
   })
 
   describe('sidebar', () => {

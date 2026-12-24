@@ -5,7 +5,7 @@ import { useCoveringPanel } from '@/composables/use-covering-panel'
 
 // A log in the scroll area of the dashboard. `narrow` stands for the container query of the
 // stylesheet, which hides the card behind the panel.
-function mountLog(options: { narrow: boolean, classic?: boolean }) {
+function mountLog(options: { narrow: boolean, outsideView?: boolean }) {
     const selected = ref<string>()
     const Log = defineComponent({
         setup() {
@@ -25,8 +25,8 @@ function mountLog(options: { narrow: boolean, classic?: boolean }) {
             </div>`,
     })
     const view = document.createElement('div')
-    // the Classic view has no scroll area of its own, the window scrolls
-    view.className = options.classic ? '' : 'dashboard-view'
+    // component tests and other pages can mount a log without the scroll area of the dashboard
+    view.className = options.outsideView ? '' : 'dashboard-view'
     let scrollTop = 0
     Object.defineProperty(view, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value } })
     document.body.append(view)
@@ -72,15 +72,14 @@ describe('useCoveringPanel', () => {
         expect(document.activeElement).toBe(link('b'))
     })
 
-    it('scrolls the window where the view has no scroll area of its own', async () => {
-        const { select } = mounted = mountLog({ narrow: true, classic: true })
-        document.documentElement.scrollTop = 80
+    it('a log outside the dashboard view opens and closes its panel without an error', async () => {
+        const { select, link } = mounted = mountLog({ narrow: true, outsideView: true })
 
         await select('a')
-        expect(document.documentElement.scrollTop).toBe(0)
+        expect(document.activeElement?.textContent).toBe('Requests')
         await select(undefined)
 
-        expect(document.documentElement.scrollTop).toBe(80)
+        expect(document.activeElement).toBe(link('a'))
     })
 
     it('leaves scroll position and focus alone where the panel is beside the log', async () => {

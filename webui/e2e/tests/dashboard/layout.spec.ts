@@ -1,8 +1,6 @@
 import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 
-test.use({ layout: 'new' })
-
 test.describe('Dashboard layout: activity bar', () => {
     test('shows an icon with a label for every section', async ({ page }) => {
         const { activityBar } = layoutLocators(page)
@@ -142,6 +140,28 @@ test.describe('Dashboard layout: sidebar', () => {
         await activityBar.getByRole('button', { name: 'Services' }).click()
         await expect(sidebar).toBeVisible()
     })
+})
+
+test.describe('Dashboard layout: stored value of an older version', () => {
+    for (const [name, width] of [['wide', 1280], ['narrow', 600]] as const) {
+        test(`opens with activity bar and tabs when an older version stored another layout (${name})`, async ({ page }) => {
+            const { activityBar, sidebar, tabBar } = layoutLocators(page)
+            const errors: string[] = []
+            page.on('pageerror', error => errors.push(error.message))
+            page.on('console', msg => msg.type() === 'error' && errors.push(msg.text()))
+            await page.addInitScript(() => localStorage.setItem('dashboard-layout', JSON.stringify('classic')))
+            await page.setViewportSize({ width, height: 800 })
+            await page.goto('/dashboard')
+
+            await expect(activityBar).toBeVisible()
+            await expect(tabBar).toBeVisible()
+            if (name === 'wide') {
+                await expect(sidebar).toBeVisible()
+            }
+            await expect(page.getByRole('banner').getByRole('button', { name: /classic|new view/i })).toHaveCount(0)
+            expect(errors).toEqual([])
+        })
+    }
 })
 
 test.describe('Dashboard layout: narrow window', () => {

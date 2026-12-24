@@ -15,7 +15,7 @@ const { isConnected } = useConnection()
 </template>
 
 <style scoped>
-/* --connection-banner-height is defined in dashboard.css, where the layouts make room for it */
+/* --connection-banner-height is defined in dashboard.css, where the layout makes room for it */
 .connection-lost-banner {
     display: flex;
     align-items: center;

@@ -33,14 +33,12 @@ see the full timestamp.
 
 ## Metrics
 
-In the new layout, the MQTT page starts with three tiles: **Messages**, **Topics** and
-**Last Message**. **Topics** is the number of topics. **Last Message** shows the time of the latest
-message as relative time (for example "2 minutes ago") with the absolute time below it, or `-` if
-there was no activity yet.
+The MQTT page starts with three tiles: **Messages**, **Topics** and **Last Message**. **Topics** is
+the number of topics. **Last Message** shows the time of the latest message as relative time (for
+example "2 minutes ago") with the absolute time below it, or `-` if there was no activity yet.
 
 The values cover all MQTT clusters, and a value that doesn't exist yet shows `0`. They update with
-[auto refresh](/docs/get-started/dashboard.md#auto-refresh). The Classic view keeps the metric
-card.
+[auto refresh](/docs/get-started/dashboard.md#auto-refresh).
 
 ## Topics and clients
 
@@ -124,9 +122,8 @@ The client in Details links to the client view. For a message that a script publ
 to the script file instead.
 
 Click **Full details** to show the message in the full view. A click replaces the active tab,
-Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row. In the Classic view, only the link in a row
-opens a browser tab this way.
+Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
+on a row does the same without selecting the row.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
 the current page. The buttons are disabled at the first and last message of the page. Press
@@ -217,11 +214,10 @@ and the time. Then the panel has the sub tabs **Request**
 the Request sub tab. The sub tab stays the same when you select the next request.
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
-Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row. In the Classic view, only the link in a row
-opens a browser tab this way. **Newer**, **Older**, the arrow keys and `Escape` work as in the
-[message details](#message-details). If the panel covers the log, the button back to it is called
-**Requests**.
+Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
+on a row does the same without selecting the row. **Newer**, **Older**, the arrow keys and `Escape`
+work as in the [message details](#message-details). If the panel covers the log, the button back to
+it is called **Requests**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the

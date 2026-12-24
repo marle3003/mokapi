@@ -10,14 +10,10 @@ const lastChatTemplateMessage = 1770972730
 
 test('Visit Websocket overview', async ({ page }) => {
     const { openFullView } = useWebsocketMessages(page)
-    await page.goto('/dashboard')
+    await page.goto('/dashboard/websocket')
     const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
 
     await test.step('Verify Dashboard', async () => {
-
-        const dashboard = page.getByRole('region', { name: 'Dashboard' })
-
-        await expect(page.getByLabel('Websocket Messages')).toHaveText('12')
 
         const table = page.getByRole('table', { name: 'Websocket Services' });
         const rows = table.locator('tbody tr');
@@ -26,14 +22,13 @@ test('Visit Websocket overview', async ({ page }) => {
         await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
         await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
 
-        await dashboard.getByRole('link', { name: 'Websocket', exact: true }).click()
         await expect(page.getByRole('table', { name: 'Recent Messages' })).toBeVisible()
 
     })
 
     await test.step('Visit WebSocket Chat API', async () => {
 
-        await page.getByRole('link', { name: 'WebSocket Chat API' }).click();
+        await page.getByRole('table', { name: 'Websocket Services' }).getByRole('link', { name: 'WebSocket Chat API' }).click();
 
         const region = page.getByRole('region', { name: 'Info' });
         await expect(region.getByLabel('Name')).toHaveText('WebSocket Chat API')
@@ -271,7 +266,7 @@ test.describe('Websocket Last column', () => {
 
     test('shows the short format and the full timestamp as tooltip in the paths table', async ({ page }) => {
         await page.goto('/dashboard/websocket')
-        await page.getByRole('link', { name: 'WebSocket Chat API' }).click()
+        await page.getByRole('table', { name: 'Websocket Services' }).getByRole('link', { name: 'WebSocket Chat API' }).click()
 
         const table = page.getByRole('table', { name: 'Paths' })
         const rows = table.locator('tbody tr')

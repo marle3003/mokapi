@@ -28,10 +28,9 @@ describe('MetricCard', () => {
         expect(mountCard({ value: 1 }).find('.card-text').attributes('aria-live')).toBeUndefined()
     })
 
-    it('shows the additional text with its label', () => {
-        const wrapper = mountCard({ value: 1, additional: '2022-05-08', additionalLabel: 'Started at' })
+    it('shows the additional text', () => {
+        const wrapper = mountCard({ value: 1, additional: '2022-05-08' })
 
-        expect(wrapper.find('.card-additional').attributes('aria-label')).toBe('Started at')
         expect(wrapper.find('.card-additional').text()).toBe('2022-05-08')
     })
 })

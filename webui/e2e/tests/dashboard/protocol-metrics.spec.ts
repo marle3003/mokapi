@@ -2,7 +2,7 @@ import type { Route } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 import { ProtocolMetricsModel } from '../models/protocol-metrics'
 
-test.use({ layout: 'new', timezoneId: 'UTC' })
+test.use({ timezoneId: 'UTC' })
 
 // The three tiles of each protocol page and the values of the mock (e2e/mocks/metrics.ts).
 // `last` is the latest activity over all services of the mock.

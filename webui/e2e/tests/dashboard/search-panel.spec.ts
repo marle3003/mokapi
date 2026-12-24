@@ -2,8 +2,6 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 
-test.use({ layout: 'new' })
-
 const newTab = { modifiers: ['ControlOrMeta' as const] }
 
 // The mock answers `q=many` with 57 results of all six types, 20 per page.

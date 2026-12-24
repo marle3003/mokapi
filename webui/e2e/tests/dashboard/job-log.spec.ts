@@ -4,7 +4,7 @@ import { layoutLocators } from '../models/layout'
 import { JobLogModel } from '../models/job'
 import { useJobs } from '../components/job'
 import { useRequestView } from '../components/request-view'
-import { pauseClock } from '../helpers/clock'
+import { clickOnPausedClock, pauseClock } from '../helpers/clock'
 import { countdownSeconds } from '../helpers/countdown'
 import { formatDateTime } from '../helpers/format'
 
@@ -54,15 +54,7 @@ async function seedStorage(page: Page, key: string, value: unknown) {
     }, [key, JSON.stringify(value)])
 }
 
-// Vue ignores a click that is older than the handler. Under the paused clock an element that appears
-// after the pause (the tabs of the panel) has a handler that is "attached" at the time of the pause, so
-// the clock must move before the first click on it.
-async function moveClockPastNewHandlers(page: Page) {
-    await page.clock.runFor(10)
-}
-
 test.use({
-    layout: 'new',
     // the log is inside the card of the Jobs page: wide enough for the panel beside it
     viewport: { width: 1400, height: 720 },
 })
@@ -314,9 +306,7 @@ test.describe('Job log: detail panel', () => {
         await expect(log.rows).toHaveCount(14)
         await pauseClock(page)
         await log.time(log.row(plain)).click()
-        await expect(log.panel.tab('Details')).toBeVisible()
-        await moveClockPastNewHandlers(page)
-        await log.panel.tab('Details').click()
+        await clickOnPausedClock(log.panel.tab('Details'))
         const nextRun = view.field(log.panel.element, 'Next Run')
         await expect(nextRun).toContainText('(in ')
         const before = countdownSeconds(await nextRun.textContent())
@@ -557,9 +547,7 @@ test.describe('Job log: Pause', () => {
     test('the countdown keeps running while the log is paused', async ({ page }) => {
         const { log } = await openRefreshingLog(page)
         await log.time(log.row(plain)).click()
-        await expect(log.panel.tab('Details')).toBeVisible()
-        await moveClockPastNewHandlers(page)
-        await log.panel.tab('Details').click()
+        await clickOnPausedClock(log.panel.tab('Details'))
         const nextRun = log.panel.element.locator('p.label', { hasText: /^Next Run$/ }).locator('xpath=following-sibling::*[1]')
         await expect(nextRun).toContainText('(in ')
         await log.pause.click()
@@ -569,17 +557,5 @@ test.describe('Job log: Pause', () => {
         await page.clock.runFor(3000)
 
         await expect.poll(async () => countdownSeconds(await nextRun.textContent())).toBe(before - 3)
-    })
-})
-
-// The Classic layout is the default of the fixture.
-test.describe('Job log: Jobs tab in the Classic layout', () => {
-    test.use({ layout: 'classic' })
-
-    test('the Jobs tab is active on the full view', async ({ page, dashboard }) => {
-        await page.goto(jobPath(errorRun))
-
-        await expect(dashboard.tabs.getByRole('link', { name: 'Jobs', exact: true })).toHaveClass(/router-link-active/)
-        await expect(dashboard.tabs.getByRole('link', { name: 'Configs', exact: true })).not.toHaveClass(/router-link-active/)
     })
 })

@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 
 export const boxOf = async (locator: Locator) => (await locator.boundingBox())!
 
-// the element that scrolls the dashboard in the new layout
+// the element that scrolls the dashboard
 export const dashboardView = (page: Page) => page.locator('.dashboard-view')
 
 export async function expectNoHorizontalScrolling(page: Page) {

@@ -3,8 +3,6 @@ import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 import { OverviewModel } from '../models/overview'
 
-test.use({ layout: 'new' })
-
 // the tiles of the active services of the mock in today's order, with the page each of them links to
 const tiles = [
     { label: 'HTTP requests', route: 'http' },
@@ -40,7 +38,7 @@ async function readGrid(tiles: ReturnType<typeof useOverview>['tiles']) {
     return { perRow, widths: all.map(b => Math.round(b.width)), heights: all.map(b => Math.round(b.height)) }
 }
 
-test.describe('Overview: new layout without services cards', () => {
+test.describe('Overview: without services cards', () => {
     test('shows no services tables', async ({ page }) => {
         await page.goto('/dashboard')
         await expect(useOverview(page).tiles).toHaveCount(tiles.length)

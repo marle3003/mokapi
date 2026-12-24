@@ -1,8 +1,6 @@
-import { computed, ref } from 'vue'
-import { useDashboard } from './dashboard'
+import { ref } from 'vue'
 import { useLocalStorage } from './local-storage'
 
-export type Layout = 'classic' | 'new'
 export type SidebarMode = 'services' | 'search'
 
 // A narrow window shows the sidebar as overlay that always starts closed,
@@ -15,17 +13,8 @@ const sidebarMode = ref<SidebarMode>('services')
 const searchFocusRequest = ref(0)
 
 export function useDashboardLayout() {
-    const { getMode } = useDashboard()
-    const storedLayout = useLocalStorage<Layout>('dashboard-layout', 'new')
     const sidebarCollapsed = useLocalStorage<boolean>('dashboard-sidebar-collapsed', false)
     const collapsedGroups = useLocalStorage<string[]>('dashboard-sidebar-collapsed-groups', [])
-
-    // Classic view is a fallback of the live dashboard, the demo dashboard always shows the new layout.
-    const layout = computed<Layout>(() => getMode() === 'live' && storedLayout.value === 'classic' ? 'classic' : 'new')
-
-    function setLayout(value: Layout) {
-        storedLayout.value = value
-    }
 
     function isSidebarOpen(isNarrow: boolean): boolean {
         return isNarrow ? overlayOpen.value : !sidebarCollapsed.value
@@ -83,7 +72,7 @@ export function useDashboardLayout() {
     }
 
     return {
-        layout, setLayout, isSidebarOpen, toggleSidebar, closeOverlay,
+        isSidebarOpen, toggleSidebar, closeOverlay,
         sidebarMode, selectSidebarMode, openSearch, escapeSearch, searchFocusRequest,
         isGroupCollapsed, toggleGroup
     }

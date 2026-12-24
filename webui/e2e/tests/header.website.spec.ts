@@ -18,13 +18,6 @@ test('header in dashboard', async ({ page }) => {
     })
 })
 
-test('header has no Classic view switch', async ({ page }) => {
-    await page.goto('/home');
-
-    await expect(page.getByRole('banner').getByRole('link', { name: 'HTTP' })).toBeVisible()
-    await expect(page.getByRole('banner').getByRole('button', { name: /Classic view|New view/ })).toHaveCount(0)
-})
-
 test('header has a link to star Mokapi on GitHub', async ({ page }) => {
     await page.goto('/home');
 

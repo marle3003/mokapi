@@ -32,8 +32,6 @@ async function usePageSize10(page: Page) {
     await page.addInitScript(() => localStorage.setItem('page_size', '10'))
 }
 
-test.use({ layout: 'new' })
-
 test.describe('MQTT message log: routes', () => {
     test('the log of one cluster opens in a tab named after the cluster', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)

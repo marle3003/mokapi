@@ -40,9 +40,6 @@ const pages = [
     { name: 'HTTP request log', path: '/dashboard/http/log', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },
 ]
 
-// Only the new layout: the Classic view still overflows (bare tables in cards) and is going away.
-test.use({ layout: 'new' })
-
 test.describe('Dashboard on a narrow window', () => {
     for (const width of [768, 375]) {
         for (const { name, path, ready } of pages) {

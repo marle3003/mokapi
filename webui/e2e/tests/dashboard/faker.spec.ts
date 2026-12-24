@@ -14,8 +14,6 @@ import { FakerModel } from '../models/faker'
 const fakerPath = '/dashboard/faker'
 const firstLevel = ['/', '/name', '/email', '/city', '/tag', '/person', '/contact', '/address', '/frequency', '/billing', '/shipping']
 
-test.use({ layout: 'new' })
-
 test.describe('Faker tree', () => {
     test('opens from the Activity Bar with the first level expanded', async ({ page }) => {
         const faker = new FakerModel(page)

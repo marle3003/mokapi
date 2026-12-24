@@ -6,8 +6,7 @@ import { nextTick, watch, type Ref } from 'vue'
 export function useCoveringPanel(log: Ref<HTMLElement | null>, selectedId: Ref<string | undefined>) {
     let position: number | undefined
 
-    // the new layout scrolls its view, the Classic view the window
-    const scroller = () => log.value?.closest('.dashboard-view') ?? document.scrollingElement ?? document.documentElement
+    const scroller = () => log.value?.closest('.dashboard-view')
 
     function isCovering(): boolean {
         const card = log.value?.querySelector('.log-layout > .card')
@@ -18,7 +17,7 @@ export function useCoveringPanel(log: Ref<HTMLElement | null>, selectedId: Ref<s
         // the DOM still shows the previous selection
         const wasCovering = isCovering()
         if (id && !previous) {
-            position = scroller().scrollTop
+            position = scroller()?.scrollTop
         }
         await nextTick()
         if (!log.value) {
@@ -34,8 +33,9 @@ export function useCoveringPanel(log: Ref<HTMLElement | null>, selectedId: Ref<s
         // two logs can share a view: a panel that is still open took the selection over, so the
         // scroll position and the focus are its business
         } else if (wasCovering && !document.querySelector('.log-detail-panel')) {
-            if (position !== undefined) {
-                scroller().scrollTop = position
+            const view = scroller()
+            if (view && position !== undefined) {
+                view.scrollTop = position
             }
             const rows = [...log.value.querySelectorAll<HTMLElement>('[data-event-id]')]
             const row = rows.find(r => r.dataset.eventId === previous)
@@ -45,8 +45,10 @@ export function useCoveringPanel(log: Ref<HTMLElement | null>, selectedId: Ref<s
     })
 }
 
-function showFromTop(scroller: Element, log: HTMLElement) {
-    scroller.scrollTop = 0
+function showFromTop(scroller: Element | null | undefined, log: HTMLElement) {
+    if (scroller) {
+        scroller.scrollTop = 0
+    }
     // a log below other content of its view, such as the one of an operation
     if (log.getBoundingClientRect().top > window.innerHeight / 2) {
         log.scrollIntoView({ block: 'start' })

@@ -11,14 +11,10 @@ const lastTopicMessage = 1672182690
 
 test('Visit MQTT overview', async ({ page }) => {
     const { openFullView } = useMqttMessages(page)
-    await page.goto('/dashboard')
+    await page.goto('/dashboard/mqtt')
     const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
 
     await test.step('Verify Dashboard', async () => {
-
-        const dashboard = page.getByRole('region', { name: 'Dashboard' })
-
-        await expect(page.getByLabel('MQTT Messages')).toHaveText('2')
 
         const table = page.getByRole('table', { name: 'MQTT Clusters' });
         const rows = table.locator('tbody tr');
@@ -27,14 +23,13 @@ test('Visit MQTT overview', async ({ page }) => {
         await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
         await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
 
-        await dashboard.getByRole('link', { name: 'MQTT', exact: true }).click()
         await expect(page.getByRole('table', { name: 'Recent Messages' })).toBeVisible()
 
     })
 
     await test.step('Visit MQTT Temperature Sensor API', async () => {
 
-        await page.getByRole('link', { name: 'MQTT Temperature Sensor API' }).click();
+        await page.getByRole('table', { name: 'MQTT Clusters' }).getByRole('link', { name: 'MQTT Temperature Sensor API' }).click();
 
         const region = page.getByRole('region', { name: 'Info' });
         await expect(region.getByLabel('Name')).toHaveText('MQTT Temperature Sensor API')
@@ -223,7 +218,7 @@ test.describe('MQTT Last column', () => {
 
     test('shows the short format and the full timestamp as tooltip in the topics table', async ({ page }) => {
         await page.goto('/dashboard/mqtt')
-        await page.getByRole('link', { name: 'MQTT Temperature Sensor API' }).click()
+        await page.getByRole('table', { name: 'MQTT Clusters' }).getByRole('link', { name: 'MQTT Temperature Sensor API' }).click()
 
         const table = page.getByRole('table', { name: 'Topics' })
         const rows = table.locator('tbody tr')

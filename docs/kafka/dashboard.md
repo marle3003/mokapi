@@ -36,14 +36,13 @@ see the full timestamp.
 
 ## Metrics
 
-In the new layout, the Kafka page starts with three tiles: **Messages**, **Consumer Lag** and
-**Last Message**. **Consumer Lag** is the sum of the lag of all consumer groups, topics and
-partitions. **Last Message** shows the time of the latest message as relative time (for example
-"2 minutes ago") with the absolute time below it, or `-` if there was no activity yet.
+The Kafka page starts with three tiles: **Messages**, **Consumer Lag** and **Last Message**.
+**Consumer Lag** is the sum of the lag of all consumer groups, topics and partitions.
+**Last Message** shows the time of the latest message as relative time (for example "2 minutes ago")
+with the absolute time below it, or `-` if there was no activity yet.
 
 The values cover all Kafka clusters, and a value that doesn't exist yet shows `0`. They update with
-[auto refresh](/docs/get-started/dashboard.md#auto-refresh). The Classic view keeps the metric
-card.
+[auto refresh](/docs/get-started/dashboard.md#auto-refresh).
 
 ## Topics, groups and clients
 
@@ -127,9 +126,8 @@ the topic), the offset, the partition and the time. Below it, there are three su
 | Details | Key type, client, content type and, if set, producer id, epoch and sequence number. Also the event handlers that ran for the message |
 
 Click **Full details** to show the message in the full view. A click replaces the active tab,
-Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row. In the Classic view, only the link in a row
-(its first line) opens a browser tab this way.
+Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
+on a row does the same without selecting the row.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
 the current page. The buttons are disabled at the first and last message of the page. Press
@@ -223,7 +221,7 @@ API key with its number, the version and the time. Below it, the panel has the s
 request.
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
-Ctrl+click, Cmd+click or middle click opens a new one. In the new layout, Ctrl+click, Cmd+click or
+Ctrl+click, Cmd+click or middle click on **Full details** opens a new one. Ctrl+click, Cmd+click or
 middle click on a row does the same without selecting the row. **Newer**, **Older**, the arrow keys
 and `Escape` work as in the [message details](#message-details). If the panel covers the log, the
 button back to it is called **Requests**.

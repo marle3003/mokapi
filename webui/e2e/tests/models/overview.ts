@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-// The overview of the new layout: heading with uptime and memory, the table of problems, the
+// The overview: heading with uptime and memory, the table of problems, the
 // detail panel of the selected row and the tiles of the protocols.
 export class OverviewModel {
     readonly heading: Locator

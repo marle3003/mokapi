@@ -3,8 +3,6 @@ import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 import { OverviewModel } from '../models/overview'
 
-test.use({ layout: 'new' })
-
 const failedEvents = /\/api\/events\?.*failed=true/
 
 const t = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString()
@@ -124,7 +122,7 @@ test.describe('Overview: problems', () => {
         expect(height).toBeLessThan(50)
     })
 
-    test('has uptime and memory in the line of the heading, without cards', async ({ page, dashboard }) => {
+    test('has uptime and memory in the line of the heading, without cards', async ({ page }) => {
         await serveServices(page, { requests: 1 })
         await serveProblems(page, () => [])
         const overview = await openOverview(page)
@@ -132,8 +130,6 @@ test.describe('Overview: problems', () => {
         await expect(overview.runtime).toContainText(/Uptime\s*38 minutes since \d/)
         await expect(overview.runtime.locator('[title]')).toHaveAttribute('title', fullDate)
         await expect(overview.runtime).toContainText(/Memory\s*58.10 MB/)
-        await expect(dashboard.metricAppStart.title).toHaveCount(0)
-        await expect(dashboard.metricMemoryUsage.title).toHaveCount(0)
         const heading = (await overview.heading.boundingBox())!
         const runtime = (await overview.runtime.boundingBox())!
         expect(Math.abs(heading.y + heading.height / 2 - (runtime.y + runtime.height / 2))).toBeLessThan(8)

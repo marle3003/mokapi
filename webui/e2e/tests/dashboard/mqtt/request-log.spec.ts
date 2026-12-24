@@ -22,8 +22,6 @@ function useRequestLog(page: Page) {
 }
 
 test.describe('MQTT request log', () => {
-    test.use({ layout: 'new' })
-
     test.describe('detail panel', () => {
         test('a click on a row opens the panel with the head and highlights the row', async ({ page }) => {
             const { log, view } = useRequestLog(page)

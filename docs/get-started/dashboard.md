@@ -36,8 +36,7 @@ The icons of the activity bar open the main areas:
 | Playground | Opens the script playground as a tab, see [Playground](#playground). Needs [`--api-playground`](/docs/configuration/static/cli-flags#api-playground) to run scripts. |
 
 Press `/` anywhere in the dashboard to open the search panel and focus its input. If the sidebar
-is collapsed, Mokapi expands it, or opens the overlay in a narrow window. In the Classic view,
-`/` opens the search page.
+is collapsed, Mokapi expands it, or opens the overlay in a narrow window.
 
 ### Sidebar
 
@@ -179,17 +178,6 @@ In windows narrower than 768 px, the sidebar starts collapsed. Click the Service
 it as an overlay on top of the view. Clicking an entry opens it and closes the overlay. Mokapi
 remembers whether the sidebar and each protocol group is collapsed or expanded.
 
-### Classic view
-
-The previous layout with protocol tabs and a breadcrumb is still available as a temporary
-fallback. Click **Classic view** in the header to switch to it, and **New view** to switch back.
-Mokapi remembers your choice. URLs are the same in both layouts. The overview of the Classic view
-still shows the **Uptime Since** and **Memory Usage** cards, a metric card per protocol and the
-tables with all services. It has no list of problems.
-
-Classic view exists only in the live dashboard and will be removed in a later release. The
-[demo dashboard](/dashboard-demo) always uses the new layout.
-
 ## Find things
 
 The sidebar filter, the search panel and the grouping of lists help you find a service, an
@@ -296,8 +284,7 @@ lost connection. The demo dashboard doesn't show the banner.
 
 The Jobs page shows your scheduled jobs. A job is a function you register with
 [cron](/docs/javascript-api/mokapi/cron.md) or [every](/docs/javascript-api/mokapi/every.md) in a
-script. Open the page with the Jobs icon of the activity bar, which is always shown. In the Classic
-view, the Jobs tab appears only after a job has run for the first time.
+script. Open the page with the Jobs icon of the activity bar, which is always shown.
 
 The page has two tabs, **Jobs** (the default) and **Runs**.
 
@@ -383,7 +370,7 @@ is `-` if the job has no further run. The tag `file` links to the configuration 
 <img src="/docs/get-started/dashboard-job-details.png" width="700" alt="The detail panel of a job run on the Details sub tab with the countdown in Next Run" />
 
 Click **Full details** to show the run in the full view, `/dashboard/jobs/<id>`. A click replaces the
-active tab, Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or
+active tab, Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or
 middle click on the name does the same without selecting the row. The full view shows the same
 information one below the other.
 
@@ -410,8 +397,7 @@ another page isn't suggested, but you can still type its name. Two scripts with 
 share one name unless they set the `name` tag. If no run matches, click **Clear filter** to remove the
 filter and **Only failed**. Mokapi saves both in the browser and restores them after a reload.
 
-**Pause** is shown while [auto refresh](#auto-refresh) is on. In the Classic view, the log has the
-same panel, filter and **Pause** button.
+**Pause** is shown while [auto refresh](#auto-refresh) is on.
 
 ### Timeline
 

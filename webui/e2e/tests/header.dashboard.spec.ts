@@ -10,6 +10,7 @@ test('header in dashboard', async ({ dashboard }) => {
         await expect(links.nth(1)).toHaveText('Docs')
         await expect(links.nth(2)).toHaveText('Resources')
         await expect(links).toHaveCount(3)
+        await expect(dashboard.header.getActiveNavLink()).toHaveText('Dashboard')
     })
 
     await test.step('Resources opens the website', async () => {

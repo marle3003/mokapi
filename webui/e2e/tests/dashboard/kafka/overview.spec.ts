@@ -1,16 +1,9 @@
 import { cluster } from './cluster'
-import { useDashboard } from '../../components/dashboard'
 import { test, expect } from '../../models/fixture-dashboard'
 import { useTable } from '../../components/table'
 
 test('Visit Kafka overview', async ({ page }) => {
-    const { tabs, open } = useDashboard(page)
-    await open()
-    await tabs.kafka.click()
-
-    await test.step('Check messages metric', async () => {
-        await expect(page.getByRole('status', { name: 'Kafka Messages' })).toHaveText('12')
-    })
+    await page.goto('/dashboard/kafka')
 
     await test.step('Check clusters', async () => {
         const table = page.getByRole('region', { name: 'Kafka Clusters' }).getByRole('table', { name: 'Kafka Clusters' })

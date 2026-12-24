@@ -1,10 +1,10 @@
 import type { Locator, Page, Route } from '@playwright/test'
-import { useDashboard } from '../components/dashboard'
 import { test, expect } from '../models/fixture-dashboard'
 import { HttpRequestLogModel } from '../models/http'
 import { layoutLocators } from '../models/layout'
 import { MailLogModel } from '../models/mail'
-import { pauseClock } from '../helpers/clock'
+import { ProtocolMetricsModel } from '../models/protocol-metrics'
+import { clickOnPausedClock, pauseClock } from '../helpers/clock'
 
 const heartbeatInterval = 5000
 
@@ -20,15 +20,14 @@ async function openAndPauseClock(page: Page, path = '/dashboard') {
 }
 
 async function openHttpRequests(page: Page) {
-    await openAndPauseClock(page)
-    await useDashboard(page).tabs.http.click()
+    await openAndPauseClock(page, '/dashboard/http')
     await expect(requestRows(page)).toHaveCount(httpRequestCount)
 }
 
-// Click the time cell: a frozen clock makes Vue skip the row handler when the click starts on the link
+// Rows and links that render after the clock was paused need clickOnPausedClock, see helpers/clock.ts
 const selectFirstRequest = (page: Page) => {
     const log = new HttpRequestLogModel(page)
-    return log.cell(log.rows.first(), 'Time').click()
+    return clickOnPausedClock(log.cell(log.rows.first(), 'Time'))
 }
 // 12 Books API, 8 Petstore and 4 streamed responses of the Chat API
 const httpRequestCount = 24
@@ -125,7 +124,7 @@ test.describe('Connection lost', () => {
 
         await page.route('**/api/events/*', connectionRefused)
         await selectFirstRequest(page)
-        await new HttpRequestLogModel(page).panel.fullDetails.click()
+        await clickOnPausedClock(new HttpRequestLogModel(page).panel.fullDetails)
 
         await expect(dashboard.connectionLostBanner).toBeVisible()
         await expect(loadingSpinner(page)).toBeVisible()
@@ -154,7 +153,7 @@ test.describe('Connection lost', () => {
     test('event that no longer exists after reconnect shows not found', async ({ page, dashboard }) => {
         await openHttpRequests(page)
         await selectFirstRequest(page)
-        await new HttpRequestLogModel(page).panel.fullDetails.click()
+        await clickOnPausedClock(new HttpRequestLogModel(page).panel.fullDetails)
         await expect(page.getByRole('heading', { name: 'Request', exact: true })).toBeVisible()
 
         await disconnect(page)
@@ -179,40 +178,7 @@ test.describe('Connection lost', () => {
     })
 })
 
-test.describe('Connection lost: Classic layout', () => {
-    test('banner sits above the tabs and the content and pushes them down', async ({ page, dashboard }) => {
-        await openAndPauseClock(page)
-        const content = page.locator('.dashboard-content')
-        const tabsTop = (await boxOf(dashboard.tabs)).y
-        const contentTop = (await boxOf(content)).y
-
-        await disconnect(page)
-
-        const banner = dashboard.connectionLostBanner
-        await expectBannerOnTop(page, banner, dashboard.tabs, content)
-        const bannerBox = await boxOf(banner)
-        const { height } = bannerBox
-        // directly above the tabs, no gap and no overlap
-        expect((await boxOf(dashboard.tabs)).y).toBeCloseTo(bottomOf(bannerBox), 0)
-        expect((await boxOf(dashboard.tabs)).y).toBeCloseTo(tabsTop + height, 0)
-        expect((await boxOf(content)).y).toBeCloseTo(contentTop + height, 0)
-    })
-
-    test('tabs still navigate and are not dimmed', async ({ page, dashboard }) => {
-        await openAndPauseClock(page)
-        await disconnect(page)
-
-        await expectNotDimmed(dashboard.tabs)
-        await useDashboard(page).tabs.kafka.click()
-
-        await expect(page).toHaveURL(/\/dashboard\/kafka/)
-        await expect(dashboard.connectionLostBanner).toBeVisible()
-    })
-})
-
-test.describe('Connection lost: new layout', () => {
-    test.use({ layout: 'new' })
-
+test.describe('Connection lost: activity bar, sidebar and tabs', () => {
     test('banner sits above activity bar, sidebar and tabs', async ({ page, dashboard }) => {
         const { activityBar, sidebar, tabBar } = layoutLocators(page)
         await openAndPauseClock(page)
@@ -270,11 +236,12 @@ test.describe('Connection lost: new layout', () => {
     })
 
     test('sidebar and tabs still navigate', async ({ page, dashboard }) => {
-        const { sidebar } = layoutLocators(page)
+        const { activityBar, sidebar, tabBar } = layoutLocators(page)
         await openAndPauseClock(page)
         await disconnect(page)
 
-        await sidebar.getByRole('link', { name: /Books API/ }).click()
+        await expectNotDimmed(activityBar, sidebar, tabBar)
+        await clickOnPausedClock(sidebar.getByRole('link', { name: /Books API/ }))
 
         await expect(page).toHaveURL(/\/dashboard\/http\/services\/Books%20API/)
         await expect(dashboard.connectionLostBanner).toBeVisible()
@@ -289,7 +256,7 @@ test.describe('Connection lost: before the layout is rendered', () => {
 
         await expect(dashboard.connectionLostBanner).toBeVisible()
         await expect(loadingSpinner(page)).toBeVisible()
-        await expect(dashboard.tabs).toHaveCount(0)
+        await expect(dashboard.tabBar).toHaveCount(0)
         await expect(dashboard.activityBar).toHaveCount(0)
     })
 
@@ -318,16 +285,17 @@ test.describe('Connection lost: stale data is dimmed', () => {
             page.getByRole('heading', { name: 'Recent Requests' }),
             page.getByRole('button', { name: 'Add filter' }),
             page.getByRole('combobox').filter({ has: page.getByRole('option', { name: '10', exact: true }) }),
-            dashboard.tabs,
+            dashboard.tabBar,
         )
     })
 
-    test('metric values are dimmed, their titles are not', async ({ page, dashboard }) => {
-        await openAndPauseClock(page)
+    test('metric values are dimmed, their titles are not', async ({ page }) => {
+        const { count, second } = new ProtocolMetricsModel(page, 'http')
+        await openAndPauseClock(page, '/dashboard/http')
         await disconnect(page)
 
-        await expectDimmed(dashboard.metricMemoryUsage.value, dashboard.http.metricHttpRequests.value)
-        await expectNotDimmed(dashboard.metricMemoryUsage.title, dashboard.http.metricHttpRequests.title)
+        await expectDimmed(count.value, second.value)
+        await expectNotDimmed(count.title, second.title)
     })
 
     test('sort switch and breadcrumb are not dimmed', async ({ page }) => {
@@ -343,7 +311,7 @@ test.describe('Connection lost: stale data is dimmed', () => {
     test('values of a detail card are dimmed, their labels are not', async ({ page }) => {
         await openHttpRequests(page)
         await selectFirstRequest(page)
-        await new HttpRequestLogModel(page).panel.fullDetails.click()
+        await clickOnPausedClock(new HttpRequestLogModel(page).panel.fullDetails)
         const label = page.locator('main .card .label').first()
         await expect(label).toBeVisible()
 
@@ -385,11 +353,12 @@ test.describe('Connection lost: stale data is dimmed', () => {
     })
 
     test('the mail in the detail panel of the log stays readable', async ({ page }) => {
+        // wide enough for the log beside the panel, below that the panel covers the log
+        await page.setViewportSize({ width: 1920, height: 900 })
         await openAndPauseClock(page, '/dashboard/mail/service/Mail%20Testserver#tab-mails')
         const log = new MailLogModel(page)
         const table = log.table
-        // the time cell, see selectFirstRequest
-        await log.time(log.rows.first()).click()
+        await clickOnPausedClock(log.time(log.rows.first()))
         const body = page.getByRole('region', { name: 'Mail details' }).getByRole('region', { name: 'Mail Body' })
         await expect(body.getByRole('heading', { name: 'Hello' })).toBeVisible()
 

@@ -1,41 +1,31 @@
 <script setup lang="ts">
-import AppStartCard from './AppStartCard.vue'
-import MemoryUsageCard from './MemoryCard.vue'
-import JobCountCard from '@/components/dashboard/JobCountCard.vue'
 import Search from './Search.vue'
 import ProtocolMetricTiles from './ProtocolMetricTiles.vue'
 import Overview from './overview/Overview.vue'
 
-import HttpRequestCard from './http/HttpRequestMetricCard.vue'
 import HttpServicesCard from './http/HttpServicesCard.vue'
 import HttpService from './http/HttpService.vue'
 import HttpRequests from './http/Requests.vue'
 
-import KafkaMessageMetricCard from './kafka/KafkaMessageMetricCard.vue'
 import KafkaClustersCard from './kafka/KafkaServicesCard.vue'
 import KafkaService from './kafka/KafkaService.vue'
 import KafkaMessages from '@/components/dashboard/kafka/KafkaMessages.vue'
 
 import LdapServicesCard from '@/components/dashboard/ldap/LdapServicesCard.vue'
 import LdapService from './ldap/Service.vue'
-import LdapSearchMetricCard from './ldap/LdapRequestMetricCard.vue'
 import LdapRequests from '@/components/dashboard/ldap/Requests.vue'
 
-import SmtpMessageMetricCard from './mail/SmtpMessageMetricCard.vue'
 import MailServicesCard from './mail/MailServicesCard.vue'
 import MailService from './mail/Service.vue'
 import Mails from '@/components/dashboard/mail/Mails.vue'
 
-import MqttMessageMetricCard from './mqtt/MqttMessageMetricCard.vue'
 import MqttClustersCard from './mqtt/MqttServicesCard.vue'
 import MqttService from './mqtt/MqttService.vue'
 import MqttMessages from '@/components/dashboard/mqtt/MqttMessages.vue'
 
-import WebsocketMessageMetricCard from './websocket/WebsocketMessageMetricCard.vue'
 import WebsocketServicesCard from './websocket/WebsocketServicesCard.vue'
 import WebsocketMessages from '@/components/dashboard/websocket/WebsocketMessages.vue'
 
-import Message from '@/components/Message.vue'
 import Breadcrumb from './Breadcrumb.vue'
 
 import JobsPage from '@/components/dashboard/job/JobsPage.vue'
@@ -50,7 +40,6 @@ import Config from '@/components/dashboard/Config.vue'
 import WebsocketService from '@/components/dashboard/websocket/WebsocketService.vue'
 
 import { getRouteName } from '@/composables/dashboard'
-import { useDashboardLayout } from '@/composables/dashboard-layout'
 import type { AppInfo } from '@/types/dashboard'
 import { outsideServiceBreadcrumb, provideBreadcrumb } from '@/composables/breadcrumb'
 import { computed, defineAsyncComponent, type PropType } from 'vue'
@@ -59,10 +48,6 @@ import { useRoute } from 'vue-router'
 const props = defineProps({
     appInfo: { type: Object as PropType<AppInfo>, required: true },
 })
-
-// The new layout has its own overview, the Classic view keeps its cards and services tables.
-const { layout } = useDashboardLayout()
-const isNewLayout = computed(() => layout.value === 'new')
 
 // Job and Config add their tail; the service views provide their own breadcrumb below this one.
 const route = useRoute()
@@ -75,59 +60,16 @@ function isServiceAvailable(service: string): boolean {
     }
     return props.appInfo.activeServices.includes(service)
 }
-
-function isAnyServiceAvailable() {
-    return props.appInfo.activeServices && props.appInfo.activeServices.length > 0
-}
 </script>
 
 <template>
     <Breadcrumb :items="breadcrumb" />
     <div v-if="$route.name === getRouteName('dashboard').value">
-        <overview v-if="isNewLayout" :app-info="appInfo" />
-        <template v-else>
-            <div class="card-group">
-                <app-start-card />
-                <memory-usage-card />
-            </div>
-            <div class="card-group">
-                <http-request-card v-if="isServiceAvailable('http')" includeError />
-                <kafka-message-metric-card v-if="isServiceAvailable('kafka')" />
-                <mqtt-message-metric-card v-if="isServiceAvailable('mqtt')" />
-                <websocket-message-metric-card v-if="isServiceAvailable('websocket')" />
-                <smtp-message-metric-card v-if="isServiceAvailable('mail')" />
-                <ldap-search-metric-card v-if="isServiceAvailable('ldap')" />
-                <job-count-card />
-            </div>
-            <div class="card-group" v-if="isServiceAvailable('http')">
-                <http-services-card />
-            </div>
-            <div class="card-group" v-if="isServiceAvailable('kafka')">
-                <kafka-clusters-card />
-            </div>
-            <div class="card-group" v-if="isServiceAvailable('mqtt')">
-                <mqtt-clusters-card />
-            </div>
-            <div class="card-group" v-if="isServiceAvailable('websocket')">
-                <websocket-services-card />
-            </div>
-            <div class="card-group" v-if="isServiceAvailable('mail')">
-                <mail-services-card />
-            </div>
-            <div class="card-group" v-if="isServiceAvailable('ldap')">
-                <ldap-services-card />
-            </div>
-
-            <message message="No service available" v-if="!isAnyServiceAvailable()"></message>
-        </template>
+        <overview :app-info="appInfo" />
     </div>
 
     <div v-if="$route.name === getRouteName('http').value">
-        <protocol-metric-tiles v-if="isNewLayout && isServiceAvailable('http')" type="http" />
-        <div class="card-group" v-else-if="!isNewLayout">
-            <http-request-card v-if="isServiceAvailable('http')" />
-            <http-request-card v-if="isServiceAvailable('http')" onlyError />
-        </div>
+        <protocol-metric-tiles v-if="isServiceAvailable('http')" type="http" />
         <div class="card-group" v-if="isServiceAvailable('http')">
             <http-services-card />
         </div>
@@ -149,10 +91,7 @@ function isAnyServiceAvailable() {
     </div>
 
     <div v-if="$route.name === getRouteName('kafka').value">
-        <protocol-metric-tiles v-if="isNewLayout && isServiceAvailable('kafka')" type="kafka" />
-        <div class="card-group" v-else-if="!isNewLayout">
-            <kafka-message-metric-card v-if="isServiceAvailable('kafka')" />
-        </div>
+        <protocol-metric-tiles v-if="isServiceAvailable('kafka')" type="kafka" />
         <div class="card-group" v-if="isServiceAvailable('kafka')">
             <kafka-clusters-card />
         </div>
@@ -168,10 +107,7 @@ function isAnyServiceAvailable() {
     </div>
 
     <div v-if="$route.name === getRouteName('mqtt').value">
-        <protocol-metric-tiles v-if="isNewLayout && isServiceAvailable('mqtt')" type="mqtt" />
-        <div class="card-group" v-else-if="!isNewLayout">
-            <mqtt-message-metric-card v-if="isServiceAvailable('mqtt')" />
-        </div>
+        <protocol-metric-tiles v-if="isServiceAvailable('mqtt')" type="mqtt" />
         <div class="card-group" v-if="isServiceAvailable('mqtt')">
             <mqtt-clusters-card />
         </div>
@@ -187,10 +123,7 @@ function isAnyServiceAvailable() {
     </div>
 
     <div v-if="$route.name === getRouteName('websocket').value">
-        <protocol-metric-tiles v-if="isNewLayout && isServiceAvailable('websocket')" type="websocket" />
-        <div class="card-group" v-else-if="!isNewLayout">
-            <websocket-message-metric-card v-if="isServiceAvailable('websocket')" />
-        </div>
+        <protocol-metric-tiles v-if="isServiceAvailable('websocket')" type="websocket" />
         <div class="card-group" v-if="isServiceAvailable('websocket')">
             <websocket-services-card />
         </div>
@@ -200,10 +133,7 @@ function isAnyServiceAvailable() {
     </div>
 
     <div v-if="$route.name === getRouteName('mail').value">
-        <protocol-metric-tiles v-if="isNewLayout && isServiceAvailable('mail')" type="mail" />
-        <div class="card-group" v-else-if="!isNewLayout">
-            <smtp-message-metric-card v-if="isServiceAvailable('mail')" />
-        </div>
+        <protocol-metric-tiles v-if="isServiceAvailable('mail')" type="mail" />
         <div class="card-group" v-if="isServiceAvailable('mail')">
             <mail-services-card />
         </div>
@@ -225,10 +155,7 @@ function isAnyServiceAvailable() {
     </div>
 
     <div v-if="$route.name === getRouteName('ldap').value">
-        <protocol-metric-tiles v-if="isNewLayout && isServiceAvailable('ldap')" type="ldap" />
-        <div class="card-group" v-else-if="!isNewLayout">
-            <ldap-search-metric-card v-if="isServiceAvailable('ldap')" />
-        </div>
+        <protocol-metric-tiles v-if="isServiceAvailable('ldap')" type="ldap" />
         <div class="card-group" v-if="isServiceAvailable('ldap')">
             <ldap-services-card />
         </div>

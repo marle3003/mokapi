@@ -1,13 +1,10 @@
 import type { Locator, Page } from '@playwright/test'
-import { Metric } from './metric'
 import { EventLogModel } from './log'
 
 export class KafkaModel {
-    readonly metricKafkaMessages: Metric
     readonly serviceList: Locator
 
     constructor(element: Locator){
-        this.metricKafkaMessages = new Metric(element.getByTestId('metric-kafka-messages'))
         this.serviceList = element.getByTestId('kafka-service-list')
     }
 }

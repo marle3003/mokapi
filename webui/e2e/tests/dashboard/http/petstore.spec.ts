@@ -31,8 +31,8 @@ test.describe('Visit Swagger Petstore', () => {
         })
 
         await test.step('Verify three methods of /pet/{petId} are on one line', async () => {
-            // at the default viewport the cell is 2px too narrow for GET POST DELETE
-            await page.setViewportSize({ width: 1600, height: 900 })
+            // at the default viewport the cell is too narrow for GET POST DELETE beside the sidebar
+            await page.setViewportSize({ width: 1920, height: 900 })
             const table = useTable(page.getByRole('table', { name: 'Paths' }), paths)
             const operations = table.getRow(2).getCellByName('Operations')
             await expect(operations).toHaveText('GET POST DELETE')

@@ -3,8 +3,6 @@ import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 import { HttpRequestLogModel } from '../models/http'
 
-test.use({ layout: 'new' })
-
 // Polls for about 2 seconds that the observed state doesn't change (no endless re-navigation).
 async function expectStable(page: Page, observe: () => Promise<string>) {
     const initial = await observe()

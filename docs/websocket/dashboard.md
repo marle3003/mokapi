@@ -34,14 +34,13 @@ see the full timestamp.
 
 ## Metrics
 
-In the new layout, the WebSocket page starts with three tiles: **Messages**, **Errors** and
-**Last Message**. **Errors** counts the messages that ended with an error. **Last Message** shows
-the time of the latest message as relative time (for example "2 minutes ago") with the absolute
-time below it, or `-` if there was no activity yet.
+The WebSocket page starts with three tiles: **Messages**, **Errors** and **Last Message**.
+**Errors** counts the messages that ended with an error. **Last Message** shows the time of the
+latest message as relative time (for example "2 minutes ago") with the absolute time below it, or
+`-` if there was no activity yet.
 
 The values cover all WebSocket services, and a value that doesn't exist yet shows `0`. They update
-with [auto refresh](/docs/get-started/dashboard.md#auto-refresh). The Classic view keeps the metric
-card.
+with [auto refresh](/docs/get-started/dashboard.md#auto-refresh).
 
 ## Channel view
 
@@ -94,9 +93,6 @@ Cmd+click or middle click opens a new tab. Click the star in the tab to pin the 
 always in the **Pinned** section of the sidebar. The tab shows "Messages" for the log of all
 services and "`<service>` messages" for one service.
 
-In the Classic view, the log has the same panel, filters and **Pause** button. Only the link in a
-row opens a browser tab with Ctrl+click, Cmd+click or middle click.
-
 <img src="/docs/websocket/dashboard-message-log.png" width="700" alt="The Messages sub tab of a WebSocket service with the message log, the chips and the Open as tab link" />
 
 ### Message details
@@ -123,9 +119,8 @@ The Details sub tab also shows a **Script** field for messages that a script sen
 if a handler ran for the message.
 
 Click **Full details** to show the message in the full view. A click replaces the active tab,
-Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row. In the Classic view, only the link in a row
-opens a browser tab this way.
+Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
+on a row does the same without selecting the row.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
 the current page. The buttons are disabled at the first and last message of the page. Press
@@ -209,11 +204,10 @@ and reason at the top of the panel. Below it, the panel shows the type as a badg
 - the event handlers that ran, if there are any
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
-Ctrl+click, Cmd+click or middle click opens a new one. In the new layout, Ctrl+click, Cmd+click or
-middle click on a row does the same without selecting the row. In the Classic view, only the link
-in a row opens a browser tab this way. **Newer**, **Older**, the arrow keys and `Escape` work as in
-the [message details](#message-details). If the panel covers the log, the button back to it is called
-**Events**.
+Ctrl+click, Cmd+click or middle click on **Full details** opens a new one. Ctrl+click, Cmd+click or
+middle click on a row does the same without selecting the row. **Newer**, **Older**, the arrow keys
+and `Escape` work as in the [message details](#message-details). If the panel covers the log, the
+button back to it is called **Events**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the

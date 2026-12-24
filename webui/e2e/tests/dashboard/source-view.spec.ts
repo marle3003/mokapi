@@ -1,5 +1,6 @@
 import { test, expect } from '../models/fixture-dashboard'
 import type { Page } from 'playwright/test'
+import { dashboardView } from '../helpers/log-layout'
 
 // The response of this request (e2e/mocks/http.ts, `eventsById`) has 150 lines in a source view with a maximum height
 const longBodyPage = '/dashboard/http/requests/c0ffee00-0000-4000-8000-000000000001'
@@ -76,7 +77,7 @@ test.describe('Source view: line selection through the URL hash', () => {
         await expect(content.locator('.ace_marker-layer .marker')).toBeAttached()
         expect(await markedRows()).toEqual([[4, 4]])
         await expect(gutterCell(1)).toBeInViewport()
-        expect(await page.evaluate(() => window.scrollY)).toBe(0)
+        expect(await dashboardView(page).evaluate(el => el.scrollTop)).toBe(0)
     })
 
     test('shift-click on a line selects the range from line 1', async ({ page }) => {

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-// The landmarks of the new dashboard layout: activity bar, sidebar (or search panel), tab bar.
+// The landmarks of the dashboard layout: activity bar, sidebar (or search panel), tab bar.
 export function layoutLocators(page: Page) {
     const tabBar = page.getByRole('navigation', { name: 'Tabs' })
     const tabs = tabBar.getByRole('list', { name: 'Open tabs' }).getByRole('listitem')

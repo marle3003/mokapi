@@ -1,10 +1,8 @@
 import type { Locator, Page } from '@playwright/test'
-import { Metric } from './metric'
 import { ServiceInfoModel } from './service-info'
 import { EventLogModel, LogModel } from './log'
 
 export class HttpModel {
-    readonly metricHttpRequests: Metric
     readonly serviceList: Locator
     readonly serviceInfo: ServiceInfoModel
     readonly servers: Locator
@@ -12,7 +10,6 @@ export class HttpModel {
     readonly requests: Locator
 
     constructor(private element: Locator){
-        this.metricHttpRequests = new Metric(element.getByTestId('metric-http-requests'))
         this.serviceList = element.getByTestId('http-service-list')
         this.serviceInfo = new ServiceInfoModel(element.getByTestId('service-info'))
         this.servers = element.getByTestId('servers')

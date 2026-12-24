@@ -49,8 +49,6 @@ async function usePageSize10(page: Page) {
     await page.addInitScript(() => localStorage.setItem('page_size', '10'))
 }
 
-test.use({ layout: 'new' })
-
 test.describe('WebSocket message log: routes', () => {
     test('the log of one service opens in a tab named after the service', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)

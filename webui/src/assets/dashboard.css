@@ -12,25 +12,6 @@
 main {
   --connection-banner-height: 1.75rem;
 }
-.dashboard-content {
-  margin-top: 4rem;
-}
-/* The Classic tabs are fixed below the site header, so the banner is pinned there too and pushes
-   the tabs and the content down by its height. All three use 4rem, the grid row of the site header:
-   the promo banner never shows on dashboard routes, so --header-height has no promo part there. */
-main:has(.dashboard-tabs) .connection-lost-region {
-  position: fixed;
-  top: 4rem;
-  left: 0;
-  right: 0;
-  z-index: 11;
-}
-main.connection-lost .dashboard-tabs {
-  top: calc(4rem + var(--connection-banner-height));
-}
-main.connection-lost .dashboard-content {
-  margin-top: calc(4rem + var(--connection-banner-height));
-}
 .dashboard :is(.card-group, .metric-grid) {
   /* the space between two cards, also between the tiles of the metrics grid */
   --card-gap: 7px;
@@ -143,51 +124,8 @@ main.connection-lost .dashboard-content {
 .header-demo p {
     margin: 0;
 }
-.dashboard-tabs {
-  background-color: var(--color-background);
-  position: fixed;
-  top: 4rem;
-  z-index: 10;
-  width: 100%;
-  /*padding-right: 39px; /* 2rem + 7px margin of card */
-}
-.dashboard-tabs nav > div {
-  border-bottom: 2px solid;
-  border-bottom-color: var(--dashboard-nav-border);
-}
-.dashboard-tabs .nav-link {
-  color: var(--color-text);
-  position: relative;
-  padding-right: 5px;
-  padding-bottom: 2px;
-}
-.dashboard-tabs .nav-link:hover {
-  color: var(--nav-color-active);
-  text-decoration: none;
-  border-bottom: 4px solid;
-  margin-bottom: -3px;
-  border-bottom-color: var(--dashboard-nav-border-active);
-}
-.dashboard-tabs .nav-link.router-link-active,
-.dashboard-tabs .nav-link.router-link-exact-active {
-  color: var(--nav-color-active);
-  text-decoration: none;
-  border-bottom-color: var(--dashboard-nav-border-active);
-  border-bottom: 4px solid;
-  margin-bottom: -3px;
-}
 .dashboard a {
   text-decoration: none;
-}
-.dashboard-tabs .nav-item.overview .nav-link.router-link-active {
-  color: var(--color-text);
-  border-bottom-color: var(--dashboard-nav-border);
-  border-bottom: none;
-}
-.dashboard-tabs .nav-item.overview .nav-link.router-link-active:hover, .dashboard-tabs .nav-item.overview .nav-link.router-link-exact-active {
-  border-bottom: 4px solid;
-  margin-bottom: -3px;
-  border-bottom-color: var(--dashboard-nav-border-active);
 }
 
 .tooltip .tooltip-inner {
@@ -263,7 +201,7 @@ main.connection-lost .dashboard-content {
 }
 
 .dashboard .channel-name .param { color: var(--bs-primary); font-weight: 500; }
-/* New layout: activity bar, sidebar and view */
+/* Layout: activity bar, sidebar and view */
 /* buttons that only show an icon or a text */
 .activity-bar-item,
 .sidebar-chevron,
@@ -1009,12 +947,6 @@ a.search-result:focus-visible {
   flex: 1 1 0;
   min-width: 0;
   container: event-log / inline-size;
-  /* below the fixed header and tabs of the Classic view */
-  scroll-margin-top: calc(var(--header-height) + 4rem);
-}
-/* the view of the new layout scrolls below its header and tabs */
-.dashboard-view .event-log {
-  scroll-margin-top: 0;
 }
 .event-log .log-toolbar {
   flex-wrap: wrap;
@@ -1562,8 +1494,7 @@ a.search-result:focus-visible {
   }
 }
 
-/* Overview of the new layout: heading with uptime and memory, problems, detail panel, tiles */
-/* not .overview: the Overview entry of the Classic tabs has that class */
+/* Overview: heading with uptime and memory, problems, detail panel, tiles */
 .overview-page {
   position: relative;
   min-height: 10rem;

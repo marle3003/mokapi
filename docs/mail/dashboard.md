@@ -35,14 +35,12 @@ see the full timestamp.
 
 ## Metrics
 
-In the new layout, the Mail page starts with three tiles: **Mails**, **Mailboxes** and
-**Last Mail**. **Mailboxes** is the number of mailboxes. **Last Mail** shows the time of the latest
-mail as relative time (for example "2 minutes ago") with the absolute time below it, or `-` if
-there was no activity yet.
+The Mail page starts with three tiles: **Mails**, **Mailboxes** and **Last Mail**. **Mailboxes** is
+the number of mailboxes. **Last Mail** shows the time of the latest mail as relative time (for
+example "2 minutes ago") with the absolute time below it, or `-` if there was no activity yet.
 
 The values cover all mail services, and a value that doesn't exist yet shows `0`. They update with
-[auto refresh](/docs/get-started/dashboard.md#auto-refresh). The Classic view keeps the metric
-card.
+[auto refresh](/docs/get-started/dashboard.md#auto-refresh).
 
 ## Mailbox view
 
@@ -101,9 +99,6 @@ Cmd+click or middle click opens a new tab. Click the star in the tab to pin the 
 always in the **Pinned** section of the sidebar. The tab shows "Mails" for the log of all
 services and "`<service>` mails" for one service.
 
-In the Classic view, the log has the same panel, filters and **Pause** button. Only the link in a
-row opens a browser tab with Ctrl+click, Cmd+click or middle click.
-
 <img src="/docs/mail/dashboard-mail-log.png" width="700" alt="The Mails sub tab of a mail service with the mail log, the chips and the Open as tab link" />
 
 ### Rejected mails
@@ -155,10 +150,9 @@ longer in the store, for example because it was deleted, the head and the Detail
 show what the event knows. The Body sub tab shows "Mail content is no longer available".
 
 Click **Full details** to show the mail in the full view. A click replaces the active tab,
-Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
+Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
 on an accepted row does the same without selecting the row. A rejected mail has no **Full details**
-link. In the Classic view, only the link in a row opens a browser tab this way. The full view
-doesn't show the event handlers.
+link. The full view doesn't show the event handlers.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the mails of the
 current page. The buttons are disabled at the first and last mail of the page. Press

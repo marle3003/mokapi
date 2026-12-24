@@ -1,8 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 
-test.use({ layout: 'new' })
-
 // Each list of a service with tags (HTTP paths, Kafka and MQTT topics, Websocket channels) can show
 // its rows A-Z or grouped by tag. The choice is saved per service as `<protocol>-<service>-group`.
 
@@ -239,21 +237,6 @@ test.describe('Dashboard A-Z / By tag: tag chips', () => {
     })
 })
 
-test.describe('Dashboard A-Z / By tag: Classic view', () => {
-    test.use({ layout: 'classic' })
-
-    test('the switch is there too, the Pinned star is not', async ({ page }) => {
-        const list = lists[1]
-        const { table, byTag, headings } = useList(page, list)
-        await page.goto(list.path)
-
-        await byTag.click()
-
-        await expect(headings).toHaveCount(3)
-        await expect(table.getByRole('button', { name: /^Pin / })).toHaveCount(0)
-    })
-})
-
 // The tag filter and the A-Z / By tag switch share one row above the table: filter left, switch right.
 test.describe('Dashboard A-Z / By tag: toolbar', () => {
     const kafka = lists[1]
@@ -300,17 +283,6 @@ test.describe('Dashboard A-Z / By tag: toolbar', () => {
         await expectFilterLeftOfSwitchInOneRow(page, table)
     })
 
-    test.describe('Classic view', () => {
-        test.use({ layout: 'classic' })
-
-        test('filter and switch are in one row, the switch on the right', async ({ page }) => {
-            const { table } = useList(page, kafka)
-            await page.goto(kafka.path)
-
-            await expectFilterLeftOfSwitchInOneRow(page, table)
-        })
-    })
-
     test('the switch wraps below the filter on a narrow width, still on the right', async ({ page }) => {
         await page.setViewportSize({ width: 360, height: 800 })
         await page.goto(petstore)
@@ -345,38 +317,32 @@ test.describe('Dashboard A-Z / By tag: toolbar', () => {
         { name: 'several tags', path: petstore, title: 'paths', table: 'Paths', allCheckbox: true },
         { name: 'one tag', path: lists[0].path, title: 'paths', table: 'Paths', allCheckbox: false },
     ]
-    for (const layout of ['new', 'classic'] as const) {
-        test.describe(`proportions, ${layout} view`, () => {
-            test.use({ layout })
+    for (const { name, path, title, table, allCheckbox } of proportions) {
+        test(`${name}: compact switch, centered, balanced spacing`, async ({ page }) => {
+            await page.goto(path)
+            const { switchGroup } = useToolbar(page, title)
+            await expect(switchGroup).toBeVisible()
 
-            for (const { name, path, title, table, allCheckbox } of proportions) {
-                test(`${name}: compact switch, centered, balanced spacing`, async ({ page }) => {
-                    await page.goto(path)
-                    const { switchGroup } = useToolbar(page, title)
-                    await expect(switchGroup).toBeVisible()
+            const s = await box(switchGroup)
+            const toolbar = await box(switchGroup.locator('xpath=..'))
+            const heading = await box(page.getByRole('heading', { name: table, level: 2 }))
+            const t = await box(page.getByRole('table', { name: table }))
+            const buttonFontSize = await switchGroup.getByRole('button', { name: 'A-Z' })
+                .evaluate(el => parseFloat(getComputedStyle(el).fontSize))
 
-                    const s = await box(switchGroup)
-                    const toolbar = await box(switchGroup.locator('xpath=..'))
-                    const heading = await box(page.getByRole('heading', { name: table, level: 2 }))
-                    const t = await box(page.getByRole('table', { name: table }))
-                    const buttonFontSize = await switchGroup.getByRole('button', { name: 'A-Z' })
-                        .evaluate(el => parseFloat(getComputedStyle(el).fontSize))
+            expect.soft(s.height, 'switch is as small as the other small controls').toBeLessThanOrEqual(26)
+            expect.soft(buttonFontSize, 'switch uses the small dashboard font').toBeLessThanOrEqual(12)
 
-                    expect.soft(s.height, 'switch is as small as the other small controls').toBeLessThanOrEqual(26)
-                    expect.soft(buttonFontSize, 'switch uses the small dashboard font').toBeLessThanOrEqual(12)
-
-                    if (allCheckbox) {
-                        const c = await box(page.getByRole('checkbox', { name: 'All' }))
-                        expect.soft(Math.abs((c.y + c.height / 2) - (s.y + s.height / 2)),
-                            'checkboxes and switch are centered on one line').toBeLessThanOrEqual(2)
-                    }
-
-                    const above = toolbar.y - (heading.y + heading.height)
-                    const below = t.y - (toolbar.y + toolbar.height)
-                    expect.soft(Math.abs(above - below),
-                        `space title to toolbar (${above}) is about the space toolbar to table (${below})`).toBeLessThanOrEqual(4)
-                })
+            if (allCheckbox) {
+                const c = await box(page.getByRole('checkbox', { name: 'All' }))
+                expect.soft(Math.abs((c.y + c.height / 2) - (s.y + s.height / 2)),
+                    'checkboxes and switch are centered on one line').toBeLessThanOrEqual(2)
             }
+
+            const above = toolbar.y - (heading.y + heading.height)
+            const below = t.y - (toolbar.y + toolbar.height)
+            expect.soft(Math.abs(above - below),
+                `space title to toolbar (${above}) is about the space toolbar to table (${below})`).toBeLessThanOrEqual(4)
         })
     }
 

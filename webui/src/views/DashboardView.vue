@@ -7,7 +7,6 @@ import { routeTitle } from '@/composables/route-title'
 import { useRoute } from 'vue-router'
 import { useRefreshManager } from '@/composables/refresh-manager'
 import { useDashboard, getRouteName } from '@/composables/dashboard'
-import { useRouter } from '@/router'
 import ConnectionLostBanner from '@/components/dashboard/ConnectionLostBanner.vue'
 import GithubStarToast from '@/components/dashboard/GithubStarToast.vue'
 import { useGithubStarHint } from '@/composables/github-star-hint'
@@ -17,11 +16,9 @@ import Message from '@/components/Message.vue'
 import { useDashboardLayout } from '@/composables/dashboard-layout'
 import { sectionVisibility } from '@/composables/dashboard-sections'
 import { useNarrowWindow } from '@/composables/narrow-window'
-import ClassicLayout from '@/components/dashboard/ClassicLayout.vue'
 import TabbedLayout from '@/components/dashboard/layout/TabbedLayout.vue'
 
 const route = useRoute()
-const router = useRouter();
 const { progress, start, isActive, pause, resume } = useRefreshManager();
 const transitionRefresh = computed(() => {
     return progress.value > 0.1 && progress.value < 99.9;
@@ -33,7 +30,7 @@ if (route.meta.mode) {
     setMode(route.meta.mode as 'live' | 'demo')
 }
 
-const { layout, openSearch } = useDashboardLayout()
+const { openSearch } = useDashboardLayout()
 const isNarrow = useNarrowWindow()
 const githubStarHint = useGithubStarHint()
 
@@ -46,13 +43,8 @@ const shortcutHandler = (e: KeyboardEvent) => {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || e.isComposing) {
         return
     }
-    // hasJobs doesn't matter for the search
-    if (e.key === '/' && appInfo.value?.data && sectionVisibility(appInfo.value.data, false, getMode()).search) {
-        if (layout.value === 'classic') {
-            router.push({ name: getRouteName('search').value })
-        } else {
-            openSearch(isNarrow.value)
-        }
+    if (e.key === '/' && appInfo.value?.data && sectionVisibility(appInfo.value.data, getMode()).search) {
+        openSearch(isNarrow.value)
         e.preventDefault();
     }
 }
@@ -105,10 +97,7 @@ watch(() => route.fullPath, () => {
                 <p>Get a feel for the interface and explore recorded data.</p>
             </div>
 
-            <template v-if="appInfo?.data">
-                <classic-layout v-if="layout === 'classic'" :app-info="appInfo.data" />
-                <tabbed-layout v-else :app-info="appInfo.data" />
-            </template>
+            <tabbed-layout v-if="appInfo?.data" :app-info="appInfo.data" />
 
             <message :message="appInfo.error" v-if="!appInfo?.data && !appInfo?.isLoading && appInfo?.error"></message>
             <loading v-if="isInitLoading()"></loading>
