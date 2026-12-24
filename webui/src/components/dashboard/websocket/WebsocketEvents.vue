@@ -1,79 +1,54 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
-import { usePrettyDates } from '@/composables/usePrettyDate'
+import { computed } from 'vue'
 import { getRouteName } from '@/composables/dashboard'
-import { formatType } from '@/composables/websocket'
+import { closeText, formatType } from '@/composables/websocket'
 import { useRequestLog } from '@/composables/use-request-log'
-import Loading from '@/components/Loading.vue'
-import Paging from '../Paging.vue'
-import LogPauseButton from '../log/LogPauseButton.vue'
+import { useTableElement } from '@/composables/use-log-selection'
+import EventLog from '../log/EventLog.vue'
+import EventTable from '../log/EventTable.vue'
 import WebsocketEventDetailPanel from './log/WebsocketEventDetailPanel.vue'
 
 const props = defineProps<{
-  service: WebsocketService,
-  clientId: string
+    service: WebsocketService,
+    clientId: string
 }>()
 
-const { format: formatTime } = usePrettyDates()
+const log = useRequestLog<WebsocketConnectionLog | WebsocketCloseLog>('websocket', 'connection', {
+    get serviceName() { return props.service.name },
+    get clientId() { return props.clientId },
+}, useTableElement('table'))
+const { requests: connectionEvents, selectedId, select, neighbours, selectNeighbour } = log
 
-const table = useTemplateRef<HTMLElement>('table')
-const {
-  paging, result, isLoading, events, rows, paused, canPause, togglePause,
-  selectedId, select, onRowClick, onLinkClick,
-} = useRequestLog<WebsocketConnectionLog | WebsocketCloseLog>('websocket', 'connection', {
-  get serviceName() { return props.service.name },
-  get clientId() { return props.clientId },
-}, table)
+const rows = computed(() => connectionEvents.value.map(({ event, data }) => ({
+    id: event.id,
+    time: event.time,
+    to: { name: getRouteName('websocketEvent').value, params: { service: props.service.name, id: event.id } },
+    failure: event.failure,
+    type: data.type,
+    channel: data.channel,
+    close: data.type === 'close' ? closeText(<WebsocketCloseLog>data) : '',
+})))
 </script>
 
 <template>
-  <div class="log-layout" :class="{ 'has-panel': selectedId }">
-    <section class="card" aria-labelledby="request-log-title">
-      <div class="card-body">
-        <h2 id="request-log-title" class="card-title text-center">Connection Requests</h2>
+    <event-log :log="log" noun="event" title="Connection events" heading>
+        <template #empty>
+            <p>An event shows up here as soon as the client connects or the connection is closed.</p>
+        </template>
 
-        <div class="log-toolbar">
-          <log-pause-button v-if="canPause" :paused="paused" @toggle="togglePause" />
-        </div>
+        <template #table="{ headingId }">
+            <event-table ref="table" :log="log" :rows="rows" column="Event" :aria-labelledby="headingId">
+                <template #lead="{ row }">
+                    <span class="badge operation" :class="row.type">{{ formatType(row.type) }}</span>
+                    <span class="log-name" :title="row.channel">{{ row.channel }}</span>
+                </template>
+                <template #detail="{ row }">{{ row.close }}</template>
+            </event-table>
+        </template>
 
-        <div class="table-responsive">
-          <table ref="table" class="table dataTable selectable" aria-label="Connection Requests">
-            <thead>
-              <tr>
-                <th scope="col" class="text-left col-2">Type</th>
-                <th scope="col" class="text-left col">Channel</th>
-                <th scope="col" class="text-left col">Reason</th>
-                <th scope="col" class="text-left col">Closed By</th>
-                <th scope="col" class="text-center col-2">Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="{ event, data } in rows" :key="event.id"
-                :aria-selected="event.id === selectedId ? 'true' : undefined" @click="onRowClick($event, event.id)">
-                <td>
-                  <router-link custom :to="{ name: getRouteName('websocketEvent').value, params: { service: service.name, id: event.id } }" v-slot="{ href }">
-                    <a class="badge operation" :class="data.type" :href="href" @click="onLinkClick">{{ formatType(data.type) }}</a>
-                  </router-link>
-                </td>
-                <td>{{ data.channel }}</td>
-                <td>{{ (data as WebsocketCloseLog).reason ?? '' }}</td>
-                <td>{{ (data as WebsocketCloseLog).closedBy ?? '' }}</td>
-                <td class="text-center">{{ formatTime(event.time) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <loading v-if="isLoading && events.length === 0" />
-        <Paging v-if="result"
-          :count="events.length"
-          :total="result.total"
-          v-model:current="paging.current"
-          v-model:size="paging.size"
-        />
-      </div>
-    </section>
-
-    <websocket-event-detail-panel v-if="selectedId" :service="service" :event-id="selectedId" @close="select(undefined)" />
-  </div>
+        <template #panel>
+            <websocket-event-detail-panel v-if="selectedId" :service="service" :event-id="selectedId" :neighbours="neighbours"
+                back="Events" @neighbour="selectNeighbour" @close="select(undefined)" />
+        </template>
+    </event-log>
 </template>

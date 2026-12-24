@@ -1,6 +1,6 @@
 import { computed, type Ref } from 'vue'
 import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
-import { useEventLog } from '@/composables/use-event-log'
+import { useFilteredLog } from '@/composables/use-filtered-log'
 
 // What a request log is told by the place it is shown in: the client view of a cluster.
 export interface RequestLogPlace {
@@ -19,19 +19,21 @@ export function requestLogLabels(namespace: ServiceType, eventType: string, plac
     ]
 }
 
-// The state of a request log that Kafka, MQTT and WebSocket share: the page of requests, Pause and the selected
-// row. `table` is the table of the log, which the arrow keys scroll. `T` is the data of a request.
+// The state of a request log that Kafka, MQTT and WebSocket share: its requests (see `useFilteredLog`,
+// without a filter and "Only failed") and the selected row. `table` is the table of the log, which the
+// arrow keys scroll. `T` is the data of a request.
 export function useRequestLog<T>(namespace: ServiceType, eventType: string, place: RequestLogPlace, table: Ref<HTMLElement | null>) {
-    const { paging, result, isLoading, events, paused, canPause, togglePause } = useEventLog(() => ({
+    const log = useFilteredLog(() => ({
         labels: requestLogLabels(namespace, eventType, place),
-    }))
+    }), { filtered: () => false })
+    const { events } = log
 
-    const rows = computed(() => events.value.map(event => ({ event, data: event.data as T })))
+    const requests = computed(() => events.value.map(event => ({ event, data: event.data as T })))
 
     const selection = useLogSelection('request', {
         ids: () => events.value.map(x => x.id),
         onMoved: () => scrollSelectedRowIntoView(table.value),
     })
 
-    return { paging, result, isLoading, events, rows, paused, canPause, togglePause, ...selection }
+    return { ...log, requests, ...selection }
 }

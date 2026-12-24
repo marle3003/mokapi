@@ -22,7 +22,7 @@ test.describe('Kafka message log in the demo dashboard', () => {
         const log = new KafkaMessageLogModel(page)
         await expect(log.rows).toHaveCount(7)
         await expect(log.rows.filter({ hasText: orderKey })).toHaveCount(1)
-        await expect(log.rows.filter({ hasText: 'Rejected' })).toHaveCount(1)
+        await expect(log.reason(log.rows).filter({ hasText: 'Rejected:' })).toHaveCount(1)
     })
 
     test('log of all clusters shows the recorded messages', async ({ page }) => {

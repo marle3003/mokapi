@@ -5,6 +5,7 @@ import { LdapRequestLogModel } from '../../models/ldap'
 import { useLdapRequests } from '../../components/ldap'
 import { useRequestView } from '../../components/request-view'
 import { pauseClock } from '../../helpers/clock'
+import { boxOf, expectNoHorizontalScrolling, patchList, setLogWidth, statusLayout } from '../../helpers/log-layout'
 
 // The request events of the LDAP mock (e2e/mocks/ldap.ts) in the order of the log. LDAP Testserver has
 // twelve, LDAP Second Server three:
@@ -19,6 +20,7 @@ const add = '762b4a9e-7f26-4314-8ffd-7ae1922ab330'
 const remove = '23636b50-e19b-4acc-afc0-f5918a7d2e64'
 const modifyDn = '2fa8df80-9b15-427b-9c6d-0503aec06ed3'
 const bind = newId(1)
+const addFailed = newId(5)
 const searchWithAttributes = newId(3)
 const searchWithHandlers = newId(4)
 
@@ -126,7 +128,86 @@ test.describe('LDAP request log: protocol page', () => {
     })
 })
 
+test.describe('LDAP request log: rows', () => {
+    test('the log of all services names the service of each request, the log of one service does not', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(allServicesLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Request', 'Service', 'Status', 'Duration'])
+        await expect(log.cellOf(log.row(search), 'service')).toHaveText(service)
+
+        await page.goto(serviceLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Request', 'Status', 'Duration'])
+    })
+
+    test('a failed request shows its reason in the row, the others their criteria', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+
+        const failed = log.row(addFailed)
+        await expect(log.reason(failed)).toHaveText('add operation failed: entry already exists: cn=bob,cn=users,dc=mokapi,dc=io')
+        await expect(log.cellOf(failed, 'status')).toHaveText('EntryAlreadyExists')
+        await expect(log.detail(log.row(search))).toHaveText('(objectClass=user)')
+        await expect(log.onlyFailed).toHaveText('Only failed 1')
+    })
+
+    // a status has no spaces: it wraps between its words and is never cut off
+    test('a long status wraps between its words in a narrow log', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 1400, height: 900 })
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(12)
+        const status = log.cellOf(log.row(addFailed), 'status')
+        // the window is wide: the column is as wide as the status
+        expect(await statusLayout(status)).toEqual({ brokenWords: 0, lines: 1, cutOff: false })
+
+        await setLogWidth(page, 560)
+        expect(await statusLayout(status)).toEqual({ brokenWords: 0, lines: 1, cutOff: false })
+
+        await setLogWidth(page, 420)
+        expect(await statusLayout(status)).toEqual({ brokenWords: 0, lines: 2, cutOff: false })
+        await expectNoHorizontalScrolling(page)
+    })
+})
+
+test.describe('LDAP request log: status beside the panel', () => {
+    for (const code of ['EntryAlreadyExists', 'UnwillingToPerform']) {
+        test(`${code} wraps between its words and the entry keeps two lines`, async ({ page }) => {
+            const { log } = useRequestLog(page)
+            await page.setViewportSize({ width: 1400, height: 900 })
+            await patchList(page, items => {
+                const failed = items.find(x => x.id === addFailed)
+                if (failed) {
+                    (failed.data as LdapEventData).response.status = code
+                }
+            })
+            await page.goto(serviceLog)
+            await expect(log.rows).toHaveCount(12)
+
+            await log.time(log.row(addFailed)).click()
+            await expect(log.panel.element).toBeVisible()
+
+            const status = log.cellOf(log.row(addFailed), 'status')
+            await expect(status).toHaveText(code)
+            expect(await statusLayout(status)).toEqual({ brokenWords: 0, lines: 2, cutOff: false })
+            const height = async (id: string) => (await boxOf(log.row(id))).height
+            expect(Math.abs(await height(addFailed) - await height(search))).toBeLessThanOrEqual(1)
+            await expectNoHorizontalScrolling(page)
+        })
+    }
+})
+
 test.describe('LDAP request log: detail panel', () => {
+    test('the panel of a failed request starts with status and reason', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+
+        await log.time(log.row(addFailed)).click()
+
+        const why = log.panel.element.locator('.problem-why')
+        await expect(why).toContainText('EntryAlreadyExists')
+        await expect(why).toContainText('entry already exists')
+    })
+
     test('a click on a row opens the panel and highlights the row', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto(serviceLog)

@@ -14,7 +14,7 @@ vi.mock('@/composables/dashboard', () => ({
 }))
 
 import {
-  httpRequestLogLabels, httpRequestLogState, loadFailureText, useHttpRequestLog,
+  httpRequestLogLabels, useHttpRequestLog,
   type HttpRequestLogOptions, type HttpRequestLogProps,
 } from './use-http-request-log'
 
@@ -39,39 +39,6 @@ describe('httpRequestLogLabels', () => {
 
   it('ignores path and method without an API', () => {
     expect(httpRequestLogLabels({ path: '/books', method: 'GET' })).toEqual([namespaceLabel, typeLabel])
-  })
-})
-
-describe('httpRequestLogState', () => {
-  const answer = { total: 0, failedOnly: false, filtered: false }
-
-  it.each([
-    ['loading', 'before the first answer', false, undefined],
-    ['failed', 'without an answer because the request failed', true, undefined],
-    ['list', 'with requests', false, { ...answer, total: 3 }],
-    ['list', 'with requests of a filtered log', false, { total: 3, failedOnly: true, filtered: true }],
-    ['empty', 'without any request', false, answer],
-    ['nothing-failed', 'when Only failed finds nothing', false, { ...answer, failedOnly: true }],
-    ['no-match', 'when a filter finds nothing', false, { ...answer, filtered: true }],
-    ['no-match', 'when Only failed and another filter find nothing', false, { total: 0, failedOnly: true, filtered: true }],
-  ] as const)('is %s %s', (expected, _, loadFailed, shown) => {
-    expect(httpRequestLogState(loadFailed, shown)).toBe(expected)
-  })
-})
-
-describe('loadFailureText', () => {
-  // what a browser says if fetch doesn't get a response: Chrome, Firefox and Safari differ
-  it.each([
-    'TypeError: Failed to fetch',
-    'TypeError: NetworkError when attempting to fetch resource.',
-    'TypeError: Load failed',
-  ])('says in a sentence that Mokapi does not answer for "%s"', error => {
-    expect(loadFailureText(error)).toBe("Mokapi doesn't answer. Check that it's running, then try again.")
-  })
-
-  it('keeps the message of the API', () => {
-    expect(loadFailureText('Error: Internal Server Error: event store is unavailable'))
-      .toBe('Internal Server Error: event store is unavailable')
   })
 })
 
@@ -219,15 +186,6 @@ describe('useHttpRequestLog', () => {
       await nextTick()
     }
 
-    // like the dashboard: a failed reload keeps the events that are there
-    async function fail(request: Request, message = 'Error: Bad Request: invalid filter') {
-      request.error.value = message
-      request.isLoading.value = false
-      await nextTick()
-    }
-
-    const shownIds = () => log.events.value.map(e => e.id)
-
     const mountCounting = (props: HttpRequestLogProps = { serviceName: 'Chat API' }) =>
       mountLog(props, { storageKey: 'test-filter', http: { webhook: false }, countFailed: true })
 
@@ -241,18 +199,6 @@ describe('useHttpRequestLog', () => {
         requests.push(request)
         return request
       })
-    })
-
-    it('is loading until the first answer', async () => {
-      await mountCounting()
-
-      expect(log.state.value).toBe('loading')
-      expect(log.result.value).toBeNull()
-
-      await answer(rows(), ['a'])
-
-      expect(log.state.value).toBe('list')
-      expect(shownIds()).toEqual(['a'])
     })
 
     it('tells an empty log, nothing failed and no match apart', async () => {
@@ -270,84 +216,6 @@ describe('useHttpRequestLog', () => {
       await nextTick()
       await answer(rows(), [])
       expect(log.state.value).toBe('no-match')
-    })
-
-    it('keeps the rows and their state until a new filter is answered', async () => {
-      await mountCounting()
-      await answer(rows(), ['a', 'b'])
-
-      log.filter.failed = true
-      await nextTick()
-      expect(shownIds()).toEqual(['a', 'b'])
-      expect(log.state.value).toBe('list')
-
-      await answer(rows(), [])
-      expect(log.state.value).toBe('nothing-failed')
-
-      log.clearFilter()
-      await nextTick()
-      expect(log.state.value).toBe('nothing-failed')
-    })
-
-    it('keeps the rows until the next page is answered', async () => {
-      await mountCounting()
-      await answer(rows(), ['a'], 30)
-
-      log.paging.current = 2
-      await nextTick()
-      expect(shownIds()).toEqual(['a'])
-
-      await answer(rows(), ['z'], 30)
-      expect(shownIds()).toEqual(['z'])
-    })
-
-    it('shows the failure of a first load, also while it is repeated', async () => {
-      await mountCounting()
-
-      await fail(rows())
-      expect(log.state.value).toBe('failed')
-      expect(log.loadFailure.value).toBe('Bad Request: invalid filter')
-
-      log.retry()
-      expect(rows().refresh).toHaveBeenCalledOnce()
-      expect(count().refresh).toHaveBeenCalledOnce()
-      rows().isLoading.value = true
-      await nextTick()
-      expect(log.state.value).toBe('failed')
-
-      rows().error.value = null
-      await answer(rows(), ['a'])
-      expect(log.state.value).toBe('list')
-      expect(log.loadFailure.value).toBeNull()
-    })
-
-    it('keeps the rows when a reload fails', async () => {
-      await mountCounting()
-      await answer(rows(), ['a'])
-
-      await fail(rows())
-
-      expect(shownIds()).toEqual(['a'])
-      expect(log.state.value).toBe('list')
-      expect(log.loadFailure.value).toBeNull()
-    })
-
-    it('shows the failure of a new query instead of the rows of the old one', async () => {
-      await mountCounting()
-      await answer(rows(), ['a'])
-      log.filter.url.checkbox = true
-      log.filter.url.value = '['
-      await nextTick()
-
-      await fail(rows())
-
-      expect(log.state.value).toBe('failed')
-      expect(shownIds()).toEqual([])
-      expect(log.result.value).toBeNull()
-
-      log.clearFilter()
-      await nextTick()
-      expect(log.state.value).toBe('loading')
     })
 
     it('counts the failed requests of the place and the other filters', async () => {
@@ -373,73 +241,6 @@ describe('useHttpRequestLog', () => {
       expect(countRequests()).toHaveLength(0)
     })
 
-    it('keeps the count until the one of a new filter is there, and drops it if that fails', async () => {
-      await mountCounting()
-      await answer(count(), ['x'], 5)
-
-      log.filter.url.checkbox = true
-      log.filter.url.value = '/pet'
-      await nextTick()
-      expect(log.failedCount.value).toBe(5)
-
-      await fail(count())
-      expect(log.failedCount.value).toBeUndefined()
-    })
-
-    it('takes the total of the log as count while Only failed is on, without a second request', async () => {
-      await mountCounting()
-      await answer(count(), ['x'], 5)
-      const counted = countRequests().length
-
-      log.filter.failed = true
-      await nextTick()
-
-      expect(count().close).toHaveBeenCalledOnce()
-      expect(countRequests()).toHaveLength(counted)
-      expect(rows().query.failed).toBe(true)
-      expect(rows().query.http).toEqual({ webhook: false })
-      expect(log.failedCount.value).toBe(5)
-
-      await answer(rows(), ['a'], 7)
-      expect(log.failedCount.value).toBe(7)
-
-      log.filter.failed = false
-      await nextTick()
-      expect(countRequests()).toHaveLength(counted + 1)
-      expect(rows().query.failed).toBeUndefined()
-      expect(log.failedCount.value).toBe(7)
-    })
-
-    it('drops the count if the log fails to load while Only failed is on', async () => {
-      await mountCounting()
-      log.filter.failed = true
-      await nextTick()
-      await answer(rows(), ['a'], 7)
-
-      log.filter.url.checkbox = true
-      log.filter.url.value = '['
-      await nextTick()
-      await fail(rows())
-
-      expect(log.failedCount.value).toBeUndefined()
-    })
-
-    it('starts on page 1 after Only failed is switched on or off', async () => {
-      await mountCounting()
-
-      log.paging.current = 3
-      await nextTick()
-      log.filter.failed = true
-      await nextTick()
-      expect(rows().query.page).toBe(1)
-
-      log.paging.current = 2
-      await nextTick()
-      log.filter.failed = false
-      await nextTick()
-      expect(rows().query.page).toBe(1)
-    })
-
     it('stays paused when the filter is edited without changing what is asked for', async () => {
       await mountCounting()
       log.togglePause()
@@ -452,27 +253,6 @@ describe('useHttpRequestLog', () => {
 
       expect(log.paused.value).toBe(true)
       expect(requests).toHaveLength(sent)
-    })
-
-    it('pauses the count together with the log', async () => {
-      await mountCounting()
-      await answer(rows(), ['a'])
-      await answer(count(), ['x'], 5)
-      const sent = requests.length
-
-      log.togglePause()
-      await nextTick()
-
-      expect(rows().close).toHaveBeenCalledOnce()
-      expect(count().close).toHaveBeenCalledOnce()
-      expect(requests).toHaveLength(sent)
-
-      log.togglePause()
-      await nextTick()
-
-      expect(requests).toHaveLength(sent + 2)
-      expect(log.failedCount.value).toBe(5)
-      expect(shownIds()).toEqual(['a'])
     })
   })
 

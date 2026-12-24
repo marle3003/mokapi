@@ -3,6 +3,7 @@ import { useDashboard } from '../components/dashboard'
 import { test, expect } from '../models/fixture-dashboard'
 import { HttpRequestLogModel } from '../models/http'
 import { layoutLocators } from '../models/layout'
+import { MailLogModel } from '../models/mail'
 import { pauseClock } from '../helpers/clock'
 
 const heartbeatInterval = 5000
@@ -385,8 +386,10 @@ test.describe('Connection lost: stale data is dimmed', () => {
 
     test('the mail in the detail panel of the log stays readable', async ({ page }) => {
         await openAndPauseClock(page, '/dashboard/mail/service/Mail%20Testserver#tab-mails')
-        const table = page.getByRole('table', { name: 'Recent Mails' })
-        await table.getByRole('row').nth(1).click()
+        const log = new MailLogModel(page)
+        const table = log.table
+        // the time cell, see selectFirstRequest
+        await log.time(log.rows.first()).click()
         const body = page.getByRole('region', { name: 'Mail details' }).getByRole('region', { name: 'Mail Body' })
         await expect(body.getByRole('heading', { name: 'Hello' })).toBeVisible()
 

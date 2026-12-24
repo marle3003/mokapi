@@ -14,6 +14,7 @@ vi.mock('@/composables/dashboard', () => ({
 }))
 
 import { ldapRequestLogLabels, useLdapRequestLog, type LdapRequestLogProps } from './use-ldap-request-log'
+import { describeOnlyFailed } from '@/test-support/event-requests'
 
 describe('ldapRequestLogLabels', () => {
   it('asks for the requests of all LDAP services', () => {
@@ -95,7 +96,7 @@ describe('useLdapRequestLog', () => {
     log.filter.operation = 'bind'
     await nextTick()
 
-    expect(JSON.parse(localStorage.getItem('ldap-requests-filter-LDAP Testserver')!)).toEqual({ service: '', operation: 'bind' })
+    expect(JSON.parse(localStorage.getItem('ldap-requests-filter-LDAP Testserver')!)).toEqual({ service: '', operation: 'bind', failed: false })
     expect(localStorage.getItem('ldap-requests-filter')).toBeNull()
   })
 
@@ -130,6 +131,17 @@ describe('useLdapRequestLog', () => {
 
     expect(getServices).toHaveBeenCalledWith('ldap', false)
     expect(log.serviceNames.value).toEqual(['One', 'Two'])
+  })
+
+  describeOnlyFailed(getEvents, {
+    mountLog: async () => {
+      await mountLog()
+      return log
+    },
+    narrow: l => {
+      l.filter.operation = 'bind'
+      return { name: 'operation', value: 'bind' }
+    },
   })
 
   describe('selection', () => {

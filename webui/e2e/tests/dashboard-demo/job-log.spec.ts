@@ -21,7 +21,11 @@ test.describe('Job log in the demo dashboard', () => {
 
         const log = new JobLogModel(page)
         await expect(log.rows).toHaveCount(1)
-        await expect(log.rows.first().getByRole('cell')).toContainText(['Error', 'kafka.ts', '5m'])
+        const run = log.rows.first()
+        await expect(log.entry(run)).toHaveText('kafka.ts')
+        // the run failed, so the reason takes the place of the schedule
+        await expect(log.reason(run)).toContainText('could not enrich message 1 with customer data')
+        await expect(log.cellOf(run, 'status')).toHaveText('Error')
     })
 
     // the ids of the events change with every recording, the row is found by its name

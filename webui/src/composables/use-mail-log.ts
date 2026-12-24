@@ -1,9 +1,9 @@
 import { computed, reactive, ref, watch, type Ref } from 'vue'
 import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
-import { useEventLog } from '@/composables/use-event-log'
+import { useFilteredLog } from '@/composables/use-filtered-log'
 import { useServiceList } from '@/composables/use-service-list'
 import {
-    fixedLabel, filterStorageKey, loadFilter, saveFilter, toEventQuery,
+    defaultFilter, filterChips, fixedLabel, filterStorageKey, loadFilter, saveFilter, toEventQuery,
     type MailLogFilterField, type MailLogFilterContext,
 } from '@/composables/mail-log-filter'
 
@@ -24,8 +24,8 @@ export function mailLogLabels(props: MailLogProps): Label[] {
     ]
 }
 
-// The state of a mail log: the filter of its place (kept in localStorage), the page of events,
-// Pause, the selected row and the services the filter suggests.
+// The state of a mail log: the filter of its place (kept in localStorage), its events (see
+// `useFilteredLog`), the selected row and the services the filter suggests.
 // `table` is the table of the log, which the arrow keys scroll.
 export function useMailLog(props: MailLogProps, table: Ref<HTMLElement | null>) {
     const context = computed(() => mailLogContext(props))
@@ -36,9 +36,16 @@ export function useMailLog(props: MailLogProps, table: Ref<HTMLElement | null>) 
     const editingFilter = ref<MailLogFilterField>()
     watch(filter, () => saveFilter(storageKey, filter))
 
-    const { paging, result, isLoading, events, paused, canPause, togglePause } = useEventLog(() => ({
+    const log = useFilteredLog(() => ({
+        ...filters.value,
         labels: [...mailLogLabels(props), ...(filters.value.labels ?? [])],
-    }))
+    }), { filtered: () => filterChips(filter, context.value).length > 0, countFailed: true })
+    const { events } = log
+
+    // every filter, also Only failed
+    function clearFilter() {
+        Object.assign(filter, defaultFilter())
+    }
 
     const services = useServiceList('mail', !props.service)
     const serviceNames = computed(() => props.service ? [props.service.name] : services.value.map(s => s.name))
@@ -51,8 +58,8 @@ export function useMailLog(props: MailLogProps, table: Ref<HTMLElement | null>) 
     })
 
     return {
-        context, filter, editingFilter,
-        paging, result, isLoading, events, paused, canPause, togglePause,
+        context, filter, editingFilter, clearFilter,
+        ...log,
         serviceNames,
         ...selection,
     }

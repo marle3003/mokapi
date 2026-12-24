@@ -14,6 +14,7 @@ vi.mock('@/composables/dashboard', () => ({
 }))
 
 import { mailLogLabels, useMailLog, type MailLogProps } from './use-mail-log'
+import { describeOnlyFailed } from '@/test-support/event-requests'
 
 describe('mailLogLabels', () => {
   it('asks for the mails of all mail services', () => {
@@ -95,7 +96,7 @@ describe('useMailLog', () => {
     log.filter.service = 'Mail Second Server'
     await nextTick()
 
-    expect(JSON.parse(localStorage.getItem('mail-mails-filter-Mail Testserver')!)).toEqual({ service: 'Mail Second Server' })
+    expect(JSON.parse(localStorage.getItem('mail-mails-filter-Mail Testserver')!)).toEqual({ service: 'Mail Second Server', failed: false })
     expect(localStorage.getItem('mail-mails-filter')).toBeNull()
   })
 
@@ -130,6 +131,17 @@ describe('useMailLog', () => {
 
     expect(getServices).toHaveBeenCalledWith('mail', false)
     expect(log.serviceNames.value).toEqual(['One', 'Two'])
+  })
+
+  describeOnlyFailed(getEvents, {
+    mountLog: async () => {
+      await mountLog()
+      return log
+    },
+    narrow: l => {
+      l.filter.service = 'Mail Second Server'
+      return { name: 'name', value: 'Mail Second Server' }
+    },
   })
 
   describe('selection', () => {

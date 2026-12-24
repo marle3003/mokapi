@@ -19,7 +19,7 @@ const service = { serviceName: 'Mail Testserver' }
 
 describe('mail log filter', () => {
   it('has the field service only', () => {
-    expect(defaultFilter()).toEqual({ service: '' })
+    expect(defaultFilter()).toEqual({ service: '', failed: false })
   })
 
   it('has a storage key per context with the prefix mail-mails-filter', () => {

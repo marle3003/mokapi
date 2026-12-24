@@ -5,10 +5,11 @@ import { formatClock, usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyHttp } from '@/composables/http'
 import { useHttpRequestLinks } from '@/composables/http-request-links'
 import { describeEventOverride } from '@/composables/http-override'
-import { scriptErrorStatus, shortDuration, statusTone } from '@/composables/http-request-row'
+import { shortDuration, statusTone } from '@/composables/http-request-row'
 import { responseSentence } from '@/composables/http-trace'
-import { failureTone } from '@/composables/overview'
+import { scriptErrorStatus } from '@/composables/event-failure'
 import ScriptName from '../../ScriptName.vue'
+import FailureBox from '../../log/FailureBox.vue'
 
 // The head of the detail panel of a request or webhook call: what was asked, what came back and
 // why, and where to go from there. The "Full details" page has RequestInfoCard instead.
@@ -53,10 +54,7 @@ const hasLinks = computed(() => !!(apiRoute.value || operationRoute.value || web
             <span v-if="!isWebhook && data.clientIP" title="Client IP">from {{ data.clientIP }}</span>
         </p>
 
-        <div v-if="failure" class="problem-why" :class="failureTone(failure.status)">
-            <strong>{{ failure.status }}</strong>
-            <p>{{ failure.reason }}</p>
-        </div>
+        <failure-box v-if="failure" :failure="failure" />
         <p v-else-if="sentence" class="request-how">{{ sentence }}</p>
 
         <dl v-if="hasLinks" class="problem-facts request-links">

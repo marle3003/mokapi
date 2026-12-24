@@ -86,6 +86,8 @@ test.describe('Job overview: tabs', () => {
 
     test('a selected run (?job=) opens Runs with its panel', async ({ page }) => {
         const { overview, log } = useJobsPage(page)
+        // wide enough for the panel beside the log, narrower it covers the rows
+        await page.setViewportSize({ width: 1400, height: 720 })
         await page.goto(`${jobsPath}?job=8134`)
 
         await expect(overview.runsTab).toHaveAttribute('aria-selected', 'true')

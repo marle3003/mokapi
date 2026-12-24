@@ -343,8 +343,8 @@ export default function() {
 
 #### Runs tab
 
-The Runs tab lists the runs of your jobs, newest first. The log is titled "Recent Jobs" and is
-always shown, also when it's empty. An address with `?job=<id>` opens this tab with the run selected.
+The Runs tab lists the runs of your jobs, newest first. The log is always shown. Until the first run
+starts, it shows **No runs yet**. An address with `?job=<id>` opens this tab with the run selected.
 
 <img src="/docs/get-started/dashboard-jobs-log-panel.png" width="700" alt="The jobs log with the detail panel of a run open on the Logs sub tab" />
 
@@ -352,18 +352,22 @@ The log has these columns:
 
 | Column   | Description                                                                          |
 |----------|--------------------------------------------------------------------------------------|
-| Status   | **Success**, **Warning** or **Error**, as a badge                                    |
-| Name     | The name of the job. Ctrl+click, Cmd+click or middle click opens the run in a new tab. |
-| Schedule | The cron expression or the interval of the job                                       |
-| Time     | When the run happened                                                                |
-| Duration | How long the handler ran                                                             |
+| Time     | Time of day, with month and day if the run wasn't today. Hover over it to see the full date. |
+| Run      | The name of the job on the first line, its cron expression or interval below. Ctrl+click, Cmd+click or middle click on the name opens the run in a new tab. |
+| Status   | `Success`, `Warning` or `Error`, the latter in red                                   |
+| Duration | How long the handler ran, for example `45 ms` or `1.2 s`                             |
+
+A run with the status `Error` shows its error in red in place of the schedule: the error of the
+handler, otherwise the first message it logged with level `error`.
 
 Mokapi derives the status from the run. The status is **Error** if the run failed or the script
 logged a message with level `error`, and **Warning** if the script logged a message with level
 `warn`. Otherwise it's **Success**, also if the run has no logs.
 
-Click a row to open the run next to the table. The selected row is highlighted. The top of the
-panel shows the status, the name and the time of the run. Below the head, the panel has two sub
+Click a row to open the run next to the table. The selected row is highlighted. While the panel is
+open beside the log, the **Duration** column is hidden. A run with the status `Error` has a box with
+status and reason at the top of the panel. Below it, the panel shows the status, the name and the time
+of the run. Below the head, the panel has two sub
 tabs:
 
 | Sub tab | Content                                                                                           |
@@ -383,19 +387,28 @@ active tab, Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+cli
 middle click on the name does the same without selecting the row. The full view shows the same
 information one below the other.
 
-Use the arrow keys up and down to select the previous or next run of the current page. Press
-`Escape` or click **Close** to close the panel. The keys are ignored while you type in an input.
+Click **Newer** and **Older**, or press the arrow keys up and down, to step through the runs of the
+current page. The buttons are disabled at the first and last run of the page. Press `Escape` or
+click **Close** to close the panel. The keys are ignored while you type in an input.
+
+If there isn't room for the log and the panel side by side, the panel covers the log. Click **Runs**
+at the top of the panel or press `Escape` to get back to where you were in the log. In a narrow
+window, the log also hides the **Duration** column, and on a phone the time moves below the run.
 
 The selected run is part of the address (`?job=<id>`). After a reload, the panel opens again, and
 you can copy the address to share the run. Mokapi only keeps a limited number of events in memory.
 If Mokapi has dropped the event, the panel and the full view show "Job not found".
 
+Click **Only failed** above the table to see just the runs with the status `Error`. The number on the
+button counts them and respects the name filter. If there are none, the log shows **Nothing failed**
+and a **Show all runs** button.
+
 Filter the log with the **Name** chip. Click **+ Add filter**, then **Name**, and type the name of
 a job. The filter matches the name exactly and is case-sensitive, so `Jobs.ts` doesn't find
 `jobs.ts`. The input suggests the names of the runs on the current page. A job that only ran on
 another page isn't suggested, but you can still type its name. Two scripts with the same file name
-share one name unless they set the `name` tag. Mokapi saves the filter in the browser and restores
-it after a reload.
+share one name unless they set the `name` tag. If no run matches, click **Clear filter** to remove the
+filter and **Only failed**. Mokapi saves both in the browser and restores them after a reload.
 
 **Pause** is shown while [auto refresh](#auto-refresh) is on. In the Classic view, the log has the
 same panel, filter and **Pause** button.

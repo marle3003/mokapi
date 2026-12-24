@@ -15,6 +15,7 @@ export const rejected = {
   id: newId(98),
   traits: { namespace: 'mqtt', name: cluster, type: 'message', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-1' },
   time: '2026-02-15T09:00:00+01:00',
+  failure: { status: 'Rejected', reason: 'qos 2 exceeds binding qos 1 of operation publishReading' },
   data: {
     topic: 'home/livingroom/temperature',
     messageId: 'TemperatureMeasurement',
@@ -30,6 +31,7 @@ export const rejectedWithoutMessage = {
   ...rejected,
   id: newId(97),
   time: '2026-02-15T08:59:00+01:00',
+  failure: { status: 'Rejected', reason: 'invalid message: not json' },
   data: { ...rejected.data, messageId: '', message: { value: 'not json' }, qos: 0, error: 'invalid message: not json' },
 }
 

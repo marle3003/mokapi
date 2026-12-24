@@ -1,7 +1,7 @@
-import { createMessageLogFilter, type MessageLogFilterContext } from '@/composables/message-log-filter'
+import { createMessageLogFilter, type MessageLogFilterContext, type MessageLogFilterValues } from '@/composables/message-log-filter'
 
 export type MailLogFilterField = 'service'
-export type MailLogFilter = Record<MailLogFilterField, string>
+export type MailLogFilter = MessageLogFilterValues<MailLogFilterField>
 export type MailLogFilterContext = MessageLogFilterContext
 
 export const {

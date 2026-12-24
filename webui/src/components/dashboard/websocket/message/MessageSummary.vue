@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import { getRouteName } from '@/composables/dashboard'
 import { usePrettyDates } from '@/composables/usePrettyDate'
+import { directionTitle } from '@/composables/websocket'
 
 defineProps<{
     event: ServiceEvent
     data: WebsocketMessageData
-    // in the detail panel of the log: badges tell the direction and an invalid message, the full view has the Service Type
+    // in the detail panel of the log: a badge tells the direction, the full view has the Service Type
     inPanel?: boolean
 }>()
 
 const { format } = usePrettyDates()
-
-// `send` is what the client sent to the server, `receive` what the server sent to the client
-const directionTitle = { send: 'sent by the client', receive: 'sent to the client' }
 </script>
 
 <template>
@@ -37,8 +35,7 @@ const directionTitle = { send: 'sent by the client', receive: 'sent to the clien
             <p aria-labelledby="message-time">{{ format(event.time) }}</p>
         </div>
         <div v-if="inPanel" class="col text-end">
-            <span class="badge bg-secondary" aria-label="Direction" :title="directionTitle[data.direction]">{{ data.direction }}</span>
-            <span v-if="data.validationErrors" class="badge bg-danger ms-1" aria-label="Invalid">Invalid</span>
+            <span class="badge bg-secondary" aria-label="Direction" :title="directionTitle(data.direction)">{{ data.direction }}</span>
         </div>
     </div>
 </template>

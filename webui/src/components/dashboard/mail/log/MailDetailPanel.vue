@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import LogTabs from '../../log/LogTabs.vue'
+import FailureBox from '../../log/FailureBox.vue'
 import Actions from '../../Actions.vue'
 import MailSummary from '../blocks/MailSummary.vue'
 import MailAddresses from '../blocks/MailAddresses.vue'
@@ -41,6 +42,8 @@ const activeTab = computed({
         :not-found="!event && !isLoading ? 'Mail' : undefined"
         @close="$emit('close')">
         <template v-if="event && data">
+            <failure-box v-if="event.failure" :failure="event.failure" />
+
             <div class="card">
                 <div class="card-body">
                     <mail-summary :event="event" :data="data" />

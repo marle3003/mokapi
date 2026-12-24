@@ -48,7 +48,10 @@ test.describe('WebSocket message log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}${serviceLog}`)
 
         const log = new WebsocketMessageLogModel(page)
-        await log.time(log.rows.filter({ hasText: '"text":42' })).click()
+        // the row of a failed message shows the reason in place of its value
+        const invalid = log.rows.filter({ hasText: 'Invalid message' })
+        await expect(log.reason(invalid)).toContainText('expected string but got number')
+        await log.time(invalid).click()
 
         await expect(log.panel.tabs).toContainText(['Validation'])
         await log.panel.tab('Validation').click()

@@ -1,7 +1,7 @@
-import { createMessageLogFilter, type MessageLogFilterContext } from '@/composables/message-log-filter'
+import { createMessageLogFilter, type MessageLogFilterContext, type MessageLogFilterValues } from '@/composables/message-log-filter'
 
 export type MqttMessageFilterField = 'cluster' | 'topic' | 'clientId'
-export type MqttMessageFilter = Record<MqttMessageFilterField, string>
+export type MqttMessageFilter = MessageLogFilterValues<MqttMessageFilterField>
 export type MqttMessageFilterContext = MessageLogFilterContext
 
 export const {

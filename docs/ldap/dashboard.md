@@ -42,8 +42,24 @@ card.
 
 ## Request log
 
-The request log lists the requests of your LDAP services, newest first, with operation, DN,
-criteria, status, time and duration. The log shows the requests that Mokapi still keeps in memory.
+The request log lists the requests of your LDAP services, newest first. It shows the requests that
+Mokapi still keeps in memory.
+
+| Column   | Content                                                                          |
+|----------|----------------------------------------------------------------------------------|
+| Time     | Time of day, with month and day if it wasn't today. Hover over it to see the full date. |
+| Request  | Operation and DN on the first line. Below, the filter of a Search, the comparison of a Compare, the changes of a Modify or the new RDN of a ModifyDN. |
+| Service  | The name of the service, only in the log of all services                         |
+| Status   | The result code, for example `Success`, in red if the request failed because of it. `-` for Unbind. |
+| Duration | For example `1 ms` or `1.2 s`                                                    |
+
+A failed request shows its reason on the second line, in red. If an event handler threw an error, the
+line starts with `Script error:`, also if the status is `Success`. A status that a script sets on
+purpose isn't a failure, and neither are `NoSuchObject`, `CompareFalse` and `CompareTrue`, see
+[What counts as a problem](/docs/get-started/dashboard.md#what-counts-as-a-problem).
+
+Until the first request arrives, the log shows **No requests yet**. If the log can't be loaded, it
+shows the reason and a **Try again** button.
 
 You find the log in these places:
 
@@ -68,7 +84,9 @@ row opens a browser tab with Ctrl+click, Cmd+click or middle click.
 ### Request details
 
 Click a row to open the details of the request next to the table. The selected row is
-highlighted. The top of the panel shows:
+highlighted. While the panel is open beside the log, the **Service** and **Duration** columns are
+hidden. A failed request has a box with status and full reason at the top of the panel. Below it, the
+panel shows:
 
 - the operation, as a badge, followed by the filter of a Search, the name of a Bind or the DN of
   the other operations. An Unbind has no text.
@@ -97,7 +115,8 @@ Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+clic
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 opens a browser tab this way.
 
-Use the arrow keys up and down to select the previous or next request of the current page. Press
+Click **Newer** and **Older**, or press the arrow keys up and down, to step through the requests of
+the current page. The buttons are disabled at the first and last request of the page. Press
 `Escape` or click **Close** to close the panel. The keys are ignored while you type in an
 input or a dialog is open.
 
@@ -106,12 +125,19 @@ again, and you can copy the address to share the request with a colleague. Mokap
 a limited number of requests in memory. If Mokapi has dropped the request, the panel shows
 "LDAP Request not found".
 
-In windows narrower than 768 px, the panel is shown below the table.
+If there isn't room for the log and the panel side by side, the panel covers the log. Click
+**Requests** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+narrow window, the log also hides the **Service** and then the **Duration** column, and on a phone
+the time moves below the request. A long status wraps between its words.
 
 <img src="/docs/ldap/dashboard-request-log-panel.png" width="700" alt="The LDAP request log with the detail panel open on the Request sub tab of a Bind" />
 <img src="/docs/ldap/dashboard-search-response.png" width="700" alt="The detail panel of an LDAP Search on the Response sub tab with the attributes dialog of an entry" />
 
 ### Filter requests
+
+Click **Only failed** above the table to see just the failed requests. The number on the button
+counts them and respects your other filters. If there are none, the log shows **Nothing failed** and
+a **Show all requests** button.
 
 Active filters are shown as chips above the table. Click a chip to change its value in a popover,
 click the x of a chip to remove the filter. **+ Add filter** lists the filters that aren't
@@ -125,8 +151,9 @@ active yet:
 Each filter takes a single value. The log of a service doesn't offer the Service filter, because
 it already fixes it.
 
-Mokapi saves the filters in the browser, separately for the log of all services and for each
-service. It restores them after a reload.
+If no request matches, click **Clear filter** to remove all filters, including **Only failed**.
+Mokapi saves the filters and **Only failed** in the browser, separately for the log of all services
+and for each service, and restores them after a reload.
 
 <img src="/docs/ldap/dashboard-request-log-filter.png" width="700" alt="The LDAP request log with a Service filter chip and the open Operation popover" />
 

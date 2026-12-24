@@ -1,16 +1,10 @@
+import { failureTone, type Tone } from '@/composables/event-failure'
 import { rawValue } from '@/composables/message-value'
 import { latestTimestamp, protocolMetrics, sumServiceMetric } from '@/composables/protocol-metrics'
 import { describeEvent, kafkaKey, panelKind, type TimelineProtocol } from '@/composables/timeline'
 
 // the rows of the problems table before "Show all"
 export const visibleProblems = 5
-
-// a 4xx is a mistake of the client, everything else is an error
-export type Tone = 'warning' | 'error'
-
-export function failureTone(status: string): Tone {
-    return /^4\d\d\b/.test(status) ? 'warning' : 'error'
-}
 
 // Equal problems: the events that failed with the same status and reason at the same place.
 export interface Problem {

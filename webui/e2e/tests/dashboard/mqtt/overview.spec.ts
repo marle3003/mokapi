@@ -34,7 +34,7 @@ test('Visit MQTT overview', async ({ page }) => {
 
     await test.step('Visit MQTT Temperature Sensor API', async () => {
 
-        await page.getByText('MQTT Temperature Sensor API').click();
+        await page.getByRole('link', { name: 'MQTT Temperature Sensor API' }).click();
 
         const region = page.getByRole('region', { name: 'Info' });
         await expect(region.getByLabel('Name')).toHaveText('MQTT Temperature Sensor API')
@@ -65,8 +65,8 @@ test('Visit MQTT overview', async ({ page }) => {
             const messages = page.getByRole('table', { name: 'Messages' });
             const rows = messages.locator('tbody tr');
             await expect(rows).toHaveCount(6);
-            await expect(await getCellByColumnName(messages, 'Value', rows.nth(0))).toHaveText('{"sensorId":"12345","temperature":30,"unit":"celsius","timestamp":"2026-02-13T09:49:25.482366+01:00"}');
-            await expect(await getCellByColumnName(messages, 'Time', rows.nth(0))).not.toBeEmpty();
+            // the lines and columns of the log are tested in message-log.spec.ts and MqttMessages.test.ts
+            await expect(rows.nth(0).locator('.log-detail')).toHaveText('{"sensorId":"12345","temperature":30,"unit":"celsius","timestamp":"2026-02-13T09:49:25.482366+01:00"}');
 
             await test.step('Visit message', async () => {
 
@@ -130,9 +130,8 @@ test('Visit MQTT overview', async ({ page }) => {
             const messages = page.getByRole('table', { name: 'Messages' });
             const rows = messages.locator('tbody tr');
             await expect(rows).toHaveCount(6);
-            await expect(await getCellByColumnName(messages, 'Topic', rows.nth(0))).toHaveText('sensors/123/data');
-            await expect(await getCellByColumnName(messages, 'Value', rows.nth(0))).toHaveText('{"temp":33,"timestamp":"2026-02-14T09:49:25.482366+01:00"}');
-            await expect(await getCellByColumnName(messages, 'Time', rows.nth(0))).not.toBeEmpty();
+            await expect(rows.nth(0).getByRole('link')).toHaveText('sensors/123/data');
+            await expect(rows.nth(0).locator('.log-detail')).toHaveText('{"temp":33,"timestamp":"2026-02-14T09:49:25.482366+01:00"}');
 
             await test.step('Visit instance', async() => {
                 await instance.click()
@@ -224,7 +223,7 @@ test.describe('MQTT Last column', () => {
 
     test('shows the short format and the full timestamp as tooltip in the topics table', async ({ page }) => {
         await page.goto('/dashboard/mqtt')
-        await page.getByText('MQTT Temperature Sensor API').click()
+        await page.getByRole('link', { name: 'MQTT Temperature Sensor API' }).click()
 
         const table = page.getByRole('table', { name: 'Topics' })
         const rows = table.locator('tbody tr')

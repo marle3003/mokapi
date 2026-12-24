@@ -4,6 +4,7 @@ import { layoutLocators } from '../../models/layout'
 import { MqttMessageLogModel } from '../../models/mqtt'
 import { pauseClock } from '../../helpers/clock'
 import { formatDateTime } from '../../helpers/format'
+import { patchList } from '../../helpers/log-layout'
 
 // The twelve message events of the MQTT mock (e2e/mocks/mqtt.ts), in this order: the two original
 // ones (the home topic with mqtt-client-1, the instance sensors/123/data with mqtt-client-2), then the
@@ -80,6 +81,9 @@ test.describe('MQTT message log: Messages sub tab', () => {
 })
 
 test.describe('MQTT message log: embedded logs keep the panel', () => {
+    // wide enough for the panel beside a log that is inside a card of its view
+    test.use({ viewport: { width: 1400, height: 900 } })
+
     const views: [string, string, number][] = [
         ['topic view', topicPath('home/livingroom/temperature'), 6],
         ['template topic view', topicPath('sensors/{sensorId}/data'), 6],
@@ -120,15 +124,6 @@ test.describe('MQTT message log: detail panel', () => {
         await expect(panel.getByLabel('Topic', { exact: true })).toHaveAttribute('href', new RegExp(`/dashboard/mqtt/service/${clusterPath}/topics/sensors%2F%7BsensorId%7D%2Fdata$`))
         await expect(panel.getByLabel('Time', { exact: true })).toHaveText(formatDateTime('2026-02-15T08:01:00+01:00'))
         await expect(panel.getByLabel('Retain', { exact: true })).toHaveCount(0)
-    })
-
-    test('the message value stays on one line while the panel is open', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(newId(2))).click()
-        await expect(log.panel.element).toBeVisible()
-
-        await expect(log.row(newId(2)).locator('td.message')).toHaveCSS('white-space', 'nowrap')
     })
 
     test('a click on the topic of a row selects it instead of leaving the log', async ({ page }) => {
@@ -284,5 +279,52 @@ test.describe('MQTT message log: Pause', () => {
         await page.clock.runFor(3000)
         expect(events.loads()).toBe(before)
         await expect(log.rows).toHaveCount(12)
+    })
+})
+
+// The mock has no failed message: the second one of the log is turned into a rejected one, in the
+// list and as the single event the panel loads.
+const rejected = newId(1)
+const reason = 'qos 2 exceeds binding qos 1 of operation publishReading'
+
+async function patchRejected(page: Page) {
+    const reject = (event: ServiceEvent) => {
+        if (event.id === rejected) {
+            event.failure = { status: 'Rejected', reason }
+        }
+    }
+    await patchList(page, items => items.forEach(reject))
+    await page.route(`**/api/events/${rejected}`, async route => {
+        const event = await (await route.fetch()).json()
+        reject(event)
+        await route.fulfill({ json: event })
+    })
+}
+
+test.describe('MQTT message log: rows', () => {
+    test('the log of all clusters names the cluster of each message, the log of one cluster does not', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(allClustersLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Message', 'Cluster'])
+        await expect(log.cellOf(log.row(homeFirst), 'service')).toHaveText(cluster)
+
+        await page.goto(serviceLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Message'])
+    })
+
+    test('a rejected message shows its reason in the row and on top of the panel', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await patchRejected(page)
+        await page.goto(serviceLog)
+
+        await expect(log.entry(log.row(rejected))).toHaveText('home/livingroom/temperature')
+        await expect(log.reason(log.row(rejected))).toHaveText(`Rejected: ${reason}`)
+        await expect(log.detail(log.row(rejected))).toHaveCount(0)
+        await expect(log.detail(log.row(homeFirst))).toContainText('"sensorId":"12345"')
+
+        await log.time(log.row(rejected)).click()
+
+        await expect(log.panel.element.locator('.problem-why')).toContainText(reason)
+        await expect(log.panel.content).toContainText('"sensorId"')
     })
 })

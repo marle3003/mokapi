@@ -168,11 +168,13 @@ Scripts help with conditions that are hard to reproduce with a real backend:
 Unlike HTTP, a WebSocket connection is long-lived. Mokapi tracks each connection and the messages
 that flow over it. The dashboard shows the full conversation per connection:
 
-| Source    | Destination     | Value                            | Time     |
-|-----------|-----------------|----------------------------------|----------|
-| 127.0.0.1 | server          | `{"userId":"alice","text":"hi"}` | 10:42:01 |
-| server    | 127.0.0.1       | `{"userId":"alice","text":"hi"}` | 10:42:01 |
-| server    | 127.0.0.2       | `{"userId":"alice","text":"hi"}` | 10:42:01 |
+| Time     | Direction | Client address  | Value                            |
+|----------|-----------|-----------------|----------------------------------|
+| 10:42:01 | `send`    | 127.0.0.1:52011 | `{"userId":"alice","text":"hi"}` |
+| 10:42:01 | `receive` | 127.0.0.1:52011 | `{"userId":"alice","text":"hi"}` |
+| 10:42:01 | `receive` | 127.0.0.1:52012 | `{"userId":"alice","text":"hi"}` |
+
+`send` is a message from the client to Mokapi, `receive` a message from Mokapi to the client.
 
 ## Reloading the specification
 

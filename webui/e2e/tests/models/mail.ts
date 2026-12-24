@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { LogModel } from './log'
+import { EventLogModel } from './log'
 import { Metric } from './metric'
 
 export class MailModel {
@@ -13,7 +13,7 @@ export class MailModel {
 }
 
 // The mail log of the dashboard: region "Recent Mails", panel "Mail details".
-export class MailLogModel extends LogModel<'Service'> {
+export class MailLogModel extends EventLogModel<'Service'> {
     constructor(page: Page) {
         super(page, { log: 'Recent Mails', panel: 'Mail details' })
     }
@@ -23,13 +23,8 @@ export class MailLogModel extends LogModel<'Service'> {
         return this.rows.filter({ has: this.page.locator(`a[href$="/mail/mails/${messageId}"]`) })
     }
 
-    // The row of a rejected mail has no link: it is found by the error, which is the title of its status.
+    // The row of a rejected mail has no link: it is found by the error, which is the title of its reason.
     rejectedRow(error: string): Locator {
         return this.rows.filter({ has: this.page.getByTitle(error, { exact: true }) })
-    }
-
-    // The columns are Subject, From, To, Status, Time and Duration. A click on the time selects the row.
-    time(row: Locator): Locator {
-        return row.getByRole('cell').nth(4)
     }
 }

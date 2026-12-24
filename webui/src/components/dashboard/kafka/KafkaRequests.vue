@@ -1,86 +1,62 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
-import { usePrettyDates } from '@/composables/usePrettyDate'
+import { computed } from 'vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useRequestLog } from '@/composables/use-request-log'
-import Loading from '@/components/Loading.vue'
-import Paging from '../Paging.vue'
-import LogPauseButton from '../log/LogPauseButton.vue'
+import { useTableElement } from '@/composables/use-log-selection'
+import EventLog from '../log/EventLog.vue'
+import EventTable from '../log/EventTable.vue'
 import KafkaRequestDetailPanel from './log/KafkaRequestDetailPanel.vue'
 import { kafkaRequestTypes } from './requests/request-types'
 
 const props = defineProps<{
-  service: KafkaService,
-  clientId: string
+    service: KafkaService,
+    clientId: string
 }>()
 
-const { format: formatTime } = usePrettyDates()
+const log = useRequestLog<KafkaRequestLog>('kafka', 'request', {
+    get serviceName() { return props.service.name },
+    get clientId() { return props.clientId },
+}, useTableElement('table'))
+const { requests, selectedId, select, neighbours, selectNeighbour } = log
 
-const table = useTemplateRef<HTMLElement>('table')
-const {
-  paging, result, isLoading, events, rows, paused, canPause, togglePause,
-  selectedId, select, onRowClick, onLinkClick,
-} = useRequestLog<KafkaRequestLog>('kafka', 'request', {
-  get serviceName() { return props.service.name },
-  get clientId() { return props.clientId },
-}, table)
+const rows = computed(() => requests.value.map(({ event, data }) => ({
+    id: event.id,
+    time: event.time,
+    to: { name: getRouteName('kafkaRequest').value, params: { service: props.service.name, id: event.id } },
+    status: data.response.errorCode || 'None',
+    header: data.header,
+    request: data.request,
+    response: data.response,
+})))
 </script>
 
 <template>
-  <div class="log-layout" :class="{ 'has-panel': selectedId }">
-    <section class="card" aria-labelledby="request-log-title">
-      <div class="card-body">
-        <h2 id="request-log-title" class="card-title text-center">Recent Requests</h2>
+    <event-log :log="log" noun="request" title="Requests" heading>
+        <template #description>
+            This view shows requests for producer initialization, group coordination, and offset resolution
+        </template>
 
-        <p class="text-muted small text-center mb-3">
-          This view shows requests for producer initialization, group coordination, and offset resolution
-        </p>
+        <template #empty>
+            <p>Such a request shows up here as soon as the client sends one.</p>
+        </template>
 
-        <div class="log-toolbar">
-          <log-pause-button v-if="canPause" :paused="paused" @toggle="togglePause" />
-        </div>
+        <template #table="{ headingId }">
+            <event-table ref="table" :log="log" :rows="rows" column="Request" status-column="Error"
+                :aria-labelledby="headingId">
+                <template #lead="{ row }">
+                    <span class="log-name" :title="row.header.requestName">{{ row.header.requestName }}</span>
+                    <span class="log-sub log-version">v{{ row.header.version }}</span>
+                </template>
+                <template #detail="{ row }">
+                    <component :is="kafkaRequestTypes[row.header.requestKey]?.summary" :request="row.request"
+                        :response="row.response" />
+                </template>
+            </event-table>
+        </template>
 
-        <div class="table-responsive">
-          <table ref="table" class="table dataTable selectable" aria-label="Recent Requests">
-            <thead>
-              <tr>
-                <th scope="col" class="text-left col-2">API Key</th>
-                <th scope="col" class="text-left col-2">Version</th>
-                <th scope="col" class="text-left col">Summary</th>
-                <th scope="col" class="text-left col">Error</th>
-                <th scope="col" class="text-center col-2">Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="{ event, data } in rows" :key="event.id"
-                :aria-selected="event.id === selectedId ? 'true' : undefined" @click="onRowClick($event, event.id)">
-                <td>
-                  <router-link custom :to="{ name: getRouteName('kafkaRequest').value, params: { service: service.name, id: event.id } }" v-slot="{ href }">
-                    <a class="row-link" :href="href" @click="onLinkClick">{{ data.header.requestName }}</a>
-                  </router-link>
-                </td>
-                <td>{{ data.header.version }}</td>
-                <td>
-                  <component :is="kafkaRequestTypes[data.header.requestKey]?.summary" :request="data.request"
-                    :response="data.response" />
-                </td>
-                <td>{{ data.response.errorCode && data.response.errorCode !== '' ? data.response.errorCode : 'None' }}</td>
-                <td class="text-center">{{ formatTime(event.time) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <loading v-if="isLoading && events.length === 0" />
-        <Paging v-if="result"
-          :count="events.length"
-          :total="result.total"
-          v-model:current="paging.current"
-          v-model:size="paging.size"
-        />
-      </div>
-    </section>
-
-    <kafka-request-detail-panel v-if="selectedId" :service="service.name" :request-id="selectedId" @close="select(undefined)" />
-  </div>
+        <template #panel>
+            <kafka-request-detail-panel v-if="selectedId" :service="service.name" :request-id="selectedId" :neighbours="neighbours"
+                back="Requests" @neighbour="selectNeighbour" @close="select(undefined)" />
+        </template>
+    </event-log>
 </template>

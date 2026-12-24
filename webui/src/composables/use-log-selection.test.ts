@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, nextTick } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
-import { useLogSelection } from './use-log-selection'
+import { useLogSelection, useTableElement } from './use-log-selection'
 
 const ids = ['a', 'b', 'c']
 
@@ -256,5 +256,28 @@ describe('log selection', () => {
       expect(selection.selectedId.value).toBe(id)
       expect(onMoved).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('useTableElement', () => {
+  const Table = defineComponent({ render: () => h('table', { id: 'log' }) })
+
+  function mountLog(shown: boolean) {
+    let table!: ReturnType<typeof useTableElement>
+    mount(defineComponent({
+      setup() {
+        table = useTableElement('table')
+        return () => shown ? h(Table, { ref: 'table' }) : null
+      },
+    }))
+    return table
+  }
+
+  it('is the table element of the component', () => {
+    expect(mountLog(true).value?.id).toBe('log')
+  })
+
+  it('is null while the log shows no table', () => {
+    expect(mountLog(false).value).toBeNull()
   })
 })

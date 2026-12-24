@@ -228,6 +228,24 @@ test.describe('Timeline: detail panel', () => {
         await expect(timeline.panel('Message details')).toContainText('mokapi.shop.avro')
     })
 
+    test('the panel of a failed event starts with status and reason', async ({ page }) => {
+        const { timeline } = useTimeline(page)
+        await useBigPage(page)
+        // no event of the mock that the Timeline lists here failed
+        await page.route(`**/api/events/${kafkaEffect}`, async route => {
+            const event = await (await route.fetch()).json()
+            await route.fulfill({ json: { ...event, failure: { status: 'Script error', reason: 'x is not defined' } } })
+        })
+        await page.goto('/dashboard/timeline')
+
+        await timeline.cells(timeline.row(`/messages/${kafkaEffect}`)).first().click()
+
+        // directly below the buttons of the panel
+        const why = timeline.panel('Message details').locator('.log-detail-actions + .problem-why')
+        await expect(why).toContainText('Script error')
+        await expect(why).toContainText('x is not defined')
+    })
+
     test('a click on a job run opens the job panel', async ({ page }) => {
         const { timeline } = useTimeline(page)
         await useBigPage(page)

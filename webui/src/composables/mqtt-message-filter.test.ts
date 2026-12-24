@@ -22,7 +22,7 @@ const client = { serviceName: 'MQTT World', clientId: 'mqtt-client-1' }
 
 describe('mqtt message filter', () => {
   it('has the fields cluster, topic and client, no partition', () => {
-    expect(defaultFilter()).toEqual({ cluster: '', topic: '', clientId: '' })
+    expect(defaultFilter()).toEqual({ cluster: '', topic: '', clientId: '', failed: false })
   })
 
   it('has a storage key per context with the prefix mqtt-messages-filter', () => {

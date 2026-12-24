@@ -44,7 +44,7 @@ describe('MqttRequests', () => {
     const { row, router } = await mountRequests()
 
     const link = row(connect).querySelector('a')!
-    expect(text(link)).toBe('Connect')
+    expect(text(link.querySelector('.badge')!)).toBe('Connect')
     expect(link.getAttribute('href')).toBe(router.resolve({ name: 'mqttRequest', params: { service: 'MQTT Temperature Sensor API', id: connect } }).href)
   })
 
@@ -58,12 +58,48 @@ describe('MqttRequests', () => {
     expect(rows()).toHaveLength(3)
   })
 
-  it('shows why the connection was refused or ended in the rows', async () => {
+  it('shows type and summary of a request in one line', async () => {
+    const { requests, row } = await mountRequests()
+
+    expect(requests.findAll('th').map(x => x.text())).toEqual(['Time', 'Request'])
+    expect(text(row(connect).querySelector('.log-entry')!)).toContain('will=sensors/123/data')
+    expect(text(row(connect).querySelector('.log-detail')!)).toBe('')
+  })
+
+  it('shows why the connection was refused or ended in the second line', async () => {
     const { rows, row } = await mountRequests('mqtt-client-1')
 
     expect(rows()).toHaveLength(2)
-    expect(text(row(rejectedConnect))).toContain("will topic 'home/other' does not match lastWill topic 'sensors/status'")
-    expect(text(row(tooLarge))).toContain('149 (Packet too large)')
-    expect(text(row(tooLarge))).toContain('packet size 2048 exceeds maximumPacketSize 1200')
+    expect(text(row(rejectedConnect).querySelector('.log-reason')!))
+      .toBe("Rejected: will topic 'home/other' does not match lastWill topic 'sensors/status' of server Broker")
+    expect(text(row(tooLarge).querySelector('.log-entry')!)).toContain('149 (Packet too large)')
+    expect(text(row(tooLarge).querySelector('.log-entry')!)).not.toContain('maximumPacketSize')
+    expect(text(row(tooLarge).querySelector('.log-reason')!))
+      .toBe('Rejected: packet size 2048 exceeds maximumPacketSize 1200 of server Broker')
+  })
+
+  it('has a visible heading and offers no Only failed', async () => {
+    const { requests } = await mountRequests('mqtt-client-1')
+
+    const heading = requests.get('h2')
+    expect(heading.text()).toBe('Connection and subscription requests')
+    expect(heading.classes()).not.toContain('visually-hidden')
+    expect(requests.text()).not.toContain('Only failed')
+  })
+
+  it('starts the panel of a refused request with status and reason', async () => {
+    const { requests } = await mountRequests('mqtt-client-1', `?request=${rejectedConnect}`)
+
+    const panel = requests.get('[aria-label="Request details"]')
+    const why = panel.get('.problem-why')
+    expect(why.get('strong').text()).toBe('Rejected')
+    expect(why.get('p').text()).toContain('does not match lastWill topic')
+    expect(panel.findAll('button').map(b => b.text())).toContain('Older')
+  })
+
+  it('says that there are no requests yet', async () => {
+    const { requests } = await mountRequests('nobody')
+
+    expect(requests.text()).toContain('No requests yet')
   })
 })

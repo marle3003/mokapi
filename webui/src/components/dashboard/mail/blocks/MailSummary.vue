@@ -71,11 +71,5 @@ const route = useRoute()
         <p>{{ recipients(data.to) }}</p>
       </div>
     </div>
-    <div class="row mb-2" v-if="data.error">
-      <div class="col">
-        <p class="label">Error</p>
-        <p>{{ data.error }}</p>
-      </div>
-    </div>
   </template>
 </template>

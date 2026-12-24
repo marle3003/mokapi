@@ -5,6 +5,7 @@ import { layoutLocators } from '../models/layout'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { getCellByColumnName } from '../helpers/table'
 import { useWebsocketMessages } from '../components/websocket'
+import { WebsocketMessageLogModel } from '../models/websocket'
 
 test('Visit Websocket overview', async ({ page, baseURL }) => {
     if (baseURL === 'http://localhost:8080') {
@@ -82,10 +83,11 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
 
             rows = messages.locator('tbody tr');
             await expect(rows).toHaveCount(4);
-            await expect(await getCellByColumnName(messages, 'Path', rows.nth(0))).toHaveText('/chats/general');
-            // the newest message is the invalid one, its text is a number
-            await expect(await getCellByColumnName(messages, 'Value', rows.nth(0))).toContainText('{"text":42');
-            await expect(await getCellByColumnName(messages, 'Time', rows.nth(0))).not.toBeEmpty();
+            const log = new WebsocketMessageLogModel(page)
+            await expect(log.entry(rows.nth(0))).toContainText('/chats/general')
+            // the newest message is the invalid one, its row says why instead of showing its value
+            await expect(log.reason(rows.nth(0))).toContainText('expected string but got number')
+            await expect(log.time(rows.nth(0))).not.toBeEmpty()
 
             await test.step('Visit message', async () => {
 

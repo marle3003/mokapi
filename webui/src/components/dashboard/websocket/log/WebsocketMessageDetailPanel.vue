@@ -7,6 +7,7 @@ import Actions from '../../Actions.vue'
 import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
 import ValidationErrorsTable from '../message/ValidationErrorsTable.vue'
+import FailureBox from '../../log/FailureBox.vue'
 import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useWebsocketMessageEvent } from '@/composables/websocket-message-event'
@@ -32,6 +33,8 @@ const activeTab = computed({
         :not-found="!event && !isLoading ? 'WebSocket message' : undefined"
         @close="$emit('close')">
         <template v-if="event && data">
+            <failure-box v-if="event.failure" :failure="event.failure" />
+
             <div class="card">
                 <div class="card-body">
                     <message-summary :event="event" :data="data" in-panel />

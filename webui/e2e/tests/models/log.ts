@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 
 // The accessible names of a log: the region (and table) of the log and the region of its detail panel.
 export interface LogNames {
-    log: string
+    log: string | RegExp
     panel: string
     // where the chips and Pause are, if not inside the log region
     toolbar?: (page: Page) => Locator
@@ -49,6 +49,44 @@ export class LogModel<Field extends string = string> {
         await this.addFilter.click()
         await this.addFilterMenu.getByRole('menuitem', { name: field, exact: true }).click()
         return this.page.getByRole('dialog', { name: field, exact: true })
+    }
+}
+
+// A log built on EventLog.vue: the HTTP request log, the protocol logs and the job log. Its toolbar is
+// above the log region. The client logs have no "Only failed", and `entry`, `detail` and `reason` are of
+// the two-line rows, which the HTTP request log doesn't have.
+export class EventLogModel<Field extends string = string> extends LogModel<Field> {
+    readonly onlyFailed: Locator
+
+    constructor(page: Page, names: Omit<LogNames, 'toolbar'>) {
+        const toolbar = (p: Page) => p.locator('.event-log')
+            .filter({ has: p.getByRole('region', { name: names.log }) })
+            .locator('.log-toolbar')
+        super(page, { ...names, toolbar })
+        this.onlyFailed = toolbar(page).getByRole('button', { name: /^Only failed/ })
+    }
+
+    // The cells of a row by their class: columns that are hidden for lack of room would shift positions.
+    cellOf(row: Locator, column: 'time' | 'main' | 'service' | 'status' | 'duration'): Locator {
+        return row.locator(`td.log-${column}`)
+    }
+
+    time(row: Locator): Locator {
+        return this.cellOf(row, 'time')
+    }
+
+    // The first line of a row: its link or button.
+    entry(row: Locator): Locator {
+        return row.locator('.log-entry')
+    }
+
+    // The second line of a row, and the reason that takes its place for a failed entry.
+    detail(row: Locator): Locator {
+        return row.locator('.log-detail')
+    }
+
+    reason(row: Locator): Locator {
+        return row.locator('.log-reason')
     }
 }
 

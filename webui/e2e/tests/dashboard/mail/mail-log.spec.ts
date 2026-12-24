@@ -142,7 +142,29 @@ test.describe('Mail log: protocol page', () => {
     })
 })
 
-test.describe('Mail log: table', () => {
+test.describe('Mail log: rows', () => {
+    test('the log of all services names the service of each mail, the log of one service does not', async ({ page }) => {
+        const { log } = useMailLog(page)
+        await page.goto(allServicesLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Mail', 'Service', 'Status', 'Duration'])
+        await expect(log.cellOf(log.row(secondMail.messageId), 'service')).toHaveText(secondService)
+
+        await page.goto(serviceLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Mail', 'Status', 'Duration'])
+    })
+
+    test('a rejected mail shows its reason in the row, an accepted one from and to', async ({ page }) => {
+        const { log } = useMailLog(page)
+        await page.goto(serviceLog)
+
+        const rejected = log.rejectedRow(rejectedSender.error)
+        await expect(log.entry(rejected)).toHaveText('no subject')
+        await expect(log.reason(rejected)).toHaveText(rejectedSender.error)
+        await expect(log.cellOf(rejected, 'status')).toHaveText('Rejected')
+        await expect(log.detail(log.row(plainMail.messageId))).toHaveText('alice@mokapi.io → bob@mokapi.io')
+        await expect(log.onlyFailed).toHaveText('Only failed 2')
+    })
+
     test('the paging counts of a log with rejected mails include them', async ({ page }) => {
         const { log } = useMailLog(page)
         await page.goto(serviceLog)
@@ -185,6 +207,21 @@ test.describe('Mail log: detail panel', () => {
         await expect(log.panel.element).toBeVisible()
         await expect(log.selectedRow).toHaveCount(1)
         await expect(page).toHaveURL(new RegExp(`\\?message=${rejectedSender.event}$`))
+    })
+
+    test('the keyboard opens a rejected mail, whose panel starts with status and reason', async ({ page }) => {
+        const { log } = useMailLog(page)
+        await page.goto(serviceLog)
+        const rejected = log.rejectedRow(rejectedSender.error)
+
+        await log.entry(rejected).focus()
+        await page.keyboard.press('Enter')
+
+        await expect(log.panel.element).toBeVisible()
+        await expect(rejected).toHaveAttribute('aria-selected', 'true')
+        const why = log.panel.element.locator('.problem-why')
+        await expect(why).toContainText('Rejected')
+        await expect(why).toContainText(rejectedSender.error)
     })
 
     test('Body shows the mail body', async ({ page }) => {

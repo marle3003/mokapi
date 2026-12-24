@@ -4,6 +4,7 @@ import { layoutLocators } from '../../models/layout'
 import { WebsocketMessageLogModel } from '../../models/websocket'
 import { pauseClock } from '../../helpers/clock'
 import { formatDateTime } from '../../helpers/format'
+import { boxOf, expectNoHorizontalScrolling, setLogWidth } from '../../helpers/log-layout'
 
 // The twelve message events of the WebSocket mock (e2e/mocks/websocket.ts), in the order of the log.
 // "send" is a message the client sent to the server, "receive" one the server sent to the client.
@@ -97,6 +98,9 @@ test.describe('WebSocket message log: Messages sub tab', () => {
 })
 
 test.describe('WebSocket message log: embedded logs keep the panel', () => {
+    // wide enough for the panel beside a log that is inside a card of its view
+    test.use({ viewport: { width: 1400, height: 900 } })
+
     const views: [string, string, number][] = [
         ['channel view', channelPath('/chat'), 5],
         ['template path view', channelPath(template), 7],
@@ -137,15 +141,6 @@ test.describe('WebSocket message log: detail panel', () => {
         await expect(panel.getByLabel('Path', { exact: true })).toHaveAttribute('href', new RegExp(`/dashboard/websocket/service/${servicePath}/channels/%2Fchat$`))
         await expect(panel.getByLabel('Time', { exact: true })).toHaveText(formatDateTime('2026-02-13T09:51:00.000000+01:00'))
         await expect(panel.getByLabel('Invalid', { exact: true })).toHaveCount(0)
-    })
-
-    test('the message value stays on one line while the panel is open', async ({ page }) => {
-        const { log } = useMessageLog(page)
-        await page.goto(serviceLog)
-        await log.time(log.row(m(5))).click()
-        await expect(log.panel.element).toBeVisible()
-
-        await expect(log.row(m(5)).locator('td.message')).toHaveCSS('white-space', 'nowrap')
     })
 
     test('a click on the path of a row selects it instead of leaving the log', async ({ page }) => {
@@ -384,4 +379,54 @@ test.describe('WebSocket message log: Pause', () => {
         expect(events.loads()).toBe(before)
         await expect(log.rows).toHaveCount(12)
     })
+})
+
+test.describe('WebSocket message log: rows', () => {
+    test('the log of all services names the service of each message, the log of one service does not', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(allServicesLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Message', 'Service'])
+        await expect(log.cellOf(log.row(first), 'service')).toHaveText(service)
+
+        await page.goto(serviceLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Message'])
+    })
+
+    test('an entry names direction, path and client, an invalid one its reason', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+
+        await expect(log.entry(log.row(first))).toHaveAccessibleName(`send /chat ${client0Address}`)
+        await expect(log.entry(log.row(m(5)))).toHaveAccessibleName(`receive /chat ${client0Address}`)
+        await expect(log.entry(log.row(first)).getByTitle('sent by the client')).toHaveText('send')
+        await expect(log.detail(log.row(first))).toContainText('"userId":"alice"')
+        await expect(log.reason(log.row(invalid))).toContainText('Invalid message: Validation error count 1:')
+        await expect(log.detail(log.row(invalid))).toHaveCount(0)
+
+        await log.time(log.row(invalid)).click()
+
+        await expect(log.panel.element.locator('.problem-why')).toContainText('required properties are missing: foo')
+        await expect(log.panel.tab('Validation')).toBeVisible()
+    })
+
+    // the label is the part of the row that only this log has
+    for (const width of [860, 420, 419]) {
+        test(`the direction stays in front of the path in a log of ${width} px`, async ({ page }) => {
+            const { log } = useMessageLog(page)
+            await page.setViewportSize({ width: 1400, height: 900 })
+            await page.goto(serviceLog)
+            await expect(log.rows).toHaveCount(12)
+            await setLogWidth(page, width)
+
+            const entry = log.entry(log.row(m(5)))
+            const label = await boxOf(entry.locator('.log-label'))
+            const path = await boxOf(entry.locator('.log-name'))
+            expect(label.x + label.width).toBeLessThanOrEqual(path.x)
+            // the same start of the path for send and receive, but on a phone
+            const sendPath = await boxOf(log.entry(log.row(first)).locator('.log-name'))
+            expect(Math.abs(sendPath.x - path.x) <= 1).toBe(width >= 420)
+            await expect(entry.locator('.log-sub')).toBeVisible({ visible: width >= 420 })
+            await expectNoHorizontalScrolling(page)
+        })
+    }
 })

@@ -62,7 +62,7 @@ describe('useLdap', () => {
     expect(criteria(event({ operation: 'Modify', dn: 'x', items: [
       { modification: 'Add', attribute: { type: 'foo', values: [] } },
       { modification: 'Delete', attribute: { type: 'bar', values: [] } },
-    ] }))).toBe('add foo<br />delete bar')
+    ] }))).toBe('add foo, delete bar')
     expect(criteria(event({ operation: 'Delete', dn: 'x' }))).toBeUndefined()
   })
 })

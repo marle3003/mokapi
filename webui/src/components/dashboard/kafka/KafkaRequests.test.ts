@@ -38,7 +38,7 @@ describe('KafkaRequests', () => {
     const { row, router } = await mountRequests()
 
     const link = row(joinGroup).querySelector('a')!
-    expect(text(link)).toBe('JoinGroup')
+    expect(text(link.querySelector('.log-name')!)).toBe('JoinGroup')
     expect(link.getAttribute('href')).toBe(router.resolve({ name: 'kafkaRequest', params: { service: 'Kafka World', id: joinGroup } }).href)
   })
 
@@ -50,5 +50,43 @@ describe('KafkaRequests', () => {
     expect(panelText).toContain('Event store size')
     expect(panelText).not.toContain('Full details')
     expect(rows()).toHaveLength(5)
+  })
+
+  it('shows API key, version, summary and error of a request', async () => {
+    const { requests, row } = await mountRequests()
+
+    expect(requests.findAll('th').map(x => x.text())).toEqual(['Time', 'Request', 'Error'])
+    const cells = row(joinGroup)
+    expect(text(cells.querySelector('.log-sub')!)).toMatch(/^v\d+$/)
+    expect(text(cells.querySelector('.log-detail')!)).not.toBe('')
+    expect(text(cells.querySelector('td.log-status')!)).toBe('None')
+  })
+
+  it('shows the error code of a response in the Error column', async () => {
+    const failed = structuredClone(api.events.find(e => e.id === joinGroup)!)
+    failed.data.response.errorCode = 'UNKNOWN_MEMBER_ID'
+    api.stubDashboardFetch([failed])
+
+    const { row } = await mountRequests()
+
+    expect(text(row(joinGroup).querySelector('td.log-status')!)).toBe('UNKNOWN_MEMBER_ID')
+  })
+
+  it('has a visible heading, explains which requests it shows and offers no Only failed', async () => {
+    const { requests } = await mountRequests()
+
+    const heading = requests.get('h2')
+    expect(heading.text()).toBe('Requests')
+    expect(heading.classes()).not.toContain('visually-hidden')
+    expect(requests.text()).toContain('producer initialization, group coordination, and offset resolution')
+    expect(requests.text()).not.toContain('Only failed')
+  })
+
+  it('says that there are no requests yet', async () => {
+    api.stubDashboardFetch([])
+
+    const { requests } = await mountRequests()
+
+    expect(requests.text()).toContain('No requests yet')
   })
 })

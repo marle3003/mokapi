@@ -61,7 +61,11 @@ async function moveClockPastNewHandlers(page: Page) {
     await page.clock.runFor(10)
 }
 
-test.use({ layout: 'new' })
+test.use({
+    layout: 'new',
+    // the log is inside the card of the Jobs page: wide enough for the panel beside it
+    viewport: { width: 1400, height: 720 },
+})
 
 test.describe('Job log: page', () => {
     test('shows the log with paging, chip, Pause and no collapse rows', async ({ page }) => {
@@ -70,7 +74,7 @@ test.describe('Job log: page', () => {
         await page.goto(`${jobsPath}?refresh=1#tab-runs`)
 
         await expect(log.rows).toHaveCount(10)
-        await expect(log.log.getByText('Showing 10 of 14 jobs')).toBeVisible()
+        await expect(log.log.getByText('Showing 10 of 14 runs')).toBeVisible()
         await expect(log.addFilter).toBeVisible()
         await expect(log.pause).toBeVisible()
         await expect(log.table.locator('.collapse-row')).toHaveCount(0)
@@ -98,30 +102,34 @@ test.describe('Job log: page', () => {
 })
 
 test.describe('Job log: table', () => {
-    test('has the columns Status, Name, Schedule, Time and Duration and no Next Run', async ({ page }) => {
+    test('has the columns Time, Run, Status and Duration and no Next Run', async ({ page }) => {
         const { log } = useJobLog(page)
         await page.goto(runsPath)
 
-        await expect(log.table.getByRole('columnheader')).toHaveText(['Status', 'Name', 'Schedule', 'Time', 'Duration'])
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Run', 'Status', 'Duration'])
     })
 
-    test('a run shows status, name, schedule, time and duration', async ({ page }) => {
+    test('a run shows its name with the schedule below, status, time and duration', async ({ page }) => {
         const { log } = useJobLog(page)
         await page.goto(runsPath)
 
-        await expect(log.row(everyRun.id).getByRole('cell')).toHaveText(['Success', 'every', '1m', formatDateTime(everyRun.time), '1 [sec]'])
-        await expect(log.row(everyError.id).getByRole('cell')).toHaveText(['Error', 'every', '1m', formatDateTime(everyError.time), '1 [sec]'])
-        await expect(log.row(plain).getByRole('cell').nth(4)).toHaveText('2 [sec]')
+        const row = log.row(everyRun.id)
+        await expect(log.entry(row)).toHaveText('every')
+        await expect(log.detail(row)).toHaveText('1m')
+        await expect(log.cellOf(row, 'status')).toHaveText('Success')
+        await expect(log.cellOf(row, 'duration')).toHaveText('1.5 s')
+        await expect(log.time(row)).toHaveAttribute('title', formatDateTime(everyRun.time))
     })
 
-    test('the status is Success, Warning or Error', async ({ page }) => {
+    test('a failed run shows its error in the row, a warning is no failure', async ({ page }) => {
         const { log } = useJobLog(page)
         await page.goto(runsPath)
 
-        await expect(log.row(plain).locator('.badge')).toHaveText('Success')
-        await expect(log.row(warningRun).locator('.badge')).toHaveText('Warning')
-        await expect(log.row(errorRun).locator('.badge')).toHaveText('Error')
-        await expect(log.row(everyError.id).locator('.badge')).toHaveText('Error')
+        await expect(log.reason(log.row(everyError.id))).toHaveText('connection refused')
+        await expect(log.cellOf(log.row(everyError.id), 'status')).toHaveText('Error')
+        await expect(log.cellOf(log.row(warningRun), 'status')).toHaveText('Warning')
+        await expect(log.reason(log.row(warningRun))).toHaveCount(0)
+        await expect(log.onlyFailed).toHaveText('Only failed 2')
     })
 
     test('a row has exactly one link, the name, to the full view', async ({ page }) => {
@@ -156,6 +164,17 @@ test.describe('Job log: detail panel', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(new RegExp(`\\?job=${errorRun}#tab-runs$`))
+    })
+
+    test('the panel of a failed run starts with status and reason', async ({ page }) => {
+        const { log } = useJobLog(page)
+        await page.goto(runsPath)
+
+        await log.time(log.row(everyError.id)).click()
+
+        const why = log.panel.element.locator('.problem-why')
+        await expect(why).toContainText('Error')
+        await expect(why).toContainText('connection refused')
     })
 
     test('the head shows status, name and time', async ({ page }) => {
@@ -444,7 +463,7 @@ test.describe('Job log: filter chips', () => {
 
         await expect(log.chip('Name: every').element).toBeVisible()
         await expect(log.rows).toHaveCount(5)
-        await expect(log.table.getByRole('cell', { name: 'every', exact: true })).toHaveCount(5)
+        await expect(log.table.locator('.log-entry').filter({ hasText: /^every$/ })).toHaveCount(5)
     })
 
     test('the popover suggests the names of the loaded rows', async ({ page }) => {

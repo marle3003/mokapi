@@ -1,7 +1,7 @@
 import type { Component } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { getMail, mailEvents, mails, services } from '../../e2e/mocks/mail'
-import { json, mountWithRoutes, notFound, stubFetch, viewlessRoutes } from './dashboard-api'
+import { json, mountWithRoutes, notFound, stubFetch, viewlessRoutes, type MockEvent } from './dashboard-api'
 
 // The mail data of the mock dashboard API (e2e/mocks/mail.ts) for component tests. Load this
 // module with `await import()` after `vi.stubGlobal('open', ...)`: the mock calls `open` when it
@@ -21,8 +21,9 @@ function answerMail(url: URL) {
   }
 }
 
-export function stubDashboardFetch() {
-  stubFetch(mailEvents, answerMail)
+// `events` can be overridden to inject data the mock doesn't have.
+export function stubDashboardFetch(events: MockEvent[] = mailEvents) {
+  stubFetch(events, answerMail)
 }
 
 // The routes the mail views link to.

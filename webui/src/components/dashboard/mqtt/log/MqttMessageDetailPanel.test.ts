@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDateTime } from '../../../../../e2e/tests/helpers/format'
 import { loadMqttDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { content, hasElementWithText, labelled, openTab, region, selectedTab, tableRows, tabNames, text } from '@/test-support/dom-queries'
+import { content, hasElementWithText, labelled, openTab, selectedTab, tableRows, tabNames, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the Event Handlers label is part of the panel, the list below it needs source view and ace
@@ -136,17 +136,22 @@ describe('MqttMessageDetailPanel', () => {
       api.stubDashboardFetch([api.rejected, api.rejectedWithoutMessage, ...api.events])
     })
 
-    it('shows the error and the value of a rejected message', async () => {
+    it('starts with status and reason of a rejected message and shows its value', async () => {
       const { panel } = await mountPanel(api.rejected.id)
 
-      expect(text(region(panel.element, 'Error'))).toContain(api.rejected.data.error)
+      const why = panel.element.querySelector('.problem-why')!
+      expect(text(why.querySelector('strong'))).toBe('Rejected')
+      expect(text(why.querySelector('p'))).toBe(api.rejected.failure.reason)
+      // above the head of the message, and no second error below it
+      expect(why.nextElementSibling!.querySelector('#message-topic')).not.toBeNull()
+      expect(labelled(panel.element, 'Error')).toBeUndefined()
       expect(text(content(panel))).toContain('"sensorId"')
     })
 
     it('shows the value as sent for a rejected message without configuration', async () => {
       const { panel } = await mountPanel(api.rejectedWithoutMessage.id)
 
-      expect(text(region(panel.element, 'Error'))).toContain('invalid message: not json')
+      expect(text(panel.element.querySelector('.problem-why'))).toContain('invalid message: not json')
       expect(text(content(panel))).toContain('not json')
     })
 
@@ -166,11 +171,21 @@ describe('MqttMessageDetailPanel', () => {
       expect(text(content(panel))).toContain('not json')
     })
 
-    it('shows no error for an accepted message', async () => {
+    it('shows no box for an accepted message', async () => {
       const { panel } = await mountPanel(homeFirst)
 
       expect(text(content(panel))).toContain('"sensorId"')
-      expect(labelled(panel.element, 'Error')).toBeUndefined()
+      expect(panel.find('.problem-why').exists()).toBe(false)
     })
+  })
+
+  it('shows the box of a script error above an accepted message', async () => {
+    const accepted = api.events.find(e => e.id === homeFirst)!
+    api.stubDashboardFetch([{ ...accepted, failure: { status: 'Script error', reason: 'audit is not defined' } }])
+
+    const { panel } = await mountPanel(homeFirst)
+
+    expect(text(panel.element.querySelector('.problem-why'))).toContain('audit is not defined')
+    expect(text(labelled(panel.element, 'Topic'))).toBe('home/livingroom/temperature')
   })
 })

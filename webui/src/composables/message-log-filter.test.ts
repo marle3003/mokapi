@@ -37,7 +37,44 @@ const client = { serviceName: 'Svc', clientId: 'c1' }
 
 describe('message log filter', () => {
   it('has no value by default', () => {
-    expect(defaultFilter()).toEqual({ cluster: '', topic: '', clientId: '' })
+    expect(defaultFilter()).toEqual({ cluster: '', topic: '', clientId: '', failed: false })
+  })
+
+  describe('Only failed', () => {
+    it('is saved and restored like the other filters', () => {
+      expect(restoreFilter(JSON.stringify({ ...defaultFilter(), failed: true })).failed).toBe(true)
+    })
+
+    it('is off for a filter saved before it existed', () => {
+      expect(restoreFilter('{"cluster":"","topic":"orders","clientId":""}'))
+        .toEqual({ cluster: '', topic: 'orders', clientId: '', failed: false })
+    })
+
+    it('ignores a saved value of the wrong type', () => {
+      expect(restoreFilter('{"failed":"true"}').failed).toBe(false)
+    })
+
+    it('asks the API for failed messages only while it is on, also in a fixed context', () => {
+      expect(toEventQuery({ ...defaultFilter(), failed: true }, client)).toEqual({ failed: true })
+      // never false, the API would then leave the failed messages out
+      expect(toEventQuery(defaultFilter(), all)).not.toHaveProperty('failed')
+    })
+
+    it('has no chip', () => {
+      expect(filterChips({ ...defaultFilter(), failed: true }, all)).toEqual([])
+    })
+
+    it('stays when another filter is removed', () => {
+      const filter = { ...filterWith({ topic: 'orders' }), failed: true }
+
+      expect(removeFilter(filter, 'topic').failed).toBe(true)
+    })
+
+    it('is switched off when all filters are cleared', () => {
+      const filter = { ...filterWith({ topic: 'orders' }), failed: true }
+
+      expect(Object.assign(filter, defaultFilter()).failed).toBe(false)
+    })
   })
 
   describe('filterStorageKey', () => {
@@ -217,14 +254,14 @@ describe('message log filter', () => {
     })
 
     it('shows the formatted value in the chip and queries the stored value', () => {
-      const filter = { service: '', operation: 'search' }
+      const filter = { service: '', operation: 'search', failed: false }
 
       expect(chips(filter, all)).toEqual([{ field: 'operation', label: 'Operation: SEARCH', title: 'Operation: SEARCH' }])
       expect(query(filter, all)).toEqual({ labels: [{ name: 'operation', value: 'search' }] })
     })
 
     it('shows the value as it is without a format', () => {
-      expect(chips({ service: 'Svc', operation: '' }, all)[0].label).toBe('Service: Svc')
+      expect(chips({ service: 'Svc', operation: '', failed: false }, all)[0].label).toBe('Service: Svc')
     })
   })
 })

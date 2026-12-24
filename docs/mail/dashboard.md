@@ -65,10 +65,24 @@ an attachment to download it. If Mokapi doesn't have the mail, the view shows "M
 
 ## Mail log
 
-The mail log lists the mails of your mail services, newest first, with subject, From, To, status,
-time and duration. The log shows the mails that Mokapi still keeps in memory. It is always shown,
-also when it's empty. The count of a service in the sidebar and the **Mails** tile don't include
-rejected mails.
+The mail log lists the mails of your mail services, newest first. It shows the mails that Mokapi
+still keeps in memory.
+
+| Column   | Content                                                                          |
+|----------|----------------------------------------------------------------------------------|
+| Time     | Time of day, with month and day if it wasn't today. Hover over it to see the full date. |
+| Mail     | The subject on the first line, sender and recipients below, for example `alice@mokapi.io → bob@mokapi.io`. A mail without a subject shows `no subject`. |
+| Service  | The name of the service, only in the log of all services                         |
+| Status   | `Accepted` or `Rejected`, the latter in red                                      |
+| Duration | For example `15 ms` or `1.2 s`                                                   |
+
+A failed mail shows why in place of sender and recipients, in red. For a rejected mail that is the
+error message. If an event handler threw an error, the line starts with `Script error:`, even though
+the status is `Accepted`. Hover over the line to read a reason that is cut off.
+
+The log is always shown. Until the first mail arrives, it shows **No mails yet**. If it can't be loaded,
+it shows the reason and a **Try again** button. The count of a service in the sidebar and the **Mails**
+tile don't include rejected mails.
 
 You find the log in these places:
 
@@ -95,13 +109,13 @@ row opens a browser tab with Ctrl+click, Cmd+click or middle click.
 ### Rejected mails
 
 The log also lists mails that the server rejected, for example an unknown mailbox, too many
-recipients, a failed authentication or a rule. The Status column shows **Accepted** or a red
-**Rejected** badge. Hover over **Rejected** to read the error message. A mail counts as rejected
-when its event has an error.
+recipients, a failed authentication or a rule. Their status is `Rejected` and the error message is
+below the subject. A mail counts as rejected when its event has an error.
 
 A rejected mail often has no subject, and sometimes no sender or recipients, because the server
-rejected it before it received them. The table shows `-` for a missing value. A rejected mail has
-no link in the Subject column, because there is no mail to open. A click on its row only selects it.
+rejected it before it received them. The log shows `no subject` then, and the panel shows `-` for a
+missing value. A rejected mail has no link to the [mail view](#mail-view), because there is no mail
+to open. A click on its row selects it.
 
 A [rule](/docs/mail/rules.md) that rejects a mail after the server received its content (in the
 DATA command) gives one **Rejected** row with the subject. Mokapi doesn't store the mail, so there
@@ -114,13 +128,13 @@ before the server receives the content. That gives a **Rejected** row without a 
 ### Mail details
 
 Click a row to open the details of the mail next to the table. The selected row is highlighted.
-The top of the panel shows:
+While the panel is open beside the log, the **Service** and **Duration** columns are hidden. A failed
+mail has a box with status and full reason at the top of the panel. Below it, the panel shows:
 
 - the subject
+- the time
 - the status, as a badge
 - From and To
-- the time
-- the error, for a rejected mail
 
 Below the head, the panel has these sub tabs:
 
@@ -146,7 +160,8 @@ on an accepted row does the same without selecting the row. A rejected mail has 
 link. In the Classic view, only the link in a row opens a browser tab this way. The full view
 doesn't show the event handlers.
 
-Use the arrow keys up and down to select the previous or next mail of the current page. Press
+Click **Newer** and **Older**, or press the arrow keys up and down, to step through the mails of the
+current page. The buttons are disabled at the first and last mail of the page. Press
 `Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
 a dialog is open.
 
@@ -155,12 +170,19 @@ again, and you can copy the address to share the mail with a colleague. Mokapi o
 a limited number of events in memory. If Mokapi has dropped the event, the panel shows
 "Mail not found".
 
-In windows narrower than 768 px, the panel is shown below the table.
+If there isn't room for the log and the panel side by side, the panel covers the log. Click
+**Mails** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+narrow window, the log also hides the **Service** and then the **Duration** column, and on a phone
+the time moves below the mail.
 
 <img src="/docs/mail/dashboard-mail-log-panel.png" width="700" alt="The mail log with the detail panel open on the Body sub tab" />
 <img src="/docs/mail/dashboard-mail-rejected.png" width="700" alt="The detail panel of a rejected mail on the Details sub tab, showing that the sender domain spam.example is blocked" />
 
 ### Filter mails
+
+Click **Only failed** above the table to see just the failed mails: rejected ones and those with a
+script error. The number on the button counts them and respects the Service filter. If there are
+none, the log shows **Nothing failed** and a **Show all mails** button.
 
 Active filters are shown as chips above the table. Click a chip to change its value in a popover,
 click the x of a chip to remove the filter. **+ Add filter** lists the filters
@@ -170,11 +192,12 @@ that aren't active yet:
 |---------|------------------------------------------------------|
 | Service | Only in the log of all services. Select one service. |
 
-The filter takes a single value. The log of a service doesn't offer the Service filter, because
+The Service filter takes a single value. The log of a service doesn't offer the Service filter, because
 it already fixes it. Subject, From, To and status aren't available as filters.
 
-Mokapi saves the filter in the browser, separately for the log of all services and for each
-service. It restores it after a reload.
+If no mail matches, click **Clear filter** to remove the filter and **Only failed**. Mokapi saves
+both in the browser, separately for the log of all services and for each service, and restores them
+after a reload.
 
 <img src="/docs/mail/dashboard-mail-log-filter.png" width="700" alt="The mail log with the open Service popover of a filter chip" />
 

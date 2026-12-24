@@ -22,7 +22,7 @@ The top card shows the name, version and contact of the API. **Export** download
 | Channels | All channels with summary, the time of the last message and the number of messages. A template path such as `/chats/{roomId}` shows how many paths it has seen. |
 | Messages | The message log for this API, see [Message log](#message-log)                        |
 | Servers  | The servers from the specification, with host, description and tags                  |
-| Clients  | The clients connected to this API, see [Connection request log](#connection-request-log) |
+| Clients  | The clients connected to this API, see [Connection events](#connection-events) |
 | Configs  | The files Mokapi loaded for this API, for example the specification and patches      |
 
 Click the **WebSocket** heading in the sidebar to open the WebSocket page. It shows the
@@ -53,19 +53,35 @@ open it.
 
 ## Message log
 
-The message log lists the messages of your channels, newest first, with path, source, destination,
-value and time. Source and destination are the addresses of the client and the server. The log
-shows the messages that Mokapi still keeps in memory. Messages that failed validation are listed
-too and marked with a red icon.
+The message log lists the messages of your channels, newest first. It shows the messages that Mokapi
+still keeps in memory.
+
+| Column  | Content                                                                              |
+|---------|--------------------------------------------------------------------------------------|
+| Time    | Time of day, with month and day if it wasn't today. Hover over it to see the full date. |
+| Message | Direction, path and client address on the first line, the value below                |
+| Service | The name of the service, only in the log of all services                             |
+
+The direction is a label. `send` is a message that the client sent to Mokapi, `receive` a message
+that Mokapi sent to the client. Hover over the label to see this as text. The server address is in
+the [message details](#message-details).
+
+A failed message shows why in place of its value, in red. The line starts with `Invalid message:` if
+the message doesn't match the specification and with `Script error:` if an event handler threw an
+error. Hover over the line to read a reason that is cut off. The
+[overview](/docs/get-started/dashboard.md#what-counts-as-a-problem) counts problems the same way.
+
+Until the first message arrives, the log shows **No messages yet**. If the log can't be loaded, it
+shows the reason and a **Try again** button.
 
 You find the log in these places:
 
 - the **Messages** sub tab of a WebSocket service
 - the view of a channel, which shows only the messages of this channel. For a channel with a
   template path such as `/chats/{roomId}`, the view of the template shows the messages of all its
-  instances and the view of an instance shows only its own. The Path column is left out there.
+  instances and the view of an instance shows only its own.
 - the view of a client, which shows only the messages of this client. The log is hidden if the
-  client has no messages and no filter is active.
+  client has no messages, no filter is active and **Only failed** is off.
 - the WebSocket page, which you open with the **WebSocket** heading of the sidebar. It shows the
   log of all services.
 - `/dashboard/websocket/log/<service>`, the log of one service, for example
@@ -86,15 +102,12 @@ row opens a browser tab with Ctrl+click, Cmd+click or middle click.
 ### Message details
 
 Click a row to open the details of the message next to the table. The selected row is
-highlighted. The top of the panel shows:
+highlighted. While the panel is open beside the log, the **Service** column is hidden. A failed
+message has a box with status and full reason at the top of the panel. Below it, the panel shows:
 
 - the path (a link to the channel)
 - the time
-- the direction, as a badge
-- an **Invalid** badge if the message failed validation
-
-The direction badge shows `send` for a message that the client sent to Mokapi and `receive` for a
-message that Mokapi sent to the client. Hover over the badge to see this as text.
+- the direction (`send` or `receive`), as a badge
 
 Below the head, the panel has these sub tabs:
 
@@ -114,7 +127,8 @@ Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+clic
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 opens a browser tab this way.
 
-Use the arrow keys up and down to select the previous or next message of the current page. Press
+Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
+the current page. The buttons are disabled at the first and last message of the page. Press
 `Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
 a dialog is open.
 
@@ -123,12 +137,19 @@ again, and you can copy the address to share the message with a colleague. Mokap
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
 "WebSocket Message not found".
 
-In windows narrower than 768 px, the panel is shown below the table.
+If there isn't room for the log and the panel side by side, the panel covers the log. Click
+**Messages** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+narrow window, the log also hides the **Service** column, and on a phone it hides the client address
+and moves the time below the message.
 
 <img src="/docs/websocket/dashboard-message-log-panel.png" width="700" alt="The WebSocket message log with the detail panel open on the Value sub tab" />
 <img src="/docs/websocket/dashboard-message-validation.png" width="700" alt="The detail panel of an invalid WebSocket message on the Validation sub tab" />
 
 ### Filter messages
+
+Click **Only failed** above the table to see just the failed messages. The number on the button
+counts them and respects your other filters. If there are none, the log shows **Nothing failed** and
+a **Show all messages** button.
 
 Active filters are shown as chips above the table. Click a chip to change its value in a popover,
 click the x of a chip to remove the filter. **+ Add filter** lists the filters that aren't active
@@ -148,7 +169,8 @@ For a channel with a template path such as `/chats/{roomId}`, the Path filter ta
 path and matches the messages of all its instances. A concrete path like `/chats/general` matches
 nothing.
 
-Mokapi saves the filters in the browser, separately for the log of all services, for each
+If no message matches, click **Clear filter** to remove all filters, including **Only failed**.
+Mokapi saves the filters and **Only failed** in the browser, separately for the log of all services, for each
 service, for each channel (and instance of a template channel) and for each client. It restores
 them after a reload.
 
@@ -161,17 +183,25 @@ reloading the log, for example to read a message without new ones pushing it dow
 Click **Resume** to reload it at once. New messages appear on top while the log runs,
 and the selected message stays selected.
 
-## Connection request log
+## Connection events
 
 Click a client in the **Clients** sub tab to open its view. The top card shows the client address,
-the service and the server address. Below, the view has the message log of this client and the
-"Connection Requests" table. A row is a `Connect` or a `Close` event with channel, reason, who
-closed the connection and time. Each row opens in a detail panel, in the same way as a message.
+the service and the server address. Below, the view has two logs, **Messages** and
+**Connection events**. The view exists while the client is connected. After that it shows
+"Websocket client `<id>` not found".
+
+A row of **Connection events** shows the time, the type (`Connect` or `Close`) and the channel. A
+`Close` event has a second line with the reason and who closed the connection, for example
+`connection closed, closed by client`. A connection that Mokapi closed because of an invalid message
+isn't marked as failed here, the message is. If a `connect` or `close` handler threw an error, the
+second line shows `Script error:` and the message. This log has no **Only failed** button. Each row
+opens in a detail panel, in the same way as a message.
 
 ### Request details
 
-Click a row to open the details of the request next to the table. The top of the panel shows the
-type as a badge, for example `Connect`, and the time. Below it, the panel shows:
+Click a row to open the details of the event next to the table. A failed event has a box with status
+and reason at the top of the panel. Below it, the panel shows the type as a badge, for example
+`Connect`, and the time, followed by:
 
 - the channel (a link to the channel)
 - the client
@@ -181,8 +211,9 @@ type as a badge, for example `Connect`, and the time. Below it, the panel shows:
 Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click, Cmd+click or middle click opens a new one. In the new layout, Ctrl+click, Cmd+click or
 middle click on a row does the same without selecting the row. In the Classic view, only the link
-in a row opens a browser tab this way. Arrow keys up and down and `Escape` work as in the
-[message details](#message-details).
+in a row opens a browser tab this way. **Newer**, **Older**, the arrow keys and `Escape` work as in
+the [message details](#message-details). If the panel covers the log, the button back to it is called
+**Events**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
@@ -192,7 +223,7 @@ A client view has one selection. Selecting a request closes the message panel an
 message closes the request panel. **Pause** and **Resume** work as described in
 [Pause the log](#pause-the-log) and also apply to the request log.
 
-<img src="/docs/websocket/dashboard-client-requests.png" width="700" alt="The view of a WebSocket client with the Connection Requests table and the detail panel of a Connect event" />
+<img src="/docs/websocket/dashboard-client-requests.png" width="700" alt="The view of a WebSocket client with the Connection events table and the detail panel of a Connect event" />
 
 See [Using Mokapi Dashboard](/docs/get-started/dashboard.md) for tabs, Pinned and the other
 parts of the layout.

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import LogTabs from '../../log/LogTabs.vue'
+import FailureBox from '../../log/FailureBox.vue'
 import RequestHead from '../requests/RequestHead.vue'
 import { mqttRequestTypes } from '../requests/request-types'
 import Loading from '@/components/Loading.vue'
@@ -30,6 +31,8 @@ const activeTab = computed({
         :not-found="!event && !isLoading ? 'MQTT request' : undefined"
         @close="$emit('close')">
         <template v-if="event && data">
+            <failure-box v-if="event.failure" :failure="event.failure" />
+
             <div class="card">
                 <div class="card-body">
                     <request-head :type="data.type" :time="event.time" />

@@ -46,10 +46,10 @@ describe('MailDetailPanel', () => {
       expect(text(field(head, 'From'))).toBe('alice@mokapi.io')
       expect(text(field(head, 'To'))).toBe('bob@mokapi.io')
       expect(text(field(head, 'Time'))).toBe(formatDateTime(testMail.time))
-      expect(field(head, 'Error')).toBeUndefined()
+      expect(head.querySelector('.problem-why')).toBeNull()
     })
 
-    it('shows the status, - for the missing values and the error of a rejected mail', async () => {
+    it('starts with status and reason of a rejected mail, which shows - for the missing values', async () => {
       const { panel } = await mountPanel(rejectedSender.event)
 
       const head = panel.element
@@ -59,10 +59,15 @@ describe('MailDetailPanel', () => {
       expect(text(field(head, 'From'))).toBe('-')
       expect(text(field(head, 'To'))).toBe('-')
       expect(text(field(head, 'Time'))).toBe(formatDateTime(rejectedSender.time))
-      expect(text(field(head, 'Error'))).toBe(rejectedSender.error)
+      const why = head.querySelector('.problem-why')!
+      expect(text(why.querySelector('strong'))).toBe('Rejected')
+      expect(text(why.querySelector('p'))).toBe(rejectedSender.error)
+      // the box comes first, the field Error would repeat it
+      expect(why.compareDocumentPosition(field(head, 'Subject')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(field(head, 'Error')).toBeUndefined()
     })
 
-    it('shows subject, addresses and the error of a rejection by a rule', async () => {
+    it('shows subject, addresses and the reason of a rejection by a rule', async () => {
       const { panel } = await mountPanel(ruleRejected.event)
 
       expect(text(field(panel.element, 'Subject'))).toBe('Cheap spam')
@@ -70,7 +75,7 @@ describe('MailDetailPanel', () => {
 
       expect(text(field(panel.element, 'From'))).toBe('mallory@foo.bar')
       expect(text(field(panel.element, 'To'))).toBe('bob@mokapi.io')
-      expect(text(field(panel.element, 'Error'))).toBe(ruleRejected.error)
+      expect(text(panel.element.querySelector('.problem-why p'))).toBe(ruleRejected.error)
     })
   })
 

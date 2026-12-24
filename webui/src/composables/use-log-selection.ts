@@ -1,4 +1,4 @@
-import { computed, nextTick, onUnmounted, watch } from 'vue'
+import { computed, nextTick, onUnmounted, useTemplateRef, watch, type ComponentPublicInstance } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
     adjacentId, isShadowedSelection, logKeyAction, neighbourDirections, neighbourId, selectedLogId, withSelection,
@@ -95,6 +95,12 @@ export function useLogSelection(key: string, log: {
     onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
     return { selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour }
+}
+
+// The `<table>` of a log whose template ref `name` is on a component such as EventTable.
+export function useTableElement(name: string) {
+    const table = useTemplateRef<ComponentPublicInstance>(name)
+    return computed<HTMLElement | null>(() => table.value?.$el ?? null)
 }
 
 // After an arrow key the selected row may be out of view.

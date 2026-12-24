@@ -74,15 +74,29 @@ the client is a member of, the [messages](#message-log) it produced and its
 
 ## Message log
 
-The message log lists the messages of your topics, newest first, with topic, key, value and time.
-The log shows the messages that Mokapi still keeps in memory.
+The message log lists the messages of your topics, newest first. It shows the messages that Mokapi
+still keeps in memory.
+
+| Column  | Content                                                                              |
+|---------|--------------------------------------------------------------------------------------|
+| Time    | Time of day, with month and day if it wasn't today. Hover over it to see the full date. |
+| Message | Topic and key on the first line, the value below, each cut off if it's too long       |
+| Cluster | The name of the cluster, only in the log of all clusters                             |
+
+A failed message shows why in place of its value, in red. The line starts with `Rejected:` for a
+[rejected message](#rejected-messages) and with `Script error:` if an event handler threw an error.
+Hover over the line to read a reason that is cut off. The
+[overview](/docs/get-started/dashboard.md#what-counts-as-a-problem) counts problems the same way.
+
+Until the first message arrives, the log shows **No messages yet**. If the log can't be loaded, it
+shows the reason and a **Try again** button.
 
 You find the log in these places:
 
 - the **Messages** sub tab of a Kafka cluster
 - the **Messages** tab of a topic, which shows only the messages of this topic
 - the view of a client, which shows only the messages this client produced. The log is hidden if
-  the client has no messages and no filter is active.
+  the client has no messages, no filter is active and **Only failed** is off.
 - the Kafka page, which you open with the **Kafka** heading of the sidebar. It shows the log of
   all clusters.
 - `/dashboard/kafka/log/<cluster>`, the log of one cluster, for example
@@ -101,9 +115,10 @@ Selecting tags in the Topics sub tab filters the topic table, not the message lo
 
 ### Message details
 
-Click a row to open the details of the message next to the table. The selected row is
-highlighted. The top of the panel shows the key, the topic (a link to the topic), the offset, the
-partition and the time. Below it, the panel has three sub tabs:
+Click a row to open the details of the message next to the table. The selected row is highlighted. While
+the panel is open beside the log, the **Cluster** column is hidden. A failed message has a box with
+status and full reason at the top of the panel. The panel then shows the key, the topic (a link to
+the topic), the offset, the partition and the time. Below it, there are three sub tabs:
 
 | Sub tab | Content                                                                                      |
 |---------|----------------------------------------------------------------------------------------------|
@@ -114,9 +129,10 @@ partition and the time. Below it, the panel has three sub tabs:
 Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the link in a row
-(the topic or the key) opens a browser tab this way.
+(its first line) opens a browser tab this way.
 
-Use the arrow keys up and down to select the previous or next message of the current page. Press
+Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
+the current page. The buttons are disabled at the first and last message of the page. Press
 `Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
 a dialog is open.
 
@@ -125,19 +141,22 @@ again, and you can copy the address to share the message with a colleague. Mokap
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
 "Kafka Message not found".
 
-In windows narrower than 768 px, the panel is shown below the table.
+If there isn't room for the log and the panel side by side, the panel covers the log. Click
+**Messages** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+narrow window, the log also hides the **Cluster** column, and on a phone it hides the key and moves
+the time below the message.
 
 <img src="/docs/kafka/dashboard-message-log-panel.png" width="700" alt="The Kafka message log with the detail panel open on the Value sub tab" />
 
 ### Rejected messages
 
-The log also lists messages that Mokapi refused, with a **Rejected** badge in front of the value.
-This happens if the message doesn't match its schema, the topic or partition doesn't exist, the
-client id isn't allowed, or the producer id, epoch or sequence number is wrong. A duplicate
-sequence number isn't listed, because the producer only retries a message that Mokapi already
-stored.
+The log also lists messages that Mokapi refused. In place of the value, their row shows `Rejected:` and
+the reason, for example `Rejected: unknown partition 5`. This happens if the message doesn't match its
+schema, the topic or partition doesn't exist, the client id isn't allowed, or the producer id, epoch or
+sequence number is wrong. A duplicate sequence number isn't listed, because the producer only retries a
+message that Mokapi already stored.
 
-Open the message to read the reason, for example `unknown partition 5`. A rejected message has no
+Open the message to see the full reason and the value. A rejected message has no
 offset. If handlers ran before Mokapi rejected it, the Details sub tab lists them. A rejected batch
 gives one entry, for the record that failed, or for the first record if Mokapi refused the whole
 batch. The message counts don't include rejected messages. A message to an unknown topic shows up
@@ -147,6 +166,10 @@ A producer that keeps retrying a rejected message can push older messages out of
 they share the same [event store](/docs/configuration/static/cli-flags#event-store-default-size).
 
 ### Filter messages
+
+Click **Only failed** above the table to see just the failed messages. The number on the button
+counts them and respects your other filters. If there are none, the log shows **Nothing failed** and
+a **Show all messages** button.
 
 Active filters are shown as chips above the table. Click a chip to change its value in a popover,
 click the x of a chip to remove the filter. **+ Add filter** lists the filters that aren't active
@@ -170,7 +193,8 @@ Two cases to keep in mind:
 - For a topic with a template name such as `shipments.{region}.updates`, the Topic filter takes the
   template name and matches the messages of all its instances.
 
-Mokapi saves the filters in the browser, separately for the log of all clusters, for each
+If no message matches, click **Clear filter** to remove all filters, including **Only failed**.
+Mokapi saves the filters and **Only failed** in the browser, separately for the log of all clusters, for each
 cluster, for each topic (and instance of a template topic) and for each client. It restores them
 after a reload.
 
@@ -185,10 +209,11 @@ and the selected message stays selected.
 
 ## Client request log
 
-The view of a Kafka client also lists the requests of this client in the "Recent Requests" table,
-newest first, with API key, version, a summary, the error and the time. The table shows the
-requests for producer initialization, group coordination and offset resolution. Each row opens in
-a detail panel, in the same way as a message.
+The view of a Kafka client has two logs, **Messages** and **Requests**. **Requests** lists the
+requests of this client for producer initialization, group coordination and offset resolution,
+newest first. Each row shows the time, then the API key with its version and a summary below it. The
+**Error** column has the error code of the response, or `None`. This log has no **Only failed**
+button. Each row opens in a detail panel, in the same way as a message.
 
 ### Request details
 
@@ -199,8 +224,9 @@ request.
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click, Cmd+click or middle click opens a new one. In the new layout, Ctrl+click, Cmd+click or
-middle click on a row does the same without selecting the row. Arrow keys up and down and `Escape`
-work as in the [message details](#message-details).
+middle click on a row does the same without selecting the row. **Newer**, **Older**, the arrow keys
+and `Escape` work as in the [message details](#message-details). If the panel covers the log, the
+button back to it is called **Requests**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
@@ -210,7 +236,7 @@ A client view has one selection. Selecting a request closes the message panel an
 message closes the request panel. **Pause** and **Resume** work as described in
 [Pause the log](#pause-the-log) and also apply to the request log.
 
-<img src="/docs/kafka/dashboard-client-requests.png" width="700" alt="The view of a Kafka client with the Recent Requests table and the detail panel on the Request sub tab" />
+<img src="/docs/kafka/dashboard-client-requests.png" width="700" alt="The view of a Kafka client with the Requests table and the detail panel on the Request sub tab" />
 
 See [Using Mokapi Dashboard](/docs/get-started/dashboard.md) for tabs, Pinned and the other
 parts of the layout.

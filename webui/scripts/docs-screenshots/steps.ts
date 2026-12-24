@@ -11,8 +11,8 @@ export function logOf(page: Page, { log, panel }: LogNames) {
     region,
     rows: region.getByRole('table', { name: log }).locator('tbody tr'),
     panel: page.getByRole('region', { name: panel }),
-    // the toolbar of the HTTP request log is above the card, outside the region
-    addFilter: region.or(page.locator('.request-log')).getByRole('button', { name: 'Add filter' }),
+    // the toolbar of a log with "Only failed" is above the card, outside the region
+    addFilter: region.or(page.locator('.event-log')).getByRole('button', { name: 'Add filter' }),
   }
 }
 
@@ -72,7 +72,7 @@ export async function filterWithChip(page: Page, names: LogNames, chip: { field:
 export async function openFirstClientRequest(page: Page, names: LogNames, tab: string) {
   await openTab(page, 'Clients')
   await page.getByRole('table', { name: 'Clients' }).locator('tbody tr').first().getByRole('link').first().click()
-  const { panel } = await openRow(page, names, (rows) => rows, -1)
+  const { panel } = await openRow(page, names, (rows) => rows, 0)
   if (tab) await panel.getByRole('tab', { name: tab, exact: true }).click()
 }
 

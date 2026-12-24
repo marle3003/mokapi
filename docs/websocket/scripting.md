@@ -386,16 +386,17 @@ message that a client sent to `/chat/{roomId}`, the `message` handler is listed 
 you add your own with the `tags` option, see [EventArgs](/docs/javascript-api/mokapi/eventhandler/eventargs.md).
 
 The `connect` and `close` handlers don't belong to a message. They appear on the Connect and Close rows of the
-**Connection Requests** table in the view of a client, see
-[Connection request log](/docs/websocket/dashboard.md#connection-request-log) and
+**Connection events** log in the view of a client, see
+[Connection events](/docs/websocket/dashboard.md#connection-events) and
 [Request details](/docs/websocket/dashboard.md#request-details). The welcome handler has the tag
 `feature: welcome`, the leave handler the tag `feature: leave`.
 
-Messages that `send()` pushed, such as the periodic update and the one from the HTTP request, have a **Script**
-field in the details that links to the script. Messages from `reply` and `broadcast` have none. The message
-that a client sent without `text` is listed with the **Invalid** badge, and the **Validation** sub tab shows
-the error. So does the invalid update from the HTTP request, which also links to the script. An invalid message
-from `reply` or `client.send` is logged the same way, but the client doesn't receive it.
+Messages that `send()` pushed, such as the periodic update and the one from the HTTP request, have a
+**Script** field in the details that links to the script. Messages from `reply` and `broadcast` have
+none. The message that a client sent without `text` is listed with `Invalid message:` and the reason, and
+the **Validation** sub tab shows the errors. So does the invalid update from the HTTP request, which also
+links to the script. An invalid message from `reply` or `client.send` is logged the same way, but the
+client doesn't receive it.
 
 Jobs, such as the one that pushes the updates, have their own log, see
 [Jobs](/docs/get-started/dashboard.md#jobs).

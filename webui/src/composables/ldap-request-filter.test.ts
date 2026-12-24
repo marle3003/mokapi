@@ -20,7 +20,7 @@ const service = { serviceName: 'LDAP Testserver' }
 
 describe('ldap request filter', () => {
   it('has the fields service and operation', () => {
-    expect(defaultFilter()).toEqual({ service: '', operation: '' })
+    expect(defaultFilter()).toEqual({ service: '', operation: '', failed: false })
   })
 
   it('has a storage key per context with the prefix ldap-requests-filter', () => {

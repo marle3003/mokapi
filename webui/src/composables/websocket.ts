@@ -10,6 +10,15 @@ export function formatType(s: string): string {
 }
 
 // `send` is a message the client sent to the server, `receive` one the server sent to the client.
+export function directionTitle(direction: WebsocketMessageData['direction']): string {
+    return direction === 'send' ? 'sent by the client' : 'sent to the client'
+}
+
+// What the row of a close event says: why the connection was closed and who closed it.
+export function closeText({ reason, closedBy }: WebsocketCloseLog): string {
+    return [reason, closedBy && `closed by ${closedBy}`].filter(Boolean).join(', ')
+}
+
 export function messageSource(data: WebsocketMessageData): string {
     return formatAddress(data.direction === 'send' ? data.client.address : data.client.server)
 }

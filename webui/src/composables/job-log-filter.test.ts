@@ -8,6 +8,7 @@ import {
   removeFilter,
   loadFilter,
   restoreFilter,
+  saveFilter,
   toEventQuery,
   type JobLogFilter,
 } from './job-log-filter'
@@ -18,7 +19,7 @@ function filterWith(changes: Partial<JobLogFilter>): JobLogFilter {
 
 describe('job log filter', () => {
   it('has the field name only', () => {
-    expect(defaultFilter()).toEqual({ name: '' })
+    expect(defaultFilter()).toEqual({ name: '', failed: false })
   })
 
   it('has the storage key job-jobs-filter', () => {
@@ -63,6 +64,14 @@ describe('filterByJobName', () => {
     filterByJobName('cron')
 
     expect(loadFilter(filterStorageKey({}))).toEqual(filterWith({ name: 'cron' }))
+  })
+
+  it('switches Only failed off, so that all runs of the job show', () => {
+    saveFilter(filterStorageKey({}), { ...defaultFilter(), failed: true })
+
+    filterByJobName('cron')
+
+    expect(loadFilter(filterStorageKey({})).failed).toBe(false)
   })
 
   it('replaces the filter that was saved before', () => {

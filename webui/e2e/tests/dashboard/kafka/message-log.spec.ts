@@ -3,6 +3,7 @@ import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { KafkaMessageLogModel } from '../../models/kafka'
 import { pauseClock } from '../../helpers/clock'
+import { boxOf, dashboardView, expectNoHorizontalScrolling, patchList, setLogWidth } from '../../helpers/log-layout'
 
 test.use({ layout: 'new' })
 
@@ -12,6 +13,8 @@ test.use({ layout: 'new' })
 // orders.{region}.{eventType}. Clients alternate between consumer-1 (odd) and consumer-2 (even).
 const newId = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const products0827 = '5d549ffe-97cd-477d-8db6-27ed4963c08d'
+// the only message of the mock that failed
+const rejected = newId(9)
 
 const serviceLog = '/dashboard/kafka/log/Kafka%20World'
 const allClustersLog = '/dashboard/kafka/log'
@@ -134,6 +137,9 @@ test.describe('Kafka message log: Messages sub tab', () => {
 })
 
 test.describe('Kafka message log: embedded logs keep the panel', () => {
+    // wide enough for the panel beside a log that is inside a card of its view
+    test.use({ viewport: { width: 1400, height: 900 } })
+
     const views: [string, string, number][] = [
         ['topic view', '/dashboard/kafka/service/Kafka%20World/topics/mokapi.shop.products', 8],
         ['template topic view', '/dashboard/kafka/service/Kafka%20World/topics/orders.%7Bregion%7D.%7BeventType%7D', 3],
@@ -190,15 +196,18 @@ test.describe('Kafka message log: detail panel', () => {
         await expect(panel.getByLabel('Kafka Key', { exact: true })).toHaveText('GGOEWXXX0829')
     })
 
-    test('the message value stays on one line while the panel is open', async ({ page }) => {
+    test('the panel of a rejected message starts with status and reason', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
-        await log.time(log.row(newId(1))).click()
-        await expect(log.panel.element).toBeVisible()
 
-        await expect(log.row(newId(1)).locator('td.message')).toHaveCSS('white-space', 'nowrap')
-        await expect(log.row(newId(1)).locator('td.key')).toHaveCSS('overflow-wrap', 'anywhere')
-        await expect(log.row(newId(1)).locator('td.key')).toHaveCSS('white-space', 'normal')
+        await log.time(log.row(rejected)).click()
+
+        const why = log.panel.element.locator('.problem-why')
+        await expect(why).toContainText('Rejected')
+        await expect(why).toContainText('unknown topic mokapi.shop.payments')
+        await expect(log.panel.content).toContainText('"orderId":"b1b2c3d4"')
+        const summary = log.panel.element.getByLabel('Kafka Key', { exact: true })
+        expect((await boxOf(why)).y).toBeLessThan((await boxOf(summary)).y)
     })
 
     test('a click on the topic of a row selects it instead of leaving the log', async ({ page }) => {
@@ -397,6 +406,204 @@ test.describe('Kafka message log: Pause', () => {
     })
 })
 
+test.describe('Kafka message log: rows', () => {
+    test('the log of all clusters names the cluster of each message, the log of one cluster does not', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(allClustersLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Message', 'Cluster'])
+        await expect(log.cellOf(log.row(newId(1)), 'service')).toHaveText('Kafka World')
+
+        await page.goto(serviceLog)
+        await expect(log.table.getByRole('columnheader')).toHaveText(['Time', 'Message'])
+    })
+
+    test('a rejected message shows its reason in the row, the others their value', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+
+        await expect(log.reason(log.row(rejected))).toHaveText('Rejected: unknown topic mokapi.shop.payments')
+        await expect(log.detail(log.row(rejected))).toHaveCount(0)
+        await expect(log.entry(log.row(rejected))).toContainText('PAY-1001')
+        await expect(log.detail(log.row(newId(1)))).toContainText('"id":"GGOEWXXX0829"')
+        await expect(log.reason(log.row(newId(1)))).toHaveCount(0)
+    })
+
+    test('Only failed leaves the rejected message and shows the number', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await expect(log.onlyFailed).toHaveText('Only failed 1')
+
+        await log.onlyFailed.click()
+
+        await expect(log.onlyFailed).toHaveAttribute('aria-pressed', 'true')
+        await expect(log.rows).toHaveCount(1)
+        await expect(log.row(rejected)).toHaveCount(1)
+    })
+})
+
+const longText = 'verylongsegment'.repeat(20)
+
+// The first message gets a long topic, key and value, the second one a long reason.
+async function patchLongTexts(page: Page) {
+    await patchList(page, items => {
+        const long = items.find(x => x.id === newId(1))
+        if (long) {
+            const data = long.data as KafkaMessageData
+            data.topic = longText
+            data.key = { value: longText }
+            data.message = { value: longText }
+        }
+        const failed = items.find(x => x.id === newId(2))
+        if (failed) {
+            failed.failure = { status: 'Script error', reason: `ReferenceError: ${longText} is not defined\nat audit` }
+        }
+    })
+}
+
+test.describe('Kafka message log: layout', () => {
+    // an entry has two lines: the first one, and the value or the reason below it
+    async function expectTwoLines(log: KafkaMessageLogModel) {
+        const height = async (id: string) => (await boxOf(log.row(id))).height
+        const usual = await height(newId(3))
+        for (const id of [newId(1), newId(2), rejected]) {
+            expect(Math.abs(await height(id) - usual)).toBeLessThanOrEqual(1)
+        }
+        const row = log.row(newId(3))
+        const entry = await boxOf(log.entry(row))
+        const detail = await boxOf(log.detail(row))
+        expect(detail.y).toBeGreaterThanOrEqual(entry.y + entry.height - 1)
+        expect(usual).toBeLessThan(3 * entry.height)
+    }
+
+    test('an entry has two lines, also with long texts and with the panel open', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.setViewportSize({ width: 1400, height: 900 })
+        await patchLongTexts(page)
+        await page.goto(allClustersLog)
+        await expect(log.rows).toHaveCount(13)
+        await expectTwoLines(log)
+        await expectNoHorizontalScrolling(page)
+
+        await log.time(log.row(newId(3))).click()
+        await expect(log.panel.element).toBeVisible()
+
+        await expectTwoLines(log)
+        await expect(log.table.getByRole('columnheader', { name: 'Cluster' })).toBeHidden()
+        await expectNoHorizontalScrolling(page)
+        const table = await boxOf(log.table)
+        const panel = await boxOf(log.panel.element)
+        expect(table.x + table.width).toBeLessThanOrEqual(panel.x)
+    })
+
+    // the widths of the log below which something changes
+    for (const width of [860, 859, 760, 759, 560, 420, 419]) {
+        test(`a log of ${width} px`, async ({ page }) => {
+            const { log } = useMessageLog(page)
+            await page.setViewportSize({ width: 1400, height: 900 })
+            await patchLongTexts(page)
+            await page.goto(allClustersLog)
+            await expect(log.rows).toHaveCount(13)
+            await setLogWidth(page, width)
+            const row = log.row(newId(3))
+            const key = log.entry(row).locator('.log-sub')
+
+            await expect(log.table.getByRole('columnheader', { name: 'Cluster' })).toBeVisible({ visible: width >= 760 })
+            await expect(log.table.getByRole('columnheader', { name: 'Time' })).toBeVisible({ visible: width >= 420 })
+            await expect(row.locator('.log-time-below')).toBeVisible({ visible: width < 420 })
+            await expect(key).toBeVisible({ visible: width >= 420 })
+            if (width < 420) {
+                const detail = await boxOf(log.detail(row))
+                expect((await boxOf(row.locator('.log-time-below'))).y).toBeGreaterThanOrEqual(detail.y + detail.height - 1)
+            } else {
+                await expectTwoLines(log)
+            }
+            await expectNoHorizontalScrolling(page)
+            const table = await boxOf(log.table)
+            expect(table.width).toBeLessThanOrEqual(width)
+
+            await log.entry(row).click()
+
+            await expect(log.panel.element).toBeVisible()
+            await expect(log.table).toBeVisible({ visible: width >= 860 })
+            await expect(log.panel.element.getByRole('button', { name: 'Messages' })).toBeVisible({ visible: width < 860 })
+            await expectNoHorizontalScrolling(page)
+        })
+    }
+
+    test('where the panel covers the log, Messages leads back to the same position and row', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.setViewportSize({ width: 1024, height: 420 })
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(13)
+        const row = log.row(newId(3))
+        await row.scrollIntoViewIfNeeded()
+        const scrolled = await dashboardView(page).evaluate(el => el.scrollTop)
+        expect(scrolled).toBeGreaterThan(0)
+
+        await log.time(row).click()
+
+        await expect(log.panel.element).toBeVisible()
+        await expect(log.table).toBeHidden()
+        await expect(log.onlyFailed).toBeHidden()
+        expect(await dashboardView(page).evaluate(el => el.scrollTop)).toBe(0)
+
+        await log.panel.element.getByRole('button', { name: 'Messages' }).click()
+
+        await expect(log.panel.element).toHaveCount(0)
+        await expect.poll(() => dashboardView(page).evaluate(el => el.scrollTop)).toBe(scrolled)
+        await expect(log.entry(row)).toBeFocused()
+    })
+
+    test('the keyboard opens a row, moves with the arrow keys and closes with Escape', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(13)
+        const first = log.rows.nth(0)
+
+        await log.entry(first).focus()
+        await page.keyboard.press('Enter')
+
+        await expect(log.panel.element).toBeVisible()
+        await expect(first).toHaveAttribute('aria-selected', 'true')
+
+        await page.keyboard.press('ArrowDown')
+        await expect(log.rows.nth(1)).toHaveAttribute('aria-selected', 'true')
+        await page.keyboard.press('ArrowUp')
+        await expect(first).toHaveAttribute('aria-selected', 'true')
+
+        await page.keyboard.press('Escape')
+        await expect(log.panel.element).toHaveCount(0)
+
+        await log.onlyFailed.focus()
+        await page.keyboard.press('Space')
+        await expect(log.rows).toHaveCount(1)
+        await expect(log.entry(log.rows.first())).toHaveAccessibleDescription('Rejected: unknown topic mokapi.shop.payments')
+    })
+
+    test('a live update keeps selection, picked tab and scroll position', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        const events = await serveArrivingMessage(page)
+        await page.setViewportSize({ width: 1400, height: 420 })
+        await page.clock.install()
+        await page.goto(`${serviceLog}?refresh=1`)
+        await expect(log.rows).toHaveCount(13)
+        await log.time(log.row(newId(3))).click()
+        await log.panel.tab('Headers').click()
+        // only now: Vue ignores a click on an element rendered while the clock is frozen
+        await pauseClock(page)
+        await dashboardView(page).evaluate(el => { el.scrollTop = 150 })
+        const before = (await boxOf(log.row(newId(3)))).y
+
+        events.arrive()
+        await page.clock.runFor(1000)
+
+        await expect(log.rows).toHaveCount(14)
+        await expect(log.panel.tab('Headers')).toHaveAttribute('aria-selected', 'true')
+        await expect(log.row(newId(3))).toHaveAttribute('aria-selected', 'true')
+        expect(Math.abs((await boxOf(log.row(newId(3)))).y - before)).toBeLessThanOrEqual(2)
+    })
+})
+
 // The Classic layout is the default of the fixture, this file uses the new one.
 test.describe('Kafka message log: Classic layout', () => {
     test.use({ layout: 'classic' })
@@ -411,6 +618,28 @@ test.describe('Kafka message log: Classic layout', () => {
         await expect(log.panel.element).toBeVisible()
         await expect(log.panel.element.getByLabel('Kafka Key', { exact: true })).toHaveText('GGOEWXXX0829')
         await expect(log.selectedRow).toHaveCount(1)
+    })
+
+    test('the panel covers the log where there is too little room, Messages restores the window', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.setViewportSize({ width: 800, height: 420 })
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(13)
+        const row = log.row(newId(3))
+        await row.scrollIntoViewIfNeeded()
+        const scrolled = await page.evaluate(() => window.scrollY)
+        expect(scrolled).toBeGreaterThan(0)
+
+        await log.time(row).click()
+
+        await expect(log.table).toBeHidden()
+        await expect(log.panel.element.getByRole('button', { name: 'Messages' })).toBeInViewport()
+
+        await log.panel.element.getByRole('button', { name: 'Messages' }).click()
+
+        await expect(log.table).toBeVisible()
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled)
+        await expect(log.entry(row)).toBeFocused()
     })
 
     test('a filter can be added and removed', async ({ page }) => {

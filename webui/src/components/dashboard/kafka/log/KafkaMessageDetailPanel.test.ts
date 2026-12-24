@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDateTime } from '../../../../../e2e/tests/helpers/format'
 import { loadKafkaDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { content, hasElementWithText, labelled, openTab, region, selectedTab, tabNames, text } from '@/test-support/dom-queries'
+import { content, hasElementWithText, labelled, openTab, selectedTab, tabNames, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the Event Handlers label is part of the panel, the list below it needs source view and ace
@@ -91,11 +91,14 @@ describe('KafkaMessageDetailPanel', () => {
     expect(hasElementWithText(content(panel), 'Event Handlers')).toBe(false)
   })
 
-  it('shows the error and the value of a rejected message, without an offset', async () => {
+  it('starts with status and reason of a rejected message, then its value, without an offset', async () => {
     const error = vi.spyOn(console, 'error')
     const { panel } = await mountPanel(newId(9))
 
-    expect(text(region(panel.element, 'Error'))).toContain('unknown topic mokapi.shop.payments')
+    const why = panel.get('.log-detail-panel > .problem-why')
+    expect(why.get('strong').text()).toBe('Rejected')
+    expect(why.get('p').text()).toBe('unknown topic mokapi.shop.payments')
+    expect(panel.get('.log-detail-actions').element.nextElementSibling).toBe(why.element)
     expect(text(labelled(panel.element, 'Kafka Key'))).toBe('PAY-1001')
     expect(labelled(panel.element, 'Offset')).toBeUndefined()
     expect(text(content(panel))).toContain('"orderId":"b1b2c3d4"')
@@ -121,9 +124,19 @@ describe('KafkaMessageDetailPanel', () => {
       router.resolve({ name: 'kafkaTopic', params: { service: 'Kafka World', topic: 'mokapi.shop.products' } }).href)
   })
 
-  it('shows no error for an accepted message', async () => {
+  it('shows the box of a script error above an accepted message', async () => {
+    const accepted = api.events.find(e => e.id === newId(1))!
+    api.stubDashboardFetch([{ ...accepted, failure: { status: 'Script error', reason: 'audit is not defined' } }])
+
     const { panel } = await mountPanel(newId(1))
 
-    expect(labelled(panel.element, 'Error')).toBeUndefined()
+    expect(panel.get('.problem-why').text()).toContain('audit is not defined')
+    expect(text(labelled(panel.element, 'Offset'))).toBe('2')
+  })
+
+  it('shows no box for an accepted message', async () => {
+    const { panel } = await mountPanel(newId(1))
+
+    expect(panel.find('.problem-why').exists()).toBe(false)
   })
 })

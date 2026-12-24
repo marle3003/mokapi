@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import Actions from '../../Actions.vue'
+import FailureBox from '../../log/FailureBox.vue'
 import EventSummary from '../event/EventSummary.vue'
 import EventDetails from '../event/EventDetails.vue'
 import Loading from '@/components/Loading.vue'
@@ -20,6 +21,8 @@ const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
         :not-found="!event && !isLoading ? 'WebSocket event' : undefined"
         @close="$emit('close')">
         <template v-if="event && data">
+            <failure-box v-if="event.failure" :failure="event.failure" />
+
             <div class="card">
                 <div class="card-body">
                     <event-summary :event="event" :data="data" in-panel />

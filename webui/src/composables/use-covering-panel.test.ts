@@ -17,10 +17,10 @@ function mountLog(options: { narrow: boolean, classic?: boolean }) {
             <div ref="log">
                 <div class="log-layout">
                     <section class="card" :style="{ display: selected && narrow ? 'none' : 'block' }">
-                        <a class="request-link" href="/requests/a">a</a>
-                        <a class="request-link" href="/requests/b">b</a>
+                        <p data-event-id="a"><a href="/mails/1">a</a></p>
+                        <p data-event-id="b"><button type="button">b</button></p>
                     </section>
-                    <section v-if="selected"><button class="log-detail-back">Requests</button></section>
+                    <section v-if="selected" class="log-detail-panel"><button class="log-detail-back">Requests</button></section>
                 </div>
             </div>`,
     })
@@ -36,7 +36,8 @@ function mountLog(options: { narrow: boolean, classic?: boolean }) {
         await nextTick()
         await nextTick()
     }
-    const link = (id: string) => wrapper.element.querySelector(`a[href$="/${id}"]`)
+    // the link or button that opens the panel for the row
+    const link = (id: string) => wrapper.element.querySelector(`[data-event-id="${id}"] :is(a, button)`)
     return { wrapper, view, select, link }
 }
 
@@ -102,5 +103,19 @@ describe('useCoveringPanel', () => {
 
         expect(view.scrollTop).toBe(0)
         expect(document.activeElement).toBe(link('a'))
+    })
+
+    it('leaves the focus to the other log of the view when the selection moves there', async () => {
+        const first = mounted = mountLog({ narrow: true })
+        const second = mountLog({ narrow: true })
+        await second.select('a')
+
+        // one selection per view: opening the panel of the first log closes the other one
+        void first.select('a')
+        await second.select(undefined)
+
+        expect(first.view.contains(document.activeElement)).toBe(true)
+        second.wrapper.unmount()
+        second.view.remove()
     })
 })

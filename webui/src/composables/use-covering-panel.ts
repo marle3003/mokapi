@@ -31,12 +31,16 @@ export function useCoveringPanel(log: Ref<HTMLElement | null>, selectedId: Ref<s
                     log.value.querySelector<HTMLElement>('.log-detail-back')?.focus({ preventScroll: true })
                 }
             }
-        } else if (wasCovering) {
+        // two logs can share a view: a panel that is still open took the selection over, so the
+        // scroll position and the focus are its business
+        } else if (wasCovering && !document.querySelector('.log-detail-panel')) {
             if (position !== undefined) {
                 scroller().scrollTop = position
             }
-            const links = [...log.value.querySelectorAll<HTMLAnchorElement>('a.request-link')]
-            links.find(a => a.getAttribute('href')?.endsWith(`/${previous}`))?.focus({ preventScroll: true })
+            const rows = [...log.value.querySelectorAll<HTMLElement>('[data-event-id]')]
+            const row = rows.find(r => r.dataset.eventId === previous)
+            // the row itself can't have the focus, its link or button can
+            row?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true })
         }
     })
 }

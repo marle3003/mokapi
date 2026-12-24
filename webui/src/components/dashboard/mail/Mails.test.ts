@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDateTime } from '../../../../e2e/tests/helpers/format'
 import { loadMailDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
@@ -10,23 +11,33 @@ vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => 
 let api: typeof import('@/test-support/mail-dashboard-api')
 let Mails: typeof import('./Mails.vue').default
 
-const testMail = { messageId: '20230223-084925.763-4196@mokapi.io', time: '2023-02-23T08:49:25.482366+01:00' }
-const rejectedSender = { error: 'Sender spammer@foo.bar is not allowed', time: '2023-02-21T11:00:00.100000+01:00' }
-const ruleRejected = { error: 'Mail rejected by rule spam', time: '2023-02-21T10:30:00.200000+01:00' }
+const newId = (n: number) => `a1000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const testMail = {
+  event: '273cd167-f5a5-4da1-969e-d44213686491', messageId: '20230223-084925.763-4196@mokapi.io',
+  time: '2023-02-23T08:49:25.482366+01:00',
+}
+const rejectedSender = { event: newId(1), error: 'Sender spammer@foo.bar is not allowed' }
+const ruleRejected = { event: newId(2), error: 'Mail rejected by rule spam' }
 const service = { name: 'Mail Testserver' } as MailService
 
-async function mountMails(query = '') {
-  const { wrapper: mails, router } = await api.mountAt(Mails, { service }, `/mails${query}`)
+// The mail log of one service or of all services.
+async function mountMails(place: 'service' | 'all' = 'service', query = '') {
+  const props = place === 'service' ? { service } : {}
+  const { wrapper: mails, router } = await api.mountAt(Mails, props, `/mails${query}`)
 
   const rows = () => [...mails.element.querySelectorAll('tbody tr')]
-  const cells = (row: Element) => [...row.querySelectorAll('td')].map(td => text(td))
-  const singleRow = (selector: string) => single(rows().filter(r => r.querySelector(selector)), selector)
-  // the row of an accepted mail is found by the link to its full view
-  const row = (messageId: string) =>
-    singleRow(`a[href="${router.resolve({ name: 'smtpMail', params: { id: messageId } }).href}"]`)
-  // the row of a rejected mail has no link: it is found by the error, which is the title of its status
-  const rejectedRow = (error: string) => singleRow(`[title="${error}"]`)
-  return { mails, router, rows, cells, row, rejectedRow }
+  const row = (id: string) => single(rows().filter(r => r.getAttribute('data-event-id') === id), id)
+  const headers = () => [...mails.element.querySelectorAll('thead th')].map(th => text(th))
+  const cell = (id: string, column: 'time' | 'service' | 'status' | 'duration') => row(id).querySelector(`td.log-${column}`)!
+  const line = (id: string, part: 'entry' | 'detail' | 'reason') => text(row(id).querySelector(`.log-${part}`))
+  const state = () => text(mails.element.querySelector('.log-state h3'))
+  return { mails, router, rows, row, headers, cell, line, state }
+}
+
+// The event of the test mail with `changes`, the only one of the log.
+function onlyTestMail(changes: { failure?: EventFailure, data?: Partial<SmtpEventData> }) {
+  const event = api.mailEvents.find(e => e.id === testMail.event)!
+  api.stubDashboardFetch([{ ...event, ...changes, data: { ...event.data, ...changes.data } }])
 }
 
 describe('Mails', () => {
@@ -37,52 +48,97 @@ describe('Mails', () => {
 
   afterEach(resetDashboard)
 
-  it('has the columns Subject, From, To, Status, Time and Duration', async () => {
-    const { mails } = await mountMails()
+  it.each([
+    ['all', ['Time', 'Mail', 'Service', 'Status', 'Duration']],
+    ['service', ['Time', 'Mail', 'Status', 'Duration']],
+  ] as const)('the log of %s has the columns %s', async (place, columns) => {
+    const { headers } = await mountMails(place)
 
-    const headers = [...mails.element.querySelectorAll('th')].map(th => text(th))
-    expect(headers).toEqual(['Subject', 'From', 'To', 'Status', 'Time', 'Duration'])
+    expect(headers()).toEqual(columns)
   })
 
-  it('shows subject, addresses, status, time and duration of an accepted mail', async () => {
-    const { row, cells } = await mountMails()
+  it('shows the subject, from and to below it, status, time and duration of an accepted mail', async () => {
+    const { line, cell, router, row } = await mountMails('all')
 
-    expect(cells(row(testMail.messageId))).toEqual([
-      'A test mail', 'alice@mokapi.io', 'bob@mokapi.io', 'Accepted', formatDateTime(testMail.time), '30 [sec]',
-    ])
-  })
-
-  it('shows a Rejected badge with the error as title and - as subject for a rejected mail', async () => {
-    const { rejectedRow, cells } = await mountMails()
-
-    const row = rejectedRow(rejectedSender.error)
-    expect(cells(row)).toEqual(['-', '-', '-', 'Rejected', formatDateTime(rejectedSender.time), '0 [ms]'])
-    expect(text(row.querySelector(`[title="${rejectedSender.error}"]`))).toBe('Rejected')
-    expect(text(row.querySelector('.badge'))).toBe('Rejected')
-  })
-
-  it('links only accepted mails to their full view', async () => {
-    const { rejectedRow, row, router } = await mountMails()
-
-    expect(rejectedRow(rejectedSender.error).querySelectorAll('a')).toHaveLength(0)
-    const links = row(testMail.messageId).querySelectorAll('a')
-    expect(links).toHaveLength(1)
-    expect(text(links[0])).toBe('A test mail')
-    expect(links[0].getAttribute('href')).toBe(
+    expect(line(testMail.event, 'entry')).toBe('A test mail')
+    expect(line(testMail.event, 'detail')).toBe('alice@mokapi.io → bob@mokapi.io')
+    expect(text(cell(testMail.event, 'service'))).toBe('Mail Testserver')
+    expect(text(cell(testMail.event, 'status'))).toBe('Accepted')
+    expect(cell(testMail.event, 'status').classList).not.toContain('error')
+    expect(text(cell(testMail.event, 'duration'))).toBe('30.0 s')
+    expect(cell(testMail.event, 'time').getAttribute('title')).toBe(formatDateTime(testMail.time))
+    expect(row(testMail.event).querySelector('a')!.getAttribute('href')).toBe(
       router.resolve({ name: 'smtpMail', params: { id: testMail.messageId } }).href)
   })
 
-  it('shows one rejected row with its subject for a rule rejection in DATA', async () => {
-    const { rows, rejectedRow, cells } = await mountMails()
+  it('shows the reason of a rejected mail below "no subject", and the status in the error color', async () => {
+    const { line, cell, row } = await mountMails()
 
-    expect(cells(rejectedRow(ruleRejected.error))).toEqual([
-      'Cheap spam', 'mallory@foo.bar', 'bob@mokapi.io', 'Rejected', formatDateTime(ruleRejected.time), '15 [ms]',
-    ])
-    expect(rows().filter(row => row.textContent!.includes('mallory@foo.bar'))).toHaveLength(1)
+    expect(line(rejectedSender.event, 'entry')).toBe('no subject')
+    expect(row(rejectedSender.event).querySelector('.log-entry .log-none')).not.toBeNull()
+    expect(line(rejectedSender.event, 'reason')).toBe(rejectedSender.error)
+    expect(row(rejectedSender.event).querySelector('.log-detail')).toBeNull()
+    expect(text(cell(rejectedSender.event, 'status'))).toBe('Rejected')
+    expect(cell(rejectedSender.event, 'status').classList).toContain('error')
+    expect(row(rejectedSender.event).querySelector('.badge')).toBeNull()
+  })
+
+  it('leaves the second line empty for a mail without addresses', async () => {
+    onlyTestMail({ data: { from: '', to: [], subject: '' } })
+
+    const { line } = await mountMails()
+
+    expect(line(testMail.event, 'entry')).toBe('no subject')
+    expect(line(testMail.event, 'detail')).toBe('')
+  })
+
+  it('names a script error, the status stays Accepted without a color', async () => {
+    onlyTestMail({ failure: { status: 'Script error', reason: 'mailbox archive is full' } })
+
+    const { line, cell } = await mountMails()
+
+    expect(line(testMail.event, 'reason')).toBe('Script error: mailbox archive is full')
+    expect(text(cell(testMail.event, 'status'))).toBe('Accepted')
+    expect(cell(testMail.event, 'status').classList).not.toContain('error')
+  })
+
+  // a button can be focused and pressed, a rejected mail has no full view to link to
+  it('opens a rejected mail with its button, an accepted one has a link', async () => {
+    const { mails, row, router } = await mountMails()
+
+    expect(row(rejectedSender.event).querySelectorAll('a')).toHaveLength(0)
+    const button = row(rejectedSender.event).querySelector('button.log-entry')!
+    expect(row(testMail.event).querySelectorAll('a, button')).toHaveLength(1)
+
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.message).toBe(rejectedSender.event)
+    expect(mails.find('[aria-label="Mail details"]').exists()).toBe(true)
+  })
+
+  it('leaves the rejected mails with Only failed', async () => {
+    const { mails, rows } = await mountMails()
+    const onlyFailed = mails.get('button.only-failed')
+    expect(text(onlyFailed.element)).toBe('Only failed 2')
+
+    await onlyFailed.trigger('click')
+    await flushPromises()
+
+    expect(rows().map(r => r.getAttribute('data-event-id'))).toEqual([rejectedSender.event, ruleRejected.event])
+  })
+
+  it('says what fills a log without mails', async () => {
+    api.stubDashboardFetch([])
+
+    const { mails, state } = await mountMails()
+
+    expect(state()).toBe('No mails yet')
+    expect(text(mails.element)).toContain('A mail shows up here as soon as a client sends it over SMTP.')
   })
 
   it('shows the not found state in the panel for a mail event that is gone', async () => {
-    const { mails, rows } = await mountMails('?message=00000000-0000-4000-8000-000000000000')
+    const { mails, rows } = await mountMails('service', '?message=00000000-0000-4000-8000-000000000000')
 
     const panelText = text(mails.get('[aria-label="Mail details"]').element)
     expect(panelText).toContain('Mail not found')

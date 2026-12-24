@@ -61,7 +61,7 @@ export function useLdap() {
                 for (const item of data.request.items) {
                     result.push(`${item.modification.toLocaleLowerCase()} ${item.attribute.type}`)
                 }
-                return result.join('<br />')
+                return result.join(', ')
             case 'ModifyDN':
                 return data.request.newRdn
         }

@@ -102,7 +102,7 @@ const getStarted: Shot[] = [
     file: 'get-started/dashboard-jobs-log-panel.png',
     url: `${dashboard}/jobs#tab-runs`,
     steps: async (page) => {
-      await openRow(page, jobLog, (rows) => rows.filter({ hasText: 'kafka.ts' }), 3)
+      await openRow(page, jobLog, (rows) => rows.filter({ hasText: 'kafka.ts' }), 0)
     },
   },
   {
@@ -110,12 +110,12 @@ const getStarted: Shot[] = [
     file: 'get-started/dashboard-job-details.png',
     url: `${dashboard}/jobs#tab-runs`,
     steps: async (page) => {
-      const { panel } = await openRow(page, jobLog, (rows) => rows.filter({ hasText: 'kafka.ts' }), 3)
+      const { panel } = await openRow(page, jobLog, (rows) => rows.filter({ hasText: 'kafka.ts' }), 0)
       await panel.getByRole('tab', { name: 'Details', exact: true }).click()
       await panel.getByText('Next Run').waitFor()
     },
     // the Tags table shows the path of the script on this machine
-    clip: async () => ({ x: 0, y: 0, width: 1400, height: 630 }),
+    clip: async () => ({ x: 0, y: 0, width: 1400, height: 750 }),
   },
   {
     name: 'endpoint-example-validate',
@@ -299,7 +299,7 @@ const http: Shot[] = [
 // ---- kafka, mqtt, websocket, mail and ldap: the same four views per protocol ----
 
 const messageLog: LogNames = { log: 'Recent Messages', panel: 'Message details' }
-const clientRequestLog: LogNames = { log: 'Recent Requests', panel: 'Request details' }
+const clientRequestLog: LogNames = { log: 'Requests', panel: 'Request details' }
 
 const kafkaService = 'Kafka%20Order%20Service%20API'
 const kafka: Shot[] = [
@@ -307,6 +307,7 @@ const kafka: Shot[] = [
     name: 'kafka-message-log',
     file: 'kafka/dashboard-message-log.png',
     url: `${dashboard}/kafka/service/${kafkaService}`,
+    viewport: { width: 1400, height: 960 },
     steps: async (page) => {
       await openTab(page, 'Messages')
       await logOf(page, messageLog).rows.first().waitFor()
@@ -318,7 +319,7 @@ const kafka: Shot[] = [
     url: `${dashboard}/kafka/log/${kafkaService}`,
     viewport: wide,
     steps: async (page) => {
-      const { panel } = await openRow(page, messageLog, (rows) => rows, -1)
+      const { panel } = await openRow(page, messageLog, (rows) => rows, 0)
       await panel.getByRole('tab', { name: 'Value', exact: true }).click()
     },
   },
@@ -342,7 +343,7 @@ const kafka: Shot[] = [
 ]
 
 const mqttService = 'Smart%20Home%20MQTT%20API'
-const mqttRequestLog: LogNames = { log: 'Connection & Subscription Requests', panel: 'Request details' }
+const mqttRequestLog: LogNames = { log: 'Connection and subscription requests', panel: 'Request details' }
 const mqtt: Shot[] = [
   {
     name: 'mqtt-message-log',
@@ -359,7 +360,7 @@ const mqtt: Shot[] = [
     url: `${dashboard}/mqtt/log/${mqttService}`,
     viewport: wide,
     steps: async (page) => {
-      const { panel } = await openRow(page, messageLog, (rows) => rows, -1)
+      const { panel } = await openRow(page, messageLog, (rows) => rows, 0)
       await panel.getByRole('tab', { name: 'Value', exact: true }).click()
     },
   },
@@ -383,7 +384,7 @@ const mqtt: Shot[] = [
 ]
 
 const websocketService = 'WebSocket%20Chat%20API'
-const websocketRequestLog: LogNames = { log: 'Connection Requests', panel: 'Request details' }
+const websocketRequestLog: LogNames = { log: 'Connection events', panel: 'Request details' }
 const websocket: Shot[] = [
   {
     name: 'websocket-message-log',
@@ -400,7 +401,7 @@ const websocket: Shot[] = [
     url: `${dashboard}/websocket/log/${websocketService}`,
     viewport: wide,
     steps: async (page) => {
-      const { panel } = await openRow(page, messageLog, (rows) => rows.filter({ hasText: 'Hello there!' }), -1)
+      const { panel } = await openRow(page, messageLog, (rows) => rows.filter({ hasText: 'Hello there!' }), 0)
       await panel.getByRole('tab', { name: 'Value', exact: true }).click()
     },
   },
@@ -410,7 +411,7 @@ const websocket: Shot[] = [
     url: `${dashboard}/websocket/log/${websocketService}`,
     viewport: wide,
     steps: async (page) => {
-      const { panel } = await openRow(page, messageLog, (rows) => rows.filter({ hasText: '"text":42' }), -1)
+      const { panel } = await openRow(page, messageLog, (rows) => rows.filter({ hasText: 'Invalid message:' }), 0)
       await panel.getByRole('tab', { name: 'Validation', exact: true }).click()
       await expandValidationError(page, panel, 'incoming')
     },
@@ -432,7 +433,7 @@ const websocket: Shot[] = [
       await openFirstClientRequest(page, websocketRequestLog, '')
     },
     // the event handlers below show the path of the script on this machine
-    clip: async () => ({ x: 0, y: 0, width: 1600, height: 760 }),
+    clip: async () => ({ x: 0, y: 0, width: 1600, height: 808 }),
   },
 ]
 
@@ -454,7 +455,7 @@ const mail: Shot[] = [
     url: `${dashboard}/mail/log/${mailService}`,
     viewport: { width: 2100, height: 1000 },
     steps: async (page) => {
-      const { panel } = await openRow(page, mailLog, (rows) => rows.filter({ hasText: 'Check Out Our New Arrivals!' }), 4)
+      const { panel } = await openRow(page, mailLog, (rows) => rows.filter({ hasText: 'Check Out Our New Arrivals!' }), 0)
       await panel.getByRole('tab', { name: 'Body', exact: true }).click()
     },
   },
@@ -464,8 +465,8 @@ const mail: Shot[] = [
     url: `${dashboard}/mail/log/${mailService}`,
     viewport: wide,
     steps: async (page) => {
-      const rejected = (rows: Locator) => rows.filter({ has: page.getByTitle('Sender domain spam.example is blocked') })
-      const { panel } = await openRow(page, mailLog, rejected, 4)
+      const rejected = (rows: Locator) => rows.filter({ hasText: 'Sender domain spam.example is blocked' })
+      const { panel } = await openRow(page, mailLog, rejected, 0)
       await panel.getByRole('tab', { name: 'Details', exact: true }).click()
     },
   },
@@ -502,7 +503,7 @@ const ldap: Shot[] = [
     viewport: wide,
     steps: async (page) => {
       const bind = (rows: Locator) => rows.filter({ has: page.getByText('Bind', { exact: true }) })
-      const { panel } = await openRow(page, ldapLog, bind, 4)
+      const { panel } = await openRow(page, ldapLog, bind, 0)
       await panel.getByRole('tab', { name: 'Request', exact: true }).click()
     },
   },
@@ -512,7 +513,7 @@ const ldap: Shot[] = [
     url: `${dashboard}/ldap/log/${ldapService}`,
     viewport: { width: 2000, height: 900 },
     steps: async (page) => {
-      const { panel } = await openRow(page, ldapLog, (rows) => rows.filter({ hasText: 'Search' }), 4)
+      const { panel } = await openRow(page, ldapLog, (rows) => rows.filter({ hasText: 'Search' }), 0)
       await panel.getByRole('tab', { name: 'Response', exact: true }).click()
       await panel.getByRole('table').getByRole('row').nth(1).getByText('9', { exact: true }).click()
       await page.getByRole('dialog').waitFor()
@@ -598,7 +599,7 @@ const landing: Shot[] = [
     deviceScaleFactor: 1,
     website: true,
     steps: async (page) => {
-      await openRow(page, messageLog, (rows) => rows, -1)
+      await openRow(page, messageLog, (rows) => rows, 0)
     },
   },
   {
@@ -609,7 +610,7 @@ const landing: Shot[] = [
     deviceScaleFactor: 1,
     website: true,
     steps: async (page) => {
-      await openRow(page, ldapLog, (rows) => rows.filter({ hasText: 'Search' }), 4)
+      await openRow(page, ldapLog, (rows) => rows.filter({ hasText: 'Search' }), 0)
     },
   },
   {
@@ -620,7 +621,7 @@ const landing: Shot[] = [
     deviceScaleFactor: 1,
     website: true,
     steps: async (page) => {
-      await openRow(page, mailLog, (rows) => rows.filter({ hasText: 'Check Out Our New Arrivals!' }), 4)
+      await openRow(page, mailLog, (rows) => rows.filter({ hasText: 'Check Out Our New Arrivals!' }), 0)
     },
   },
   {
@@ -631,7 +632,7 @@ const landing: Shot[] = [
     deviceScaleFactor: 1,
     website: true,
     steps: async (page) => {
-      await openRow(page, messageLog, (rows) => rows, -1)
+      await openRow(page, messageLog, (rows) => rows, 0)
     },
   },
   {
@@ -642,7 +643,7 @@ const landing: Shot[] = [
     deviceScaleFactor: 1,
     website: true,
     steps: async (page) => {
-      await openRow(page, messageLog, (rows) => rows.filter({ hasText: 'Hello there!' }), -1)
+      await openRow(page, messageLog, (rows) => rows.filter({ hasText: 'Hello there!' }), 0)
     },
   },
 ]

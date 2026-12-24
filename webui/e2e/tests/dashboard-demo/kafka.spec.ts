@@ -1,6 +1,7 @@
 import { test, expect } from '../models/fixture-website'
 import { DashboardModel } from '../models/dashboard'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
+import { KafkaMessageLogModel } from '../models/kafka'
 import { getCellByColumnName } from '../helpers/table'
 
 test.use({ colorScheme: 'light' })
@@ -157,12 +158,14 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
         await expect(region).toBeVisible();
 
         
-        const rows = messages.locator('tbody tr');
-        await expect(rows).toHaveCount(7);
-        await expect(await getCellByColumnName(messages, 'Key', rows.nth(5))).toHaveText('a914817b-c5f0-433e-8280-1cd2fe44234e');
-        await expect(await getCellByColumnName(messages, 'Value', rows.nth(5))).toContainText('{"orderId":"a914817b-c5f0-433e-8280-1cd2fe44234e","productId":"2a');
-        await expect(await getCellByColumnName(messages, 'Topic', rows.nth(5))).toHaveText('order-topic');
-        await expect(await getCellByColumnName(messages, 'Time', rows.nth(5))).not.toBeEmpty();
+        const log = new KafkaMessageLogModel(page)
+        await expect(messages.getByRole('columnheader')).toHaveText(['Time', 'Message'])
+        await expect(log.rows).toHaveCount(7)
+        const row = log.rows.nth(5)
+        await expect(log.entry(row)).toContainText('order-topic')
+        await expect(log.entry(row)).toContainText('a914817b-c5f0-433e-8280-1cd2fe44234e')
+        await expect(log.detail(row)).toContainText('{"orderId":"a914817b-c5f0-433e-8280-1cd2fe44234e","productId":"2a')
+        await expect(log.time(row)).not.toBeEmpty()
 
     })
 
@@ -210,6 +213,11 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
         });
 
         await test.step('Verify Message 2', async () => {
+
+            // the panel of the first message is still open and covers the log of this narrow view
+            const panel = page.getByRole('region', { name: 'Message details' });
+            await panel.getByRole('button', { name: 'Messages' }).click();
+            await expect(panel).toHaveCount(0);
 
             await page.getByRole('table', { name: 'Recent Messages' }).locator('tbody tr').getByRole('link', { name: 'random-message-1' }).click();
             await openFullView();

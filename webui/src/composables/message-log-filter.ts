@@ -10,7 +10,10 @@ export interface MessageLogFilterContext {
     clientId?: string
 }
 
-type MessageLogEventQuery = { labels?: Label[] }
+// The values of the fields, and "Only failed", a switch of its own that no log fixes and that has no chip.
+export type MessageLogFilterValues<F extends string> = Record<F, string> & { failed: boolean }
+
+type MessageLogEventQuery = { labels?: Label[], failed?: true }
 
 // The field names are the labels of the chips and the menu. `trait` is the trait of a message event
 // the value is matched against. `fixedBy` is the part of the context that fixes the field.
@@ -31,10 +34,11 @@ export function createMessageLogFilter<F extends string>({ storagePrefix, addres
     addressKind?: 'topic' | 'channel'
     fields: MessageLogField<F>[]
 }) {
-    type Filter = Record<F, string>
+    type Filter = MessageLogFilterValues<F>
 
     function defaultFilter(): Filter {
-        return Object.fromEntries(fields.map(({ field }) => [field, ''])) as Filter
+        const values = Object.fromEntries(fields.map(({ field }) => [field, ''])) as Record<F, string>
+        return { ...values, failed: false }
     }
 
     // Each service, each address (or instance of a template address) and each client has its own filter.
@@ -63,10 +67,14 @@ export function createMessageLogFilter<F extends string>({ storagePrefix, addres
             if (typeof value !== 'object' || value === null) {
                 return filter
             }
+            const values: Record<F, string> = filter
             for (const { field } of fields) {
                 if (typeof value[field] === 'string') {
-                    filter[field] = value[field]
+                    values[field] = value[field]
                 }
+            }
+            if (typeof value.failed === 'boolean') {
+                filter.failed = value.failed
             }
         } catch {
             return defaultFilter()
@@ -84,7 +92,11 @@ export function createMessageLogFilter<F extends string>({ storagePrefix, addres
 
     function toEventQuery(filter: Filter, context: MessageLogFilterContext): MessageLogEventQuery {
         const labels = activeFields(filter, context).map(({ field, trait }) => ({ name: trait, value: filter[field] }))
-        return labels.length > 0 ? { labels } : {}
+        return {
+            ...(labels.length > 0 && { labels }),
+            // never false, the API would then leave the failed messages out
+            ...(filter.failed && { failed: true as const }),
+        }
     }
 
     // A chip exists for every field that has a value, except the fields the context fixes.

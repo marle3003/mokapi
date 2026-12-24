@@ -33,7 +33,7 @@ test('Visit Websocket overview', async ({ page }) => {
 
     await test.step('Visit WebSocket Chat API', async () => {
 
-        await page.getByText('WebSocket Chat API').click();
+        await page.getByRole('link', { name: 'WebSocket Chat API' }).click();
 
         const region = page.getByRole('region', { name: 'Info' });
         await expect(region.getByLabel('Name')).toHaveText('WebSocket Chat API')
@@ -64,8 +64,8 @@ test('Visit Websocket overview', async ({ page }) => {
             const messages = page.getByRole('table', { name: 'Messages' });
             const rows = messages.locator('tbody tr');
             await expect(rows).toHaveCount(5);
-            await expect(await getCellByColumnName(messages, 'Value', rows.nth(0))).toHaveText('{"userId":"alice","username":"Alice","text":"Hello, world!","timestamp":"2026-02-13T09:49:25.482366+01:00"}');
-            await expect(await getCellByColumnName(messages, 'Time', rows.nth(0))).not.toBeEmpty();
+            // the lines and columns of the log are tested in message-log.spec.ts and WebsocketMessages.test.ts
+            await expect(rows.nth(0).locator('.log-detail')).toHaveText('{"userId":"alice","username":"Alice","text":"Hello, world!","timestamp":"2026-02-13T09:49:25.482366+01:00"}');
 
             await test.step('Visit message', async () => {
 
@@ -97,14 +97,13 @@ test('Visit Websocket overview', async ({ page }) => {
                     const messages = tblMessages.locator('tbody tr');
                     await expect(messages).toHaveCount(6);
 
-                    const tblRequests = page.getByRole('table', { name: 'Requests' });
-                    const requests = tblRequests.locator('tbody tr');
-                    await expect(requests).toHaveCount(1);
-                    await expect(await getCellByColumnName(tblRequests, 'Type', requests.nth(0))).toHaveText('Connect')
-                    await expect(await getCellByColumnName(tblRequests, 'Channel', requests.nth(0))).toHaveText('/chats/general')
-                    await expect(await getCellByColumnName(tblRequests, 'Reason', requests.nth(0))).toHaveText('')
-                    await expect(await getCellByColumnName(tblRequests, 'Closed By', requests.nth(0))).toHaveText('')
-                    await expect(await getCellByColumnName(tblRequests, 'Time', requests.nth(0))).not.toBeEmpty()
+                    // the lines of the log are tested in WebsocketEvents.test.ts
+                    const events = page.getByRole('table', { name: 'Connection events' }).locator('tbody tr');
+                    await expect(events).toHaveCount(1);
+                    await expect(events.nth(0).locator('.log-entry .badge')).toHaveText('Connect')
+                    await expect(events.nth(0).locator('.log-name')).toHaveText('/chats/general')
+                    await expect(events.nth(0).locator('.log-detail')).toHaveText('')
+                    await expect(events.nth(0).locator('td.log-time')).not.toBeEmpty()
 
                     await openFullView(messages.nth(0))
 
@@ -136,17 +135,11 @@ test('Visit Websocket overview', async ({ page }) => {
             const messages = page.getByRole('table', { name: 'Messages' });
             const rows = messages.locator('tbody tr');
             await expect(rows).toHaveCount(7);
-            let channel = await getCellByColumnName(messages, 'Path', rows.nth(0))
-            await expect(channel).toHaveText('/chats/1234');
-            await expect(channel.getByRole('img')).not.toBeVisible();
-            await expect(await getCellByColumnName(messages, 'Value', rows.nth(0))).toHaveText('{"userId":"carol","username":"Carol","text":"Hi Alice!","timestamp":"2026-02-13T09:49:26.100000+01:00"}');
-            await expect(await getCellByColumnName(messages, 'Time', rows.nth(0))).not.toBeEmpty();
+            await expect(rows.nth(0).locator('.log-name')).toHaveText('/chats/1234');
+            await expect(rows.nth(0).locator('.log-detail')).toHaveText('{"userId":"carol","username":"Carol","text":"Hi Alice!","timestamp":"2026-02-13T09:49:26.100000+01:00"}');
 
-            channel = await getCellByColumnName(messages, 'Path', rows.nth(1))
-            await expect(channel).toHaveText('/chats/1234');
-            await expect(channel.getByRole('img')).toBeVisible();
-            await expect(await getCellByColumnName(messages, 'Value', rows.nth(1))).toHaveText('{"bar": "not a number"}');
-            await expect(await getCellByColumnName(messages, 'Time', rows.nth(1))).not.toBeEmpty();
+            await expect(rows.nth(1).locator('.log-name')).toHaveText('/chats/1234');
+            await expect(rows.nth(1).locator('.log-reason')).toContainText('Invalid message:');
 
             await test.step('Visit instance', async() => {
                 await instance.click()
@@ -278,7 +271,7 @@ test.describe('Websocket Last column', () => {
 
     test('shows the short format and the full timestamp as tooltip in the paths table', async ({ page }) => {
         await page.goto('/dashboard/websocket')
-        await page.getByText('WebSocket Chat API').click()
+        await page.getByRole('link', { name: 'WebSocket Chat API' }).click()
 
         const table = page.getByRole('table', { name: 'Paths' })
         const rows = table.locator('tbody tr')

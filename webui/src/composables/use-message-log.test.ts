@@ -16,7 +16,8 @@ vi.mock('@/composables/dashboard', () => ({
 
 import * as mqttMessageFilter from './mqtt-message-filter'
 import * as websocketMessageFilter from './websocket-message-filter'
-import { messageLogLabels, showsAddressColumn, useMessageLog, type MessageLogProps } from './use-message-log'
+import { messageLogLabels, useMessageLog, type MessageLogProps } from './use-message-log'
+import { answer, describeOnlyFailed, fail, recordEventRequests } from '@/test-support/event-requests'
 
 const service = {
   name: 'World',
@@ -59,38 +60,6 @@ describe('messageLogLabels of a WebSocket log', () => {
       { name: 'type', value: 'message' },
       { name: 'clientId', value: 'c1' },
     ])
-  })
-
-  it('shows the path column in the log of a template channel only', () => {
-    const channels = { name: 'Chat', channels: [{ name: '/chat' }, { name: '/chats/{chatId}', instances: [{ name: '/chats/1' }] }] }
-
-    expect(showsAddressColumn({ service: channels, addressName: '/chat' })).toBe(false)
-    expect(showsAddressColumn({ service: channels, addressName: '/chats/{chatId}' })).toBe(true)
-    expect(showsAddressColumn({ service: channels, addressName: '/chats/{chatId}', instanceName: '/chats/1' })).toBe(false)
-  })
-})
-
-describe('showsAddressColumn', () => {
-  it('shows the topic in a log of several topics', () => {
-    expect(showsAddressColumn({})).toBe(true)
-    expect(showsAddressColumn({ service })).toBe(true)
-  })
-
-  it('hides the topic in the log of one topic', () => {
-    expect(showsAddressColumn({ service, addressName: 'plain' })).toBe(false)
-  })
-
-  it('shows the topic in the log of a template topic, which has several instances', () => {
-    expect(showsAddressColumn({ service, addressName: 'template/{id}' })).toBe(true)
-    expect(showsAddressColumn({ service, addressName: 'empty/{id}' })).toBe(true)
-  })
-
-  it('hides the topic in the log of one instance of a template topic', () => {
-    expect(showsAddressColumn({ service, addressName: 'template/{id}', instanceName: 'template/1' })).toBe(false)
-  })
-
-  it('hides the topic when the topic is not known', () => {
-    expect(showsAddressColumn({ service, addressName: 'gone' })).toBe(false)
   })
 })
 
@@ -163,7 +132,7 @@ describe('useMessageLog', () => {
     log.filter.topic = 'a/b'
     await nextTick()
 
-    expect(JSON.parse(localStorage.getItem('mqtt-messages-filter-World-client-c1')!)).toEqual({ cluster: '', topic: 'a/b', clientId: '' })
+    expect(JSON.parse(localStorage.getItem('mqtt-messages-filter-World-client-c1')!)).toEqual({ cluster: '', topic: 'a/b', clientId: '', failed: false })
     expect(localStorage.getItem('mqtt-messages-filter-World')).toBeNull()
   })
 
@@ -177,11 +146,18 @@ describe('useMessageLog', () => {
   })
 
   it('suggests the topics of its cluster', async () => {
-    await mountLog({ service: { name: 'World', topics: [{ name: 'home' }, { name: 'sensors/{id}/data', instances: [{ name: 'sensors/1/data' }] }] } })
+    const topics = [{ name: 'home' }, { name: 'sensors/{id}/data', instances: [{ name: 'sensors/1/data' }] }]
+    await mountLog({ service: { name: 'World', topics } })
 
     expect(log.serviceNames.value).toEqual(['World'])
     expect(log.addressNames.value).toEqual(['home', 'sensors/{id}/data'])
     expect(getServices).not.toHaveBeenCalled()
+  })
+
+  it('suggests no topics for a cluster without any', async () => {
+    await mountLog({ service: { name: 'World' } })
+
+    expect(log.addressNames.value).toEqual([])
   })
 
   it('suggests all clusters and their topics without a cluster', async () => {
@@ -196,12 +172,6 @@ describe('useMessageLog', () => {
     expect(getServices).toHaveBeenCalledWith('mqtt', false)
     expect(log.serviceNames.value).toEqual(['One', 'Two', 'Three'])
     expect(log.addressNames.value).toEqual(['home', 'shared'])
-  })
-
-  it('shows the topic column unless the topic is fixed', async () => {
-    await mountLog({ service: { name: 'World', topics: [{ name: 'home' }] }, addressName: 'home' })
-
-    expect(log.showAddressColumn.value).toBe(false)
   })
 
   describe('hide when empty', () => {
@@ -237,11 +207,53 @@ describe('useMessageLog', () => {
       expect(log.hide.value).toBe(false)
     })
 
+    it('stays visible while Only failed is on', async () => {
+      localStorage.setItem('mqtt-messages-filter', JSON.stringify({ failed: true }))
+
+      await mountLog({ hideWhenEmpty: true })
+
+      expect(log.hide.value).toBe(false)
+    })
+
+    it('stays visible after Only failed was switched off, until the answer says that it is empty', async () => {
+      const api = recordEventRequests(getEvents)
+      localStorage.setItem('mqtt-messages-filter', JSON.stringify({ failed: true }))
+      await mountLog({ hideWhenEmpty: true })
+      await answer(api.rows(), [])
+
+      log.clearFilter()
+      await nextTick()
+      expect(log.hide.value).toBe(false)
+
+      await answer(api.rows(), [])
+      expect(log.hide.value).toBe(true)
+    })
+
+    it('stays visible if loading failed', async () => {
+      const api = recordEventRequests(getEvents)
+      await mountLog({ hideWhenEmpty: true })
+
+      await fail(api.rows())
+
+      expect(log.hide.value).toBe(false)
+    })
+
     it('is never hidden without hideWhenEmpty', async () => {
       await mountLog({})
 
       expect(log.hide.value).toBeFalsy()
     })
+  })
+
+  describeOnlyFailed(getEvents, {
+    mountLog: async () => {
+      await mountLog()
+      return log
+    },
+    narrow: l => {
+      l.filter.topic = 'a/b'
+      return { name: 'topic', value: 'a/b' }
+    },
   })
 
   describe('selection', () => {

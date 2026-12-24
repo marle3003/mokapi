@@ -14,6 +14,6 @@ test.describe('Visit Jobs dashboard', () => {
         const table = page.getByRole('table', { name: 'Recent Jobs' });
         const rows = table.locator('tbody tr');
         await expect(rows).toHaveCount(14)
-        await expect(table.getByRole('columnheader')).toHaveText(['Status', 'Name', 'Schedule', 'Time', 'Duration'])
+        await expect(table.getByRole('columnheader')).toHaveText(['Time', 'Run', 'Status', 'Duration'])
      })
 })

@@ -1,10 +1,10 @@
 import { computed, reactive, ref, watch, type Ref } from 'vue'
 import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
-import { useEventLog } from '@/composables/use-event-log'
+import { useFilteredLog } from '@/composables/use-filtered-log'
 import { useServiceList } from '@/composables/use-service-list'
-import type { createMessageLogFilter, MessageLogFilterContext } from '@/composables/message-log-filter'
+import type { createMessageLogFilter, MessageLogFilterContext, MessageLogFilterValues } from '@/composables/message-log-filter'
 
-type LogAddress = { name: string, instances?: unknown[] }
+type LogAddress = { name: string }
 // Kafka and MQTT services have topics, WebSocket services have channels: both are the addresses of messages.
 type LogService = { name: string, topics?: LogAddress[], channels?: LogAddress[] }
 
@@ -49,17 +49,8 @@ export function messageLogLabels(namespace: ServiceType, props: MessageLogProps,
     ]
 }
 
-// The address is known in an address view, except for a template address with its instances.
-export function showsAddressColumn(props: MessageLogProps): boolean {
-    if (!props.addressName) {
-        return true
-    }
-    const address = props.service && addressesOf(props.service).find(x => x.name === props.addressName)
-    return address?.instances !== undefined && !props.instanceName
-}
-
 // The state of a message log that Kafka, MQTT and WebSocket share: the filter of its place (kept in
-// localStorage), the page of events, Pause, the selected row and the services and addresses the filter suggests.
+// localStorage), its events (see `useFilteredLog`), the selected row and the services and addresses the filter suggests.
 // `table` is the table of the log, which the arrow keys scroll.
 export function useMessageLog<F extends string>(
     namespace: ServiceType,
@@ -67,19 +58,26 @@ export function useMessageLog<F extends string>(
     messageFilter: MessageLogFilter<F>,
     table: Ref<HTMLElement | null>,
 ) {
-    const { filterStorageKey, loadFilter, saveFilter, toEventQuery, filterChips } = messageFilter
+    const { defaultFilter, filterStorageKey, loadFilter, saveFilter, toEventQuery, filterChips } = messageFilter
     const context = computed(() => messageLogContext(props))
 
     const storageKey = filterStorageKey(context.value)
-    const filter = reactive(loadFilter(storageKey)) as Record<F, string>
+    const filter = reactive(loadFilter(storageKey)) as unknown as MessageLogFilterValues<F>
     const filters = computed(() => toEventQuery(filter, context.value))
     const hasFilter = computed(() => filterChips(filter, context.value).length > 0)
     const editingFilter = ref<F>()
     watch(filter, () => saveFilter(storageKey, filter))
 
-    const { paging, result, isLoading, events, paused, canPause, togglePause } = useEventLog(() => ({
+    const log = useFilteredLog(() => ({
+        ...filters.value,
         labels: [...messageLogLabels(namespace, props, messageFilter), ...(filters.value.labels ?? [])],
-    }))
+    }), { filtered: () => hasFilter.value, countFailed: true })
+    const { events, state } = log
+
+    // every filter, also Only failed
+    function clearFilter() {
+        Object.assign(filter, defaultFilter())
+    }
 
     // The services and addresses the filter suggests: the one of the log, or all of them. A template
     // address is suggested by its name, the filter matches all its instances.
@@ -96,13 +94,15 @@ export function useMessageLog<F extends string>(
         onMoved: () => scrollSelectedRowIntoView(table.value),
     })
 
-    const hide = computed(() => props.hideWhenEmpty && events.value.length === 0 && !hasFilter.value && !selection.selectedId.value)
+    // Only a log that has no messages at all is hidden, so not one that "Only failed" or a filter
+    // narrows, or that failed to load.
+    const hide = computed(() => props.hideWhenEmpty && (state.value === 'loading' || state.value === 'empty')
+        && !filter.failed && !hasFilter.value && !selection.selectedId.value)
 
     return {
-        context, filter, editingFilter, hide,
-        paging, result, isLoading, events, paused, canPause, togglePause,
+        context, filter, editingFilter, clearFilter, hide,
+        ...log,
         serviceNames, addressNames,
-        showAddressColumn: computed(() => showsAddressColumn(props)),
         ...selection,
     }
 }

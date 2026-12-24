@@ -5,7 +5,7 @@ import { usePageSize } from '@/composables/paging'
 import type { HttpEventFilter } from '@/types/dashboard'
 import type { EventOrder } from '../../lib/events'
 
-type LogQuery = { labels: Label[], http?: HttpEventFilter, order?: EventOrder, failed?: boolean }
+export type LogQuery = { labels: Label[], http?: HttpEventFilter, order?: EventOrder, failed?: boolean }
 
 // The recorded events of a log (requests, messages): the current page, reloaded while the log is
 // shown, and the Pause that stops the reload (see `useLiveEvents`). `askedFor` is what the log asks for besides the page.

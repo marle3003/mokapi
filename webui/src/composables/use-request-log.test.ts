@@ -13,6 +13,7 @@ vi.mock('@/composables/dashboard', () => ({
 }))
 
 import { requestLogLabels, useRequestLog } from './use-request-log'
+import { answer, fail, recordEventRequests } from '@/test-support/event-requests'
 
 describe('requestLogLabels', () => {
   it('asks for the requests of a client of a service, in this order', () => {
@@ -81,10 +82,35 @@ describe('useRequestLog', () => {
   it('pairs every request with its data', async () => {
     await mountLog()
 
-    expect(log.rows.value).toEqual([
+    expect(log.requests.value).toEqual([
       { event: { id: 'a', data: { header: 'A' } }, data: { header: 'A' } },
       { event: { id: 'b', data: { header: 'B' } }, data: { header: 'B' } },
     ])
+  })
+
+  describe('states', () => {
+    it('are loading, then empty, without a count of failed requests', async () => {
+      const api = recordEventRequests(getEvents)
+      await mountLog()
+      expect(log.state.value).toBe('loading')
+
+      await answer(api.rows(), [])
+
+      expect(log.state.value).toBe('empty')
+      expect(api.countRequests()).toHaveLength(0)
+    })
+
+    it('says why loading failed and tries again', async () => {
+      const api = recordEventRequests(getEvents)
+      await mountLog()
+
+      await fail(api.rows())
+
+      expect(log.state.value).toBe('failed')
+      expect(log.loadFailure.value).toBe('Bad Request: invalid filter')
+      log.retry()
+      expect(api.rows().refresh).toHaveBeenCalledOnce()
+    })
   })
 
   describe('selection', () => {

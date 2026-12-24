@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadWebsocketDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { single, text } from '@/test-support/dom-queries'
@@ -18,28 +19,24 @@ const first = m(1)
 const carol = '5cc3940e-8b3f-4c65-9f85-9fd6f7e51e5e'
 const invalid = '0ea1241e-2468-4f58-9da0-4d0c08bdf6fb'
 const client0Address = '127.0.0.1:53211'
-const serverAddress = 'localhost:8080'
 const template = '/chats/{chatId}'
-const invalidIcon = '[role="img"][aria-label="Message data is invalid"]'
 
-// The message log of the service, of a channel, of a template path or of one of its instances.
-async function mountMessages(addressName?: string, instanceName?: string, query = '') {
+// The message log of the service, of all services, of a channel, of a template path or of one of its instances.
+async function mountMessages(addressName?: string, instanceName?: string, query = '', allServices = false) {
   const service = api.services[0] as unknown as WebsocketService
   const serviceName = encodeURIComponent(service.name)
   const location = addressName
     ? `/websocket/service/${serviceName}/channels/${encodeURIComponent(instanceName ?? addressName)}${query}`
     : `/websocket/log/${serviceName}${query}`
-  const { wrapper: messages, router } = await api.mountAt(WebsocketMessages, { service, addressName, instanceName }, location)
+  const props = allServices ? {} : { service, addressName, instanceName }
+  const { wrapper: messages, router } = await api.mountAt(WebsocketMessages, props, location)
 
-  const table = messages.get('table[aria-label="Recent Messages"]').element
   const rows = () => [...messages.element.querySelectorAll('tbody tr')]
-  const row = (id: string) => {
-    const link = `a[href="${router.resolve({ name: 'websocketMessage', params: { id } }).href}"]`
-    return single(rows().filter(r => r.querySelector(link)), id)
-  }
-  const columns = () => [...table.querySelectorAll('thead th')].map(th => text(th))
-  const cells = (id: string) => [...row(id).querySelectorAll('td')]
-  return { messages, router, rows, row, cells, columns }
+  const row = (id: string) => single(rows().filter(r => r.getAttribute('data-event-id') === id), id)
+  const headers = () => [...messages.element.querySelectorAll('thead th')].map(th => text(th))
+  // label, path and address of the first line
+  const firstLine = (id: string) => [...row(id).querySelector('a')!.children].map(x => text(x))
+  return { messages, router, rows, row, headers, firstLine }
 }
 
 describe('WebsocketMessages', () => {
@@ -50,46 +47,72 @@ describe('WebsocketMessages', () => {
 
   afterEach(resetDashboard)
 
-  it('shows the path in no column of a channel view, the value is the link of the row', async () => {
-    const { row, columns } = await mountMessages('/chat')
+  it('has the columns Time and Message, and Service in the log of all services', async () => {
+    expect((await mountMessages()).headers()).toEqual(['Time', 'Message'])
 
-    expect(text(row(first).querySelector('a'))).toMatch(/^{"userId":"alice",/)
-    expect(columns()).toEqual(['Source', 'Destination', 'Value', 'Time'])
+    const all = await mountMessages(undefined, undefined, '', true)
+    expect(all.headers()).toEqual(['Time', 'Message', 'Service'])
+    expect(text(all.row(first).querySelector('.log-service'))).toBe('WebSocket Chat API')
   })
 
-  it('shows the instance of each message in a template path view with one link per row', async () => {
-    const { row, columns } = await mountMessages(template)
+  // send: from the client to the server, receive: from the server to the client
+  it('shows direction, path and the address of the client, the value below them', async () => {
+    const { row, firstLine } = await mountMessages()
 
-    expect(columns()).toEqual(['Path', 'Source', 'Destination', 'Value', 'Time'])
-    const links = row(carol).querySelectorAll('a')
-    expect(links).toHaveLength(1)
-    expect(text(links[0])).toBe('/chats/1234')
+    expect(firstLine(first)).toEqual(['send', '/chat', client0Address])
+    expect(firstLine(m(5))).toEqual(['receive', '/chat', client0Address])
+    expect(row(first).querySelector('.log-label')!.getAttribute('title')).toBe('sent by the client')
+    expect(row(m(5)).querySelector('.log-label')!.getAttribute('title')).toBe('sent to the client')
+    expect(text(row(first).querySelector('.log-detail'))).toMatch(/^{"userId":"alice",/)
   })
 
-  it('marks an invalid message in the path cell of a template path view', async () => {
-    const { cells, row } = await mountMessages(template)
+  it.each([
+    ['channel', '/chat', undefined, first],
+    ['template path', template, undefined, carol],
+    ['path instance', template, '/chats/1234', carol],
+  ])('has one link per row in a %s view', async (_, addressName, instanceName, id) => {
+    const { row, firstLine } = await mountMessages(addressName, instanceName)
 
-    expect(row(invalid).querySelector(invalidIcon)).not.toBeNull()
-    expect(cells(invalid)[0].querySelector(invalidIcon)).not.toBeNull()
-    expect(row(carol).querySelectorAll('[role="img"]')).toHaveLength(0)
+    expect(row(id).querySelectorAll('a')).toHaveLength(1)
+    expect(firstLine(id)[1]).toBe(addressName === template ? '/chats/1234' : '/chat')
   })
 
-  it('has no path column in a path instance view and marks an invalid message in the value cell', async () => {
-    const { cells, row, columns } = await mountMessages(template, '/chats/1234')
+  it('shows the reason of an invalid message instead of its value, and no icon', async () => {
+    const { rows, row } = await mountMessages()
 
-    expect(columns()).toEqual(['Source', 'Destination', 'Value', 'Time'])
-    expect(row(invalid).querySelector(invalidIcon)).not.toBeNull()
-    expect(cells(invalid)[2].querySelector(invalidIcon)).not.toBeNull()
-    expect(row(invalid).querySelectorAll('a')).toHaveLength(1)
+    const reason = row(invalid).querySelector('.log-reason')!
+    expect(text(reason)).toMatch(/^Invalid message: Validation error count 1:/)
+    expect(row(invalid).querySelector('.log-detail')).toBeNull()
+    expect(rows().flatMap(r => [...r.querySelectorAll('[role="img"], .badge')])).toEqual([])
   })
 
-  it('follows the direction of the message in the source and the destination', async () => {
-    const { cells } = await mountMessages()
+  it('names a script error of a valid message', async () => {
+    const valid = api.events.find(e => e.id === first)!
+    api.stubDashboardFetch([{ ...valid, failure: { status: 'Script error', reason: 'audit is not defined' } }])
 
-    // send: from the client to the server
-    expect(cells(first).slice(1, 3).map(c => text(c))).toEqual([client0Address, serverAddress])
-    // receive: from the server to the client
-    expect(cells(m(5)).slice(1, 3).map(c => text(c))).toEqual([serverAddress, client0Address])
+    const { row } = await mountMessages()
+
+    expect(text(row(first).querySelector('.log-reason'))).toBe('Script error: audit is not defined')
+  })
+
+  it('leaves only the failed messages with Only failed', async () => {
+    const { messages, rows } = await mountMessages()
+    const onlyFailed = messages.get('button.only-failed')
+    expect(text(onlyFailed.element)).toBe('Only failed 1')
+
+    await onlyFailed.trigger('click')
+    await flushPromises()
+
+    expect(rows().map(r => r.getAttribute('data-event-id'))).toEqual([invalid])
+  })
+
+  it('says what fills a log without messages', async () => {
+    api.stubDashboardFetch([])
+
+    const { messages } = await mountMessages()
+
+    expect(text(messages.element.querySelector('.log-state h3'))).toBe('No messages yet')
+    expect(text(messages.element)).toContain('A message shows up here as soon as a client or Mokapi sends one.')
   })
 
   it('keeps the address of the full message view in the link of a row', async () => {
@@ -99,11 +122,32 @@ describe('WebsocketMessages', () => {
     expect(link.getAttribute('href')).toBe(router.resolve({ name: 'websocketMessage', params: { id: m(5) } }).href)
   })
 
+  it('has Newer, Older and the way back to the log in the panel', async () => {
+    const { messages, row } = await mountMessages()
+
+    row(first).querySelector<HTMLElement>('a')!.click()
+    await flushPromises()
+
+    const panel = messages.get('[aria-label="Message details"]')
+    expect(panel.findAll('.log-detail-actions button').map(b => b.text())).toEqual(['Messages', 'Newer', 'Older', ''])
+  })
+
   it('shows the not found state in the panel for a message that is gone', async () => {
     const { messages, rows } = await mountMessages(undefined, undefined, '?message=00000000-0000-4000-8000-000000000000')
 
     const panel = messages.get('[aria-label="Message details"]').element
     expect(text(panel.querySelector('h2'))).toBe('WebSocket message not found')
     expect(rows()).toHaveLength(12)
+  })
+
+  it('has the visible heading "Messages" in the view of a client', async () => {
+    const service = api.services[0] as unknown as WebsocketService
+    const clientId = 'b4788220-b169-483c-8406-498fbeb482fd'
+    const { wrapper } = await api.mountAt(WebsocketMessages, { service, clientId, hideWhenEmpty: true },
+      `/websocket/service/${encodeURIComponent(service.name)}/clients/${clientId}`)
+
+    const heading = wrapper.get('h2')
+    expect(heading.text()).toBe('Messages')
+    expect(heading.classes()).not.toContain('visually-hidden')
   })
 })

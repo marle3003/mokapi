@@ -7,6 +7,7 @@ import { bodyOf, keyOf, type Problem } from '@/composables/overview'
 import { formatClock, usePrettyDates } from '@/composables/usePrettyDate'
 import { fullViewLocation } from '@/composables/use-timeline'
 import HttpBody from '../http/HttpBody.vue'
+import FailureBox from '../log/FailureBox.vue'
 import LogDetailPanel from '../log/LogDetailPanel.vue'
 import ProblemBadge from './ProblemBadge.vue'
 
@@ -45,10 +46,7 @@ const serviceLink = computed(() => {
                 <problem-badge :problem="problem" />
                 {{ problem.title }}
             </h3>
-            <div class="problem-why" :class="problem.tone">
-                <strong>{{ problem.status }}</strong>
-                <p v-if="problem.reason">{{ problem.reason }}</p>
-            </div>
+            <failure-box :failure="problem" />
             <dl class="problem-facts">
                 <div v-if="serviceLink">
                     <dt>Service</dt>

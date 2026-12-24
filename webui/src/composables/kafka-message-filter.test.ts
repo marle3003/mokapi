@@ -59,7 +59,7 @@ describe('kafka message filter', () => {
     })
 
     it('has no value by default', () => {
-      expect(defaultFilter()).toEqual({ cluster: '', topic: '', partition: '', clientId: '' })
+      expect(defaultFilter()).toEqual({ cluster: '', topic: '', partition: '', clientId: '', failed: false })
     })
 
     it('restores a saved filter', () => {

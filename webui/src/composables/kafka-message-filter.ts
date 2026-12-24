@@ -1,7 +1,7 @@
-import { createMessageLogFilter, type MessageLogFilterContext } from '@/composables/message-log-filter'
+import { createMessageLogFilter, type MessageLogFilterContext, type MessageLogFilterValues } from '@/composables/message-log-filter'
 
 export type KafkaMessageFilterField = 'cluster' | 'topic' | 'partition' | 'clientId'
-export type KafkaMessageFilter = Record<KafkaMessageFilterField, string>
+export type KafkaMessageFilter = MessageLogFilterValues<KafkaMessageFilterField>
 export type KafkaMessageFilterContext = MessageLogFilterContext
 
 export const {

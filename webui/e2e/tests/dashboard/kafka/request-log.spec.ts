@@ -1,10 +1,11 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { KafkaMessageLogModel, KafkaRequestLogModel } from '../../models/kafka'
 import { useKafkaRequests } from '../../components/kafka'
 import { useRequestView } from '../../components/request-view'
 import { pauseClock } from '../../helpers/clock'
+import { boxOf, expectNoHorizontalScrolling, isCutOff, setLogWidth, statusLayout } from '../../helpers/log-layout'
 
 // The request events of client 'consumer' in the Kafka mock (e2e/mocks/kafka.ts) that the tests use,
 // plus one request of consumer-1, a client that has messages too.
@@ -124,6 +125,91 @@ test.describe('Kafka request log', () => {
             await expect(log.panel.element).toHaveCount(0)
             await expect(messages(page).panel.element).toHaveCount(0)
             await expect(page).toHaveURL(new RegExp(`${clientWithMessages}$`))
+        })
+    })
+
+    test.describe('little room', () => {
+        const initProducerId = 'b0000000-0000-4000-8000-000000000022'
+
+        // in a window of 1400 px the view is 1064 px wide
+        async function openLog(page: Page, width?: number) {
+            const { log } = useRequestLog(page)
+            await page.setViewportSize({ width: 1400, height: 900 })
+            await page.goto(client)
+            await expect(log.rows).toHaveCount(5)
+            if (width) {
+                await setLogWidth(page, width)
+            }
+            return { log, status: log.cellOf(log.row(initProducerId), 'status') }
+        }
+
+        test('beside the panel a long error code wraps and leaves the API key its room', async ({ page }) => {
+            const { log, status } = await openLog(page)
+
+            await log.time(log.row(initProducerId)).click()
+            await expect(log.panel.element).toBeVisible()
+
+            expect(await statusLayout(status)).toEqual({ brokenWords: 0, lines: 2, cutOff: false })
+            for (const id of [joinGroup.id, syncGroup.id, initProducerId]) {
+                expect(await isCutOff(log.entry(log.row(id)).locator('.log-name'))).toBe(false)
+            }
+            const height = async (id: string) => (await boxOf(log.row(id))).height
+            expect(Math.abs(await height(initProducerId) - await height(joinGroup.id))).toBeLessThanOrEqual(1)
+            await expectNoHorizontalScrolling(page)
+        })
+
+        test('without a panel the error code stays in one line', async ({ page }) => {
+            const { status } = await openLog(page, 560)
+
+            expect(await statusLayout(status)).toEqual({ brokenWords: 0, lines: 1, cutOff: false })
+        })
+
+        test('a phone keeps the version beside the API key', async ({ page }) => {
+            const { log } = await openLog(page, 419)
+
+            await expect(log.entry(log.row(joinGroup.id)).getByText('v7', { exact: true })).toBeVisible()
+            await expectNoHorizontalScrolling(page)
+        })
+    })
+
+    test.describe('two logs in a narrow window', () => {
+        const messages = (page: Page) => new KafkaMessageLogModel(page)
+        const back = (panel: Locator, name: string) => panel.getByRole('button', { name, exact: true })
+        // in view is not enough: a panel that starts at the bottom edge shows nothing but this button
+        const expectAtTop = (button: Locator) =>
+            expect.poll(async () => (await button.boundingBox())?.y).toBeLessThan(250)
+
+        test('the panel covers only its own log, is shown in view and moves to the other log', async ({ page }) => {
+            const { log } = useRequestLog(page)
+            await page.setViewportSize({ width: 1000, height: 500 })
+            await page.goto(clientWithMessages)
+            await expect(messages(page).rows.first()).toBeVisible()
+
+            await log.time(log.row(consumer1Request)).click()
+
+            await expect(back(log.panel.element, 'Requests')).toBeFocused()
+            await expectAtTop(back(log.panel.element, 'Requests'))
+            await expect(log.table).toBeHidden()
+            await expect(messages(page).table).toBeVisible()
+
+            await messages(page).time(messages(page).row(consumer1Message)).click()
+
+            const panel = messages(page).panel.element
+            await expect(log.panel.element).toHaveCount(0)
+            await expect(back(panel, 'Messages')).toBeFocused()
+            await expect(back(panel, 'Messages')).toBeInViewport()
+            await expect(messages(page).table).toBeHidden()
+            await expect(log.table).toBeVisible()
+
+            await log.time(log.row(consumer1Request)).click()
+
+            await expect(messages(page).panel.element).toHaveCount(0)
+            await expect(back(log.panel.element, 'Requests')).toBeFocused()
+            await expectAtTop(back(log.panel.element, 'Requests'))
+
+            await back(log.panel.element, 'Requests').click()
+
+            await expect(log.entry(log.row(consumer1Request))).toBeFocused()
         })
     })
 

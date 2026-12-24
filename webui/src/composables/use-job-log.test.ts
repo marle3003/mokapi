@@ -12,6 +12,7 @@ vi.mock('@/composables/dashboard', () => ({
 }))
 
 import { jobLogLabels, useJobLog } from './use-job-log'
+import { describeOnlyFailed } from '@/test-support/event-requests'
 
 function jobEvent(id: string, name: string) {
   return { id, traits: { namespace: 'job', name } }
@@ -79,7 +80,7 @@ describe('useJobLog', () => {
     log.filter.name = 'cron'
     await nextTick()
 
-    expect(JSON.parse(localStorage.getItem('job-jobs-filter')!)).toEqual({ name: 'cron' })
+    expect(JSON.parse(localStorage.getItem('job-jobs-filter')!)).toEqual({ name: 'cron', failed: false })
   })
 
   it('restores the saved filter', async () => {
@@ -105,6 +106,17 @@ describe('useJobLog', () => {
 
       expect(log.suggestions.value).toEqual([])
     })
+  })
+
+  describeOnlyFailed(getEvents, {
+    mountLog: async () => {
+      await mountLog()
+      return log
+    },
+    narrow: l => {
+      l.filter.name = 'cron'
+      return { name: 'name', value: 'cron' }
+    },
   })
 
   describe('selection', () => {

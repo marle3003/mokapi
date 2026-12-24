@@ -30,6 +30,10 @@ export function loadLdapDashboard() {
   return loadDashboard(() => import('./ldap-dashboard-api'))
 }
 
+export function loadJobDashboard() {
+  return loadDashboard(() => import('./job-dashboard-api'))
+}
+
 export function loadKafkaDashboard() {
   return loadDashboard(() => import('./kafka-dashboard-api'))
 }

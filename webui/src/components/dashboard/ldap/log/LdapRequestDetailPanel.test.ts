@@ -72,6 +72,23 @@ describe('LdapRequestDetailPanel', () => {
     })
   })
 
+  describe('failure', () => {
+    it('starts with status and reason of a failed request', async () => {
+      const { panel } = await mountPanel(addFailed)
+
+      const why = panel.element.querySelector('.problem-why')!
+      expect(text(why.querySelector('strong'))).toBe('EntryAlreadyExists')
+      expect(text(why.querySelector('p'))).toBe('add operation failed: entry already exists: cn=bob,cn=users,dc=mokapi,dc=io')
+      expect(why.compareDocumentPosition(field(panel.element, 'Operation')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('has no such box for a status that is no failure', async () => {
+      const { panel } = await mountPanel(remove)
+
+      expect(panel.element.querySelector('.problem-why')).toBeNull()
+    })
+  })
+
   describe('sub tabs', () => {
     const tabsOfOperation: [string, string, string[]][] = [
       ['Bind', bind, ['Request', 'Details']],

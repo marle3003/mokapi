@@ -1001,24 +1001,41 @@ a.search-result:focus-visible {
   }
 }
 
-/* HTTP request log: toolbar above the card, one line per request, the reason of a failed one below
-   it. It adapts to the width of its place rather than of the window. */
-.request-log {
+/* A log: toolbar above the card, the detail panel beside it. It adapts to the width of its place
+   rather than of the window. The `.log-...` rules of its table are shared: those of EventTable have two
+   lines per entry, the reason of a failed one in place of the second. The `.request-...` rules are those
+   of the HTTP request log: one line per request, the reason below it. */
+.event-log {
   flex: 1 1 0;
   min-width: 0;
-  container: request-log / inline-size;
+  container: event-log / inline-size;
   /* below the fixed header and tabs of the Classic view */
   scroll-margin-top: calc(var(--header-height) + 4rem);
 }
-.request-log .log-toolbar {
+/* the view of the new layout scrolls below its header and tabs */
+.dashboard-view .event-log {
+  scroll-margin-top: 0;
+}
+.event-log .log-toolbar {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
   margin: 7px 7px 0 0;
 }
 /* the popovers of the filters need the width that is left */
-.request-log .log-filters {
+.event-log .log-filters {
   flex: 1 1 12rem;
+}
+/* two logs that share a view have visible headings, with what explains the log below */
+.dashboard .log-heading {
+  margin: 0.75rem 0 0.4rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.dashboard .log-description {
+  margin-bottom: 0.4rem;
+  color: var(--color-text-light);
+  font-size: 0.8rem;
 }
 .only-failed {
   display: inline-flex;
@@ -1041,7 +1058,8 @@ a.search-result:focus-visible {
   color: var(--layout-text);
 }
 .only-failed:focus-visible,
-.request-link:focus-visible {
+.request-link:focus-visible,
+.log-entry:focus-visible {
   outline: 2px solid var(--layout-accent);
   outline-offset: 1px;
   border-radius: 4px;
@@ -1050,34 +1068,96 @@ a.search-result:focus-visible {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.dashboard table.dataTable.request-table {
+.dashboard table.dataTable.log-table {
   width: 100%;
   margin-bottom: 0.5rem;
   font-variant-numeric: tabular-nums;
 }
-.dashboard table.dataTable.request-table :is(th, td) {
+.dashboard table.dataTable.log-table :is(th, td) {
   white-space: nowrap;
   vertical-align: top;
 }
-.dashboard table.dataTable.request-table :is(th, td):last-child {
+.dashboard table.dataTable.log-table :is(th, td):last-child {
   padding-right: 12px;
 }
-.dashboard table.dataTable.request-table td:is(.request-time, .request-duration) {
+.dashboard table.dataTable.log-table td:is(.log-time, .log-duration) {
   color: var(--color-text-light);
 }
-.dashboard table.dataTable.request-table .request-duration {
+.dashboard table.dataTable.log-table .log-duration {
   text-align: right;
 }
-/* takes the rest: max-width keeps a long URL from widening the table */
-.request-table .request-target {
+/* takes the rest: max-width keeps a long URL or value from widening the table */
+.request-table .request-target,
+.log-table .log-main {
   width: 100%;
   max-width: 0;
 }
-.request-table .request-api {
+.request-table .request-api,
+.log-table .log-service {
   min-width: 8rem;
   max-width: 12rem;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The first line of an entry of EventTable: a link, or a button where there is no full view. Its parts
+   come from the log: a name, something smaller beside it, a badge. */
+.log-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+.log-entry .badge {
+  flex: none;
+}
+.log-name,
+.log-sub,
+.log-detail,
+.log-reason {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* stands in for a name the entry doesn't have, e.g. "no subject" */
+.log-none {
+  color: var(--color-text-light);
+}
+/* gives way to the name first */
+.log-sub {
+  flex: 0 100 auto;
+  min-width: 2.5rem;
+  max-width: 11rem;
+  color: var(--color-text-light);
+  font-size: 0.8rem;
+}
+.log-detail,
+.log-reason {
+  margin-top: 0.1rem;
+  font-size: 0.8rem;
+}
+.log-detail {
+  color: var(--color-text-light);
+}
+.log-reason b {
+  font-weight: 600;
+}
+.log-table .log-status.error,
+.log-table .log-status.warning {
+  font-weight: 600;
+}
+.dashboard table.dataTable.log-table tr.deleted :is(td, .log-sub, .log-detail) {
+  color: #5E5E5E;
 }
 .request-link {
   display: flex;
@@ -1104,21 +1184,30 @@ a.search-result:focus-visible {
 .request-query {
   color: var(--color-text-light);
 }
-.request-flag {
-  flex-shrink: 1000;
-  min-width: calc(5ch + 0.8rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.request-flag,
+.log-label {
   padding: 0 0.4rem;
   border: 1px solid var(--color-text-light);
   border-radius: 6px;
   color: var(--color-text-light);
   font-size: 0.7rem;
 }
+.request-flag {
+  flex-shrink: 1000;
+  min-width: calc(5ch + 0.8rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a word in front of the name, e.g. the direction: equally wide, so that the names line up */
+.log-label {
+  flex: none;
+  width: 3.6rem;
+  text-align: center;
+}
 .request-table .problem-failure {
   white-space: normal;
 }
-.request-time-below {
+.log-time-below {
   display: none;
   margin-top: 0.15rem;
   color: var(--color-text-light);
@@ -1154,8 +1243,22 @@ a.search-result:focus-visible {
   overflow-wrap: anywhere;
 }
 /* beside the panel the table has little room */
-.request-log.has-panel .request-table :is(.request-api, .request-duration, .request-status-text) {
+.event-log.has-panel .request-table :is(.request-api, .request-status-text),
+.event-log.has-panel .log-table :is(.log-service, .log-duration) {
   display: none;
+}
+
+/* without the duration another column ends the row: it keeps the distance the last one has */
+.dashboard .event-log.has-panel table.dataTable.log-table :is(.log-main, .log-status) {
+  padding-right: 12px;
+}
+
+/* A status of several words wraps here too, see the wbr rule below. The header keeps room for
+   "NOT_AVAILABLE", so that it needs two lines at most, as many as an entry has. */
+.event-log.has-panel .log-table:has(.log-status wbr) th.log-status::after {
+  content: "";
+  display: block;
+  width: 7.5rem;
 }
 
 /* The head of the panel of a request: status line and, without a failure, how the response came about */
@@ -1190,19 +1293,23 @@ a.search-result:focus-visible {
 }
 
 /* too little room beside each other: the panel covers the log, "Requests" leads back */
-@container request-log (max-width: 859.98px) {
-  .request-log .log-layout {
+@container event-log (max-width: 859.98px) {
+  .event-log .log-layout {
     flex-direction: column;
     align-items: stretch;
   }
-  .request-log .log-layout > .card {
+  .event-log .log-layout > .card {
     flex: none;
   }
-  .request-log.has-panel .log-toolbar,
-  .request-log.has-panel .log-layout > .card {
+  .event-log.has-panel .log-toolbar,
+  .event-log.has-panel .log-layout > .card {
     display: none;
   }
-  .request-log .log-detail-panel {
+  /* room to scroll the panel to the top, also for a short one of a log below other content */
+  .event-log .log-layout.has-panel {
+    min-height: calc(100vh - var(--header-height));
+  }
+  .event-log .log-detail-panel {
     flex: none;
     align-self: stretch;
     width: auto;
@@ -1210,33 +1317,58 @@ a.search-result:focus-visible {
     max-height: none;
     margin: 7px 7px 7px 0;
   }
-  .request-log .log-detail-actions .log-detail-back {
+  .event-log .log-detail-actions .log-detail-back {
     display: inline-block;
   }
-  .request-log .log-detail-actions .btn-close {
+  .event-log .log-detail-actions .btn-close {
     display: none;
   }
 }
 /* little room for the path: the text of the status is left to its tooltip, and the log of all APIs
    keeps the API instead of the duration */
-@container request-log (max-width: 759.98px) {
+@container event-log (max-width: 759.98px) {
   .request-table .request-status-text,
-  .request-table:has(.request-api) .request-duration {
+  .request-table:has(.request-api) .log-duration,
+  .log-table .log-service {
     display: none;
   }
 }
-@container request-log (max-width: 559.98px) {
-  .request-table :is(.request-api, .request-duration) {
+/* Chrome breaks at a <wbr> also in a cell that doesn't wrap, so a status gets these places only where
+   there is little room: beside the panel and in a narrow log, see below */
+@container event-log (min-width: 560px) {
+  .event-log:not(.has-panel) .log-table .log-status wbr {
     display: none;
+  }
+}
+@container event-log (max-width: 559.98px) {
+  .request-table .request-api,
+  .log-table .log-duration {
+    display: none;
+  }
+  /* a long status wraps between its words instead of taking the room of the entry */
+  .dashboard table.dataTable.log-table .log-status {
+    padding-right: 12px;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  /* a width of the cell would give way to the entry, which claims all of it: the header keeps the
+     column wide enough for two words such as "EntryAlready" */
+  .log-table th.log-status::after {
+    content: "";
+    display: block;
+    width: 5.7rem;
   }
 }
 /* a phone: the time moves below the path */
-@container request-log (max-width: 419.98px) {
-  .request-table .request-time {
+@container event-log (max-width: 419.98px) {
+  .log-table :is(.log-time, .log-sub:not(.log-version)) {
     display: none;
   }
-  .request-table .request-time-below {
+  .log-table .log-time-below {
     display: block;
+  }
+  .log-label {
+    width: auto;
   }
   /* little room: tighter gaps leave more of the path */
   .request-link {
@@ -1246,26 +1378,26 @@ a.search-result:focus-visible {
     min-width: calc(5ch + 0.5rem);
     padding-inline: 0.25rem;
   }
-  .dashboard table.dataTable.request-table :is(th, td) {
+  .dashboard table.dataTable.log-table :is(th, td) {
     padding-inline: 6px;
   }
   /* the header of a body wraps between its facts, the buttons stay side by side */
-  .request-log .log-detail-panel .source-view .header .controls {
+  .event-log .log-detail-panel .source-view .header .controls {
     flex: none;
     align-self: center;
   }
-  .request-log .log-detail-panel .source-view .header .info {
+  .event-log .log-detail-panel .source-view .header .info {
     display: flex;
     flex-wrap: wrap;
     min-width: 0;
     margin-right: 0.5rem;
   }
   /* keeps the spaces of the separator between the facts */
-  .request-log .log-detail-panel .source-view .header .info span {
+  .event-log .log-detail-panel .source-view .header .info span {
     white-space: pre;
   }
   /* the four tabs of the panel stay in one line */
-  .request-log .log-detail-panel .card-tabs button {
+  .event-log .log-detail-panel .card-tabs button {
     padding-inline: 0.35rem;
   }
 }
@@ -1593,13 +1725,17 @@ a.search-result:focus-visible {
 .problem-status.error,
 .problem-why.error,
 .request-reason.error,
+.log-reason.error,
+.log-table .log-status.error,
 .only-failed .has-failed,
 .overview-tile .error {
   color: var(--layout-status-error);
 }
 .problem-status.warning,
 .problem-why.warning,
-.request-reason.warning {
+.request-reason.warning,
+.log-reason.warning,
+.log-table .log-status.warning {
   color: var(--layout-status-other);
 }
 .overview-more {

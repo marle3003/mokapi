@@ -6,6 +6,7 @@ import { useMqttRequests } from '../../components/mqtt'
 import { useRequestView } from '../../components/request-view'
 import { pauseClock } from '../../helpers/clock'
 import { formatDateTime } from '../../helpers/format'
+import { boxOf, expectNoHorizontalScrolling, setLogWidth } from '../../helpers/log-layout'
 
 // The request events of client 'mqtt-client-2' in the MQTT mock (e2e/mocks/mqtt.ts), in the order of
 // the log. They share one time.
@@ -72,6 +73,26 @@ test.describe('MQTT request log', () => {
             await expect(view.field(view.head, 'Type')).toHaveText('Subscribe')
         })
 
+    })
+
+    test.describe('a refused connection', () => {
+        const rejectedConnect = '5d2c8f0e-7a41-4c36-b1d4-2e9a6f3c0b11'
+
+        test('has two lines, the reason in the second one, also on a phone', async ({ page }) => {
+            const { log } = useRequestLog(page)
+            await page.goto(client.replace('mqtt-client-2', 'mqtt-client-1'))
+            await expect(log.rows).toHaveCount(2)
+            await setLogWidth(page, 400)
+
+            const row = log.row(rejectedConnect)
+            await expect(log.reason(row)).toContainText('Rejected:')
+            const entry = await boxOf(log.entry(row))
+            const reason = await boxOf(log.reason(row))
+            expect(reason.y).toBeGreaterThanOrEqual(entry.y + entry.height)
+            expect(entry.height).toBeLessThan(30)
+            expect(reason.height).toBeLessThan(30)
+            await expectNoHorizontalScrolling(page)
+        })
     })
 
     test.describe('Pause', () => {

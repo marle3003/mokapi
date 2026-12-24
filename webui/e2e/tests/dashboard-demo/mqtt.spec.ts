@@ -83,9 +83,10 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
             
             rows = messages.locator('tbody tr');
             await expect(rows).toHaveCount(1);
-            await expect(await getCellByColumnName(messages, 'Topic', rows.nth(0))).toHaveText('sensors/12345/data');
-            await expect(await getCellByColumnName(messages, 'Value', rows.nth(0))).toContainText('{"temp":24,"timestamp":"');
-            await expect(await getCellByColumnName(messages, 'Time', rows.nth(0))).not.toBeEmpty();
+            const log = new MqttMessageLogModel(page)
+            await expect(log.entry(rows.nth(0))).toHaveText('sensors/12345/data')
+            await expect(log.detail(rows.nth(0))).toContainText('{"temp":24,"timestamp":"')
+            await expect(log.time(rows.nth(0))).not.toBeEmpty()
 
             await test.step('Visit message', async () => {
 

@@ -3,6 +3,7 @@ import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { HttpRequestLogModel } from '../../models/http'
 import { pauseClock } from '../../helpers/clock'
+import { boxOf, dashboardView, expectNoHorizontalScrolling, patchList } from '../../helpers/log-layout'
 
 test.use({ layout: 'new' })
 
@@ -1172,16 +1173,6 @@ test.describe('HTTP request log: Classic layout', () => {
     })
 })
 
-// The list answers with the requests of the mock after `patch` has changed them. The request that
-// counts the failed ones gets a single item.
-async function patchList(page: Page, patch: (items: ServiceEvent[]) => void) {
-    await page.route('**/api/events?*', async route => {
-        const result = await (await route.fetch()).json()
-        patch(result.items)
-        await route.fulfill({ json: result })
-    })
-}
-
 // whether the element has room for its first characters and an ellipsis
 async function showsCharacters(locator: Locator, count: number) {
     return locator.evaluate((el, count) => {
@@ -1194,16 +1185,7 @@ async function showsCharacters(locator: Locator, count: number) {
     }, count)
 }
 
-const boxOf = async (locator: Locator) => (await locator.boundingBox())!
 const isFocused = (locator: Locator) => expect(locator).toBeFocused()
-
-// the element that scrolls the dashboard in the new layout
-const view = (page: Page) => page.locator('.dashboard-view')
-
-async function expectNoHorizontalScrolling(page: Page) {
-    const widths = await view(page).evaluate(el => [el.scrollWidth, el.clientWidth])
-    expect(widths[0]).toBeLessThanOrEqual(widths[1])
-}
 
 // The newest requests fail with these, one for each row from the top.
 async function patchFailures(page: Page, ...failures: { statusCode: number, failure: EventFailure }[]) {
@@ -1308,7 +1290,7 @@ test.describe('HTTP request log: layout', () => {
         await expect(sidebar).toBeVisible()
         const row = log.row(id(2))
         await row.scrollIntoViewIfNeeded()
-        const scrolled = await view(page).evaluate(el => el.scrollTop)
+        const scrolled = await dashboardView(page).evaluate(el => el.scrollTop)
         expect(scrolled).toBeGreaterThan(0)
 
         await log.cell(row, 'Time').click()
@@ -1319,13 +1301,13 @@ test.describe('HTTP request log: layout', () => {
         await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible()
         await expect(log.panel.closeButton).toBeHidden()
         expect((await boxOf(log.panel.element)).width).toBeGreaterThan(600)
-        expect(await view(page).evaluate(el => el.scrollTop)).toBe(0)
+        expect(await dashboardView(page).evaluate(el => el.scrollTop)).toBe(0)
 
         await log.panel.element.getByRole('button', { name: 'Requests' }).click()
 
         await expect(log.panel.element).toHaveCount(0)
         await expect(log.table).toBeVisible()
-        await expect.poll(() => view(page).evaluate(el => el.scrollTop)).toBe(scrolled)
+        await expect.poll(() => dashboardView(page).evaluate(el => el.scrollTop)).toBe(scrolled)
         await isFocused(row.getByRole('link'))
     })
 
@@ -1336,7 +1318,7 @@ test.describe('HTTP request log: layout', () => {
         await expect(log.rows).toHaveCount(12)
         const row = log.row(id(3))
         await row.scrollIntoViewIfNeeded()
-        const scrolled = await view(page).evaluate(el => el.scrollTop)
+        const scrolled = await dashboardView(page).evaluate(el => el.scrollTop)
         await log.cell(row, 'Time').click()
         await expect(log.table).toBeHidden()
 
@@ -1344,7 +1326,7 @@ test.describe('HTTP request log: layout', () => {
         await expect(page).toHaveURL(new RegExp(`request=${id(2)}`))
         await page.keyboard.press('Escape')
 
-        await expect.poll(() => view(page).evaluate(el => el.scrollTop)).toBe(scrolled)
+        await expect.poll(() => dashboardView(page).evaluate(el => el.scrollTop)).toBe(scrolled)
         await isFocused(log.row(id(2)).getByRole('link'))
     })
 
@@ -1452,7 +1434,7 @@ test.describe('HTTP request log: layout', () => {
         await expect(log.rows.first()).toBeVisible()
         const row = log.rows.nth(3)
         await row.scrollIntoViewIfNeeded()
-        const scrolled = await view(page).evaluate(el => el.scrollTop)
+        const scrolled = await dashboardView(page).evaluate(el => el.scrollTop)
 
         await log.cell(row, 'Time').click()
 
@@ -1461,7 +1443,7 @@ test.describe('HTTP request log: layout', () => {
 
         await log.panel.element.getByRole('button', { name: 'Requests' }).click()
 
-        await expect.poll(() => view(page).evaluate(el => el.scrollTop)).toBe(scrolled)
+        await expect.poll(() => dashboardView(page).evaluate(el => el.scrollTop)).toBe(scrolled)
         await isFocused(row.getByRole('link'))
     })
 
@@ -1473,7 +1455,7 @@ test.describe('HTTP request log: layout', () => {
 
         await expect(log.table.getByRole('columnheader', { name: 'Time' })).toBeHidden()
         const link = log.row(id(12)).getByRole('link')
-        const time = log.row(id(12)).locator('.request-time-below')
+        const time = log.row(id(12)).locator('.log-time-below')
         await expect(time).toBeVisible()
         expect((await boxOf(time)).y).toBeGreaterThanOrEqual((await boxOf(link)).y + (await boxOf(link)).height - 1)
         await expectNoHorizontalScrolling(page)
@@ -1506,7 +1488,7 @@ test.describe('HTTP request log: layout', () => {
         await log.panel.tab('Headers').click()
         // only now: Vue ignores a click on an element rendered while the clock is frozen
         await pauseClock(page)
-        await view(page).evaluate(el => { el.scrollTop = 150 })
+        await dashboardView(page).evaluate(el => { el.scrollTop = 150 })
         const before = (await boxOf(log.row(id(5)))).y
 
         events.arrive()

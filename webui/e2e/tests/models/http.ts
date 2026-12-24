@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { Metric } from './metric'
 import { ServiceInfoModel } from './service-info'
-import { LogModel } from './log'
+import { EventLogModel, LogModel } from './log'
 
 export class HttpModel {
     readonly metricHttpRequests: Metric
@@ -129,21 +129,17 @@ export class ExampleModel {
 // The cells of a row by their class: API is only in the log of all APIs, and columns that are hidden
 // for lack of room would shift positions.
 const requestColumns = {
-    Time: 'request-time',
+    Time: 'log-time',
     Request: 'request-target',
     API: 'request-api',
     Status: 'request-status',
-    Duration: 'request-duration',
+    Duration: 'log-duration',
 }
 
 // The request log of the HTTP dashboard: toolbar above region "Recent Requests", panel "Request details".
-export class HttpRequestLogModel extends LogModel<'API Name' | 'Method' | 'URL' | 'Request Header' | 'Status Code' | 'Response Header' | 'Client IP'> {
-    readonly onlyFailed: Locator
-
+export class HttpRequestLogModel extends EventLogModel<'API Name' | 'Method' | 'URL' | 'Request Header' | 'Status Code' | 'Response Header' | 'Client IP'> {
     constructor(page: Page) {
-        const toolbar = (p: Page) => p.locator('.request-log .log-toolbar')
-        super(page, { log: 'Recent Requests', panel: 'Request details', toolbar })
-        this.onlyFailed = toolbar(page).getByRole('button', { name: /^Only failed/ })
+        super(page, { log: 'Recent Requests', panel: 'Request details' })
     }
 
     // The row of a request, found by the link to its full view.

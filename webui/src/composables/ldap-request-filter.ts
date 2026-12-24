@@ -1,7 +1,7 @@
-import { createMessageLogFilter, type MessageLogFilterContext } from '@/composables/message-log-filter'
+import { createMessageLogFilter, type MessageLogFilterContext, type MessageLogFilterValues } from '@/composables/message-log-filter'
 
 export type LdapRequestFilterField = 'service' | 'operation'
-export type LdapRequestFilter = Record<LdapRequestFilterField, string>
+export type LdapRequestFilter = MessageLogFilterValues<LdapRequestFilterField>
 export type LdapRequestFilterContext = MessageLogFilterContext
 
 // The operations of the `operation` trait are lowercase, the dashboard names them as the LDAP protocol does.

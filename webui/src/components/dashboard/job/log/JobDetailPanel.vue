@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import LogTabs from '../../log/LogTabs.vue'
+import FailureBox from '../../log/FailureBox.vue'
 import JobSummary from '../blocks/JobSummary.vue'
 import JobLogs from '../blocks/JobLogs.vue'
 import JobDetails from '../blocks/JobDetails.vue'
@@ -27,6 +28,8 @@ const activeTab = ref<JobTab>('Logs')
         :not-found="!event && !isLoading ? 'Job' : undefined"
         @close="$emit('close')">
         <template v-if="event && data">
+            <failure-box v-if="event.failure" :failure="event.failure" />
+
             <div class="card">
                 <div class="card-body">
                     <job-summary :event="event" :data="data" />

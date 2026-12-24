@@ -203,8 +203,8 @@ await client.PublishAsync(message);
 ```
 
 Mokapi rejects this message because `value` is required by the schema. The message doesn't reach
-subscribers. Open the message log of the dashboard: it lists the message with a **Rejected** badge and a
-validation error that identifies the missing field.
+subscribers. Open the message log of the dashboard: the row of the message shows
+`Rejected:` and a validation error that identifies the missing field.
 
 ## Next Steps
 

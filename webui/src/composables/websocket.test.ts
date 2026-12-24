@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findChannel, formatAddress, hasClient, formatType, messageDestination, messageSource, useWebsocket } from './websocket'
+import { findChannel, formatAddress, hasClient, formatType, messageDestination, messageSource, useWebsocket, directionTitle, closeText } from './websocket'
 
 const client = { id: 'c1', address: '[::1]:53211', server: '127.0.0.1:8080', query: {}, headers: {} }
 
@@ -85,4 +85,24 @@ describe('hasClient', () => {
     it('knows no client when the service lists none', () => {
         expect(hasClient({} as WebsocketService, 'c1')).toBe(false)
     })
+})
+
+describe('directionTitle', () => {
+  it('tells who sent the message, seen from the client', () => {
+    expect(directionTitle('send')).toBe('sent by the client')
+    expect(directionTitle('receive')).toBe('sent to the client')
+  })
+})
+
+describe('closeText', () => {
+  const event = (reason: string, closedBy: string) => ({ reason, closedBy }) as WebsocketCloseLog
+
+  it('names the reason and who closed the connection', () => {
+    expect(closeText(event('invalid message', 'server'))).toBe('invalid message, closed by server')
+  })
+
+  it('leaves out what the event does not have', () => {
+    expect(closeText(event('', 'client'))).toBe('closed by client')
+    expect(closeText(event('connection closed', ''))).toBe('connection closed')
+  })
 })

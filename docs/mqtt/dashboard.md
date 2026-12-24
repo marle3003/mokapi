@@ -61,15 +61,29 @@ published and its [requests](#client-request-log). If the client is gone, the vi
 
 ## Message log
 
-The message log ("Recent Messages") lists the messages of your topics, newest first, with topic,
-value and time. The log shows the messages that Mokapi still keeps in memory.
+The message log lists the messages of your topics, newest first. It shows the messages that Mokapi
+still keeps in memory.
+
+| Column  | Content                                                                              |
+|---------|--------------------------------------------------------------------------------------|
+| Time    | Time of day, with month and day if it wasn't today. Hover over it to see the full date. |
+| Message | The topic on the first line, the value below, each cut off if it's too long           |
+| Cluster | The name of the cluster, only in the log of all clusters                             |
+
+A failed message shows why in place of its value, in red. The line starts with `Rejected:` for a
+[rejected message](#rejected-messages) and with `Script error:` if an event handler threw an error.
+Hover over the line to read a reason that is cut off. The
+[overview](/docs/get-started/dashboard.md#what-counts-as-a-problem) counts problems the same way.
+
+Until the first message arrives, the log shows **No messages yet**. If the log can't be loaded, it
+shows the reason and a **Try again** button.
 
 You find the log in these places:
 
 - the **Messages** sub tab of an MQTT cluster
 - the **Messages** sub tab of a topic, which shows only the messages of this topic
 - the view of a client, which shows only the messages this client published. The log is hidden if
-  the client has no messages and no filter is active.
+  the client has no messages, no filter is active and **Only failed** is off.
 - the MQTT page, which shows the log of all clusters
 - `/dashboard/mqtt/log/<cluster>`, the log of one cluster, for example
   `/dashboard/mqtt/log/Sensor Service`
@@ -89,7 +103,9 @@ message log.
 ### Message details
 
 Click a row to open the details of the message next to the table. The selected row is
-highlighted. The top of the panel shows the topic (a link to the topic) and the time. Messages
+highlighted. While the panel is open beside the log, the **Cluster** column is hidden. A failed
+message has a box with status and full reason at the top of the panel. The panel then shows the topic
+(a link to the topic) and the time. Messages
 that were published with the retain flag also show a **Retained** badge. Below it, the panel has
 two sub tabs:
 
@@ -112,7 +128,8 @@ Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+clic
 on a row does the same without selecting the row. In the Classic view, only the link in a row
 opens a browser tab this way.
 
-Use the arrow keys up and down to select the previous or next message of the current page. Press
+Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
+the current page. The buttons are disabled at the first and last message of the page. Press
 `Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
 a dialog is open.
 
@@ -121,7 +138,10 @@ again, and you can copy the address to share the message with a colleague. Mokap
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
 "MQTT Message not found".
 
-In windows narrower than 768 px, the panel is shown below the table.
+If there isn't room for the log and the panel side by side, the panel covers the log. Click
+**Messages** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+narrow window, the log also hides the **Cluster** column, and on a phone the time moves below the
+message.
 
 <img src="/docs/mqtt/dashboard-message-log-panel.png" width="700" alt="The MQTT message log with the detail panel open on the Value sub tab" />
 
@@ -129,15 +149,20 @@ In windows narrower than 768 px, the panel is shown below the table.
 
 Mokapi rejects a message from a client that breaks the schema or the `mqtt` bindings, see
 [Checks on client messages](/docs/mqtt/bindings.md#checks-on-client-messages), or that is published to
-a topic without a channel. The message log still lists it, with a **Rejected** badge next to the
-topic. Open it to see the reason: the detail panel shows the error, for example
-`qos 2 exceeds binding qos 1 of operation publishReading`, and the message and operation still show if
-Mokapi could match a message of the channel.
+a topic without a channel. The message log still lists it. In place of the value, its row shows
+`Rejected:` and the reason, for example
+`Rejected: qos 2 exceeds binding qos 1 of operation publishReading`. Open the message to see the full
+reason and the value. The message and operation still show if Mokapi could match a message of the
+channel.
 
 A rejected message has no actions, unless a handler changed it and the result no longer matches the
 schema. A message to an unknown topic isn't counted in the message metrics.
 
 ### Filter messages
+
+Click **Only failed** above the table to see just the failed messages. The number on the button
+counts them and respects your other filters. If there are none, the log shows **Nothing failed** and
+a **Show all messages** button.
 
 Active filters are shown as chips above the table. Click a chip to change its value in a popover,
 click the x of a chip to remove the filter. **+ Add filter** lists the filters that aren't active
@@ -161,7 +186,8 @@ Two cases to keep in mind:
 - Messages that a script published, for example with [`publish()` from `mokapi/mqtt`](/docs/javascript-api/mokapi-mqtt/publish.md), have the
   client `mokapi-script`. Use it as the value of the Client filter to find them.
 
-Mokapi saves the filters in the browser, separately for the log of all clusters, for each
+If no message matches, click **Clear filter** to remove all filters, including **Only failed**.
+Mokapi saves the filters and **Only failed** in the browser, separately for the log of all clusters, for each
 cluster, for each topic (and instance of a template topic) and for each client. It restores them
 after a reload.
 
@@ -176,22 +202,26 @@ and the selected message stays selected.
 
 ## Client request log
 
-The view of an MQTT client also lists the requests of this client, newest first, in the
-"Connection & Subscription Requests" table with type, summary and time. The types are `Connect`,
-`Subscribe` and `Disconnect`. Each row opens in a detail panel, in the same way as a message.
+The view of an MQTT client has two logs, **Messages** and **Connection and subscription requests**.
+The second one lists the requests of this client, newest first. Each row shows the time, the type
+(`Connect`, `Subscribe` or `Disconnect`) and a summary. A rejected CONNECT and a connection that
+Mokapi closed show their reason on a second line, as in the message log. This log has no
+**Only failed** button. Each row opens in a detail panel, in the same way as a message.
 
 ### Request details
 
-Click a row to open the details of the request next to the table. The top of the panel shows the
-type, for example `Connect`, and the time. Below it, the panel has the sub tabs **Request**
+Click a row to open the details of the request next to the table. A failed request has a box with
+status and reason at the top of the panel. Below it, the panel shows the type, for example `Connect`,
+and the time. Then the panel has the sub tabs **Request**
 (the default) and **Response**. A `Disconnect` request has no response, so the panel shows only
 the Request sub tab. The sub tab stays the same when you select the next request.
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. In the Classic view, only the link in a row
-opens a browser tab this way. Arrow keys up and down and `Escape` work as in the
-[message details](#message-details).
+opens a browser tab this way. **Newer**, **Older**, the arrow keys and `Escape` work as in the
+[message details](#message-details). If the panel covers the log, the button back to it is called
+**Requests**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
@@ -204,11 +234,15 @@ get no CONNACK. A `Disconnect` with the reason code 149 (Packet too large) and t
 connection because of `maximumPacketSize`, see
 [Maximum packet size](/docs/mqtt/bindings.md#maximum-packet-size).
 
+A rejected CONNECT creates no session. Unless Mokapi already has a session with that client id, the
+client view shows "MQTT client `<id>` not found". The
+[overview](/docs/get-started/dashboard.md#overview) still lists the rejected connect with its reason.
+
 A client view has one selection. Selecting a request closes the message panel and selecting a
 message closes the request panel. **Pause** and **Resume** work as described in
 [Pause the log](#pause-the-log) and also apply to the request log.
 
-<img src="/docs/mqtt/dashboard-client-requests.png" width="700" alt="The view of an MQTT client with the Connection & Subscription Requests table and the detail panel on the Request sub tab" />
+<img src="/docs/mqtt/dashboard-client-requests.png" width="700" alt="The view of an MQTT client with the Connection and subscription requests table and the detail panel on the Request sub tab" />
 
 See [Using Mokapi Dashboard](/docs/get-started/dashboard.md) for tabs, Pinned and the other
 parts of the layout.

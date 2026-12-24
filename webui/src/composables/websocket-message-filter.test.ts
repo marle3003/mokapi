@@ -22,7 +22,7 @@ const client = { serviceName: 'WebSocket Chat API', clientId: 'c-1' }
 
 describe('websocket message filter', () => {
   it('has the fields service, channel (Path) and client', () => {
-    expect(defaultFilter()).toEqual({ service: '', channel: '', clientId: '' })
+    expect(defaultFilter()).toEqual({ service: '', channel: '', clientId: '', failed: false })
   })
 
   it('has a storage key per context with the prefix websocket-messages-filter', () => {

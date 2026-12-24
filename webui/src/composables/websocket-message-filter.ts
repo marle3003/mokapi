@@ -1,7 +1,7 @@
-import { createMessageLogFilter, type MessageLogFilterContext } from '@/composables/message-log-filter'
+import { createMessageLogFilter, type MessageLogFilterContext, type MessageLogFilterValues } from '@/composables/message-log-filter'
 
 export type WebsocketMessageFilterField = 'service' | 'channel' | 'clientId'
-export type WebsocketMessageFilter = Record<WebsocketMessageFilterField, string>
+export type WebsocketMessageFilter = MessageLogFilterValues<WebsocketMessageFilterField>
 export type WebsocketMessageFilterContext = MessageLogFilterContext
 
 export const {

@@ -61,7 +61,7 @@ describe('WebsocketMessageDetailPanel', () => {
     resetDashboard()
   })
 
-  it('shows the path as a link to the channel, the time and no Invalid badge in the head', async () => {
+  it('shows the path as a link to the channel and the time in the head', async () => {
     const { panel, router, service } = await mountPanel(m(5))
 
     const head = panel.element
@@ -69,7 +69,6 @@ describe('WebsocketMessageDetailPanel', () => {
     expect(text(path)).toBe('/chat')
     expect(path.getAttribute('href')).toBe(router.resolve({ name: 'websocketChannel', params: { service, channel: '/chat' } }).href)
     expect(text(labelled(head, 'Time'))).toBe(formatDateTime('2026-02-13T09:51:00.000000+01:00'))
-    expect(labelled(head, 'Invalid')).toBeUndefined()
   })
 
   it('links the path of a message of a template instance to the template', async () => {
@@ -90,10 +89,30 @@ describe('WebsocketMessageDetailPanel', () => {
     expect(received.getAttribute('title')).toBe('sent to the client')
   })
 
-  it('has the Invalid badge for an invalid message', async () => {
+  it('starts with status and reason of an invalid message, without the Invalid badge', async () => {
     const { panel } = await mountPanel(invalid)
 
-    expect(text(labelled(panel.element, 'Invalid'))).toBe('Invalid')
+    const why = panel.element.querySelector('.problem-why')!
+    expect(text(why.querySelector('strong'))).toBe('Invalid message')
+    expect(text(why.querySelector('p'))).toContain('required properties are missing: foo')
+    expect(why.nextElementSibling!.querySelector('#message-channel')).not.toBeNull()
+    expect(labelled(panel.element, 'Invalid')).toBeUndefined()
+  })
+
+  it('shows the box of a script error above a valid message', async () => {
+    const valid = api.events.find(e => e.id === first)!
+    api.stubDashboardFetch([{ ...valid, failure: { status: 'Script error', reason: 'audit is not defined' } }])
+
+    const { panel } = await mountPanel(first)
+
+    expect(text(panel.element.querySelector('.problem-why'))).toContain('audit is not defined')
+    expect(text(labelled(panel.element, 'Path'))).toBe('/chat')
+  })
+
+  it('shows no box for a valid message', async () => {
+    const { panel } = await mountPanel(first)
+
+    expect(panel.find('.problem-why').exists()).toBe(false)
   })
 
   it('has the sub tabs Value and Details for a valid message, Value is selected', async () => {

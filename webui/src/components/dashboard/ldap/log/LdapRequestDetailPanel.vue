@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import LogTabs from '../../log/LogTabs.vue'
+import FailureBox from '../../log/FailureBox.vue'
 import Actions from '../../Actions.vue'
 import RequestSummary from '../RequestSummary.vue'
 import ResponseMessage from '../requests/ResponseMessage.vue'
@@ -34,6 +35,8 @@ const activeTab = computed({
         :not-found="!event && !isLoading ? 'LDAP request' : undefined"
         @close="$emit('close')">
         <template v-if="event && data">
+            <failure-box v-if="event.failure" :failure="event.failure" />
+
             <div class="card">
                 <div class="card-body">
                     <request-summary :event="event" :data="data" in-panel />

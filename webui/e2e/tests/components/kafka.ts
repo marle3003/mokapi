@@ -90,13 +90,10 @@ export function useKafkaPartitions(table: Locator) {
 export function useKafkaMessages(page: Page) {
     return {
         // The cells of the rows and the full view are tested in Vitest (KafkaMessages.test.ts, Message.test.ts).
-        async expectColumns(table: Locator, withTopic: boolean = true) {
+        // The log of one cluster, without the Cluster column of the log of all clusters.
+        async expectColumns(table: Locator) {
             await test.step('Check messages log columns', async () => {
-                const columns = ['Topic', 'Key', 'Value', 'Time']
-                if (!withTopic) {
-                    columns.splice(0, 1)
-                }
-                await expect(table.getByRole('columnheader')).toHaveText(columns)
+                await expect(table.getByRole('columnheader')).toHaveText(['Time', 'Message'])
             })
         },
 

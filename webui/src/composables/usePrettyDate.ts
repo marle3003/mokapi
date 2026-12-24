@@ -9,6 +9,17 @@ export function formatClock(time: string | number, now: number): string {
     return date.format(date.isSame(now, 'day') ? 'HH:mm:ss' : 'MM-DD HH:mm:ss')
 }
 
+// `305 ms`, `1.2 s` or `2 min`, truncated like the other durations
+export function formatDuration(ms: number): string {
+    if (ms < 1000) {
+        return `${ms} ms`
+    }
+    if (ms < 60000) {
+        return `${(Math.floor(ms / 100) / 10).toFixed(1)} s`
+    }
+    return `${Math.floor(ms / 60000)} min`
+}
+
 export function usePrettyDates() {
     // `withoutSuffix` leaves out "ago": the length of time alone, such as an uptime
     function fromNow(value: number, withoutSuffix?: boolean): string {
