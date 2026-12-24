@@ -35,9 +35,10 @@ see the full timestamp.
 ## Metrics
 
 The WebSocket page starts with three tiles: **Messages**, **Errors** and **Last Message**.
-**Errors** counts the messages that ended with an error. **Last Message** shows the time of the
-latest message as relative time (for example "2 minutes ago") with the absolute time below it, or
-`-` if there was no activity yet.
+**Errors** counts the messages that don't match the specification, in both directions. An error
+thrown by an event handler isn't counted. **Last Message** shows the time of the latest message as
+relative time (for example "2 minutes ago") with the absolute time below it, or `-` if there was no
+activity yet.
 
 The values cover all WebSocket services, and a value that doesn't exist yet shows `0`. They update
 with [auto refresh](/docs/get-started/dashboard.md#auto-refresh).

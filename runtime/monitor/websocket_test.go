@@ -29,3 +29,22 @@ func TestWebsocketContext(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, h.Websocket, result)
 }
+
+func TestMonitor_FindAll_WebsocketMessagesError(t *testing.T) {
+	m := monitor.New()
+	m.Websocket.MessagesError.WithLabel("service_a", "channel_a").Add(1)
+
+	r := m.FindAll(metrics.ByFQName("websocket_messages_error_total"))
+
+	require.Len(t, r, 1)
+	require.Equal(t, float64(1), r[0].(*metrics.Counter).Value())
+}
+
+func TestMonitor_Reset_WebsocketMessagesError(t *testing.T) {
+	m := monitor.New()
+	m.Websocket.MessagesError.WithLabel("service_a", "channel_a").Add(1)
+
+	m.Reset()
+
+	require.Equal(t, float64(0), m.Websocket.MessagesError.Sum(metrics.NewQuery()))
+}

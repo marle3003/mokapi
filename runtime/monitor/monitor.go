@@ -89,6 +89,7 @@ func (m *Monitor) Reset() {
 	m.Mail.Reset()
 	m.Ldap.Reset()
 	m.Websocket.Reset()
+	m.Mqtt.Reset()
 }
 
 func (m *Monitor) update() {

@@ -38,11 +38,12 @@ func NewWebsocket() *Websocket {
 }
 
 func (k *Websocket) Metrics() []metrics.Metric {
-	return []metrics.Metric{k.Messages, k.LastMessage}
+	return []metrics.Metric{k.Messages, k.MessagesError, k.LastMessage}
 }
 
 func (k *Websocket) Reset() {
 	k.Messages.Reset()
+	k.MessagesError.Reset()
 	k.LastMessage.Reset()
 }
 
