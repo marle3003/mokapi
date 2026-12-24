@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import { rawValue } from '@/composables/message-value'
 import { latestTimestamp, protocolMetrics, sumServiceMetric } from '@/composables/protocol-metrics'
-import { describeEvent, type TimelineProtocol } from '@/composables/timeline'
+import { describeEvent, kafkaKey, panelKind, type TimelineProtocol } from '@/composables/timeline'
 
 // the rows of the problems table before "Show all"
 export const visibleProblems = 5
@@ -36,7 +36,8 @@ export function groupProblems(events: ServiceEvent[]): Problem[] {
         }
         const row = describeEvent(event)
         const service = row.protocol === 'job' ? event.traits.name : row.service
-        const key = JSON.stringify([row.protocol, service, row.title, failure.status, failure.reason])
+        const title = row.target ?? row.title
+        const key = JSON.stringify([row.protocol, service, row.method, title, failure.status, failure.reason])
         const problem = problems.get(key)
         if (problem) {
             problem.events.push(event)
@@ -47,7 +48,7 @@ export function groupProblems(events: ServiceEvent[]): Problem[] {
             protocol: row.protocol,
             label: row.label,
             method: row.method,
-            title: row.target ?? row.title,
+            title,
             service,
             status: failure.status,
             reason: failure.reason,
@@ -174,6 +175,11 @@ export function formatAgo(time: string | number, now: number): string {
 export function formatClock(time: string | number, now: number): string {
     const date = dayjs(time)
     return date.format(date.isSame(now, 'day') ? 'HH:mm:ss' : 'MM-DD HH:mm:ss')
+}
+
+// The key of a Kafka message. Its row has none, messages with different keys share it.
+export function keyOf(event: ServiceEvent): string | undefined {
+    return panelKind(event) === 'kafka-message' ? kafkaKey(event.data as KafkaMessageData) : undefined
 }
 
 // The payload of an event as it was received: the body of an HTTP request or the value of a message.

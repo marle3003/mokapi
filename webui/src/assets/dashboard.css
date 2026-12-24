@@ -1407,7 +1407,7 @@ a.search-result:focus-visible {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
   gap: 7px;
-  margin: 7px 0 50px;
+  margin-bottom: 0.9rem;
 }
 .overview-tile {
   display: flex;

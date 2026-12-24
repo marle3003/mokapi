@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import { describe, expect, it } from 'vitest'
 import {
-    bodyOf, formatAgo, formatClock, groupOf, groupProblems, olderErrorCount, overviewState,
+    bodyOf, formatAgo, formatClock, groupOf, groupProblems, keyOf, olderErrorCount, overviewState,
     problemHeading, protocolTiles,
 } from './overview'
 
@@ -19,6 +19,10 @@ const http = (id: string, seconds: number, failure: EventFailure = notFound, pat
 
 const job = (id: string, seconds: number) =>
     event(id, seconds, { namespace: 'job', name: 'report' }, { tags: { name: 'report' }, schedule: '10m', logs: [] }, { status: 'Error', reason: 'boom' })
+
+const kafka = (id: string, seconds: number, topic: string, key: string) =>
+    event(id, seconds, { namespace: 'kafka', type: 'message', name: 'Shop' },
+        { topic, key: { value: '', binary: btoa(key) }, error: 'invalid message' }, { status: 'Rejected', reason: 'invalid message' })
 
 describe('groupProblems', () => {
     it('shows equal problems as one row with all times, newest first', () => {
@@ -77,9 +81,15 @@ describe('groupProblems', () => {
     })
 
     it('has a title for the protocols without method badge', () => {
-        const kafka = event('k', 0, { namespace: 'kafka', type: 'message', name: 'Shop' }, { topic: 'orders', key: {}, error: 'x' }, { status: 'Rejected', reason: 'x' })
+        const message = event('k', 0, { namespace: 'kafka', type: 'message', name: 'Shop' }, { topic: 'orders', key: {}, error: 'x' }, { status: 'Rejected', reason: 'x' })
 
-        expect(groupProblems([kafka])[0]).toMatchObject({ label: 'Kafka', title: 'orders', method: undefined, service: 'Shop' })
+        expect(groupProblems([message])[0]).toMatchObject({ label: 'Kafka', title: 'orders', method: undefined, service: 'Shop' })
+    })
+
+    it('shows Kafka messages with different keys as one row of their topic', () => {
+        const problems = groupProblems([kafka('a', 0, 'orders', '1'), kafka('b', 1, 'orders', '2'), kafka('c', 2, 'payments', '1')])
+
+        expect(problems.map(p => [p.title, p.events.length])).toEqual([['payments', 1], ['orders', 2]])
     })
 
     it('finds the row of an event', () => {
@@ -152,6 +162,29 @@ describe('protocolTiles', () => {
 
     it('has a jobs tile for a failed run even if no run is counted', () => {
         expect(protocolTiles([], [], { runs: 0 }, groupProblems([job('j', 0)])).map(t => t.type)).toEqual(['jobs'])
+    })
+})
+
+describe('keyOf', () => {
+    // a stored message whose handler failed has its key in `value`
+    it('is the key of an accepted message whose handler failed', () => {
+        const stored = (id: string, key: string) => event(id, 0, { namespace: 'kafka', type: 'message', name: 'Shop' },
+            { topic: 'orders', key: { value: key } }, { status: 'Script error', reason: 'boom' })
+
+        expect(keyOf(stored('a', '4711'))).toBe('4711')
+        expect(groupProblems([stored('a', '4711'), stored('b', '4712')])).toHaveLength(1)
+    })
+
+    it('is the key of a Kafka message, also of a rejected one that has it only in binary', () => {
+        expect(keyOf(kafka('a', 0, 'orders', '4711'))).toBe('4711')
+    })
+
+    it.each([
+        ['a message without a key', event('a', 0, { namespace: 'kafka', type: 'message' }, { topic: 'orders', key: null })],
+        ['a Kafka request', event('a', 0, { namespace: 'kafka', type: 'request' }, { header: { requestName: 'Fetch' } })],
+        ['another protocol', http('a', 0)],
+    ])('is missing for %s', (_, other) => {
+        expect(keyOf(other)).toBeUndefined()
     })
 })
 

@@ -59,8 +59,20 @@ The chevron next to the heading collapses or expands the group.
 ### Overview
 
 The overview answers what failed and why. The heading counts the problems, for example "3 problems",
-and shows **Uptime** and **Memory** on the same line. Below it are the list of problems and one tile
-per protocol.
+and shows **Uptime** and **Memory** on the same line. Below it are one tile per protocol and the
+list of problems.
+
+#### Protocol tiles
+
+There is one tile per active protocol, and a **Job runs** tile once a job has run. It shows the number
+of requests, messages or mails, the failed events and the last activity. The failed number counts the
+events in the list, while the total counts since the start and leaves out some rejections, such as a
+request without a matching endpoint or a rejected Kafka message. A tile can therefore show `0` and
+`3 failed`.
+
+Click a tile to open the page of that protocol with its metrics, services and log. The **Job runs**
+tile opens the Jobs page. Ctrl+click, Cmd+click or middle click opens a page in a new tab, as
+described in [Tabs](#tabs).
 
 #### What counts as a problem
 
@@ -88,9 +100,8 @@ listed either.
 
 Each row shows the method or protocol, what was requested and, below it, the status and the reason.
 **Service** is the API or job, **Times** how often it happened and **Last** the time of the latest
-one. Events with the same service, endpoint or topic, status and reason share a row. For Kafka, the
-key has to match as well. A reason that contains a value, such as the URL of an unknown endpoint,
-gives each value its own row.
+one. Events with the same service, endpoint or topic, status and reason share a row. A reason that
+contains a value, such as the URL of an unknown endpoint, gives each value its own row.
 
 The row with the latest event comes first. The list shows 5 rows, **Show all 9 problems** shows the
 rest. It only contains events that Mokapi still keeps, 100 per API by default, see
@@ -98,24 +109,12 @@ rest. It only contains events that Mokapi still keeps, 100 per API by default, s
 groups at most the latest 1000 failed events.
 
 Click a row to open the details next to the list, or below it in a window up to 1200 px wide. The
-panel shows the status, the reason, the service, the time, the duration and the request body or
-message value, if there are any. If a problem happened more than once, click one of the times to see
-that event. **Full details** opens the full view, which a rejected mail doesn't have. Ctrl+click,
-Cmd+click or middle click on the title of a row opens the full view in a new tab. The arrow keys up
-and down select another row and `Escape` closes the panel. The selected event is part of the address
-(`?event=<id>`), so you can share it.
-
-#### Protocol tiles
-
-There is one tile per active protocol, and a **Job runs** tile once a job has run. It shows the number
-of requests, messages or mails, the failed events and the last activity. The failed number counts the
-events in the list, while the total counts since the start and leaves out some rejections, such as a
-request without a matching endpoint or a rejected Kafka message. A tile can therefore show `0` and
-`3 failed`.
-
-Click a tile to open the page of that protocol with its metrics, services and log. The **Job runs**
-tile opens the Jobs page. Ctrl+click, Cmd+click or middle click opens a page in a new tab, as
-described in [Tabs](#tabs).
+panel shows the status, the reason, the service, the key of a Kafka message, the time, the duration
+and the request body or message value, if there are any. If a problem happened more than once, click
+one of the times to see that event. **Full details** opens the full view, which a rejected mail
+doesn't have. Ctrl+click, Cmd+click or middle click on the title of a row opens the full view in a
+new tab. The arrow keys up and down select another row and `Escape` closes the panel. The selected
+event is part of the address (`?event=<id>`), so you can share it.
 
 Without problems, the heading is "No problems", or "Waiting for traffic" before the first request,
 message or job run. If Mokapi has counted HTTP or WebSocket errors whose events it no longer keeps,

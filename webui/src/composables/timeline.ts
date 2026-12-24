@@ -32,8 +32,9 @@ export interface TimelineRow {
     // short protocol name of the row, `HTTP→` for a request that a script sends
     label: string
     title: string
-    // of an HTTP request: its method and what it asked for, which `title` shows as one text
+    // of an HTTP request: its method, which `title` shows in front of `target`
     method?: string
+    // the URL or path of an HTTP request, the topic of a Kafka message: `title` without method and key
     target?: string
     status?: TimelineStatus
     // the script the event came from: the id of its config, see `scriptLabel`
@@ -238,8 +239,18 @@ function kafkaRow(event: ServiceEvent): RowParts {
         return { title: (event.data as KafkaRequestLog).header.requestName }
     }
     const data = event.data as KafkaMessageData
-    const key = data.error ? rawValue(data.key ?? {}) : data.key?.value
-    return { title: key ? `${data.topic} key ${key}` : data.topic, script: data.script, status: rejectedStatus(data.error) }
+    const key = kafkaKey(data)
+    return {
+        title: key ? `${data.topic} key ${key}` : data.topic,
+        target: data.topic,
+        script: data.script,
+        status: rejectedStatus(data.error),
+    }
+}
+
+// A rejected message has its key only in `binary`.
+export function kafkaKey(data: KafkaMessageData): string | undefined {
+    return (data.error ? rawValue(data.key ?? {}) : data.key?.value) || undefined
 }
 
 // A rejected message was not delivered; an accepted one has no status.

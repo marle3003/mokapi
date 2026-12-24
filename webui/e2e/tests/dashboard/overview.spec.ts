@@ -24,9 +24,21 @@ function failedRequest(n: number, path: string, failure = { status: '404 Not Fou
     }
 }
 
-type FailedRequest = ReturnType<typeof failedRequest>
+// a rejected Kafka message, its key and value are only in `binary`
+function rejectedMessage(n: number, key: string) {
+    const reason = 'invalid message: missing property id'
+    return {
+        id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+        traits: { namespace: 'kafka', type: 'message', name: 'Kafka World', topic: 'orders' },
+        time: t(n),
+        failure: { status: 'Rejected', reason },
+        data: { topic: 'orders', offset: -1, key: { binary: btoa(key) }, message: { binary: btoa('{}') }, error: reason },
+    }
+}
 
-async function serveProblems(page: Page, events: () => FailedRequest[]) {
+type FailedEvent = ReturnType<typeof failedRequest> | ReturnType<typeof rejectedMessage>
+
+async function serveProblems(page: Page, events: () => FailedEvent[]) {
     await page.route(failedEvents, route => {
         const items = events()
         return route.fulfill({ json: { items, page: 1, size: 1000, total: items.length } })
@@ -186,6 +198,22 @@ test.describe('Overview: details', () => {
         await expect(overview.selectedRow).toContainText('/pet')
     })
 
+    test('Kafka messages with different keys share a row, the panel shows the key of the selected one', async ({ page }) => {
+        await serveProblems(page, () => [rejectedMessage(1, 'order-1'), rejectedMessage(2, 'order-2')])
+        const overview = await openOverview(page)
+        await expect(overview.rows).toHaveCount(1)
+
+        await clickRow(overview, 0)
+
+        await expect(overview.panel.getByRole('heading', { level: 3 })).toHaveText(/^Kafka\s*orders$/)
+        const facts = overview.panel.locator('.problem-facts')
+        await expect(facts).toContainText(/Key\s*order-1/)
+
+        await overview.panel.getByRole('group').getByRole('button').last().click()
+
+        await expect(facts).toContainText(/Key\s*order-2/)
+    })
+
     test('works with Tab, Enter, the arrow keys and Escape, the focus stays with the rows', async ({ page }) => {
         const overview = await openPetstore(page)
         const first = overview.link(overview.rows.nth(0))
@@ -302,6 +330,28 @@ test.describe('Overview: window sizes', () => {
         const boxes = await Promise.all(elements.map(async e => (await e.boundingBox())!))
         return boxes.map(box => Math.round(box.x + box.width))
     }
+
+    test('the tiles stay in place between heading and table, whatever the table shows', async ({ page }) => {
+        let events = many(9)
+        await serveProblems(page, () => events)
+        const overview = await openOverview(page)
+        await expect(overview.rows).toHaveCount(5)
+        const top = async () => (await overview.tileList.boundingBox())!.y
+        const before = await top()
+
+        expect(before).toBeGreaterThan((await overview.heading.boundingBox())!.y)
+        expect((await overview.table.boundingBox())!.y).toBeGreaterThan(before)
+
+        await overview.showAll.click()
+        await expect(overview.rows).toHaveCount(9)
+        expect(await top()).toBe(before)
+
+        events = []
+        await page.reload()
+        await expect(overview.heading).toHaveText(/No problems/)
+        await expect(overview.tiles.first()).toBeVisible()
+        expect(await top()).toBe(before)
+    })
 
     for (const width of [1400, 1100, 700]) {
         test(`ends heading, table and tiles at the same edge at ${width} px`, async ({ page }) => {

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import dayjs from 'dayjs'
 import { serviceRoute } from '@/composables/breadcrumb'
 import { getRouteName } from '@/composables/dashboard'
-import { bodyOf, formatClock, type Problem } from '@/composables/overview'
+import { bodyOf, formatClock, keyOf, type Problem } from '@/composables/overview'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { fullViewLocation } from '@/composables/use-timeline'
 import HttpBody from '../http/HttpBody.vue'
@@ -20,6 +20,7 @@ const props = defineProps<{
 defineEmits<{ close: [], select: [id: string] }>()
 
 const { duration } = usePrettyDates()
+const messageKey = computed(() => props.event && keyOf(props.event))
 const body = computed(() => props.event && bodyOf(props.event))
 const time = computed(() => props.event && dayjs(props.event.time).format('YYYY-MM-DD HH:mm:ss'))
 const durationText = computed(() => {
@@ -52,6 +53,10 @@ const serviceLink = computed(() => {
                 <div v-if="serviceLink">
                     <dt>Service</dt>
                     <dd><router-link :to="serviceLink">{{ problem.service }}</router-link></dd>
+                </div>
+                <div v-if="messageKey">
+                    <dt>Key</dt>
+                    <dd>{{ messageKey }}</dd>
                 </div>
                 <div>
                     <dt>Time</dt>

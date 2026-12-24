@@ -56,6 +56,8 @@ const loaded = computed(() => state.value !== 'loading')
         </div>
         <template v-else>
             <overview-heading :state="state" :heading="heading" :runtime="runtime" />
+            <!-- above everything whose height depends on the problems, so the tiles stay in place -->
+            <overview-tiles v-if="loaded" :tiles="tiles" :now="now" />
 
             <p v-if="loadFailure" class="overview-note" role="alert">The {{ loadFailure }} could not be loaded. Reload the page to try again.</p>
             <loading v-else-if="!loaded" />
@@ -78,8 +80,6 @@ const loaded = computed(() => state.value !== 'loading')
                     </div>
                 </div>
             </div>
-
-            <overview-tiles v-if="loaded" :tiles="tiles" :now="now" />
         </template>
     </div>
 </template>
