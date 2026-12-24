@@ -19,7 +19,7 @@ The endpoints:
 |-----------------------------------|-----------------------------------------------------------|
 | GET /api/info                     | Version and build time of Mokapi, the active protocols    |
 | GET /api/services                 | All services with their protocol                          |
-| GET /api/events                   | Recorded events, newest first by default, in pages (`page`, `size`, `order`), see [Failed events](#failed-events) |
+| GET /api/events                   | Recorded events, newest first by default, in pages (`page`, `size`, `order`), see [Filter events](#filter-events) and [Failed events](#failed-events) |
 | GET /api/events/{id}              | One event                                                 |
 | GET /api/jobs                     | Scheduled jobs                                            |
 | GET /api/search/query?q=...       | Full-text search, see [Search panel](/docs/get-started/dashboard.md#search-panel)       |
@@ -33,6 +33,25 @@ The dashboard also uses `/api/playground/...` endpoints to run scripts. They are
 documented API and may change without notice. They answer `403` unless you turn on
 [`--api-playground`](/docs/configuration/static/cli-flags#api-playground), and even then they ignore `*` in
 `api.cors.origins`, see [Local Setup and Defaults](/docs/configuration/local-setup.md#script-playground).
+
+## Filter events
+
+`GET /api/events` takes filters in the form `traits[name]` and `http[method]`. An event has to match all of
+them. To select several APIs, repeat `traits[name]`: one of the names has to match.
+
+A comma is part of the value in `traits[...]`, `http[url]`, `http[requestHeader]` and `http[responseHeader]`.
+If you repeat a header filter, all headers have to match.
+
+`http[method]`, `http[statusCode]` and `http[clientIP]` accept comma-separated lists. For status code and
+client IP, an event has to match one of the entries without `!` (if there are any) and none of the entries
+with `!`.
+
+This returns the requests of two APIs with a 2xx status other than 201. `-g` stops curl from reading the
+brackets as a pattern:
+
+```bash
+curl -g 'http://localhost:8080/api/events?traits[namespace]=http&traits[name]=Petstore&traits[name]=Orders&http[statusCode]=2xx,!201'
+```
 
 ## Failed events
 

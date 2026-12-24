@@ -107,57 +107,16 @@ export function match(e: Event, q?: Query): boolean {
             if (!e.data.response) {
                 return false
             }
-            const values = q.http.statusCode.split(',').map((x: string) => x.trim()) as string[]
             const statusCode = e.data.response.statusCode
-            for (let val of values) {
-                let not = false
-                let match = false
-                if (val[0] === '!') {
-                    not = true
-                    val = val.substring(1)
-                }
-
-                if (val.length === 3 && val.includes('xx')) {
-                    val = `${val[0]}00-${val[0]}99`
-                }
-
-                if (val.includes('-')) {
-                    const parts = val.split('-').map(x => x.trim())
-                    if (parts.length != 2) {
-                        continue
-                    }
-                    const min = parseInt(parts[0])
-                    const max = parseInt(parts[1])
-                    match = statusCode >= min && statusCode <= max
-                } else {
-                    match = statusCode.toString() === val
-                }
-
-                if (not === match) {
-                    return false
-                }
+            if (!matchList(q.http.statusCode, value => matchStatusCode(statusCode, value))) {
+                return false
             }
         }
         if (q.http.clientIP) {
-            const values = q.http.clientIP.split(',').map((x: string) => x.trim()) as string[]
-            for (let val of values) {
-                let not = false
-                let match = false
-                if (val[0] === '!') {
-                    not = true
-                    val = val.substring(1)
-                }
-
-                if (val.includes('/')) {
-                    match = cidrMatch(e.data.clientIP, val)
-                } else {
-                    match = e.data.clientIP === val
-                }
-
-                if (not === match) {
-                    return false
-                }
-            } 
+            const clientIP = e.data.clientIP
+            if (!matchList(q.http.clientIP, value => value.includes('/') ? cidrMatch(clientIP, value) : clientIP === value)) {
+                return false
+            }
         }
     }
     return true
@@ -169,13 +128,44 @@ function isStreamMessage(e: Event): boolean {
     return e.traits.namespace === 'http' && e.traits.type === 'stream-message'
 }
 
+// A name given several times (e.g. several APIs) matches any of its values, every name has to match.
 export function matchTraits(e: ServiceEvent, labels: Label[]) {
-    for (const label of labels) {
-        if (e.traits[label.name] !== label.value) {
+    return labels.every(({ name }) => labels.some(l => l.name === name && e.traits[name] === l.value))
+}
+
+// A comma separated filter for a value an event has only once (status code, client IP): one of the
+// entries without "!" has to match, if there are any, and no entry with "!" may match. An entry for
+// which `matches` returns undefined is ignored. Same rule as parseValueList in api/handler_events.go.
+function matchList(list: string, matches: (value: string) => boolean | undefined): boolean {
+    let included: boolean | undefined
+    for (const entry of list.split(',').map(x => x.trim()).filter(x => x)) {
+        const excluded = entry[0] === '!'
+        const matched = matches(excluded ? entry.substring(1) : entry)
+        if (matched === undefined) {
+            continue
+        }
+        if (!excluded) {
+            included = included || matched
+        } else if (matched) {
             return false
         }
     }
-    return true
+    return included ?? true
+}
+
+// A status code ("200"), a class ("2xx") or a range ("200-299"), undefined for a malformed range
+function matchStatusCode(statusCode: number, value: string): boolean | undefined {
+    if (value.length === 3 && value.includes('xx')) {
+        value = `${value[0]}00-${value[0]}99`
+    }
+    if (!value.includes('-')) {
+        return statusCode.toString() === value
+    }
+    const parts = value.split('-').map(x => x.trim())
+    if (parts.length !== 2) {
+        return undefined
+    }
+    return statusCode >= parseInt(parts[0]!) && statusCode <= parseInt(parts[1]!)
 }
 
 // The name is compared case-insensitively, the value exactly; without a filter value only

@@ -390,6 +390,9 @@ The Client IP field accepts a comma-separated list (`192.168.0.1,10.0.0.1`), a n
 (`!127.0.0.1`) and CIDR notation (`192.168.0.0/24`). The popover shows this help text next to
 the field.
 
+In both fields, a request has to match one of the entries without `!` (if there are any) and none of
+the entries with `!`. For example, `2xx,!201` finds all 2xx responses except 201.
+
 Header names are case-insensitive, so `content-type` finds `Content-Type`. The value must be the
 whole header value with the same case: `application/json` finds `Content-Type: application/json`,
 but `json` or `Application/JSON` finds nothing. If you add several headers, a request must match

@@ -271,7 +271,7 @@ const events = [
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- nested query parameters are free-form, shape depends on the request
 function query(q: Record<string, any>): Query {
     // a query without traits (the Timeline) asks for the events of all namespaces
-    const result: Query = { labels: Object.keys(q.traits ?? {}).map(x => ({ name: x, value: q.traits[x] })) }
+    const result: Query = { labels: Object.entries(q.traits ?? {}).flatMap(([name, value]) => traitLabels(name, value)) }
 
     if (q.failed) {
         result.failed = q.failed === 'true'
@@ -310,6 +310,13 @@ function query(q: Record<string, any>): Query {
     }
 
     return result
+}
+
+// A repeated trait (e.g. several APIs) arrives as a list, an empty value doesn't filter. A single
+// value stays whole, also with a comma (like the Go API).
+function traitLabels(name: string, value: unknown): Query['labels'] {
+    const values = typeof value === 'string' ? [value] : Array.from(value as string[])
+    return values.filter(x => x !== '').map(x => ({ name, value: x }))
 }
 
 // splits at the first colon only, the value may contain more colons (like the Go API)

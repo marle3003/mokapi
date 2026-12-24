@@ -38,10 +38,13 @@ type EventPage struct {
 }
 
 type eventQuery struct {
+	// traits have one value each, the event store filters by them
 	traits events.Traits
-	http   map[string][]string
-	page   int
-	size   int
+	// anyOfTraits have several values each, e.g. several API names, of which one has to match
+	anyOfTraits map[string][]string
+	http        map[string][]string
+	page        int
+	size        int
 	// oldestFirst reverses the default order, which is newest first
 	oldestFirst bool
 	// failed is the value of the flag "failed", empty to keep all events
@@ -125,6 +128,9 @@ func filterEvents(data []events.Event, q eventQuery) ([]events.Event, error) {
 	}
 
 	for _, e := range data {
+		if !matchAnyOf(e.Traits, q.anyOfTraits) {
+			continue
+		}
 		e = withSnapshot(e)
 		if !includeFlag(q.failed, failureOf(e) != nil) {
 			continue
@@ -144,6 +150,16 @@ func filterEvents(data []events.Event, q eventQuery) ([]events.Event, error) {
 		}
 	}
 	return result, nil
+}
+
+// matchAnyOf reports whether every trait has one of its values.
+func matchAnyOf(traits events.Traits, anyOf map[string][]string) bool {
+	for name, values := range anyOf {
+		if !slices.Contains(values, traits.Get(name)) {
+			return false
+		}
+	}
+	return true
 }
 
 // includeFlag applies a true/false query parameter to a property of an event: "true" keeps
@@ -196,17 +212,19 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 	for k, v := range q.http {
 		switch k {
 		case "method":
-			filters = append(filters, func(d *openapi.HttpLog) bool {
-				match := false
-				for _, m := range v {
-					if strings.EqualFold(d.Request.Method, m) {
-						match = true
+			if methods := splitQueryValues(v); len(methods) > 0 {
+				filters = append(filters, func(d *openapi.HttpLog) bool {
+					match := false
+					for _, m := range methods {
+						if strings.EqualFold(d.Request.Method, m) {
+							match = true
+						}
 					}
-				}
-				return match
-			})
+					return match
+				})
+			}
 		case "url":
-			if v[0] != "" {
+			if len(v) > 0 {
 				regex, err := regexp.Compile(v[0])
 				if err != nil {
 					return nil, fmt.Errorf("invalid url regex: %w", err)
@@ -253,112 +271,19 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 				return true
 			})
 		case "statusCode":
-			var values []string
-			for _, val := range v {
-				values = append(values, strings.Split(val, ",")...)
+			matchStatus, err := parseValueList(v, parseStatusCode)
+			if err != nil {
+				return nil, err
 			}
-			var checks []httpFilter
-			for i, val := range values {
-				if val == "" {
-					continue
-				}
-
-				not := false
-				match := false
-				if val[0] == '!' {
-					not = true
-					val = val[1:]
-				}
-
-				if len(val) == 3 && strings.HasSuffix(val, "xx") {
-					val = fmt.Sprintf("%c00-%c99", val[0], val[0])
-				}
-				if strings.Contains(val, "-") {
-					parts := strings.Split(val, "-")
-					if len(parts) != 2 {
-						continue
-					}
-					minVal, err := strconv.Atoi(parts[0])
-					if err != nil {
-						return nil, fmt.Errorf("invalid min value in '%s'", values[i])
-					}
-					maxValue, err := strconv.Atoi(parts[1])
-					if err != nil {
-						return nil, fmt.Errorf("invalid max value in '%s'", values[i])
-					}
-					checks = append(checks, func(d *openapi.HttpLog) bool {
-						match = d.Response.StatusCode >= minVal && d.Response.StatusCode <= maxValue
-						return not != match
-					})
-				} else {
-					expect, err := strconv.Atoi(val)
-					if err != nil {
-						return nil, fmt.Errorf("invalid value in '%s'", values[i])
-					}
-					checks = append(checks, func(d *openapi.HttpLog) bool {
-						match = d.Response.StatusCode == expect
-						return not != match
-					})
-				}
-
-			}
-
 			filters = append(filters, func(d *openapi.HttpLog) bool {
-				if d.Response == nil {
-					return false
-				}
-				for _, check := range checks {
-					if !check(d) {
-						return false
-					}
-				}
-				return true
+				return d.Response != nil && matchStatus(d)
 			})
 		case "clientIP":
-			var values []string
-			for _, val := range v {
-				values = append(values, strings.Split(val, ",")...)
+			matchClientIP, err := parseValueList(v, parseClientIP)
+			if err != nil {
+				return nil, err
 			}
-			var checks []httpFilter
-			for i, val := range values {
-				if val == "" {
-					continue
-				}
-
-				not := false
-				match := false
-				if val[0] == '!' {
-					not = true
-					val = val[1:]
-				}
-
-				if strings.Contains(val, "/") {
-					prefix, err := netip.ParsePrefix(val)
-					if err != nil {
-						return nil, fmt.Errorf("invalid prefix in '%s'", values[i])
-					}
-					checks = append(checks, func(d *openapi.HttpLog) bool {
-						// an event without a valid client IP (e.g. a webhook call) is in no prefix
-						ip, err := netip.ParseAddr(d.ClientIP)
-						return not != (err == nil && prefix.Contains(ip))
-					})
-				} else {
-					checks = append(checks, func(d *openapi.HttpLog) bool {
-						match = d.ClientIP == val
-						return not != match
-					})
-				}
-
-			}
-
-			filters = append(filters, func(d *openapi.HttpLog) bool {
-				for _, check := range checks {
-					if !check(d) {
-						return false
-					}
-				}
-				return true
-			})
+			filters = append(filters, matchClientIP)
 		}
 	}
 	if len(filters) == 0 {
@@ -374,11 +299,90 @@ func matchHttpEvent(q eventQuery) (httpFilter, error) {
 	}, nil
 }
 
+// parseValueList builds the filter for a value an event has only once (status code, client IP)
+// from entries like "200,404" or "!127.0.0.1": one of the entries without "!" has to match, if
+// there are any, and no entry with "!" may match. parse gets the value without "!" and the entry
+// as written for its error message, it returns nil for an entry that is ignored.
+func parseValueList(values []string, parse func(value, entry string) (httpFilter, error)) (httpFilter, error) {
+	var includes, excludes []httpFilter
+	for _, entry := range splitQueryValues(values) {
+		value, excluded := strings.CutPrefix(entry, "!")
+		filter, err := parse(value, entry)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case filter == nil:
+		case excluded:
+			excludes = append(excludes, filter)
+		default:
+			includes = append(includes, filter)
+		}
+	}
+	return func(d *openapi.HttpLog) bool {
+		matches := func(f httpFilter) bool { return f(d) }
+		return (len(includes) == 0 || slices.ContainsFunc(includes, matches)) && !slices.ContainsFunc(excludes, matches)
+	}, nil
+}
+
+// parseStatusCode parses a status code ("200"), a class ("2xx") or a range ("200-299").
+// The filter needs an event with a response.
+func parseStatusCode(value, entry string) (httpFilter, error) {
+	if len(value) == 3 && strings.HasSuffix(value, "xx") {
+		value = fmt.Sprintf("%c00-%c99", value[0], value[0])
+	}
+	if !strings.Contains(value, "-") {
+		expect, err := strconv.Atoi(value)
+		if err != nil {
+			return nil, fmt.Errorf("invalid value in '%s'", entry)
+		}
+		return func(d *openapi.HttpLog) bool {
+			return d.Response.StatusCode == expect
+		}, nil
+	}
+
+	parts := strings.Split(value, "-")
+	if len(parts) != 2 {
+		return nil, nil
+	}
+	minValue, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return nil, fmt.Errorf("invalid min value in '%s'", entry)
+	}
+	maxValue, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return nil, fmt.Errorf("invalid max value in '%s'", entry)
+	}
+	return func(d *openapi.HttpLog) bool {
+		return d.Response.StatusCode >= minValue && d.Response.StatusCode <= maxValue
+	}, nil
+}
+
+// parseClientIP parses an IP address or a prefix like "10.0.0.0/24".
+func parseClientIP(value, entry string) (httpFilter, error) {
+	if !strings.Contains(value, "/") {
+		return func(d *openapi.HttpLog) bool {
+			return d.ClientIP == value
+		}, nil
+	}
+
+	prefix, err := netip.ParsePrefix(value)
+	if err != nil {
+		return nil, fmt.Errorf("invalid prefix in '%s'", entry)
+	}
+	return func(d *openapi.HttpLog) bool {
+		// an event without a valid client IP (e.g. a webhook call) is in no prefix
+		ip, err := netip.ParseAddr(d.ClientIP)
+		return err == nil && prefix.Contains(ip)
+	}, nil
+}
+
 func parseEventFilter(v url.Values) (eventQuery, error) {
 	q := eventQuery{
-		page:   1,
-		size:   25,
-		traits: events.NewTraits(),
+		page:        1,
+		size:        25,
+		traits:      events.NewTraits(),
+		anyOfTraits: map[string][]string{},
 	}
 	var err error
 
@@ -419,7 +423,13 @@ func parseEventFilter(v url.Values) (eventQuery, error) {
 		f.HTTPMethod = strings.ToUpper(h["method"][0])
 	}*/
 	for name, values := range deepObject(v, "traits") {
-		q.traits[name] = values[0]
+		switch len(values) {
+		case 0:
+		case 1:
+			q.traits[name] = values[0]
+		default:
+			q.anyOfTraits[name] = values
+		}
 	}
 	return q, nil
 }
@@ -436,20 +446,27 @@ func deepObject(q url.Values, name string) map[string][]string {
 		if prop == "" || strings.ContainsAny(prop, "[]") {
 			continue
 		}
-		values = splitQueryValues(values)
-		result[prop] = append(result[prop], values...)
+		result[prop] = append(result[prop], trimmedValues(values)...)
 	}
 	return result
 }
 
+// trimmedValues leaves out empty values, which don't filter anything.
+func trimmedValues(values []string) []string {
+	var result []string
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			result = append(result, v)
+		}
+	}
+	return result
+}
+
+// splitQueryValues reads each value as a comma separated list.
 func splitQueryValues(values []string) []string {
 	var result []string
 	for _, v := range values {
-		for part := range strings.SplitSeq(v, ",") {
-			if part = strings.TrimSpace(part); part != "" {
-				result = append(result, part)
-			}
-		}
+		result = append(result, trimmedValues(strings.Split(v, ","))...)
 	}
 	return result
 }

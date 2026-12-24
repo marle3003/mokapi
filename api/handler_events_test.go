@@ -106,8 +106,30 @@ func TestHandler_Events(t *testing.T) {
 					urls = append(urls, item.Data.(map[string]any)["request"].(map[string]any)["url"].(string))
 				}
 				require.ElementsMatch(t, expected, urls)
+				require.Equal(t, len(expected), data.Total)
 			}),
 		)
+	}
+
+	// pushApiCalls stores one HTTP call per API, its URL is http://localhost/<index of the API>
+	pushApiCalls := func(t *testing.T, sm *events.StoreManager, apis ...string) {
+		for i, api := range apis {
+			traits := openapi.NewRequestTraits().WithName(api)
+			pushLog(t, sm, traits, call(http.MethodGet, fmt.Sprintf("http://localhost/%v", i), 200, "", nil))
+		}
+	}
+
+	// pushStatusCalls stores one HTTP call per status code, its URL ends with the status code
+	pushStatusCalls := func(t *testing.T, sm *events.StoreManager) {
+		for _, status := range []int{200, 201, 404, 500} {
+			pushCalls(t, sm, call(http.MethodGet, fmt.Sprintf("http://localhost/%v", status), status, "", nil))
+		}
+	}
+	// pushClientCalls stores one HTTP call per client IP, its URL ends with the address
+	pushClientCalls := func(t *testing.T, sm *events.StoreManager) {
+		for _, ip := range []string{"10.0.0.1", "10.0.0.2", "192.168.0.1"} {
+			pushCalls(t, sm, call(http.MethodGet, "http://localhost/"+ip, 200, ip, nil))
+		}
 	}
 
 	testcases := []struct {
@@ -1075,6 +1097,180 @@ func TestHandler_Events(t *testing.T) {
 							require.Equal(t, 0, data.Total, filter)
 						}),
 					)
+				}
+			},
+		},
+		{
+			name: "filter by several API names returns the events of each of them",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushApiCalls(t, sm, "A", "B", "C")
+
+				assertUrls(t, h, "traits[name]=A&traits[name]=B", "http://localhost/0", "http://localhost/1")
+			},
+		},
+		{
+			name: "filter by an API name containing a comma",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushApiCalls(t, sm, "Orders, Returns API", "Orders")
+
+				assertUrls(t, h, "traits[name]=Orders%2C%20Returns%20API", "http://localhost/0")
+			},
+		},
+		{
+			name: "filter http url with a regex containing a comma",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					call(http.MethodGet, "http://localhost/items/12", 200, "", nil),
+					call(http.MethodGet, "http://localhost/items/1234", 200, "", nil))
+
+				// items/\d{1,3}$
+				assertUrls(t, h, "http[url]=items%2F%5Cd%7B1%2C3%7D%24", "http://localhost/items/12")
+			},
+		},
+		{
+			name: "filter http request header with a value containing a comma",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm,
+					callWithRequestHeaders("http://localhost/both", requestHeader("Accept", "text/html, application/json")),
+					callWithRequestHeaders("http://localhost/html", requestHeader("Accept", "text/html")))
+
+				assertUrls(t, h, "http[requestHeader]=Accept%3Atext%2Fhtml%2C%20application%2Fjson", "http://localhost/both")
+			},
+		},
+		{
+			name: "empty API name does not filter",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushApiCalls(t, sm, "A")
+
+				assertUrls(t, h, "traits[name]=", "http://localhost/0")
+			},
+		},
+		{
+			name: "empty url filter does not filter",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushApiCalls(t, sm, "A")
+
+				assertUrls(t, h, "http[url]=", "http://localhost/0")
+			},
+		},
+		{
+			name: "filter status code by a list matches one of the values",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushStatusCalls(t, sm)
+
+				assertUrls(t, h, "http[statusCode]=200,404", "http://localhost/200", "http://localhost/404")
+				assertUrls(t, h, "http[statusCode]=201,4xx", "http://localhost/201", "http://localhost/404")
+			},
+		},
+		{
+			name: "filter status code by a list with exclusions",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushStatusCalls(t, sm)
+
+				assertUrls(t, h, "http[statusCode]=2xx,!201", "http://localhost/200")
+				assertUrls(t, h, "http[statusCode]=!200,!404", "http://localhost/201", "http://localhost/500")
+			},
+		},
+		{
+			name: "filter clientIP by a list matches one of the addresses",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushClientCalls(t, sm)
+
+				assertUrls(t, h, "http[clientIP]=10.0.0.1,192.168.0.1", "http://localhost/10.0.0.1", "http://localhost/192.168.0.1")
+				assertUrls(t, h, "http[clientIP]=10.0.0.0/24,192.168.0.1", "http://localhost/10.0.0.1", "http://localhost/10.0.0.2", "http://localhost/192.168.0.1")
+			},
+		},
+		{
+			name: "filter clientIP by a list with exclusions",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushClientCalls(t, sm)
+
+				assertUrls(t, h, "http[clientIP]=10.0.0.0/24,!10.0.0.2", "http://localhost/10.0.0.1")
+				assertUrls(t, h, "http[clientIP]=!10.0.0.1,!192.168.0.1", "http://localhost/10.0.0.2")
+			},
+		},
+		{
+			name: "filter by several API names pages the events of all of them",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushApiCalls(t, sm, "A", "B", "C", "A", "B")
+
+				page := func(query string) ([]string, int) {
+					var data api.EventPage
+					try.Handler(t, http.MethodGet, "http://foo.api/api/events?traits[name]=A&traits[name]=B&"+query, nil, "", h,
+						try.HasStatusCode(200),
+						try.AssertBody(func(t *testing.T, body string) {
+							require.NoError(t, json.Unmarshal([]byte(body), &data))
+						}))
+					var urls []string
+					for _, item := range data.Items {
+						urls = append(urls, item.Data.(map[string]any)["request"].(map[string]any)["url"].(string))
+					}
+					return urls, data.Total
+				}
+
+				urls, total := page("size=2&page=2&order=oldest")
+				require.Equal(t, []string{"http://localhost/3", "http://localhost/4"}, urls)
+				require.Equal(t, 4, total)
+
+				urls, total = page("size=3")
+				require.Equal(t, []string{"http://localhost/4", "http://localhost/3", "http://localhost/1"}, urls)
+				require.Equal(t, 4, total)
+			},
+		},
+		{
+			name: "several API names combined with another trait",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				for _, c := range []struct{ api, path string }{{"A", "/pets"}, {"A", "/users"}, {"B", "/pets"}, {"C", "/pets"}} {
+					traits := openapi.NewRequestTraits().WithName(c.api).With("path", c.path)
+					pushLog(t, sm, traits, call(http.MethodGet, "http://localhost/"+c.api+c.path, 200, "", nil))
+				}
+
+				assertUrls(t, h, "traits[name]=A&traits[name]=B&traits[path]=/pets", "http://localhost/A/pets", "http://localhost/B/pets")
+			},
+		},
+		{
+			name: "several API names combined with failed",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				for _, api := range []string{"A", "B", "C"} {
+					traits := openapi.NewRequestTraits().WithName(api)
+					pushLog(t, sm, traits, call(http.MethodGet, "http://localhost/"+api+"/ok", 200, "", nil))
+					require.NoError(t, sm.Push(&openapi.HttpLog{
+						Request: &openapi.HttpRequestLog{Method: http.MethodGet, Url: "http://localhost/" + api + "/failed"},
+						Error:   "connection refused",
+					}, traits))
+				}
+
+				assertUrls(t, h, "traits[name]=A&traits[name]=B&failed=true", "http://localhost/A/failed", "http://localhost/B/failed")
+			},
+		},
+		{
+			name: "empty method filter does not filter",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushApiCalls(t, sm, "A")
+
+				assertUrls(t, h, "http[method]=", "http://localhost/0")
+			},
+		},
+		{
+			name: "empty header filter does not filter",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				pushCalls(t, sm, callWithRequestHeaders("http://localhost/a"))
+
+				assertUrls(t, h, "http[requestHeader]=", "http://localhost/a")
+			},
+		},
+		{
+			name: "invalid status code and client IP entries are rejected",
+			fn: func(t *testing.T, h http.Handler, sm *events.StoreManager) {
+				for query, message := range map[string]string{
+					"http[statusCode]=200,!abc": "invalid value in '!abc'",
+					"http[statusCode]=a-299":    "invalid min value in 'a-299'",
+					"http[statusCode]=200-b":    "invalid max value in '200-b'",
+					"http[clientIP]=!10.0.0/8":  "invalid prefix in '!10.0.0/8'",
+				} {
+					try.Handler(t, http.MethodGet, "http://foo.api/api/events?"+query, nil, "", h,
+						try.HasStatusCode(400),
+						try.BodyContains(message))
 				}
 			},
 		},

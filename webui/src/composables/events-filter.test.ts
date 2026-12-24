@@ -234,3 +234,51 @@ describe('match with failed', () => {
     expect(match(failed, { labels, failed: true, http: { methods: ['GET'] } })).toBe(false)
   })
 })
+
+describe('match with several values of a label', () => {
+  const books = { ...incoming, traits: { ...incoming.traits, name: 'Books API' } }
+  const chat = { ...incoming, traits: { ...incoming.traits, name: 'Chat API' } }
+  const names = [{ name: 'name', value: 'Petstore' }, { name: 'name', value: 'Books API' }]
+
+  it('matches any of the values of one name', () => {
+    expect([incoming, books, chat].filter(e => match(e, { labels: names }))).toEqual([incoming, books])
+  })
+
+  it('still requires every other name to match', () => {
+    const labels = [...names, { name: 'path', value: '/pet' }]
+    expect(match(books, { labels })).toBe(true)
+    expect(match({ ...books, traits: { ...books.traits, path: '/books' } }, { labels })).toBe(false)
+  })
+})
+
+describe('match with a list of values', () => {
+  const call = (statusCode: number, clientIP: string) => ({
+    ...incoming, data: { ...incoming.data, response: { statusCode }, clientIP }
+  })
+  const calls = [call(200, '10.0.0.1'), call(201, '10.0.0.2'), call(404, '192.168.0.1'), call(500, '192.168.0.2')]
+  const statusCodes = (http: Query['http']) => calls.filter(e => match(e, query(http))).map(e => e.data.response.statusCode)
+
+  it('matches one of the status codes', () => {
+    expect(statusCodes({ statusCode: '200,404' })).toEqual([200, 404])
+    expect(statusCodes({ statusCode: '201, 4xx' })).toEqual([201, 404])
+  })
+
+  it('excludes status codes with !', () => {
+    expect(statusCodes({ statusCode: '2xx,!201' })).toEqual([200])
+    expect(statusCodes({ statusCode: '!200,!404' })).toEqual([201, 500])
+  })
+
+  it('ignores an empty entry', () => {
+    expect(statusCodes({ statusCode: '200,' })).toEqual([200])
+  })
+
+  it('matches one of the client IPs', () => {
+    expect(statusCodes({ clientIP: '10.0.0.1,192.168.0.1' })).toEqual([200, 404])
+    expect(statusCodes({ clientIP: '10.0.0.0/24,192.168.0.1' })).toEqual([200, 201, 404])
+  })
+
+  it('excludes client IPs with !', () => {
+    expect(statusCodes({ clientIP: '10.0.0.0/24,!10.0.0.2' })).toEqual([200])
+    expect(statusCodes({ clientIP: '!10.0.0.1,!192.168.0.1' })).toEqual([201, 500])
+  })
+})

@@ -41,6 +41,18 @@ test.describe('Visit HTTP dashboard', () => {
             await names.selectOption('Swagger Petstore')
             await expect(rows).toHaveCount(8)
 
+            // 8 Petstore and 12 Books API, none of the Chat API
+            await popover.getByRole('button', { name: 'Select several' }).click()
+            await popover.getByRole('checkbox', { name: 'Books API' }).check()
+            await expect(rows).toHaveCount(20)
+            await expect(rows.filter({ hasText: 'Books API' })).toHaveCount(12)
+            await expect(rows.filter({ hasText: 'Swagger Petstore' })).toHaveCount(8)
+            await expect(rows.filter({ hasText: 'Chat API' })).toHaveCount(0)
+
+            await popover.getByRole('button', { name: 'Select one' }).click()
+            await names.selectOption('Swagger Petstore')
+            await expect(rows).toHaveCount(8)
+
             await closePopover(popover)
             await expect(log.chips).toHaveText(['Service: Swagger Petstore'])
         })
