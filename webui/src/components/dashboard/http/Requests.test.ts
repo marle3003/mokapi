@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
+import { flushPromises } from '@vue/test-utils'
+import { tableRows, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the detail panel of a selected row needs source view and ace for its Event Handlers
@@ -20,23 +22,243 @@ async function mountRequests() {
 describe('Requests', () => {
   beforeEach(async () => {
     api = await loadHttpDashboard()
-    // jsdom has no ResizeObserver, the URL column uses it to truncate
-    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     Requests = (await import('./Requests.vue')).default
   })
 
   afterEach(resetDashboard)
 
-  it('marks the request an override changed with an override badge', async () => {
+  it('marks the request an override changed with an override label', async () => {
     const [overridden] = await mountRequests()
 
-    expect(overridden!.querySelector('.badge.override')?.textContent).toBe('override')
+    expect(overridden!.querySelector('.request-flag')?.textContent).toBe('override')
   })
 
-  it('shows no override badge when the override was not applied', async () => {
+  it('shows no override label when the override was not applied', async () => {
     const [, skipped] = await mountRequests()
 
     expect(skipped).toBeDefined()
-    expect(skipped!.querySelector('.badge.override')).toBeNull()
+    expect([...skipped!.querySelectorAll('.request-flag')].map(f => f.textContent)).not.toContain('override')
+  })
+})
+
+describe('Requests log', () => {
+  beforeEach(async () => {
+    api = await loadHttpDashboard()
+    // jsdom has no layout, stepping to a row scrolls it into view
+    Element.prototype.scrollIntoView = vi.fn()
+    Requests = (await import('./Requests.vue')).default
+  })
+
+  afterEach(resetDashboard)
+
+  // the Books API of the mock: one request failed, POST /books with an invalid parameter
+  const invalid = 'dd000007-0000-4000-8000-000000000007'
+  const scriptError = 'a5348a42-b69d-409f-8698-044d2ba845a3'
+
+  async function mountLog(serviceName = 'Books API', query = '') {
+    const { wrapper, router } = await api.mountAt(Requests, { serviceName }, `/http/log/x${query}`)
+    return { wrapper, router }
+  }
+  type Log = Awaited<ReturnType<typeof mountLog>>['wrapper']
+
+  const table = (log: Log) => log.get('table[data-testid="requests"]').element as HTMLTableElement
+  const headers = (log: Log) => [...table(log).querySelectorAll('thead th')].map(th => text(th))
+  const rows = (log: Log) => [...table(log).querySelectorAll('tbody tr')]
+  const row = (log: Log, id: string) => rows(log).find(tr => tr.querySelector(`a[href$="/requests/${id}"]`))!
+  const button = (log: Log, name: string) => log.findAll('button').find(b => b.text().replace(/\s+/g, ' ') === name)!
+  const onlyFailed = (log: Log) => log.findAll('button').find(b => b.text().startsWith('Only failed'))!
+  const saveFilter = (serviceName: string, filter: object) =>
+    localStorage.setItem(`http-requests-filter-${serviceName}`, JSON.stringify(filter))
+
+  // answers of /api/services, everything else stays the mock data
+  function answer(handler: (url: URL) => Promise<Response> | undefined) {
+    const mock = fetch
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) =>
+      handler(new URL(String(input), 'http://localhost')) ?? mock(input)))
+  }
+  const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body),
+    { status, headers: { 'content-type': 'application/json' } }))
+
+  it('lists time, request, status and duration of one API', async () => {
+    const { wrapper } = await mountLog()
+
+    expect(headers(wrapper)).toEqual(['Time', 'Request', 'Status', 'Duration'])
+    const [time, , status, duration] = tableRows(table(wrapper))[0]!
+    expect(time).toMatch(/^02-14 \d\d:\d\d:\d\d$/)
+    expect([...rows(wrapper)[0]!.querySelector('a')!.children].map(e => text(e))).toEqual(['GET', '/books'])
+    expect([status, duration]).toEqual(['200 OK', '25 ms'])
+  })
+
+  it('has the API as well in the log of all APIs', async () => {
+    const { wrapper } = await mountLog('')
+
+    expect(headers(wrapper)).toEqual(['Time', 'Request', 'API', 'Status', 'Duration'])
+    expect(tableRows(table(wrapper)).map(cells => cells[2])).toContain('Books API')
+  })
+
+  it('keeps Recent Requests as the name of the table and region', async () => {
+    const { wrapper } = await mountLog()
+
+    const heading = wrapper.get('h2')
+    expect(heading.text()).toBe('Recent Requests')
+    expect(heading.classes()).toContain('visually-hidden')
+    expect(table(wrapper).getAttribute('aria-labelledby')).toBe(heading.attributes('id'))
+    expect(wrapper.get('section.card').attributes('aria-labelledby')).toBe(heading.attributes('id'))
+  })
+
+  it('shows why a request failed below its path, described to screen readers', async () => {
+    const { wrapper } = await mountLog()
+
+    const failed = row(wrapper, invalid)
+    const reason = failed.querySelector('.request-reason')!
+    expect(text(reason)).toBe('parameter dryRun: expected boolean, got "maybe"')
+    expect(reason.classList).toContain('error')
+    expect(failed.querySelector('a')!.getAttribute('aria-describedby')).toBe(reason.id)
+    expect(failed.querySelector('.request-status span')!.classList).toContain('error')
+  })
+
+  it('colors a 4xx that is no failure, without a reason', async () => {
+    const { wrapper } = await mountLog()
+
+    const notFound = row(wrapper, 'dd000002-0000-4000-8000-000000000002')
+    expect(notFound.querySelector('.request-reason')).toBeNull()
+    expect(notFound.querySelector('.request-status span')!.classList).toContain('warning')
+    expect(row(wrapper, 'dd000001-0000-4000-8000-000000000001').querySelector('.request-status span')!.className).toBe('')
+  })
+
+  it('shows a script error in the row, also with a successful status', async () => {
+    api.stubDashboardFetch(api.events.map(e => e.id === scriptError
+      ? { ...e, data: { ...e.data as object, response: { statusCode: 200, size: 2, headers: {} } } }
+      : e) as typeof api.events)
+    const { wrapper } = await mountLog('Swagger Petstore')
+
+    const failed = row(wrapper, scriptError)
+    expect(text(failed.querySelector('.request-reason')!)).toBe('Script error: An example script error message')
+    expect(failed.querySelector('.request-status span')!.className).toBe('')
+  })
+
+  it('shows the full URL as tooltip and the query apart from the path', async () => {
+    const { wrapper } = await mountLog('Swagger Petstore')
+
+    const link = [...table(wrapper).querySelectorAll('a')].find(a => a.querySelector('.request-query'))!
+    expect(link.title).toMatch(/^http:\/\//)
+    expect(link.title.endsWith(text(link.querySelector('.request-query')!)!)).toBe(true)
+  })
+
+  it('opens the panel with Newer and Older for a selected row', async () => {
+    const { wrapper, router } = await mountLog('Books API', `?request=${invalid}`)
+
+    const panel = wrapper.get('[aria-label="Request details"]')
+    await panel.findAll('button').find(b => b.text() === 'Older')!.trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBe('dd000006-0000-4000-8000-000000000006'))
+  })
+
+  it('keeps the picked tab after the panel was closed', async () => {
+    const { wrapper, router } = await mountLog('Books API', `?request=${invalid}`)
+    await wrapper.findAll('[role="tab"]').find(t => t.text() === 'Headers')!.trigger('click')
+    await wrapper.get('.btn-close').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBeUndefined())
+
+    await rows(wrapper)[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await vi.waitFor(() => expect(wrapper.find('[role="tab"][aria-selected="true"]').text()).toBe('Headers'))
+  })
+
+  describe('Only failed', () => {
+    it('shows how many requests failed and leaves only them', async () => {
+      const { wrapper } = await mountLog()
+
+      expect(onlyFailed(wrapper).text().replace(/\s+/g, ' ')).toBe('Only failed 1')
+      expect(onlyFailed(wrapper).attributes('aria-pressed')).toBe('false')
+      await onlyFailed(wrapper).trigger('click')
+      await flushPromises()
+
+      expect(onlyFailed(wrapper).attributes('aria-pressed')).toBe('true')
+      expect(rows(wrapper)).toHaveLength(1)
+      expect(onlyFailed(wrapper).text().replace(/\s+/g, ' ')).toBe('Only failed 1')
+    })
+  })
+
+  describe('states', () => {
+    it('says that the requests are loading, not that there are none', async () => {
+      answer(url => url.pathname === '/api/events' ? new Promise(() => {}) : undefined)
+      const { wrapper } = await mountLog()
+
+      expect(wrapper.get('[role="status"]').text()).toBe('Loading requests...')
+      expect(wrapper.find('table').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('No requests yet')
+    })
+
+    it('says why the requests could not be loaded and tries again', async () => {
+      let fails = true
+      answer(url => url.pathname === '/api/events' && fails ? reply('boom', 500) : undefined)
+      const { wrapper } = await mountLog()
+
+      const alert = wrapper.get('[role="alert"]')
+      expect(alert.text()).toContain('Requests could not be loaded')
+      expect(alert.text()).toContain('boom')
+
+      fails = false
+      await button(wrapper, 'Try again').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(rows(wrapper)).toHaveLength(12)
+    })
+
+    const emptyApi = () => answer(url => {
+      switch (url.pathname) {
+        case '/api/services/http/Books%20API':
+          return reply({ name: 'Books API', servers: [{ url: 'http://localhost:18080' }] })
+        case '/api/services/http/Books%20API/operations':
+          return reply([{ path: '/books', method: 'get', parameters: [] }])
+        case '/api/events':
+          return reply({ items: [], page: 1, size: 25, total: 0 })
+      }
+      return undefined
+    })
+
+    it('says what fills an empty log and shows a command for it', async () => {
+      emptyApi()
+      const { wrapper } = await mountLog()
+
+      expect(wrapper.text()).toContain('No requests yet')
+      expect(wrapper.text()).toContain('A request to Books API shows up here as soon as it arrives, for example:')
+      await vi.waitFor(() => expect(wrapper.find('pre').text()).toBe('curl http://localhost:18080/books'))
+    })
+
+    it('says that a request shows up, without a command, if there is none to run', async () => {
+      answer(url => url.pathname === '/api/events' ? reply({ items: [], page: 1, size: 25, total: 0 }) : undefined)
+      const { wrapper } = await mountLog('')
+
+      expect(wrapper.text()).toContain('A request to a mocked API shows up here as soon as it arrives.')
+      expect(wrapper.find('pre').exists()).toBe(false)
+    })
+
+    it('offers all requests if none failed', async () => {
+      saveFilter('Chat API', { failed: true })
+      const { wrapper } = await mountLog('Chat API')
+
+      expect(wrapper.text()).toContain('Nothing failed')
+      await button(wrapper, 'Show all requests').trigger('click')
+      await flushPromises()
+
+      expect(rows(wrapper).length).toBeGreaterThan(0)
+      expect(onlyFailed(wrapper).attributes('aria-pressed')).toBe('false')
+    })
+
+    it('offers to clear a filter without a match, Only failed too', async () => {
+      saveFilter('Books API', { failed: true, url: { checkbox: true, value: '/nothing' } })
+      // the fetch stub doesn't filter by URL
+      answer(url => url.searchParams.has('http[url]') ? reply({ items: [], page: 1, size: 25, total: 0 }) : undefined)
+      const { wrapper } = await mountLog()
+
+      expect(wrapper.text()).toContain('No request matches the filter')
+      await button(wrapper, 'Clear filter').trigger('click')
+      await flushPromises()
+
+      expect(rows(wrapper)).toHaveLength(12)
+      expect(onlyFailed(wrapper).attributes('aria-pressed')).toBe('false')
+    })
   })
 })

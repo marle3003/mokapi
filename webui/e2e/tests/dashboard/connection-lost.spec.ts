@@ -33,7 +33,7 @@ const selectFirstRequest = (page: Page) => {
 const httpRequestCount = 24
 const requestRows = (page: Page) => page.getByRole('table', { name: 'Recent Requests' }).locator('tbody tr')
 const loadingSpinner = (page: Page) => page.locator('main').getByRole('status').filter({ hasText: 'Loading...' })
-const recentRequestsSpinner = (page: Page) => page.getByRole('region', { name: 'Recent Requests' }).getByRole('status').filter({ hasText: 'Loading...' })
+const recentRequestsSpinner = (page: Page) => page.getByRole('region', { name: 'Recent Requests' }).getByRole('status').filter({ hasText: 'Loading requests...' })
 const connectionRefused = (route: Route) => route.abort('connectionrefused')
 const notFound = (route: Route) => route.fulfill({ status: 404, json: { message: 'not found' } })
 
@@ -373,15 +373,27 @@ test.describe('Connection lost: stale data is dimmed', () => {
     })
 
     test('mail body is dimmed, the theme switch is not', async ({ page }) => {
-        await openAndPauseClock(page, '/dashboard/mail/service/Mail%20Testserver#tab-mails')
-        await page.getByRole('table', { name: 'Recent Mails' }).getByRole('row').nth(1).click()
-        const body = page.getByRole('region', { name: 'Mail details' }).getByRole('region', { name: 'Mail Body' })
+        await openAndPauseClock(page, '/dashboard/mail/mail/mails/20230223-084925.763-4196@mokapi.io')
+        const body = page.getByRole('region', { name: 'Mail Body' })
         await expect(body.getByRole('heading', { name: 'Hello' })).toBeVisible()
 
         await disconnect(page)
 
         await expectDimmed(body.locator('.col'))
         await expectNotDimmed(body.locator('.tools'))
+    })
+
+    test('the mail in the detail panel of the log stays readable', async ({ page }) => {
+        await openAndPauseClock(page, '/dashboard/mail/service/Mail%20Testserver#tab-mails')
+        const table = page.getByRole('table', { name: 'Recent Mails' })
+        await table.getByRole('row').nth(1).click()
+        const body = page.getByRole('region', { name: 'Mail details' }).getByRole('region', { name: 'Mail Body' })
+        await expect(body.getByRole('heading', { name: 'Hello' })).toBeVisible()
+
+        await disconnect(page)
+
+        await expectDimmed(table)
+        await expectEffectiveOpacity(body.locator('.col'), 1)
     })
 
     test('a dimmed row still opens its detail', async ({ page }) => {

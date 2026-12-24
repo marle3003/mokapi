@@ -20,7 +20,7 @@ const table = useTemplateRef<HTMLElement>('table')
 const {
     filter, editingFilter, serviceNames,
     paging, result, isLoading, events, paused, canPause, togglePause,
-    selectedId, select, onRowClick, onLinkClick,
+    selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour, pickedTab,
 } = useHttpRequestLog(props, table, {
     storageKey: `http-streams-filter-${props.serviceName}`,
     http: { stream: true, webhook: false },
@@ -101,7 +101,8 @@ const rows = computed(() => events.value.map(event => {
             </div>
         </section>
 
-        <request-detail-panel v-if="selectedId" :request-id="selectedId" @close="select(undefined)" />
+        <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"
+            @neighbour="selectNeighbour" @close="select(undefined)" />
     </div>
 </template>
 

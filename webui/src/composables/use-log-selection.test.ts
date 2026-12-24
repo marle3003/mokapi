@@ -224,4 +224,37 @@ describe('log selection', () => {
     expect(event.defaultPrevented).toBe(false)
     wrapper = mount(defineComponent({ render: () => null }))
   })
+
+  describe('neighbours', () => {
+    it.each([
+      ['a', { newer: false, older: true }],
+      ['b', { newer: true, older: true }],
+      ['c', { newer: true, older: false }],
+      ['other', { newer: false, older: false }],
+    ])('of the row %s', async (id, expected) => {
+      await mountLog(`/log?request=${id}`)
+
+      expect(selection.neighbours.value).toEqual(expected)
+    })
+
+    it('selects the newer and the older row like the arrow keys', async () => {
+      await mountLog('/log?request=b')
+
+      selection.selectNeighbour('older')
+      await vi.waitFor(() => expect(selection.selectedId.value).toBe('c'))
+      selection.selectNeighbour('newer')
+      await vi.waitFor(() => expect(selection.selectedId.value).toBe('b'))
+      expect(onMoved).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([['a', 'newer'], ['c', 'older'], ['other', 'older']] as const)('does nothing without a neighbour: %s %s', async (id, direction) => {
+      await mountLog(`/log?request=${id}`)
+
+      selection.selectNeighbour(direction)
+      await nextTick()
+
+      expect(selection.selectedId.value).toBe(id)
+      expect(onMoved).not.toHaveBeenCalled()
+    })
+  })
 })

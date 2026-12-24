@@ -90,6 +90,21 @@ describe('useFetch', () => {
     expect(connection.isConnected.value).toBe(true)
   })
 
+  it('keeps the error while a reload is running and clears it on the next success', async () => {
+    respondPath = serverError
+    const response = useFetch(path, undefined, false)
+    await vi.advanceTimersByTimeAsync(0)
+
+    respondPath = ok
+    response.refresh()
+    expect(response.isLoading).toBe(true)
+    expect(response.error).toContain('boom')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(response.error).toBeNull()
+    expect(response.data).toEqual({ name: 'x' })
+  })
+
   describe('one-off fetch', () => {
     it('is repeated once after reconnect', async () => {
       respondPath = networkError

@@ -30,7 +30,9 @@ test.describe('HTTP request log: routes', () => {
 
         await expect(tabs).toHaveText(['Books API requests'])
         await expect(log.rows).toHaveCount(12)
-        await expect(log.cell(log.rows.first(), 'URL')).toContainText('http://127.0.0.1:18080/books')
+        const link = log.cell(log.rows.first(), 'Request').getByRole('link')
+        await expect(link).toContainText('/books')
+        await expect(link).toHaveAttribute('title', /^http:\/\/127\.0\.0\.1:18080\/books/)
         await expect(log.rows.filter({ hasText: 'Swagger Petstore' })).toHaveCount(0)
     })
 
@@ -267,12 +269,13 @@ async function patchRequestUrl(page: Page, requestId: string, url: string) {
 // True if the first line of the text after the badge starts on the badge's line.
 async function textStartsOnBadgeLine(container: Locator) {
     return container.evaluate(el => {
-        const badge = el.querySelector('.badge')!.getBoundingClientRect()
-        const text = el.querySelector('.break-anywhere')!
+        const badge = el.querySelector('.badge')!
         const range = document.createRange()
-        range.selectNodeContents(text)
-        const first = range.getClientRects()[0]
-        return first.top < badge.bottom
+        range.setStartAfter(badge)
+        range.setEndAfter(el.lastChild!)
+        // without the space between badge and text, which stays on the line of the badge
+        const first = [...range.getClientRects()].find(rect => rect.width > 10)!
+        return first.top < badge.getBoundingClientRect().bottom
     })
 }
 
@@ -304,7 +307,7 @@ test.describe('HTTP request log: detail panel', () => {
 
         const openFeed = log.row('ff000004-0000-4000-8000-000000000004')
         await expect(log.cell(openFeed, 'Duration')).toHaveText('open')
-        await expect(log.cell(log.row('ff000001-0000-4000-8000-000000000001'), 'Duration')).toHaveText('305 [ms]')
+        await expect(log.cell(log.row('ff000001-0000-4000-8000-000000000001'), 'Duration')).toHaveText('305 ms')
 
         await log.cell(openFeed, 'Time').click()
         await expect(log.panel.element).toContainText('open')
@@ -339,6 +342,17 @@ test.describe('HTTP request log: detail panel', () => {
             .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
     })
 
+    test('the operation and the API stand side by side when both fit in one line', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        const operation = await boxOf(log.panel.element.getByRole('link', { name: 'POST /books' }))
+        const api = await boxOf(log.panel.element.getByRole('link', { name: 'Books API', exact: true }))
+        expect(api.x).toBeGreaterThan(operation.x + operation.width)
+        expect(Math.abs(api.y + api.height / 2 - (operation.y + operation.height / 2))).toBeLessThanOrEqual(3)
+    })
+
     test('a long path template stays inside the panel and the API moves below it', async ({ page }) => {
         const { log } = useRequestLog(page)
         const path = '/books/{bookId}/chapters/{chapterId}/sections/{sectionId}/paragraphs/{paragraphId}/annotations/{annotationId}/revisions/{revisionId}'
@@ -359,13 +373,15 @@ test.describe('HTTP request log: detail panel', () => {
         expect(apiBox.y).toBeGreaterThanOrEqual(operationBox.y + operationBox.height)
     })
 
-    test('the API keeps a gap to the operation link above it', async ({ page }) => {
+    test('below a long path template the API keeps a gap to the operation link', async ({ page }) => {
         const { log } = useRequestLog(page)
+        const path = '/books/{bookId}/chapters/{chapterId}/sections/{sectionId}/paragraphs/{paragraphId}'
+        await patchRequestTraits(page, id(11), { path })
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
-        const operation = (await log.panel.element.getByRole('link', { name: 'POST /books' }).boundingBox())!
-        const api = (await log.panel.element.getByText('API', { exact: true }).boundingBox())!
+        const operation = await boxOf(log.panel.element.getByRole('link', { name: `POST ${path}` }))
+        const api = await boxOf(log.panel.element.getByText('API', { exact: true }))
         expect(api.y - (operation.y + operation.height)).toBeGreaterThanOrEqual(6)
     })
 
@@ -375,7 +391,7 @@ test.describe('HTTP request log: detail panel', () => {
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
-        const url = log.panel.element.locator('.header p:not(.label)')
+        const url = log.panel.element.getByRole('heading', { level: 3 })
         await expect(url).toContainText(longUrl)
         expect(await textStartsOnBadgeLine(url)).toBe(true)
     })
@@ -401,13 +417,16 @@ test.describe('HTTP request log: detail panel', () => {
         expect(await textStartsOnBadgeLine(url)).toBe(true)
     })
 
-    test('without path and method the operation is hidden and the API is shown', async ({ page }) => {
+    test('without path and method none matches, with a link to the paths of the API', async ({ page }) => {
         const { log } = useRequestLog(page)
         await patchRequestTraits(page, id(11), { path: undefined, method: undefined })
         await page.goto(`${serviceLog}?request=${id(11)}`)
 
         await expect(log.panel.element.getByRole('link', { name: 'Books API', exact: true })).toBeVisible()
-        await expect(log.panel.element.getByText('Operation', { exact: true })).toHaveCount(0)
+        await expect(log.panel.element).toContainText('none matches, see all paths')
+        await expect(log.panel.element.getByRole('link', { name: 'all paths' }))
+            .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
+        await expect(log.panel.element.getByRole('link', { name: /^POST/ })).toHaveCount(0)
         await expect(log.panel.element.getByText('Specification')).toHaveCount(0)
     })
 
@@ -432,7 +451,7 @@ test.describe('HTTP request log: detail panel', () => {
         const { log } = useRequestLog(page)
         await page.goto(serviceLog)
 
-        await log.cell(log.row(id(10)), 'URL').getByRole('link').click()
+        await log.cell(log.row(id(10)), 'Request').getByRole('link').click()
 
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/log/Books%20API\\?request=${id(10)}`))
@@ -442,7 +461,7 @@ test.describe('HTTP request log: detail panel', () => {
         const { log } = useRequestLog(page)
         await page.goto(serviceLog)
 
-        await expect(log.cell(log.row(id(11)), 'URL').getByRole('link')).toHaveAttribute('href', `/dashboard/http/requests/${id(11)}`)
+        await expect(log.cell(log.row(id(11)), 'Request').getByRole('link')).toHaveAttribute('href', `/dashboard/http/requests/${id(11)}`)
     })
 
     test('has the sub tabs Response, Request, Headers and Trace', async ({ page }) => {
@@ -860,17 +879,15 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.fullDetails).toBeVisible()
     })
 
-    test('is shown below the table in a narrow window', async ({ page }) => {
+    test('covers the table in a narrow window', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.setViewportSize({ width: 600, height: 900 })
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
+
         await expect(log.panel.element).toBeVisible()
-
-        const table = await log.table.boundingBox()
-        const panel = await log.panel.element.boundingBox()
-
-        expect(panel!.y).toBeGreaterThanOrEqual(table!.y + table!.height - 1)
+        await expect(log.table).toBeHidden()
+        await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeVisible()
     })
 
     test('is shown beside the table in a wide window', async ({ page }) => {
@@ -1152,5 +1169,434 @@ test.describe('HTTP request log: Classic layout', () => {
 
         await expect(log.paused).toHaveCount(0)
         await expect(log.pause).toBeVisible()
+    })
+})
+
+// The list answers with the requests of the mock after `patch` has changed them. The request that
+// counts the failed ones gets a single item.
+async function patchList(page: Page, patch: (items: ServiceEvent[]) => void) {
+    await page.route('**/api/events?*', async route => {
+        const result = await (await route.fetch()).json()
+        patch(result.items)
+        await route.fulfill({ json: result })
+    })
+}
+
+// whether the element has room for its first characters and an ellipsis
+async function showsCharacters(locator: Locator, count: number) {
+    return locator.evaluate((el, count) => {
+        const range = document.createRange()
+        range.setStart(el.firstChild!, 0)
+        range.setEnd(el.firstChild!, Math.min(count, el.textContent!.length))
+        const style = getComputedStyle(el)
+        const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        return el.scrollWidth <= el.clientWidth || room >= range.getBoundingClientRect().width + 0.7 * parseFloat(style.fontSize)
+    }, count)
+}
+
+const boxOf = async (locator: Locator) => (await locator.boundingBox())!
+const isFocused = (locator: Locator) => expect(locator).toBeFocused()
+
+// the element that scrolls the dashboard in the new layout
+const view = (page: Page) => page.locator('.dashboard-view')
+
+async function expectNoHorizontalScrolling(page: Page) {
+    const widths = await view(page).evaluate(el => [el.scrollWidth, el.clientWidth])
+    expect(widths[0]).toBeLessThanOrEqual(widths[1])
+}
+
+// The newest requests fail with these, one for each row from the top.
+async function patchFailures(page: Page, ...failures: { statusCode: number, failure: EventFailure }[]) {
+    await patchList(page, items => {
+        for (const [i, event] of items.slice(0, failures.length).entries()) {
+            (event.data as HttpEventData).response.statusCode = failures[i]!.statusCode
+            event.failure = failures[i]!.failure
+        }
+    })
+}
+
+test.describe('HTTP request log: failures and states', () => {
+    test('a failed request shows its reason in the row, also a script error with status 200', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        const noEndpoint = 'no matching endpoint found: GET http://127.0.0.1:18080/book'
+        const invalidBody = 'invalid request body: error count 1: #/quantity/type: invalid type, expected integer but got string'
+        await patchFailures(page,
+            { statusCode: 404, failure: { status: '404 Not Found', reason: noEndpoint } },
+            { statusCode: 500, failure: { status: '500 Internal Server Error', reason: invalidBody } },
+            { statusCode: 200, failure: { status: 'Script error', reason: 'ReferenceError: audit is not defined' } },
+        )
+        await page.goto(serviceLog)
+
+        const cell = (n: number) => log.cell(log.row(id(n)), 'Request')
+        await expect(cell(12)).toContainText(noEndpoint)
+        await expect(cell(11)).toContainText(invalidBody)
+        await expect(cell(10)).toContainText('Script error: ReferenceError: audit is not defined')
+        await expect(log.cell(log.row(id(10)), 'Status')).toHaveText('200 OK')
+    })
+
+    test('Only failed leaves the failed requests and shows their number', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+        await expect(log.onlyFailed).toHaveText('Only failed 1')
+
+        await log.onlyFailed.click()
+
+        await expect(log.onlyFailed).toHaveAttribute('aria-pressed', 'true')
+        await expect(log.rows).toHaveCount(1)
+        await expect(log.row(id(7))).toContainText('parameter dryRun: expected boolean, got "maybe"')
+    })
+
+    test('an empty log says what fills it, with a command to try', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.route('**/api/events?*', route => route.fulfill({ json: { items: [], page: 1, size: 20, total: 0 } }))
+        await page.goto(serviceLog)
+
+        await expect(log.log.getByRole('heading', { name: 'No requests yet' })).toBeVisible()
+        await expect(log.log.locator('pre')).toHaveText(/^curl http/)
+    })
+
+    test('a log that could not be loaded says why, Try again loads it', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.route('**/api/events?*', route => route.fulfill({ status: 500, body: 'event store is unavailable' }))
+        await page.goto(serviceLog)
+
+        const alert = log.log.getByRole('alert')
+        await expect(alert).toContainText('Requests could not be loaded')
+
+        await page.unroute('**/api/events?*')
+        await alert.getByRole('button', { name: 'Try again' }).click()
+
+        await expect(log.rows).toHaveCount(12)
+    })
+})
+
+test.describe('HTTP request log: layout', () => {
+    const longRowUrl = 'http://127.0.0.1:18080/books/' + 'verylongsegment'.repeat(20) + '?sort=title'
+
+    test('a successful request with a long URL has one line, also with the panel open', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 1400, height: 900 })
+        await patchList(page, items => {
+            const event = items.find(e => e.id === id(12))
+            if (event) {
+                (event.data as HttpEventData).request.url = longRowUrl
+            }
+        })
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(12)
+        const height = async (n: number) => (await boxOf(log.row(id(n)))).height
+        expect(Math.abs(await height(12) - await height(10))).toBeLessThanOrEqual(1)
+        await expectNoHorizontalScrolling(page)
+
+        await log.row(id(10)).click()
+        await expect(log.panel.element).toBeVisible()
+
+        expect(Math.abs(await height(12) - await height(9))).toBeLessThanOrEqual(1)
+        await expect(log.table.getByRole('columnheader', { name: 'Duration' })).toBeHidden()
+        await expect(log.row(id(10)).getByText('OK', { exact: true })).toBeHidden()
+        await expectNoHorizontalScrolling(page)
+        const table = await boxOf(log.table)
+        const panel = await boxOf(log.panel.element)
+        expect(table.x + table.width).toBeLessThanOrEqual(panel.x)
+    })
+
+    test('at 1024 px with the sidebar open the panel covers the log, Requests leads back', async ({ page }) => {
+        const { log, sidebar } = useRequestLog(page)
+        await page.setViewportSize({ width: 1024, height: 420 })
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(12)
+        await expect(sidebar).toBeVisible()
+        const row = log.row(id(2))
+        await row.scrollIntoViewIfNeeded()
+        const scrolled = await view(page).evaluate(el => el.scrollTop)
+        expect(scrolled).toBeGreaterThan(0)
+
+        await log.cell(row, 'Time').click()
+
+        await expect(log.panel.element).toBeVisible()
+        await expect(log.table).toBeHidden()
+        await expect(log.onlyFailed).toBeHidden()
+        await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible()
+        await expect(log.panel.closeButton).toBeHidden()
+        expect((await boxOf(log.panel.element)).width).toBeGreaterThan(600)
+        expect(await view(page).evaluate(el => el.scrollTop)).toBe(0)
+
+        await log.panel.element.getByRole('button', { name: 'Requests' }).click()
+
+        await expect(log.panel.element).toHaveCount(0)
+        await expect(log.table).toBeVisible()
+        await expect.poll(() => view(page).evaluate(el => el.scrollTop)).toBe(scrolled)
+        await isFocused(row.getByRole('link'))
+    })
+
+    test('Escape leads back to the row too, also after stepping to another request', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 1024, height: 420 })
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(12)
+        const row = log.row(id(3))
+        await row.scrollIntoViewIfNeeded()
+        const scrolled = await view(page).evaluate(el => el.scrollTop)
+        await log.cell(row, 'Time').click()
+        await expect(log.table).toBeHidden()
+
+        await log.panel.element.getByRole('button', { name: 'Older' }).click()
+        await expect(page).toHaveURL(new RegExp(`request=${id(2)}`))
+        await page.keyboard.press('Escape')
+
+        await expect.poll(() => view(page).evaluate(el => el.scrollTop)).toBe(scrolled)
+        await isFocused(log.row(id(2)).getByRole('link'))
+    })
+
+    test('beside the log there is no Requests button', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 1400, height: 900 })
+        await page.goto(serviceLog)
+        await log.row(id(11)).click()
+
+        await expect(log.panel.closeButton).toBeVisible()
+        await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeHidden()
+        await expect(log.table).toBeVisible()
+    })
+
+    test('a narrow log has no API and duration, the status only its code', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 600, height: 800 })
+        await page.goto(allServicesLog)
+        await expect(log.rows.first()).toBeVisible()
+
+        await expect(log.table.getByRole('columnheader', { name: 'API' })).toBeHidden()
+        await expect(log.table.getByRole('columnheader', { name: 'Duration' })).toBeHidden()
+        await expect(log.table.getByRole('columnheader', { name: 'Time' })).toBeVisible()
+        await expect(log.rows.first().locator('.request-status-text')).toBeHidden()
+        await expectNoHorizontalScrolling(page)
+    })
+
+    // Rows of successful requests have one line at every width: the path is cut first, but keeps a
+    // readable minimum, then the labels are cut. The labels stay directly after the path.
+    for (const width of [1400, 1024, 700, 400]) {
+        for (const [name, url] of [['a short path', 'http://127.0.0.1:18080/pet'], ['a long path', longRowUrl]]) {
+            test(`at ${width} px a row with labels and ${name} has one line`, async ({ page }) => {
+                const { log } = useRequestLog(page)
+                await page.setViewportSize({ width, height: 800 })
+                await patchList(page, ([first]) => {
+                    const data = first!.data as HttpEventData
+                    data.request.url = url
+                    data.deprecated = true
+                    data.override = { statusCode: 200 }
+                })
+                await page.goto(allServicesLog)
+                await expect(log.rows.first()).toBeVisible()
+
+                const row = log.rows.first()
+                const path = row.locator('.request-path')
+                const badge = await boxOf(row.locator('.badge'))
+                const middle = badge.y + badge.height / 2
+                const pathBox = await boxOf(path)
+                if (url === longRowUrl) {
+                    // cut off, but still readable
+                    expect(await path.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+                    // a phone leaves less, the labels come first there
+                    expect(pathBox.width).toBeGreaterThanOrEqual(width < 420 ? 50 : 80)
+                } else {
+                    expect(await path.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+                }
+
+                const cell = await boxOf(log.cell(row, 'Request'))
+                const flags = await row.locator('.request-flag').all()
+                expect(flags).toHaveLength(2)
+                let end = pathBox.x + pathBox.width
+                for (const flag of flags) {
+                    const box = await boxOf(flag)
+                    expect(Math.abs(box.y + box.height / 2 - middle)).toBeLessThanOrEqual(3)
+                    expect(box.x - end).toBeLessThanOrEqual(10)
+                    expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
+                    // cut or not, a label stays recognizable
+                    expect(await showsCharacters(flag, 4)).toBe(true)
+                    end = box.x + box.width
+                }
+                await expectNoHorizontalScrolling(page)
+            })
+        }
+    }
+
+    test('at 700 px the log of one API shows the code of a status and all labels', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 700, height: 800 })
+        await patchList(page, items => {
+            const data = items[0]!.data as HttpEventData
+            data.request.url = longRowUrl
+            data.response.statusCode = 500
+            data.deprecated = true
+            data.override = { statusCode: 500 }
+        })
+        await page.goto(serviceLog)
+        await expect(log.rows.first()).toBeVisible()
+
+        const cell = await boxOf(log.cell(log.rows.first(), 'Request'))
+        for (const flag of await log.rows.first().locator('.request-flag').all()) {
+            const box = await boxOf(flag)
+            expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
+            expect(await showsCharacters(flag, 4)).toBe(true)
+        }
+        await expect(log.rows.first().locator('.request-status-text')).toBeHidden()
+        await expect(log.cell(log.rows.first(), 'Status')).toHaveAttribute('title', '500 Internal Server Error')
+        await expect(log.table.getByRole('columnheader', { name: 'Duration' })).toBeVisible()
+        await expectNoHorizontalScrolling(page)
+    })
+
+    test('the panel of a log below other content is shown from its top, Requests leads back', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 1024, height: 420 })
+        await page.goto('/dashboard/http/services/Books%20API/paths/books/get')
+        await expect(log.rows.first()).toBeVisible()
+        const row = log.rows.nth(3)
+        await row.scrollIntoViewIfNeeded()
+        const scrolled = await view(page).evaluate(el => el.scrollTop)
+
+        await log.cell(row, 'Time').click()
+
+        await expect(log.table).toBeHidden()
+        await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeInViewport()
+
+        await log.panel.element.getByRole('button', { name: 'Requests' }).click()
+
+        await expect.poll(() => view(page).evaluate(el => el.scrollTop)).toBe(scrolled)
+        await isFocused(row.getByRole('link'))
+    })
+
+    test('on a phone the time is below the path', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 400, height: 800 })
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(12)
+
+        await expect(log.table.getByRole('columnheader', { name: 'Time' })).toBeHidden()
+        const link = log.row(id(12)).getByRole('link')
+        const time = log.row(id(12)).locator('.request-time-below')
+        await expect(time).toBeVisible()
+        expect((await boxOf(time)).y).toBeGreaterThanOrEqual((await boxOf(link)).y + (await boxOf(link)).height - 1)
+        await expectNoHorizontalScrolling(page)
+    })
+
+    test('on a phone the buttons of a body stay side by side in the panel', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 400, height: 800 })
+        await page.goto(`${serviceLog}?request=${id(11)}`)
+
+        const copy = await boxOf(log.panel.content.getByRole('button', { name: 'Copy raw content' }))
+        const download = await boxOf(log.panel.content.getByRole('button', { name: 'Download raw content' }))
+        expect(download.y).toBe(copy.y)
+        // their frame stays as high as they are, also beside facts of two lines
+        const frame = await boxOf(log.panel.content.getByRole('button', { name: 'Copy raw content' }).locator('..'))
+        expect(frame.height).toBeLessThanOrEqual(copy.height + 5)
+        // the facts beside them wrap instead of running into them
+        const size = await boxOf(log.panel.content.getByLabel('Size of Code'))
+        expect(size.x + size.width <= copy.x - 6 || size.y >= copy.y + copy.height).toBe(true)
+    })
+
+    test('a live update keeps selection, picked tab and scroll position', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        const events = await serveArrivingRequest(page)
+        await page.setViewportSize({ width: 1400, height: 420 })
+        await page.clock.install()
+        await page.goto(`${serviceLog}?refresh=1`)
+        await expect(log.rows).toHaveCount(12)
+        await log.row(id(5)).click()
+        await log.panel.tab('Headers').click()
+        // only now: Vue ignores a click on an element rendered while the clock is frozen
+        await pauseClock(page)
+        await view(page).evaluate(el => { el.scrollTop = 150 })
+        const before = (await boxOf(log.row(id(5)))).y
+
+        events.arrive()
+        await page.clock.runFor(1000)
+
+        await expect(log.rows).toHaveCount(13)
+        await expect(log.panel.tab('Headers')).toHaveAttribute('aria-selected', 'true')
+        await expect(log.selectedRow.locator(`a[href$="/requests/${id(5)}"]`)).toHaveCount(1)
+        expect(Math.abs((await boxOf(log.row(id(5)))).y - before)).toBeLessThanOrEqual(2)
+    })
+
+    for (const [size, width] of [['beside the log', 1400], ['covering the log', 900]] as const) {
+        test(`the parameter dialog of a panel ${size} opens in the middle of the window`, async ({ page }) => {
+            const { log } = useRequestLog(page)
+            await page.setViewportSize({ width, height: 800 })
+            await page.goto(serviceLog)
+            await log.row(id(11)).click()
+            await log.panel.tab('Request').click()
+
+            await log.panel.content.getByRole('cell', { name: 'dryRun' }).click()
+
+            const dialog = page.locator('.modal.show .modal-content')
+            await expect(dialog).toBeVisible()
+            await expect.poll(async () => {
+                const box = await boxOf(dialog)
+                return Math.round(Math.abs(box.x + box.width / 2 - width / 2))
+            }).toBeLessThanOrEqual(10)
+            // fails if the backdrop lies above the dialog
+            await dialog.getByRole('button').first().click({ timeout: 5000 })
+            await expect(dialog).toBeHidden()
+        })
+    }
+
+    test('a filter popover opens below its chips', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 800 })
+        await page.goto(serviceLog)
+
+        await page.getByRole('button', { name: 'Add filter' }).click()
+        await page.getByRole('menuitem', { name: 'URL', exact: true }).click()
+
+        const popover = page.getByRole('dialog', { name: 'URL', exact: true })
+        const add = await boxOf(page.getByRole('button', { name: 'Add filter' }))
+        const box = await boxOf(popover)
+        expect(box.y).toBeGreaterThanOrEqual(add.y + add.height - 1)
+        expect(box.y).toBeLessThanOrEqual(add.y + add.height + 40)
+        await popover.getByRole('textbox').fill('books')
+    })
+
+    test('the panel is not dimmed when the connection is lost', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 1400, height: 900 })
+        await page.clock.install()
+        await page.goto(serviceLog)
+        await log.row(id(11)).click()
+        await log.panel.tab('Headers').click()
+        await expect(log.panel.content.getByRole('table').first()).toBeVisible()
+        await pauseClock(page)
+
+        await page.route('**/api/info', route => route.abort('connectionrefused'))
+        await page.clock.runFor(5000)
+
+        await expect(log.table).toHaveCSS('opacity', '0.5')
+        await expect(log.panel.content.getByRole('table').first()).toHaveCSS('opacity', '1')
+        await expect(log.panel.element.locator('dd').first()).toHaveCSS('opacity', '1')
+    })
+})
+
+test.describe('HTTP request log: layout in the Classic view', () => {
+    test.use({ layout: 'classic' })
+
+    test('the panel covers the log where there is too little room, Requests restores the window', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 800, height: 420 })
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(12)
+        const row = log.row(id(2))
+        await row.scrollIntoViewIfNeeded()
+        const scrolled = await page.evaluate(() => window.scrollY)
+        expect(scrolled).toBeGreaterThan(0)
+
+        await log.cell(row, 'Time').click()
+
+        await expect(log.panel.element).toBeVisible()
+        await expect(log.table).toBeHidden()
+        await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeInViewport()
+
+        await log.panel.element.getByRole('button', { name: 'Requests' }).click()
+
+        await expect(log.table).toBeVisible()
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled)
+        await isFocused(row.getByRole('link'))
     })
 })

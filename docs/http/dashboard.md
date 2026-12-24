@@ -106,8 +106,8 @@ of the scripts as long as the operation and the status still exist. Otherwise Mo
 writes a message to the log.
 
 Operations with an override show an `override` badge in the lists of operations and in the header of the
-operation view. In the request log, a request that the override
-changed has the same badge next to the method.
+operation view. In the request log, a request that the override changed has an `override` label
+after its path.
 
 **Show as script** opens a Mokapi Script that behaves almost like the override. Save it in your
 project to keep the override across restarts. The script runs after the other handlers through
@@ -139,12 +139,15 @@ method.
 Click a call to open its details next to the table, or **Full details** to show them in the full
 view. They work like the [request details](#request-details), with these differences:
 
-- The card links the **Webhook** instead of an operation and the API.
+- The panel links the **Webhook** instead of an operation and the API.
 - **Script** links the configuration file of the script that sent the webhook.
-- **Error** shows why Mokapi marked the call as failed. This also happens if the receiver answered
+- A failed call shows a box with status and reason. This also happens if the receiver answered
   with a status code the webhook doesn't define or with a body that doesn't match the specification.
-  The response is still shown then.
-- A call without a response shows the status `failed` and "No response was received."
+  The response is still shown then. The full view shows the reason in an **Error** field.
+- A call without a response has the status `Not delivered` in that box, and the **Response** sub tab
+  says "No response was received."
+- There is no **Trace** and no sentence about how the response came about, because Mokapi records no
+  trace for webhook calls.
 - There is no client IP, because Mokapi sent the request.
 
 The **Requests** sub tab, the HTTP page and the log of an endpoint show incoming requests only.
@@ -152,16 +155,36 @@ Webhook calls appear in the **Webhooks** sub tab.
 
 ## Request log
 
-The request log lists the requests Mokapi handled for your API, newest first, with method, URL,
-status code, time and duration. The log shows the requests that Mokapi still keeps in memory.
-It contains incoming requests only, webhook calls are listed in [Webhooks](#webhooks).
+The request log lists the requests Mokapi handled for your API, newest first. It shows the requests
+that Mokapi still keeps in memory and contains incoming requests only. Webhook calls are listed in
+[Webhooks](#webhooks).
+
+| Column   | Content                                                                          |
+|----------|----------------------------------------------------------------------------------|
+| Time     | When the request arrived, with month and day if it wasn't today. Hover over it to see the full date. |
+| Request  | Method, path and query on one line, cut off if it's too long. Hover over it to see the full URL. The labels `stream`, `override` and `deprecated` follow the path. |
+| API      | The name of the API, only in the log of all APIs                                 |
+| Status   | Status code and text, 4xx in the warning color and 5xx in the error color        |
+| Duration | For example `1 ms` or `1.2 s`                                                    |
+
+A failed request shows its reason below the path, in up to two lines. A request failed if Mokapi
+answered it with its own error, for example because no endpoint matches or the request body is
+invalid (`500 Internal Server Error`), or if an event handler threw an error. The reason of a handler
+error starts with `Script error:`, also if the client got a `200`. A `404` or `500` that your script,
+an example or an override returns on purpose has the color of its status but no reason. The
+[overview](/docs/get-started/dashboard.md#what-counts-as-a-problem) counts problems the same way.
 
 A stream that is still open, for example a [notification feed](/docs/http/streaming-responses.md#notification-feeds),
 shows `open` instead of a duration. Its events appear in the details while the stream is open.
 
 Requests for a streamed response (`text/event-stream`, `application/jsonl`, `application/x-ndjson`
-or `application/json-seq`) get a `stream` badge next to the method. The
-[Streaming](#streaming) sub tab lists only these requests.
+or `application/json-seq`) get the `stream` label. The [Streaming](#streaming) sub tab lists only
+these requests.
+
+In a narrow window, the log hides columns to keep the path readable, and on a phone the time moves
+below the path. Until the first request arrives, the log shows **No requests yet** and, if the
+specification has a suitable `GET` operation, a `curl` command that calls it. If the log can't be
+loaded, it shows the reason and a **Try again** button.
 
 You find the log in these places:
 
@@ -177,34 +200,51 @@ Cmd+click or middle click opens a new tab. Click the star in the tab to pin the 
 always in the **Pinned** section of the sidebar. The tab shows "Requests" for the log of all APIs and
 "`<service>` requests" for one API.
 
-<img src="/docs/http/dashboard-request-log.png" width="700" alt="The Requests sub tab of an HTTP API with the request log, the chips and the Open as tab link" />
+<img src="/docs/http/dashboard-request-log.png" width="700" alt="The Requests sub tab of an HTTP API with the Only failed button, the request log with the reason below a failed request and the Open as tab link" />
 
 ### Request details
 
 Click a row to open the details of the request next to the table. The selected row is
-highlighted. The panel has up to four sub tabs:
+highlighted. While the panel is open beside the log, the API and duration columns are hidden and the
+status shows only its code.
+
+The top of the panel shows the method and the full URL, followed by a line with status, duration,
+response size, time and client IP. Below it you see why the response looks the way it does:
+
+- A failed request has a box with status and reason.
+- Any other request has a sentence built from its [trace](#trace), for example
+  `petstore.ts set the status 400.` or
+  `Data generated from the schema, then changed by petstore.ts.` Without a trace there's no sentence.
+
+Then follow links to the matched operation (method and path template, for example
+`GET /pet/{petId}`, linking to the endpoint page) and the API. A request that matches no operation
+says so and links to all paths of the API. If an [override](#override-an-operation) changed the
+request, an **Override** field shows the status code and the delay, for example `503 after 500 ms`.
+If the override wasn't applied because a handler started a stream, the field reads
+`not applied: a handler started a stream`. A request for a deprecated operation shows a warning.
+
+The rest of the panel has up to four sub tabs:
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
-| Response | Status and body of the response. This is the default.                            |
+| Response | Status and body of the response                                                  |
 | Request  | The parameters (except headers) and the body of the request                      |
 | Headers  | The request headers and the response headers                                     |
 | Trace    | How Mokapi built the response, see [Trace](#trace). Only shown if Mokapi recorded a trace. |
 
-The card at the top links the matched operation (method and path template, for example
-`GET /pet/{petId}`, linking to the endpoint page) and the API. If an
-[override](#override-an-operation) changed the request, an **Override** field shows the status code
-and the delay, for example `503 after 500 ms`. If the override wasn't applied because a handler started a
-stream, the field reads `not applied: a handler started a stream`.
+The panel opens on **Response**. If Mokapi rejected the request as invalid and it has a body, it
+opens on **Request** instead. Once you pick a sub tab, the log keeps it for the next requests you
+select.
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click opens a new one. In the new layout, Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row. In the Classic view, only the URL link of a row
+on a row does the same without selecting the row. In the Classic view, only the link with the path
 opens a browser tab this way.
 
 The full view shows a **Trace** card instead of the sub tab, see [Trace](#trace).
 
-Use the arrow keys up and down to select the previous or next request of the current page. Press
+Click **Newer** and **Older**, or press the arrow keys up and down, to step through the requests of
+the current page. The buttons are disabled at the first and last request of the page. Press
 `Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
 a dialog is open.
 
@@ -213,9 +253,12 @@ again, and you can copy the address to share the request with a colleague. Mokap
 a limited number of requests in memory (see the [event store size](/docs/configuration/static/cli-flags#event-store-default-size)).
 If Mokapi has dropped the request, the panel shows "HTTP request not found".
 
-In windows narrower than 768 px, the panel is shown below the table.
+If there isn't room for the log and the panel side by side, the panel covers the log. Click
+**Requests** at the top of the panel or press `Escape` to get back to where you were in the log. The
+[Streaming](#streaming) and [Webhooks](#webhooks) logs show the panel below the table in windows
+narrower than 768 px instead.
 
-<img src="/docs/http/dashboard-request-log-panel.png" width="700" alt="The request log with the detail panel open on the Response sub tab of a failed request" />
+<img src="/docs/http/dashboard-request-log-panel.png" width="700" alt="The request log with the detail panel of a failed request open, with status and reason above the sub tabs" />
 
 ### Trace
 
@@ -317,6 +360,10 @@ than 256 KB, a change beyond the first 256 KB isn't detected, and a handler step
 
 ### Filter requests
 
+Click **Only failed** above the table to see just the [failed requests](#request-log). The number
+on the button counts them and respects your other filters. If there are none, the log shows
+**Nothing failed** and a **Show all requests** button. The Streaming log has no such button.
+
 Active filters are shown as chips above the table. Click a chip to change its value in a popover,
 click the x of a chip to remove the filter. **+ Add filter** lists the filters that aren't active yet:
 
@@ -348,8 +395,9 @@ whole header value with the same case: `application/json` finds `Content-Type: a
 but `json` or `Application/JSON` finds nothing. If you add several headers, a request must match
 all of them.
 
-Mokapi saves the filters in the browser, separately for each API, path and method, and restores them
-after a reload.
+If no request matches, click **Clear filter** to remove all filters, including **Only failed**.
+Mokapi saves the filters and **Only failed** in the browser, separately for each API, path and
+method, and restores them after a reload.
 
 <img src="/docs/http/dashboard-request-log-filter.png" width="700" alt="The request log with a URL filter chip and the open Status Code popover" />
 

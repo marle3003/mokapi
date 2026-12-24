@@ -28,7 +28,7 @@ function mountUseEventLog(labels = ref<Label[]>([{ name: 'namespace', value: 'ka
     return { result, labels, wrapper }
 }
 
-function mountUseEventLogWith(query: () => { labels: Label[], http?: object }) {
+function mountUseEventLogWith(query: () => { labels: Label[], http?: object, failed?: boolean }) {
     mount(defineComponent({
         setup() {
             useEventLog(query)
@@ -251,6 +251,35 @@ describe('useEventLog', () => {
             await nextTick()
             expect(result.canPause.value).toBe(false)
         })
+    })
+
+    it('hands on whether the events arrived, the error of the request and a retry', async () => {
+        const error = ref<string | null>(null)
+        const hasData = ref(false)
+        const refresh = vi.fn()
+        getEvents.mockImplementation(() => ({ data, isLoading, error, hasData, refresh, close }))
+        const { result } = mountUseEventLog()
+        expect(result.hasData.value).toBe(false)
+        expect(result.error.value).toBeNull()
+
+        error.value = 'boom'
+        await nextTick()
+        expect(result.error.value).toBe('boom')
+        result.retry()
+        expect(refresh).toHaveBeenCalledOnce()
+
+        error.value = null
+        hasData.value = true
+        data.value = { items: [], total: 0 }
+        await nextTick()
+        expect(result.error.value).toBeNull()
+        expect(result.hasData.value).toBe(true)
+    })
+
+    it('asks for failed events only if the log does', () => {
+        mountUseEventLogWith(() => ({ labels: [], failed: true }))
+
+        expect(getEvents).toHaveBeenCalledWith({ page: 1, size: 25, labels: [], failed: true })
     })
 
     it('closes the request when the log is removed', () => {

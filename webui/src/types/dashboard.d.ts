@@ -92,6 +92,10 @@ export interface EventsResult {
     hasData: Ref<boolean>
     data: Ref<ServiceEventPage>
     isLoading: Ref<boolean>
+    // why the latest request failed, null again once one succeeds
+    error: Ref<string | null>
+    // asks again, e.g. after a failed request
+    refresh(): void
     close(): void
 }
 

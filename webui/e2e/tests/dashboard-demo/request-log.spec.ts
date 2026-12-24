@@ -19,7 +19,9 @@ test.describe('Request log in the demo dashboard', () => {
 
         const log = new HttpRequestLogModel(page)
         await expect(log.rows).toHaveCount(17)
-        await expect(log.cell(log.rows.nth(15), 'URL')).toHaveText('http://localhost/v2/pet/10')
+        const link = log.cell(log.rows.nth(15), 'Request').getByRole('link')
+        await expect(link).toContainText('/v2/pet/10')
+        await expect(link).toHaveAttribute('title', 'http://localhost/v2/pet/10')
     })
 
     test('log of all services shows the recorded requests', async ({ page }) => {
@@ -45,7 +47,7 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await log.rows.filter({ hasText: 'http://localhost/v2/store/order/2/events' }).click()
+        await log.rows.filter({ hasText: '/v2/store/order/2/events' }).click()
 
         const panel = log.panel.element
         await expect(panel.getByRole('tab', { name: 'Events' })).toHaveAttribute('aria-selected', 'true')
@@ -81,7 +83,7 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await log.rows.filter({ hasText: 'http://localhost/v2/user/bmiller' }).first().click()
+        await log.rows.filter({ hasText: '/v2/user/bmiller' }).first().click()
         await log.panel.tab('Trace').click()
 
         const steps = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li')
@@ -97,7 +99,7 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await log.rows.filter({ hasText: 'http://localhost/v2/pet/11' }).click()
+        await log.rows.filter({ hasText: '/v2/pet/11' }).click()
         await log.panel.tab('Trace').click()
 
         const override = log.panel.content.getByRole('list', { name: 'Trace' }).locator('li[data-kind="override"]')

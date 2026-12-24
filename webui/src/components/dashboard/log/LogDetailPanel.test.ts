@@ -4,7 +4,7 @@ import LogDetailPanel from './LogDetailPanel.vue'
 
 const RouterLinkStub = { props: ['to'], template: '<a><slot /></a>' }
 
-function mountPanel(props: { notFound?: string } = {}) {
+function mountPanel(props: { notFound?: string, neighbours?: { newer: boolean, older: boolean } } = {}) {
   return mount(LogDetailPanel, {
     props: { label: 'Request details', fullView: { name: 'any' }, ...props },
     slots: { default: '<p>panel content</p>' },
@@ -19,6 +19,52 @@ describe('LogDetailPanel', () => {
     expect(panel.text()).toContain('panel content')
     expect(panel.text()).toContain('Full details')
     expect(panel.find('.log-detail-not-found').exists()).toBe(false)
+  })
+
+  describe('neighbours', () => {
+    const button = (panel: ReturnType<typeof mountPanel>, text: string) => panel.findAll('button').find(b => b.text() === text)!
+
+    it('has no Newer and Older without them', () => {
+      const panel = mountPanel()
+
+      expect(panel.findAll('button')).toHaveLength(1)
+    })
+
+    it('has Newer, Older, Full details and close in that order', () => {
+      const panel = mountPanel({ neighbours: { newer: true, older: true } })
+
+      const actions = panel.findAll('.log-detail-actions > *').map(e => e.text() || e.attributes('aria-label'))
+      expect(actions).toEqual(['Newer', 'Older', 'Full details', 'Close'])
+      expect(button(panel, 'Newer').attributes('title')).toBe('Newer (arrow up)')
+      expect(button(panel, 'Older').attributes('title')).toBe('Older (arrow down)')
+    })
+
+    it.each([['Newer', 'newer'], ['Older', 'older']])('asks for the neighbour with %s', async (text, direction) => {
+      const panel = mountPanel({ neighbours: { newer: true, older: true } })
+
+      await button(panel, text).trigger('click')
+
+      expect(button(panel, text).attributes('aria-disabled')).toBeUndefined()
+      expect(panel.emitted('neighbour')).toEqual([[direction]])
+    })
+
+    it.each([['Newer', { newer: false, older: true }], ['Older', { newer: true, older: false }]])('keeps %s focusable but without action at the end', async (text, neighbours) => {
+      const panel = mountPanel({ neighbours })
+
+      await button(panel, text).trigger('click')
+
+      expect(button(panel, text).attributes('aria-disabled')).toBe('true')
+      expect(button(panel, text).attributes('disabled')).toBeUndefined()
+      expect(button(panel, text).classes()).toContain('disabled')
+      expect(panel.emitted('neighbour')).toBeUndefined()
+    })
+
+    it('has no Newer and Older for a request that is gone', () => {
+      const panel = mountPanel({ notFound: 'HTTP request', neighbours: { newer: true, older: true } })
+
+      expect(panel.text()).not.toContain('Newer')
+      expect(panel.text()).not.toContain('Older')
+    })
   })
 
   describe('not found', () => {

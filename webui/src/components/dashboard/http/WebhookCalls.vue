@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyHttp } from '@/composables/http'
 import { getRouteName } from '@/composables/dashboard'
 import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
 import { useEventLog } from '@/composables/use-event-log'
-import { httpRequestLabels } from '@/composables/use-http-request-log'
+import { httpRequestLabels, type RequestTab } from '@/composables/use-http-request-log'
 import Paging from '../Paging.vue'
 import Loading from '@/components/Loading.vue'
 import LogPauseButton from '../log/LogPauseButton.vue'
@@ -39,12 +39,14 @@ const { format, duration } = usePrettyDates()
 const { formatStatusCode } = usePrettyHttp()
 
 const table = useTemplateRef<HTMLElement>('table')
+// the tab the user picked in the panel, kept while the panel is closed
+const pickedTab = ref<RequestTab>()
 
 function eventData(event: ServiceEvent): HttpEventData {
     return <HttpEventData>event.data
 }
 
-const { selectedId, select, onRowClick, onLinkClick } = useLogSelection('request', {
+const { selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour } = useLogSelection('request', {
     ids: () => events.value.map(x => x.id),
     onMoved: () => scrollSelectedRowIntoView(table.value),
 })
@@ -107,7 +109,8 @@ const { selectedId, select, onRowClick, onLinkClick } = useLogSelection('request
             </div>
         </section>
 
-        <request-detail-panel v-if="selectedId" :request-id="selectedId" @close="select(undefined)" />
+        <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"
+            @neighbour="selectNeighbour" @close="select(undefined)" />
     </div>
 </template>
 

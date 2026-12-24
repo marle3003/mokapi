@@ -5,6 +5,8 @@ import { tableRows, text } from '@/test-support/dom-queries'
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the detail panel of a selected row needs source view and ace for its Event Handlers
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
+// the response body is shown through SourceView, which pulls in ace
+vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
 
 let api: typeof import('@/test-support/http-dashboard-api')
 let WebhookCalls: typeof import('./WebhookCalls.vue').default
@@ -23,6 +25,8 @@ async function mountCalls(props: Record<string, unknown> = {}, query = '') {
 describe('WebhookCalls', () => {
   beforeEach(async () => {
     api = await loadHttpDashboard()
+    // jsdom has no layout, stepping to a row scrolls it into view
+    Element.prototype.scrollIntoView = vi.fn()
     WebhookCalls = (await import('./WebhookCalls.vue')).default
   })
 
@@ -71,5 +75,42 @@ describe('WebhookCalls', () => {
     const panel = wrapper.get('[aria-label="Request details"]')
     expect(panel.text()).toContain('connection refused')
     expect(panel.text()).toContain('No response was received.')
+  })
+
+  const box = (wrapper: Awaited<ReturnType<typeof mountCalls>>['wrapper']) => {
+    const why = wrapper.get('[aria-label="Request details"] .problem-why')
+    return [why.get('strong').text(), why.get('p').text()]
+  }
+
+  it('shows why a call was not delivered first in the panel', async () => {
+    const { wrapper } = await mountCalls({}, `?request=${unreachable}`)
+
+    expect(box(wrapper)).toEqual(['Not delivered', expect.stringContaining('connection refused')])
+  })
+
+  it('shows why a response does not match the specification', async () => {
+    const { wrapper } = await mountCalls({}, '?request=ee000003-0000-4000-8000-000000000003')
+
+    expect(box(wrapper)).toEqual(['500 Internal Server Error', 'response status code 500 is not defined in the webhook petUpdated'])
+  })
+
+  it('steps through the calls with Newer and Older of the panel', async () => {
+    const { wrapper, router } = await mountCalls({}, `?request=${unreachable}`)
+    const button = wrapper.findAll('[aria-label="Request details"] button').find(b => b.text() === 'Older')!
+
+    await button.trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBe('ee000001-0000-4000-8000-000000000001'))
+  })
+
+  it('keeps the picked tab after the panel was closed', async () => {
+    const { wrapper } = await mountCalls({}, `?request=${unreachable}`)
+    await wrapper.findAll('[role="tab"]').find(t => t.text() === 'Headers')!.trigger('click')
+
+    await wrapper.get('[aria-label="Request details"] .btn-close').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(false))
+    await wrapper.get('table[data-testid="webhook-calls"] tbody tr').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.find('[role="tab"][aria-selected="true"]').text()).toBe('Headers'))
   })
 })

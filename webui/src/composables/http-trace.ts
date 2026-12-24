@@ -2,6 +2,7 @@ import { formatParameter } from '@/composables/action-parameter'
 import { describeEventOverride } from '@/composables/http-override'
 import { collapseUnchanged, diffLines, type DiffRow } from '@/composables/line-diff'
 import { formatScriptName, isPlaygroundScript } from '@/composables/playground-script'
+import type { RequestTab } from '@/composables/use-http-request-log'
 
 // The wording of the trace of an HTTP request. Mokapi sends reason codes (providers/openapi/trace.go),
 // the texts belong to the dashboard.
@@ -354,4 +355,96 @@ function responseParts(step: HttpTraceResponseStep): string[] {
         step.contentTypeSource ? contentTypeSources[step.contentTypeSource] : undefined,
         step.bodySource ? bodySources[step.bodySource] : undefined,
     ].filter(isPresent)
+}
+
+// The sentence of the detail panel on how the response of a request came about, for a request
+// that did not fail. Nothing without a trace, like for a webhook call.
+export function responseSentence(data: HttpEventData): string | undefined {
+    const trace = data.trace
+    if (!trace || trace.some(step => step.error)) {
+        return undefined
+    }
+    const override = trace.find(step => step.kind === 'override')
+    if (override?.elapsed !== undefined) {
+        return `The request ended after ${override.elapsed} of ${override.delay ?? 0} ms, during the delay of the live override.`
+    }
+    if (override && !override.skipped && override.statusCode !== undefined) {
+        const delay = override.delay ? ` and a delay of ${override.delay} ms come` : ' comes'
+        return `Status ${override.statusCode}${delay} from the live override of this operation.`
+    }
+    const sentences = [originSentence(data, trace)]
+    if (override?.skipped) {
+        sentences.push('The live override of this operation was not applied to the stream.')
+    } else if (override?.delay) {
+        sentences.push(`A delay of ${override.delay} ms comes from the live override of this operation.`)
+    }
+    return sentences.filter(isPresent).join(' ') || undefined
+}
+
+// Where the response comes from, the most telling source first
+function originSentence(data: HttpEventData, trace: HttpTraceStep[]): string | undefined {
+    const handlers = trace.filter(step => step.kind === 'handler')
+    const changing = (path: string) => handlers.filter(h => h.changes?.some(c => c.path === path))
+
+    const streaming = handlers.find(h => h.startedStream)
+    if (streaming) {
+        return startOfSentence(`${scriptNames([streaming])} started a stream ${streamOutcome(data)}.`)
+    }
+    const statusSetter = changing('statusCode').pop()
+    if (statusSetter) {
+        return startOfSentence(`${scriptNames([statusSetter])} set the status ${data.response?.statusCode}.`)
+    }
+    const response = trace.find(step => step.kind === 'response')
+    if (response?.bodySource === 'body') {
+        return startOfSentence(`${scriptNames(changing('body'))} set the body.`)
+    }
+    const source = trace.find(step => step.kind === 'data')
+    if (!source) {
+        return undefined
+    }
+    if (source.source === 'none') {
+        return 'The specification defines no content for this response.'
+    }
+    const changed = handlers.filter(h => !changedNothing(h))
+    return dataOrigin(source)
+        + (response?.bodySource === 'stream' ? ', sent as a stream' : '')
+        + (changed.length ? `, then changed by ${scriptNames(changed)}` : '')
+        + '.'
+}
+
+function dataOrigin(step: HttpTraceDataStep): string {
+    if (step.source === 'schema') {
+        return 'Data generated from the schema'
+    }
+    return `Data from the example ${step.example ? `"${step.example}" ` : ''}of the specification`
+}
+
+function streamOutcome(data: HttpEventData): string {
+    if (data.open) {
+        return 'that is still open'
+    }
+    const count = data.response?.eventCount ?? 0
+    return `and sent ${count} ${count === 1 ? 'event' : 'events'}`
+}
+
+// `a.js`, `a.js and b.js` or `a.js, b.js and c.js`, each script once
+function scriptNames(steps: HttpTraceHandlerStep[]): string {
+    const names = [...new Set(steps.map(handlerName).filter(Boolean))]
+    const last = names.pop()
+    if (!last) {
+        return 'a script'
+    }
+    return names.length ? `${names.join(', ')} and ${last}` : last
+}
+
+// file names keep their case
+function startOfSentence(text: string): string {
+    return text.replace(/^a script/, 'A script')
+}
+
+// The tab a request opens on: Request if Mokapi rejected the request itself and there is a body
+// to look at. A request without a matching endpoint is not explained by its body.
+export function initialRequestTab(data: HttpEventData): RequestTab {
+    const rejected = data.trace?.some(step => step.kind === 'request' && step.error)
+    return rejected && data.request.body ? 'Request' : 'Response'
 }

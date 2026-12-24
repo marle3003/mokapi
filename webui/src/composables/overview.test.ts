@@ -1,7 +1,6 @@
-import dayjs from 'dayjs'
 import { describe, expect, it } from 'vitest'
 import {
-    bodyOf, formatAgo, formatClock, groupOf, groupProblems, keyOf, olderErrorCount, overviewState,
+    bodyOf, formatAgo, groupOf, groupProblems, keyOf, olderErrorCount, overviewState,
     problemHeading, protocolTiles,
 } from './overview'
 
@@ -202,13 +201,6 @@ describe('formatting', () => {
         expect(formatAgo(t(40), now)).toBe('1 min ago')
         // a clock that runs ahead
         expect(formatAgo(t(200), now)).toBe('just now')
-    })
-
-    it('adds the date to a time of another day', () => {
-        const today = dayjs('2026-02-14T12:00:00').valueOf()
-
-        expect(formatClock('2026-02-14T09:12:04', today)).toBe('09:12:04')
-        expect(formatClock('2026-02-13T09:12:04', today)).toBe('02-13 09:12:04')
     })
 })
 

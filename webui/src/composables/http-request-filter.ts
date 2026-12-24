@@ -34,6 +34,8 @@ export interface HttpRequestFilter {
         statusCode: FilterItem<string>
     }
     clientIP: FilterItem<string>
+    // "Only failed": a switch of its own, not a chip
+    failed: boolean
 }
 
 export type FilterField = 'service' | 'method' | 'url' | 'requestHeaders' | 'statusCode' | 'responseHeaders' | 'clientIP'
@@ -43,7 +45,7 @@ export interface FilterContext {
     serviceName?: string
 }
 
-export type EventQuery = HttpEventFilter & { labels?: Label[] }
+export type EventQuery = HttpEventFilter & { labels?: Label[], failed?: boolean }
 
 const fieldNames: { field: FilterField, label: string }[] = [
     { field: 'service', label: 'API Name' },
@@ -68,6 +70,7 @@ export function defaultFilter(): HttpRequestFilter {
             statusCode: { checkbox: false, value: '' },
         },
         clientIP: { checkbox: false, value: '' },
+        failed: false,
     }
 }
 
@@ -136,6 +139,11 @@ export function toEventQuery(filter: HttpRequestFilter, { serviceName }: FilterC
 
     if (filter.clientIP.checkbox && filter.clientIP.value !== '') {
         result.clientIP = filter.clientIP.value
+    }
+
+    // never false, the API would then leave the failed requests out
+    if (filter.failed) {
+        result.failed = true
     }
 
     return result

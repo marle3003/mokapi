@@ -1,4 +1,5 @@
 import Search from '@/components/dashboard/Search.vue'
+import { isOnlySelectionChange } from '@/composables/log-selection'
 import { getRouteName } from '@/composables/dashboard'
 import { httpOperationRoute, httpPathRoute } from '@/composables/breadcrumb'
 import { siteBasePath } from '@/composables/site-base'
@@ -559,6 +560,10 @@ const router = createRouter({
   scrollBehavior: async (to, from, savedPosition) => {
     if (savedPosition) {
       return savedPosition
+    }
+
+    if (isOnlySelectionChange(to, from)) {
+      return false
     }
 
     if (to.hash) {

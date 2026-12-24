@@ -48,6 +48,36 @@ describe('dashboard backend getEvents result', () => {
   })
 })
 
+describe('dashboard backend getEvents failure', () => {
+  beforeEach(() => useFetch.mockReset())
+
+  it('has the error of the request until a later success clears it', async () => {
+    const response = reactive({ data: null as unknown, error: null as string | null, isLoading: false, close: () => {} })
+    useFetch.mockReturnValue(response)
+    const { dashboard } = await import('./dashboard.backend')
+    const events = dashboard.getEvents()
+    expect(events.error.value).toBeNull()
+
+    response.error = 'Error: Bad Request: invalid filter'
+    await nextTick()
+    expect(events.error.value).toBe('Error: Bad Request: invalid filter')
+
+    response.error = null
+    await nextTick()
+    expect(events.error.value).toBeNull()
+  })
+
+  it('loads the events again on refresh', async () => {
+    const refresh = vi.fn()
+    useFetch.mockReturnValue({ data: null, isLoading: false, close: () => {}, refresh })
+    const { dashboard } = await import('./dashboard.backend')
+
+    dashboard.getEvents().refresh()
+
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+})
+
 describe('dashboard backend after a failed reload', () => {
   beforeEach(() => useFetch.mockReset())
 

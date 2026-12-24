@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import RequestInfoCard from '../RequestInfoCard.vue'
+import { computed } from 'vue'
+import RequestSummary from './RequestSummary.vue'
 import HttpEventParameters from '../HttpEventParameters.vue'
 import HttpBody from '../HttpBody.vue'
 import HttpResponseBody from '../HttpResponseBody.vue'
@@ -10,18 +10,31 @@ import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useHttpEvent } from '@/composables/http-event'
+import { initialRequestTab } from '@/composables/http-trace'
+import type { RequestTab } from '@/composables/use-http-request-log'
+import type { Neighbour, Neighbours } from '@/composables/log-selection'
 
-const props = defineProps<{ requestId: string }>()
-defineEmits<{ close: [] }>()
+const props = defineProps<{
+    requestId: string
+    neighbours?: Neighbours
+    // the text of the button that leads back to the log, shown where the panel covers it
+    back?: string
+}>()
+defineEmits<{ close: [], neighbour: [direction: Neighbour] }>()
 
 const { event, eventData, isLoading, operation, responseContentType } = useHttpEvent(() => props.requestId)
 
-type Tab = 'Response' | 'Request' | 'Headers' | 'Trace'
 // Webhook calls and requests without an operation have no trace.
-const tabs = computed<Tab[]>(() => eventData.value?.trace ? ['Response', 'Request', 'Headers', 'Trace'] : ['Response', 'Request', 'Headers'])
-// The sub tab belongs to the panel, not to the address: the next request opens on the same tab.
-const selectedTab = ref<Tab>('Response')
-const activeTab = computed(() => tabs.value.includes(selectedTab.value) ? selectedTab.value : 'Response')
+const tabs = computed<RequestTab[]>(() => eventData.value?.trace ? ['Response', 'Request', 'Headers', 'Trace'] : ['Response', 'Request', 'Headers'])
+// The tab belongs to the log, not to the address: once picked, the next requests open on it. A log
+// that doesn't keep it leaves that to the panel, while it is open.
+const pickedTab = defineModel<RequestTab>('pickedTab')
+const activeTab = computed<RequestTab>(() => {
+    if (pickedTab.value && tabs.value.includes(pickedTab.value)) {
+        return pickedTab.value
+    }
+    return eventData.value ? initialRequestTab(eventData.value) : 'Response'
+})
 
 const requestParameters = computed(() => eventData.value?.request.parameters?.filter(p => p.type !== 'header') ?? [])
 const requestHeaders = computed(() => Object.fromEntries(
@@ -32,14 +45,14 @@ const requestHeaders = computed(() => Object.fromEntries(
 <template>
     <log-detail-panel label="Request details" :full-view="{ name: getRouteName('httpRequest').value, params: { id: requestId } }"
         :not-found="!event && !isLoading ? 'HTTP request' : undefined"
-        @close="$emit('close')">
+        :neighbours="neighbours" :back="back" @neighbour="direction => $emit('neighbour', direction)" @close="$emit('close')">
 
         <template v-if="event && eventData">
-            <request-info-card :event="event" />
+            <request-summary :event="event" />
 
             <div class="nav card-tabs" role="tablist">
                 <button v-for="tab in tabs" :key="tab" type="button" role="tab" :class="{ active: activeTab === tab }"
-                    :aria-selected="activeTab === tab" @click="selectedTab = tab">
+                    :aria-selected="activeTab === tab" @click="pickedTab = tab">
                     {{ tab }}
                 </button>
             </div>

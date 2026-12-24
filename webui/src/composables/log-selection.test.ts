@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isShadowedSelection, logKeyAction, neighbourId, selectedLogId, selectionKeys, withSelection } from './log-selection'
+import { isOnlySelectionChange, adjacentId, isShadowedSelection, logKeyAction, neighbourId, selectedLogId, selectionKeys, withSelection } from './log-selection'
 
 function keyEvent(key: string, init: KeyboardEventInit = {}, target?: Element): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, ...init })
@@ -158,6 +158,29 @@ describe('log selection', () => {
     })
   })
 
+  describe('adjacentId', () => {
+    const ids = ['a', 'b', 'c']
+
+    it('is the row above or below', () => {
+      expect(adjacentId(ids, 'b', 'up')).toBe('a')
+      expect(adjacentId(ids, 'b', 'down')).toBe('c')
+    })
+
+    it('has none beyond the first and the last row', () => {
+      expect(adjacentId(ids, 'a', 'up')).toBeUndefined()
+      expect(adjacentId(ids, 'c', 'down')).toBeUndefined()
+      expect(adjacentId(['a'], 'a', 'up')).toBeUndefined()
+      expect(adjacentId(['a'], 'a', 'down')).toBeUndefined()
+    })
+
+    it('has none for a row that is not on the page', () => {
+      expect(adjacentId(ids, 'other', 'up')).toBeUndefined()
+      expect(adjacentId(ids, 'other', 'down')).toBeUndefined()
+      expect(adjacentId(ids, undefined, 'down')).toBeUndefined()
+      expect(adjacentId([], 'a', 'down')).toBeUndefined()
+    })
+  })
+
   describe('logKeyAction', () => {
     it('maps the arrow keys while the panel is open', () => {
       expect(logKeyAction(keyEvent('ArrowDown'), open)).toBe('down')
@@ -249,4 +272,21 @@ describe('log selection', () => {
       expect(logKeyAction(keyEvent('Escape', { isComposing: true }), open)).toBeUndefined()
     })
   })
+})
+
+describe('isOnlySelectionChange', () => {
+    const at = (query: Record<string, string>, path = '/log', hash = '') => ({ path, hash, query })
+
+    it('is true when a row is selected, stepped to or closed', () => {
+        expect(isOnlySelectionChange(at({ request: 'a' }), at({}))).toBe(true)
+        expect(isOnlySelectionChange(at({ request: 'b', refresh: '1' }), at({ request: 'a', refresh: '1' }))).toBe(true)
+        expect(isOnlySelectionChange(at({}), at({ job: 'a' }))).toBe(true)
+    })
+
+    it('is false for another page, anchor or parameter', () => {
+        expect(isOnlySelectionChange(at({ request: 'a' }, '/other'), at({}))).toBe(false)
+        expect(isOnlySelectionChange(at({ request: 'a' }, '/log', '#x'), at({}))).toBe(false)
+        expect(isOnlySelectionChange(at({ request: 'a', refresh: '1' }), at({}))).toBe(false)
+        expect(isOnlySelectionChange(at({}), at({}))).toBe(false)
+    })
 })

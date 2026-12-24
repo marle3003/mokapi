@@ -4,6 +4,8 @@ import type { Locator, Page } from '@playwright/test'
 export interface LogNames {
     log: string
     panel: string
+    // where the chips and Pause are, if not inside the log region
+    toolbar?: (page: Page) => Locator
 }
 
 // A log with its detail panel, filter chips and Pause button, the same for every protocol. The
@@ -29,12 +31,13 @@ export class LogModel<Field extends string = string> {
         this.rows = this.table.locator('tbody tr')
         this.selectedRow = this.table.getByRole('row', { selected: true })
         this.panel = new LogPanelModel(page.getByRole('region', { name: names.panel }))
-        this.chips = this.log.getByRole('list', { name: 'Active filters' }).getByRole('listitem')
-        this.addFilter = this.log.getByRole('button', { name: 'Add filter' })
+        const toolbar = names.toolbar?.(page) ?? this.log
+        this.chips = toolbar.getByRole('list', { name: 'Active filters' }).getByRole('listitem')
+        this.addFilter = toolbar.getByRole('button', { name: 'Add filter' })
         this.addFilterMenu = page.getByRole('menu')
-        this.pause = this.log.getByRole('button', { name: 'Pause', exact: true })
-        this.resume = this.log.getByRole('button', { name: 'Resume', exact: true })
-        this.paused = this.log.getByText('Paused', { exact: true })
+        this.pause = toolbar.getByRole('button', { name: 'Pause', exact: true })
+        this.resume = toolbar.getByRole('button', { name: 'Resume', exact: true })
+        this.paused = toolbar.getByText('Paused', { exact: true })
     }
 
     chip(label: string): FilterChipModel {

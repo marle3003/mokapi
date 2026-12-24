@@ -65,7 +65,7 @@ function schema(p: HttpEventParameter) {
     if (!props.operation) {
         return undefined
     }
-    return props.operation.parameters.find(x => x.name === p.name)?.schema
+    return props.operation.parameters?.find(x => x.name === p.name)?.schema
 }
 </script>
 
@@ -96,7 +96,8 @@ function schema(p: HttpEventParameter) {
             </tr>
         </tbody>
     </table>
-    <!-- Modal -->
+    <!-- in the body: a sticky detail panel stacks its content below the backdrop of the dialog -->
+    <Teleport to="body">
     <div class="modal fade" ref="dialogRef" tabindex="-1">
       <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
@@ -152,9 +153,18 @@ function schema(p: HttpEventParameter) {
         </div>
       </div>
     </div>
+    </Teleport>
 </template>
 
 <style scoped>
+.modal-body p {
+    margin: 0 0 0.3rem;
+    font-size: 0.9rem;
+}
+.modal-body p.label {
+    font-size: 0.7rem;
+    color: var(--color-text-light);
+}
 .w-10{
     width: 10%;
 }

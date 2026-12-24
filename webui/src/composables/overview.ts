@@ -1,10 +1,16 @@
-import dayjs from 'dayjs'
 import { rawValue } from '@/composables/message-value'
 import { latestTimestamp, protocolMetrics, sumServiceMetric } from '@/composables/protocol-metrics'
 import { describeEvent, kafkaKey, panelKind, type TimelineProtocol } from '@/composables/timeline'
 
 // the rows of the problems table before "Show all"
 export const visibleProblems = 5
+
+// a 4xx is a mistake of the client, everything else is an error
+export type Tone = 'warning' | 'error'
+
+export function failureTone(status: string): Tone {
+    return /^4\d\d\b/.test(status) ? 'warning' : 'error'
+}
 
 // Equal problems: the events that failed with the same status and reason at the same place.
 export interface Problem {
@@ -18,8 +24,7 @@ export interface Problem {
     service?: string
     status: string
     reason: string
-    // a 4xx is a mistake of the client, everything else is an error
-    tone: 'warning' | 'error'
+    tone: Tone
     // newest first
     events: ServiceEvent[]
 }
@@ -52,7 +57,7 @@ export function groupProblems(events: ServiceEvent[]): Problem[] {
             service,
             status: failure.status,
             reason: failure.reason,
-            tone: /^4\d\d\b/.test(failure.status) ? 'warning' : 'error',
+            tone: failureTone(failure.status),
             events: [event],
         })
     }
@@ -169,12 +174,6 @@ function formatDuration(seconds: number): string {
 export function formatAgo(time: string | number, now: number): string {
     const seconds = Math.floor((now - new Date(time).getTime()) / 1000)
     return seconds < 5 ? 'just now' : `${formatDuration(seconds)} ago`
-}
-
-// the time of day, with the date if it isn't today
-export function formatClock(time: string | number, now: number): string {
-    const date = dayjs(time)
-    return date.format(date.isSame(now, 'day') ? 'HH:mm:ss' : 'MM-DD HH:mm:ss')
 }
 
 // The key of a Kafka message. Its row has none, messages with different keys share it.

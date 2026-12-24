@@ -106,19 +106,19 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
     await test.step('Verify Recent Requests', async () => {
 
         await page.getByRole('tab', { name: 'Requests', exact: true }).click();
-        const table = page.getByRole('table', { name: 'Recent Requests' });
-        const rows = table.locator('tbody tr');
+        const log = new HttpRequestLogModel(page)
+        const rows = log.rows;
 
         await expect(rows).toHaveCount(17);
-        await expect(await getCellByColumnName(table, 'Method', rows.nth(14))).toHaveText('POST');
-        await expect(await getCellByColumnName(table, 'URL', rows.nth(14))).toHaveText('http://localhost/v2/pet');
-        await expect(await getCellByColumnName(table, 'Status Code', rows.nth(14))).toHaveText('200 OK');
+        const link = (n: number) => log.cell(rows.nth(n), 'Request').getByRole('link');
+        await expect(link(14).locator('.badge')).toHaveText('POST');
+        await expect(link(14)).toHaveAttribute('title', 'http://localhost/v2/pet');
+        await expect(log.cell(rows.nth(14), 'Status')).toHaveText('200 OK');
 
-        await expect(await getCellByColumnName(table, 'Method', rows.nth(15))).toHaveText('GET');
-        await expect(await getCellByColumnName(table, 'URL', rows.nth(15))).toHaveText('http://localhost/v2/pet/10');
-        await expect(await getCellByColumnName(table, 'Status Code', rows.nth(15))).toHaveText('200 OK');
+        await expect(link(15).locator('.badge')).toHaveText('GET');
+        await expect(link(15)).toHaveAttribute('title', 'http://localhost/v2/pet/10');
+        await expect(log.cell(rows.nth(15), 'Status')).toHaveText('200 OK');
 
-        const log = new HttpRequestLogModel(page)
         let popover = await log.openAddFilter('Method')
         await popover.getByRole('combobox', { name: 'Method' }).selectOption('GET');
         await expect(rows).toHaveCount(12);
@@ -275,7 +275,7 @@ test('Webhooks of the Petstore demo', async ({ page, baseURL }) => {
     await test.step('shows the error of the failed call', async () => {
         const { calls } = webhooks
         await calls.cell(calls.rows.nth(0), 'Time').click()
-        await expect(calls.panel.element).toContainText('Error')
+        await expect(calls.panel.element).toContainText('Not delivered')
         await expect(calls.panel.element).toContainText('connection refused')
     })
 })
@@ -307,7 +307,7 @@ test('Streaming of the Petstore demo', async ({ page, baseURL }) => {
         await page.getByRole('tab', { name: 'Requests', exact: true }).click()
         const requests = new HttpRequestLogModel(page)
         await expect(requests.rows.filter({ hasText: 'stream' })).toHaveCount(1)
-        await expect(requests.rows.filter({ has: page.locator('.badge.stream') })).toContainText('/v2/store/order/2/events')
+        await expect(requests.rows.filter({ has: page.locator('.request-flag', { hasText: 'stream' }) })).toContainText('/v2/store/order/2/events')
     })
 })
 

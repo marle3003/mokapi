@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { type PropType, computed, ref, watch } from 'vue'
+import { type PropType, computed } from 'vue'
 import { usePrettyBytes } from '@/composables/usePrettyBytes'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyHttp } from '@/composables/http'
-import { useRoute } from 'vue-router';
-import { configLabel, httpEventOperationRoute, httpServiceRoute, httpWebhookRoute } from '@/composables/breadcrumb';
-import { getRouteName, useDashboard } from '@/composables/dashboard'
+import { useHttpRequestLinks } from '@/composables/http-request-links'
 import { describeEventOverride } from '@/composables/http-override'
 import ScriptName from '../ScriptName.vue'
 
@@ -17,37 +15,9 @@ const {format, requestDuration} = usePrettyDates()
 const formatBytes = usePrettyBytes().format
 const {formatStatusCode, getClassByStatusCode} = usePrettyHttp()
 const eventData = computed(() => <HttpEventData>prop.event.data)
-const route = useRoute()
 
 const isWebhook = computed(() => !!prop.event.traits.webhook)
-
-// the file name of the script that sent the webhook, the id of its config until it is loaded
-const { dashboard } = useDashboard()
-const scriptLabel = ref<string>()
-watch(() => eventData.value.script, (id, _, onCleanup) => {
-    scriptLabel.value = undefined
-    if (!id) {
-        return
-    }
-    const { config, close } = dashboard.value.getConfig(id)
-    const stop = watch(config, c => { scriptLabel.value = c ? configLabel(c.url) : undefined }, { immediate: true })
-    onCleanup(() => { stop(); close() })
-}, { immediate: true })
-
-const webhookRoute = computed(() => {
-    const { name, webhook, method } = prop.event.traits
-    if (!webhook || !method) {
-        return undefined
-    }
-    return httpWebhookRoute(name, webhook, method)
-})
-const operationRoute = computed(() => httpEventOperationRoute(prop.event.traits))
-const apiRoute = computed(() => {
-    if (isWebhook.value || !prop.event.traits.name) {
-        return undefined
-    }
-    return { ...httpServiceRoute(prop.event.traits.name), query: { refresh: route.query.refresh } }
-})
+const { webhookRoute, operationRoute, apiRoute, scriptLink } = useHttpRequestLinks(() => prop.event)
 </script>
 
 <template>
@@ -65,20 +35,20 @@ const apiRoute = computed(() => {
                     <p>{{ format(event.time) }}</p>
                 </div>
             </div>
-            <div class="row mb-2" v-if="webhookRoute || eventData.script">
-                <div class="col-8 full-width" v-if="webhookRoute">
+            <div class="row mb-2" v-if="webhookRoute || scriptLink">
+                <div class="col-8" v-if="webhookRoute">
                     <p class="label">Webhook</p>
                     <router-link :to="webhookRoute">
                         <span class="badge operation" :class="event.traits.method.toLowerCase()">{{ event.traits.method }}</span> <span class="break-anywhere">{{ event.traits.webhook }}</span>
                     </router-link>
                 </div>
-                <div class="col" v-if="eventData.script">
+                <div class="col" v-if="scriptLink">
                     <p class="label">Script</p>
-                    <router-link :to="{ name: getRouteName('config').value, params: { id: eventData.script } }" class="text-truncate"><script-name :name="scriptLabel ?? eventData.script" /></router-link>
+                    <router-link :to="scriptLink.to" class="text-truncate"><script-name :name="scriptLink.name" /></router-link>
                 </div>
             </div>
             <div class="row mb-2" v-if="operationRoute || apiRoute">
-                <div class="col-8 full-width" v-if="operationRoute">
+                <div class="col-8" v-if="operationRoute">
                     <p class="label">Operation</p>
                     <router-link :to="operationRoute">
                         <span class="badge operation" :class="event.traits.method.toLowerCase()">{{ event.traits.method }}</span> <span class="break-anywhere">{{ event.traits.path }}</span>

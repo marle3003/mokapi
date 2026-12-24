@@ -53,6 +53,19 @@ async function freezeClock(page: Page) {
   await page.clock.pauseAt(now + 100)
 }
 
+// Script errors show the path of the script on this machine, the images are public.
+async function removeLocalPaths(page: Page) {
+  await page.evaluate(() => {
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text
+      if (text.data.includes('/demo-configs/')) {
+        text.data = text.data.replace(/\S*\/demo-configs\//g, '')
+      }
+    }
+  })
+}
+
 async function takeShot(browser: Browser, shot: Shot, theme: string, clockStart: number) {
   const context = await browser.newContext({
     baseURL: viteOrigin,
@@ -67,6 +80,7 @@ async function takeShot(browser: Browser, shot: Shot, theme: string, clockStart:
     await page.goto(shot.url)
     await shot.steps?.(page)
     await freezeClock(page)
+    await removeLocalPaths(page)
     await page.screenshot({ path: join(docsDir, shot.file), clip: await shot.clip?.(page) })
   } finally {
     await context.close()

@@ -173,9 +173,11 @@ export function useDemoDashboard() {
             const data = ref<ServiceEventPage>({ items: [], page, size, total: 0 })
             const isLoading = ref<boolean>(true)
             const hasData = ref(false)
+            const error = ref<string | null>(null)
 
             watchEffect(() => {
                 isLoading.value = db.isLoading
+                error.value = db.error
                 if (!db.data) {
                     return
                 }
@@ -199,7 +201,7 @@ export function useDemoDashboard() {
                 data.value.total = total
                 hasData.value = true
             })
-            return { data, isLoading, hasData, close: () => {} }
+            return { data, isLoading, hasData, error, refresh: () => db.refresh(), close: () => {} }
         },
 
         getEvent(id: string) {

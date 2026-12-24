@@ -23,6 +23,8 @@ async function mountStreams(serviceName = 'Chat API', query = '') {
 describe('StreamRequests', () => {
   beforeEach(async () => {
     api = await loadHttpDashboard()
+    // jsdom has no layout, stepping to a row scrolls it into view
+    Element.prototype.scrollIntoView = vi.fn()
     StreamRequests = (await import('./StreamRequests.vue')).default
   })
 
@@ -81,5 +83,16 @@ describe('StreamRequests', () => {
     const { rows } = await mountStreams()
 
     expect(rows).toHaveLength(4)
+  })
+
+  it('steps through the streams with Newer and Older of the panel', async () => {
+    const { wrapper, router } = await mountStreams('Chat API', `?request=${sseChat}`)
+    const button = (name: string) => wrapper.findAll('[aria-label="Request details"] button').find(b => b.text() === name)!
+
+    // the oldest stream is the last row
+    expect(button('Older').attributes('aria-disabled')).toBe('true')
+    await button('Newer').trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBe('ff000002-0000-4000-8000-000000000002'))
   })
 })

@@ -50,6 +50,10 @@ describe('http request filter', () => {
       expect(toEventQuery(filter, all)).toEqual({})
     })
 
+    it('shows successful and failed requests', () => {
+      expect(defaultFilter().failed).toBe(false)
+    })
+
     it('returns a new object each time', () => {
       expect(defaultFilter()).not.toBe(defaultFilter())
       expect(defaultFilter().method.value).not.toBe(defaultFilter().method.value)
@@ -82,6 +86,23 @@ describe('http request filter', () => {
       })
 
       expect(restoreFilter(JSON.stringify(saved))).toEqual(saved)
+    })
+
+    it('restores Only failed like the other filters', () => {
+      const saved = filterWith(f => { f.failed = true })
+
+      expect(restoreFilter(JSON.stringify(saved)).failed).toBe(true)
+    })
+
+    it('shows all requests for a filter saved before Only failed existed', () => {
+      const saved: Partial<HttpRequestFilter> = filterWith(f => { f.url = { checkbox: true, value: '/pet' } })
+      delete saved.failed
+
+      expect(restoreFilter(JSON.stringify(saved))).toEqual(filterWith(f => { f.url = { checkbox: true, value: '/pet' } }))
+    })
+
+    it('ignores a saved Only failed that is not a boolean', () => {
+      expect(restoreFilter(JSON.stringify({ failed: 'yes' })).failed).toBe(false)
     })
 
     it('keeps the defaults of what a partial filter leaves out', () => {
@@ -162,6 +183,12 @@ describe('http request filter', () => {
       expect(toEventQuery(filter, all)).toEqual({ labels: [{ name: 'name', value: 'A' }, { name: 'name', value: 'B' }] })
       expect(toEventQuery(filter, petstore)).toEqual({})
       expect(toEventQuery(defaultFilter(), all)).toEqual({})
+    })
+
+    it('asks for failed requests only when Only failed is on', () => {
+      expect(toEventQuery(filterWith(f => { f.failed = true }), petstore)).toEqual({ failed: true })
+      // failed: false would leave the failed requests out
+      expect(toEventQuery(filterWith(f => { f.failed = false }), petstore)).toEqual({})
     })
 
     it('sends a single method', () => {
@@ -408,6 +435,16 @@ describe('http request filter', () => {
       const result = removeFilter(everything, 'method')
 
       expect(result.method).toEqual(defaultFilter().method)
+    })
+
+    it('keeps Only failed, which is not a chip', () => {
+      const filter = filterWith(f => {
+        f.failed = true
+        f.url = { checkbox: true, value: '/pet' }
+      })
+
+      expect(removeFilter(filter, 'url').failed).toBe(true)
+      expect(filterChips(filter, all).map(c => c.field)).toEqual(['url'])
     })
 
     it('does not change the given filter', () => {

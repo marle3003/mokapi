@@ -6,8 +6,8 @@ export function usePrettyLanguage() {
         if (!s){
             return s
         }
-        const mimeType = new MIMEType(contentType)
-        switch (mimeType.subtype){
+        const mimeType = MIMEType.parse(contentType ?? '')
+        switch (mimeType?.subtype){
             case 'json':
                 if (!truncated) {
                     try {
@@ -27,7 +27,10 @@ export function usePrettyLanguage() {
     }
 
     function getLanguage(contentType: string) {
-        const mimeType = new MIMEType(contentType)
+        const mimeType = MIMEType.parse(contentType ?? '')
+        if (!mimeType) {
+            return 'text'
+        }
         switch (mimeType.subtype){
             case 'xml':
             case 'problem+xml':

@@ -70,6 +70,8 @@ export function useFetch(path: string, options?: RequestInit, doRefresh: boolean
         return readBody(res)
             .then((body) => {
                 response.data = body
+                // only a success ends a failure, a running reload doesn't
+                response.error = null
                 response.isLoading = false
             })
             .catch(handleError)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DiffRow } from './line-diff'
-import { bodyChangesText, changeText, handlerAction, handlerName, listedChanges, moreChangesText, responseDiffs, traceRowNumber, traceRows, traceStepError, traceStepParts, traceStepTitle, unchangedHandlersText, unlistedChanges } from './http-trace'
+import { bodyChangesText, changeText, handlerAction, handlerName, initialRequestTab, listedChanges, moreChangesText, responseDiffs, responseSentence, traceRowNumber, traceRows, traceStepError, traceStepParts, traceStepTitle, unchangedHandlersText, unlistedChanges } from './http-trace'
 
 describe('traceStepTitle', () => {
   it.each([
@@ -450,5 +450,145 @@ describe('handlerAction', () => {
   it('is missing for a handler without action and for other steps', () => {
     expect(handlerAction({ kind: 'handler' }, actions)).toBeUndefined()
     expect(handlerAction({ kind: 'status', statusCode: 200, reason: 'firstSuccess' }, actions)).toBeUndefined()
+  })
+})
+
+describe('responseSentence', () => {
+  const pets = { file: '/scripts/petstore.ts' }
+  const handler = (changes: HttpTraceChange[] = [], rest: Partial<HttpTraceHandlerStep> = {}): HttpTraceHandlerStep => ({ kind: 'handler', tags: pets, changes, ...rest })
+  const statusChange: HttpTraceChange = { path: 'statusCode', kind: 'changed', old: '200', new: '400' }
+  const dataChange: HttpTraceChange = { path: 'data.name', kind: 'changed', old: '"a"', new: '"b"' }
+  const schema: HttpTraceStep = { kind: 'data', source: 'schema' }
+
+  function sentence(steps: HttpTraceStep[], response: Partial<HttpEventResponse> = {}, data: Partial<HttpEventData> = {}) {
+    return responseSentence({
+      response: { statusCode: 200, size: 0, headers: {}, ...response },
+      trace: [{ kind: 'request' }, ...steps],
+      ...data,
+    } as HttpEventData)
+  }
+
+  it('says nothing without a trace', () => {
+    expect(responseSentence({ response: { statusCode: 200 } } as HttpEventData)).toBeUndefined()
+  })
+
+  it('says nothing for a trace that ends with an error, the failure says it', () => {
+    expect(sentence([{ kind: 'response', error: 'boom' }])).toBeUndefined()
+  })
+
+  it('says nothing for a trace without data or a change', () => {
+    expect(sentence([])).toBeUndefined()
+  })
+
+  it.each([
+    [{ source: 'schema' }, 'Data generated from the schema.'],
+    [{ source: 'examples', example: 'dog', examples: 3 }, 'Data from the example "dog" of the specification.'],
+    [{ source: 'example' }, 'Data from the example of the specification.'],
+    [{ source: 'none' }, 'The specification defines no content for this response.'],
+  ] as const)('names where the data comes from %j', (step, text) => {
+    expect(sentence([{ kind: 'data', ...step }])).toBe(text)
+  })
+
+  it('names the handler that changed the data', () => {
+    expect(sentence([schema, handler([dataChange])])).toBe('Data generated from the schema, then changed by petstore.ts.')
+    expect(sentence([schema, handler([], { moreChanges: 3 })])).toBe('Data generated from the schema, then changed by petstore.ts.')
+  })
+
+  it('leaves out handlers that changed nothing', () => {
+    expect(sentence([schema, handler()])).toBe('Data generated from the schema.')
+  })
+
+  it('names several handlers once each', () => {
+    const other = { kind: 'handler', tags: { file: '/scripts/cors.js' }, changes: [dataChange] } as HttpTraceStep
+    const third = { kind: 'handler', tags: { file: '/scripts/audit.js' }, changes: [dataChange] } as HttpTraceStep
+
+    expect(sentence([schema, handler([dataChange]), other, handler([dataChange])])).toBe('Data generated from the schema, then changed by petstore.ts and cors.js.')
+    expect(sentence([schema, handler([dataChange]), other, third])).toBe('Data generated from the schema, then changed by petstore.ts, cors.js and audit.js.')
+  })
+
+  it('says a script for a handler without a name', () => {
+    expect(sentence([schema, { kind: 'handler', changes: [dataChange] }])).toBe('Data generated from the schema, then changed by a script.')
+    expect(sentence([{ kind: 'handler', changes: [statusChange] }], { statusCode: 400 })).toBe('A script set the status 400.')
+  })
+
+  it('says who set the status', () => {
+    expect(sentence([schema, handler([statusChange, dataChange])], { statusCode: 400 })).toBe('petstore.ts set the status 400.')
+  })
+
+  it('names the last handler that set the status', () => {
+    const last = { kind: 'handler', tags: { file: '/scripts/auth.js' }, changes: [statusChange] } as HttpTraceStep
+
+    expect(sentence([schema, handler([statusChange]), last], { statusCode: 401 })).toBe('auth.js set the status 401.')
+  })
+
+  it('says that a script set the body', () => {
+    const body: HttpTraceChange = { path: 'body', kind: 'set', new: '"hi"' }
+
+    expect(sentence([schema, handler([body]), { kind: 'response', bodySource: 'body' }])).toBe('petstore.ts set the body.')
+  })
+
+  describe('stream', () => {
+    const started = handler([], { startedStream: true })
+    const streamed: HttpTraceStep = { kind: 'response', bodySource: 'stream' }
+
+    it('names the script that started it and the number of events', () => {
+      expect(sentence([started, streamed], { eventCount: 3 })).toBe('petstore.ts started a stream and sent 3 events.')
+      expect(sentence([started, streamed], { eventCount: 1 })).toBe('petstore.ts started a stream and sent 1 event.')
+      expect(sentence([started, streamed])).toBe('petstore.ts started a stream and sent 0 events.')
+    })
+
+    it('says that a stream is still open', () => {
+      expect(sentence([started, streamed], { eventCount: 2 }, { open: true })).toBe('petstore.ts started a stream that is still open.')
+    })
+
+    it('says where the items of a generated stream come from', () => {
+      expect(sentence([{ kind: 'data', source: 'examples', items: 3 }, streamed], { eventCount: 3 }))
+        .toBe('Data from the example of the specification, sent as a stream.')
+      expect(sentence([{ kind: 'data', source: 'schema', items: 3 }, streamed]))
+        .toBe('Data generated from the schema, sent as a stream.')
+    })
+  })
+
+  describe('override', () => {
+    const override = (step: Partial<HttpTraceOverrideStep>): HttpTraceStep => ({ kind: 'override', ...step })
+
+    it.each([
+      [{ statusCode: 500, delay: 2000 }, 'Status 500 and a delay of 2000 ms come from the live override of this operation.'],
+      [{ statusCode: 500 }, 'Status 500 comes from the live override of this operation.'],
+      [{ delay: 2000 }, 'Data generated from the schema. A delay of 2000 ms comes from the live override of this operation.'],
+    ])('says what comes from the override %j', (step, text) => {
+      expect(sentence([schema, override(step)], { statusCode: 500 })).toBe(text)
+    })
+
+    it('says that it was not applied to a stream', () => {
+      expect(sentence([handler([], { startedStream: true }), override({ statusCode: 500, skipped: 'stream' })], { eventCount: 3 }))
+        .toBe('petstore.ts started a stream and sent 3 events. The live override of this operation was not applied to the stream.')
+    })
+
+    it('says that the request ended during the delay', () => {
+      expect(sentence([schema, override({ statusCode: 500, delay: 2000, elapsed: 0 })]))
+        .toBe('The request ended after 0 of 2000 ms, during the delay of the live override.')
+    })
+  })
+})
+
+describe('initialRequestTab', () => {
+  const invalid: HttpTraceStep[] = [{ kind: 'request', error: 'invalid type' }]
+  const data = (trace: HttpTraceStep[] | undefined, body?: string) => ({ request: { method: 'POST', url: '', contentType: '', body }, trace }) as HttpEventData
+
+  it('is Request for a rejected request with a body', () => {
+    expect(initialRequestTab(data(invalid, '{}'))).toBe('Request')
+  })
+
+  it('is Response for a rejected request without a body', () => {
+    expect(initialRequestTab(data(invalid))).toBe('Response')
+  })
+
+  it('is Response if the request step has no error', () => {
+    expect(initialRequestTab(data([{ kind: 'request' }, { kind: 'response', error: 'boom' }], '{}'))).toBe('Response')
+  })
+
+  it('is Response without a trace', () => {
+    expect(initialRequestTab(data(undefined, '{}'))).toBe('Response')
   })
 })

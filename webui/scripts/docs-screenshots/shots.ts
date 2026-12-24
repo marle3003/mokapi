@@ -37,23 +37,17 @@ const website = '../webui/public/website'
 
 // ---- get-started/dashboard.md and running.md ----
 
-// The overview shows script errors with the path of the script on this machine.
-async function overviewWithoutLocalPaths(page: Page) {
+async function overviewLoaded(page: Page) {
   await page.getByRole('table', { name: 'Problems' }).locator('tbody tr').first().waitFor()
   await page.getByRole('navigation', { name: 'Protocols' }).getByRole('link').first().waitFor()
-  await page.locator('.overview-problems').evaluate((table) => {
-    const texts = document.createTreeWalker(table, NodeFilter.SHOW_TEXT)
-    while (texts.nextNode()) {
-      const text = texts.currentNode as Text
-      text.data = text.data.replace(/\S*\/demo-configs\//g, '')
-    }
-  })
 }
 
 const petstore = 'Swagger%20Petstore'
 const petstoreUrl = `${dashboard}/http/services/${petstore}`
 
 const httpLog: LogNames = { log: 'Recent Requests', panel: 'Request details' }
+// the login without a password: the row and the panel show why Mokapi rejected it
+const rejectedRequest = (rows: Locator) => rows.filter({ hasText: 'parameter is required' })
 const jobLog: LogNames = { log: 'Recent Jobs', panel: 'Job details' }
 
 const getStarted: Shot[] = [
@@ -61,7 +55,7 @@ const getStarted: Shot[] = [
     name: 'overview',
     file: 'get-started/dashboard-overview-mock-api.png',
     url: dashboard,
-    steps: overviewWithoutLocalPaths,
+    steps: overviewLoaded,
   },
   {
     name: 'search',
@@ -70,7 +64,7 @@ const getStarted: Shot[] = [
     viewport: { width: 1400, height: 1320 },
     steps: async (page) => {
       // the overview is visible beside the search panel
-      await overviewWithoutLocalPaths(page)
+      await overviewLoaded(page)
       await page.getByRole('navigation', { name: 'Activity bar' }).getByRole('button', { name: 'Search' }).click()
       const panel = page.getByRole('complementary', { name: 'Search' })
       const input = panel.getByRole('textbox', { name: 'Search' })
@@ -198,8 +192,7 @@ const http: Shot[] = [
     url: `${dashboard}/http/log/${petstore}`,
     viewport: { width: 1800, height: 1000 },
     steps: async (page) => {
-      // Mokapi keeps the body of a response only for an error
-      await openRow(page, httpLog, (rows) => rows.filter({ hasText: '400 Bad Request' }), 3)
+      await openRow(page, httpLog, rejectedRequest, 3)
     },
   },
   {
@@ -235,7 +228,7 @@ const http: Shot[] = [
     viewport: { width: 1800, height: 850 },
     website: true,
     steps: async (page) => {
-      await openRow(page, httpLog, (rows) => rows.filter({ hasText: '400 Bad Request' }), 3)
+      await openRow(page, httpLog, rejectedRequest, 3)
     },
   },
   {
@@ -594,7 +587,7 @@ const landing: Shot[] = [
     website: true,
     steps: async (page) => {
       await page.getByRole('navigation', { name: 'Activity bar' }).getByRole('button', { name: 'Services' }).click()
-      await openRow(page, httpLog, (rows) => rows.filter({ hasText: '400 Bad Request' }), 3)
+      await openRow(page, httpLog, rejectedRequest, 3)
     },
   },
   {

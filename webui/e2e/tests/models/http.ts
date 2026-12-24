@@ -126,10 +126,24 @@ export class ExampleModel {
     }
 }
 
-// The request log of the HTTP dashboard: region "Recent Requests", panel "Request details".
+// The cells of a row by their class: API is only in the log of all APIs, and columns that are hidden
+// for lack of room would shift positions.
+const requestColumns = {
+    Time: 'request-time',
+    Request: 'request-target',
+    API: 'request-api',
+    Status: 'request-status',
+    Duration: 'request-duration',
+}
+
+// The request log of the HTTP dashboard: toolbar above region "Recent Requests", panel "Request details".
 export class HttpRequestLogModel extends LogModel<'API Name' | 'Method' | 'URL' | 'Request Header' | 'Status Code' | 'Response Header' | 'Client IP'> {
+    readonly onlyFailed: Locator
+
     constructor(page: Page) {
-        super(page, { log: 'Recent Requests', panel: 'Request details' })
+        const toolbar = (p: Page) => p.locator('.request-log .log-toolbar')
+        super(page, { log: 'Recent Requests', panel: 'Request details', toolbar })
+        this.onlyFailed = toolbar(page).getByRole('button', { name: /^Only failed/ })
     }
 
     // The row of a request, found by the link to its full view.
@@ -137,9 +151,8 @@ export class HttpRequestLogModel extends LogModel<'API Name' | 'Method' | 'URL' 
         return this.rows.filter({ has: this.page.locator(`a[href$="/requests/${id}"]`) })
     }
 
-    cell(row: Locator, column: 'Method' | 'URL' | 'Status Code' | 'Time' | 'Duration'): Locator {
-        const index = ['Method', 'URL', 'Status Code', 'Time', 'Duration'].indexOf(column)
-        return row.getByRole('cell').nth(index)
+    cell(row: Locator, column: keyof typeof requestColumns): Locator {
+        return row.locator(`td.${requestColumns[column]}`)
     }
 }
 

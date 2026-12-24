@@ -189,16 +189,18 @@ export const dashboard: Dashboard = {
         const data = ref<ServiceEventPage>({ items: [], page: 1, size: 25, total: 0 })
         const isLoading = ref<boolean>(true)
         const hasData = ref(false)
+        const error = ref<string | null>(null)
 
         watchEffect(() => {
             isLoading.value = res.isLoading
+            error.value = res.error
             // a failed reload empties the response, the events that are shown stay
             if (res.data) {
                 data.value = res.data
                 hasData.value = true
             }
         })
-        return { data, isLoading, hasData, close: res.close }
+        return { data, isLoading, hasData, error, refresh: () => res.refresh(), close: res.close }
     },
 
     getEvent(id: string){

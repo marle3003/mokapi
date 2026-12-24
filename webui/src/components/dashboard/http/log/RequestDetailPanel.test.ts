@@ -270,3 +270,201 @@ describe('http RequestDetailPanel response', () => {
     })
   })
 })
+
+describe('http RequestDetailPanel summary', () => {
+  beforeEach(async () => {
+    api = await loadHttpDashboard()
+    RequestDetailPanel = (await import('./RequestDetailPanel.vue')).default
+  })
+
+  afterEach(resetDashboard)
+
+  // the override of the mock was applied to this request
+  const overridden = '0e000020-0000-4000-8000-000000000002'
+  const newPetCall = 'ee000001-0000-4000-8000-000000000001'
+  const scriptError = 'a5348a42-b69d-409f-8698-044d2ba845a3'
+
+  type Patch = (event: { traits: Record<string, string>, data: Partial<HttpEventData> & { request: HttpEventRequest }, failure?: EventFailure }) => void
+
+  // the mock data with one event changed, for cases the mock doesn't have
+  function serve(id: string, patch: Patch) {
+    api.stubDashboardFetch(api.events.map(event => {
+      if (event.id !== id) {
+        return event
+      }
+      const copy = JSON.parse(JSON.stringify(event))
+      patch(copy)
+      return copy
+    }))
+  }
+
+  const facts = (panel: Awaited<ReturnType<typeof mountPanel>>) =>
+    [...panel.element.querySelectorAll('.request-facts > *')].map(e => e.textContent?.trim())
+  const why = (panel: Awaited<ReturnType<typeof mountPanel>>) => panel.element.querySelector('.problem-why')
+  // the term and value of each entry below the result
+  const links = (panel: Awaited<ReturnType<typeof mountPanel>>) => Object.fromEntries(
+    [...panel.element.querySelectorAll('dl > div')].map(div => [
+      div.querySelector('dt')!.textContent!.trim(),
+      div.querySelector('dd')!.textContent!.replace(/\s+/g, ' ').trim(),
+    ]))
+
+  it('leads with method and URL, then status, duration, size, time and client IP', async () => {
+    const panel = await mountPanel(booksPost)
+
+    expect(panel.get('h3').text().replace(/\s+/g, ' ')).toBe('POST http://127.0.0.1:18080/books')
+    const [status, duration, size, time, client] = facts(panel)
+    expect([status, duration, size, client]).toEqual(['201 Created', '48 ms', '44 B', 'from 10.0.0.5'])
+    expect(time).toMatch(/^02-14 \d\d:\d\d:\d\d$/)
+  })
+
+  it('says how a successful response came about', async () => {
+    const panel = await mountPanel(booksPost)
+
+    expect(why(panel)).toBeNull()
+    expect(panel.get('.request-how').text()).toBe('books.js · "addBook" set the status 201.')
+  })
+
+  it('leaves out the sentence for a request without a trace', async () => {
+    const panel = await mountPanel(booksGet)
+
+    expect(why(panel)).toBeNull()
+    expect(panel.find('.request-how').exists()).toBe(false)
+  })
+
+  it('shows status and reason of a failed request in a box, without repeating the status above', async () => {
+    const panel = await mountPanel(booksInvalid)
+
+    expect(why(panel)!.querySelector('strong')!.textContent).toBe('500 Internal Server Error')
+    expect(why(panel)!.querySelector('p')!.textContent).toBe('parameter dryRun: expected boolean, got "maybe"')
+    expect(why(panel)!.classList).toContain('error')
+    expect(facts(panel)[0]).toBe('15 ms')
+    expect(panel.find('.request-how').exists()).toBe(false)
+  })
+
+  it('shows the status the client got beside a script error, without a color', async () => {
+    const panel = await mountPanel(scriptError)
+
+    expect(why(panel)!.querySelector('strong')!.textContent).toBe('Script error')
+    expect(why(panel)!.querySelector('p')!.textContent).toBe('An example script error message')
+    const status = panel.element.querySelector('.request-facts > *')!
+    expect(status.textContent).toBe('201 Created')
+    expect(status.classList).not.toContain('error')
+  })
+
+  it('colors the status of a 4xx that is no failure', async () => {
+    const panel = await mountPanel('dd000002-0000-4000-8000-000000000002')
+
+    expect(why(panel)).toBeNull()
+    expect(panel.element.querySelector('.request-facts > *')!.classList).toContain('warning')
+  })
+
+  it('links operation and API', async () => {
+    const panel = await mountPanel(booksPost)
+
+    expect(links(panel)).toEqual({ Operation: 'POST /books', API: 'Books API' })
+  })
+
+  it('says that no operation matches and links to the paths of the API', async () => {
+    serve(booksGet, event => {
+      delete event.traits.path
+    })
+    const panel = await mountPanel(booksGet)
+
+    expect(links(panel)).toEqual({ Operation: 'none matches, see all paths', API: 'Books API' })
+    const paths = panel.findAll('a').find(a => a.text() === 'all paths')!
+    expect(paths.attributes('href')).toBe('/http/services/Books%20API')
+  })
+
+  it('has no API link for a request without an API', async () => {
+    serve(booksGet, event => {
+      delete event.traits.name
+      delete event.traits.path
+    })
+    const panel = await mountPanel(booksGet)
+
+    expect(links(panel)).toEqual({})
+  })
+
+  it('shows the override and that the operation is deprecated', async () => {
+    serve(overridden, event => {
+      event.data.deprecated = true
+    })
+    const panel = await mountPanel(overridden)
+
+    expect(panel.get('[data-testid="override"]').text()).toContain('503')
+    expect(links(panel).Warning).toBe('Deprecated')
+  })
+
+  it('shows webhook and script of a webhook call, and no client IP', async () => {
+    const panel = await mountPanel(newPetCall)
+
+    expect(Object.keys(links(panel))).toEqual(['Webhook', 'Script'])
+    expect(links(panel).Webhook).toBe('POST newPet')
+    expect(facts(panel).some(f => f?.startsWith('from'))).toBe(false)
+  })
+
+  describe('tab', () => {
+    const rejectedWithBody = () => serve(booksInvalid, event => {
+      event.data.request.body = '{"title":1}'
+    })
+
+    it('opens on Request for a rejected request with a body', async () => {
+      rejectedWithBody()
+      const panel = await mountPanel(booksInvalid)
+
+      expect(selectedTab(panel)).toEqual(['Request'])
+    })
+
+    it('opens on Response for a rejected request without a body', async () => {
+      const panel = await mountPanel(booksInvalid)
+
+      expect(selectedTab(panel)).toEqual(['Response'])
+    })
+
+    it('keeps the picked tab for the next requests', async () => {
+      rejectedWithBody()
+      const panel = await mountPanel(booksPost)
+      await openTab(panel, 'Headers')
+
+      await panel.setProps({ requestId: booksInvalid })
+      await flushPromises()
+
+      expect(selectedTab(panel)).toEqual(['Headers'])
+      expect(panel.emitted('update:pickedTab')).toEqual([['Headers']])
+    })
+
+    it('opens on the tab the log hands in', async () => {
+      const { wrapper } = await api.mountAt(RequestDetailPanel, { requestId: booksPost, pickedTab: 'Trace' }, '/http/log/Books API')
+
+      expect(selectedTab(wrapper)).toEqual(['Trace'])
+    })
+
+    it('does not keep a picked tab the request does not have', async () => {
+      const { wrapper } = await api.mountAt(RequestDetailPanel, { requestId: booksGet, pickedTab: 'Trace' }, '/http/log/Books API')
+
+      expect(selectedTab(wrapper)).toEqual(['Response'])
+    })
+  })
+
+  describe('Newer and Older', () => {
+    const button = (panel: Awaited<ReturnType<typeof mountPanel>>, name: string) =>
+      panel.findAll('button').find(b => b.text() === name)
+
+    it('are left out if the log has no neighbours', async () => {
+      const panel = await mountPanel(booksPost)
+
+      expect(button(panel, 'Newer')).toBeUndefined()
+      expect(button(panel, 'Older')).toBeUndefined()
+    })
+
+    it('tell the log to step to the neighbour', async () => {
+      const { wrapper } = await api.mountAt(RequestDetailPanel,
+        { requestId: booksPost, neighbours: { newer: false, older: true } }, '/http/log/Books API')
+
+      await button(wrapper, 'Newer')!.trigger('click')
+      await button(wrapper, 'Older')!.trigger('click')
+
+      expect(wrapper.emitted('neighbour')).toEqual([['older']])
+    })
+  })
+})

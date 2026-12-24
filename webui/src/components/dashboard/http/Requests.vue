@@ -1,150 +1,144 @@
 <script setup lang="ts">
-import { onUnmounted, computed, useTemplateRef, onMounted, ref } from 'vue'
-import { usePrettyDates } from '@/composables/usePrettyDate'
+import { computed, useTemplateRef } from 'vue'
+import { formatClock, usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyHttp } from '@/composables/http'
 import { getRouteName } from '@/composables/dashboard'
-import { usePrettyText } from '@/composables/usePrettyText'
 import { useHttpRequestLog } from '@/composables/use-http-request-log'
+import { useExampleRequest } from '@/composables/use-example-request'
+import { useCoveringPanel } from '@/composables/use-covering-panel'
 import { filterStorageKey } from '@/composables/http-request-filter'
-import { isStreamResponse } from '../../../../lib/http-stream'
+import { httpRequestRow } from '@/composables/http-request-row'
+import { useNow } from '@/composables/use-now'
 import Paging from '../Paging.vue'
-import Loading from '@/components/Loading.vue'
 import LogPauseButton from '../log/LogPauseButton.vue'
 import RequestLogFilters from './log/RequestLogFilters.vue'
 import RequestDetailPanel from './log/RequestDetailPanel.vue'
 
-const props = defineProps({
-    serviceName: { type: String, required: false},
-    path: { type: String, required: false},
-    method: { type: String, required: false}
-})
+const props = defineProps<{
+    serviceName?: string
+    path?: string
+    method?: string
+}>()
 
 const table = useTemplateRef<HTMLElement>('table')
 const {
-    filter, editingFilter, serviceNames,
-    paging, result, isLoading, events, paused, canPause, togglePause,
-    selectedId, select, onRowClick, onLinkClick,
+    filter, editingFilter, clearFilter, serviceNames,
+    paging, result, events, paused, canPause, togglePause,
+    state, loadFailure, retry, failedCount, pickedTab,
+    selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour,
 } = useHttpRequestLog(props, table, {
     storageKey: filterStorageKey(props.serviceName, props.path, props.method),
     http: { webhook: false },
+    countFailed: true,
 })
 
-const { format, requestDuration } = usePrettyDates()
+useCoveringPanel(useTemplateRef<HTMLElement>('log'), selectedId)
+const command = useExampleRequest(props, () => serviceNames.value, () => state.value === 'empty')
 const { formatStatusCode } = usePrettyHttp()
-const { adaptiveTruncate } = usePrettyText()
+const { format } = usePrettyDates()
+// the date of a time is shown once it isn't today anymore
+const now = useNow(60000)
 
-const urlCell = useTemplateRef<HTMLElement>('urlCell');
-const dynamicLimit = ref(80);
-const updateLimit = () => {
-  if (urlCell.value) {
-    const width = urlCell.value.offsetWidth;
-    dynamicLimit.value = Math.floor(width / 9);
-  }
-};
-
-const observer = new ResizeObserver(updateLimit);
-onMounted(() => {
-    if (urlCell.value) {
-        observer.observe(urlCell.value);
+const rows = computed(() => events.value.map(event => {
+    const data = event.data as HttpEventData
+    return {
+        ...httpRequestRow(event),
+        event,
+        url: data.request.url,
+        time: formatClock(event.time, now.value),
+        date: format(event.time),
+        statusCode: data.response?.statusCode,
+        statusText: data.response && formatStatusCode(data.response.statusCode.toString()),
     }
-})
-onUnmounted(() => {
-    observer.disconnect()
-})
-
-function eventData(event: ServiceEvent): HttpEventData{
-    return <HttpEventData>event.data
-}
-
-// An override that was skipped (a handler started a stream) changed nothing
-function isOverridden(data: HttpEventData): boolean {
-    return !!data.override && !data.override.skipped
-}
-
-function statusText(data: HttpEventData): string {
-    return data.response ? formatStatusCode(data.response.statusCode.toString()) : ''
-}
-
-const hasDeprecatedRequests = computed(() => {
-    if (!events.value) {
-        return false
-    }
-    for (const event of events.value) {
-        if (eventData(event).deprecated) {
-            return true
-        }
-    }
-    return false    
-})
+}))
 </script>
 
 <template>
-    <div class="log-layout" :class="{ 'has-panel': selectedId }">
-        <section class="card" aria-labelledby="requests">
-            <div class="card-body">
-                <h2 id="requests" class="card-title text-center">Recent Requests</h2>
-                <div class="log-toolbar">
-                    <request-log-filters v-model="filter" v-model:editing="editingFilter" :service-name="serviceName" :service-names="serviceNames" />
-                    <log-pause-button v-if="canPause" :paused="paused" @toggle="togglePause" />
+    <div ref="log" class="request-log" :class="{ 'has-panel': selectedId }">
+        <div class="log-toolbar">
+            <button type="button" class="only-failed" :aria-pressed="filter.failed" @click="filter.failed = !filter.failed">
+                Only failed
+                <b v-if="failedCount !== undefined" :class="{ 'has-failed': failedCount > 0 }">{{ failedCount }}</b>
+            </button>
+            <request-log-filters v-model="filter" v-model:editing="editingFilter" :service-name="serviceName" :service-names="serviceNames" />
+            <log-pause-button v-if="canPause" :paused="paused" @toggle="togglePause" />
+        </div>
+
+        <div class="log-layout" :class="{ 'has-panel': selectedId }">
+            <section class="card" aria-labelledby="requests">
+                <div class="card-body">
+                    <h2 id="requests" class="visually-hidden">Recent Requests</h2>
+
+                    <p v-if="state === 'loading'" class="log-state" role="status">Loading requests...</p>
+                    <div v-else-if="state === 'failed'" class="log-state" role="alert">
+                        <h3>Requests could not be loaded</h3>
+                        <p>{{ loadFailure }}</p>
+                        <button type="button" class="btn btn-outline-secondary btn-compact" @click="retry">Try again</button>
+                    </div>
+                    <div v-else-if="state === 'empty'" class="log-state">
+                        <h3>No requests yet</h3>
+                        <p>A request to {{ serviceName || 'a mocked API' }} shows up here as soon as it arrives{{ command ? ', for example:' : '.' }}</p>
+                        <pre v-if="command">{{ command }}</pre>
+                    </div>
+                    <div v-else-if="state === 'nothing-failed'" class="log-state">
+                        <h3>Nothing failed</h3>
+                        <button type="button" class="btn btn-outline-secondary btn-compact" @click="filter.failed = false">Show all requests</button>
+                    </div>
+                    <div v-else-if="state === 'no-match'" class="log-state">
+                        <h3>No request matches the filter</h3>
+                        <button type="button" class="btn btn-outline-secondary btn-compact" @click="clearFilter">Clear filter</button>
+                    </div>
+
+                    <template v-else>
+                        <table ref="table" class="table dataTable selectable request-table" data-testid="requests" aria-labelledby="requests">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="request-time">Time</th>
+                                    <th scope="col" class="request-target">Request</th>
+                                    <th v-if="!serviceName" scope="col" class="request-api">API</th>
+                                    <th scope="col" class="request-status">Status</th>
+                                    <th scope="col" class="request-duration">Duration</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="row in rows" :key="row.event.id" :aria-selected="row.event.id === selectedId ? 'true' : undefined"
+                                    @click="onRowClick($event, row.event.id)">
+                                    <td class="request-time" :title="row.date">{{ row.time }}</td>
+                                    <td class="request-target">
+                                        <router-link custom :to="{ name: getRouteName('httpRequest').value, params: { id: row.event.id } }" v-slot="{ href }">
+                                            <a class="request-link" :href="href" :title="row.url" @click="onLinkClick"
+                                                :aria-describedby="row.reason ? `request-reason-${row.event.id}` : undefined">
+                                                <span class="badge operation" :class="row.event.traits.method.toLowerCase()">{{ row.event.traits.method }}</span>
+                                                <span class="request-path">{{ row.path }}<span class="request-query">{{ row.query }}</span></span>
+                                                <span v-for="flag in row.flags" :key="flag" class="request-flag" :title="flag">{{ flag }}</span>
+                                            </a>
+                                        </router-link>
+                                        <div class="request-time-below" aria-hidden="true">{{ row.time }}</div>
+                                        <div v-if="row.reason" :id="`request-reason-${row.event.id}`" class="request-reason problem-failure" :class="row.reasonTone">
+                                            {{ row.reason }}
+                                        </div>
+                                    </td>
+                                    <td v-if="!serviceName" class="request-api" :title="row.event.traits.name">{{ row.event.traits.name }}</td>
+                                    <td class="request-status" :title="row.statusText">
+                                        <span :class="row.statusTone && ['problem-status', row.statusTone]">{{ row.statusCode }}<span class="request-status-text">{{ row.statusText?.slice(String(row.statusCode).length) }}</span></span>
+                                    </td>
+                                    <td class="request-duration">{{ row.duration }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <Paging v-if="result"
+                            :count="events.length"
+                            :total="result.total"
+                            v-model:current="paging.current"
+                            v-model:size="paging.size"
+                         />
+                    </template>
                 </div>
+            </section>
 
-                <div class="table-responsive">
-                    <table ref="table" class="table dataTable selectable" data-testid="requests" aria-labelledby="requests">
-                        <thead>
-                            <tr>
-                                <th v-if="hasDeprecatedRequests" scope="col" class="text-center" style="width: 5px;"></th>
-                                <th scope="col" class="text-left col-1">Method</th>
-                                <th scope="col" class="text-left col" ref="urlCell">URL</th>
-                                <th scope="col" class="text-center col-1">Status Code</th>
-                                <th scope="col" class="text-center col-2">Time</th>
-                                <th scope="col" class="text-center col-1">Duration</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="event in events" :key="event.id" :aria-selected="event.id === selectedId ? 'true' : undefined"
-                                @click="onRowClick($event, event.id)">
-                                <td v-if="hasDeprecatedRequests" style="padding-left:0;">
-                                    <span class="bi bi-exclamation-triangle-fill yellow warning" v-if="eventData(event).deprecated" title="deprecated"></span>
-                                </td>
-                                <td class="text-left">
-                                    <span class="badge operation" :class="event.traits.method.toLowerCase()">
-                                        {{ event.traits.method }}
-                                    </span>
-                                    <span v-if="isStreamResponse(eventData(event))" class="badge operation stream ms-1">stream</span>
-                                    <span v-if="isOverridden(eventData(event))" class="badge operation override ms-1">override</span>
-                                </td>
-                                <td>
-                                    <router-link custom :to="{ name: getRouteName('httpRequest').value, params: {id: event.id} }" v-slot="{ href }">
-                                        <a class="row-link" :href="href" @click="onLinkClick">
-                                            {{ adaptiveTruncate(eventData(event).request.url, dynamicLimit) }}
-                                        </a>
-                                    </router-link>
-                                </td>
-                                <td class="text-center">{{ statusText(eventData(event)) }}</td>
-                                <td class="text-center">{{ format(event.time) }}</td>
-                                <td class="text-center">{{ requestDuration(eventData(event)) }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <loading v-if="isLoading && events.length === 0" />
-                <Paging v-if="result"
-                    :count="events.length"
-                    :total="result.total"
-                    v-model:current="paging.current"
-                    v-model:size="paging.size"
-                 />
-
-            </div>
-        </section>
-
-        <request-detail-panel v-if="selectedId" :request-id="selectedId" @close="select(undefined)" />
+            <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"
+                back="Requests" @neighbour="selectNeighbour" @close="select(undefined)" />
+        </div>
     </div>
 </template>
-
-<style scoped>
-.warning:empty {
-    padding: 0;
-}
-</style>

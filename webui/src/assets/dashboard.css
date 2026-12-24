@@ -934,8 +934,14 @@ a.search-result:focus-visible {
 }
 .log-detail-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 0.5rem;
   margin-bottom: 0.5rem;
+}
+/* shown by a log whose panel covers it */
+.log-detail-actions .log-detail-back {
+  display: none;
 }
 /* stays on the right, also when "Full details" is left out */
 .log-detail-actions .btn-close {
@@ -965,13 +971,6 @@ a.search-result:focus-visible {
 .log-detail-panel .card .row > .header {
   flex-basis: 100%;
 }
-.log-detail-panel .card .row > .full-width {
-  flex-basis: 100%;
-}
-/* the API wraps into the row of the operation, keep the spacing of the other rows */
-.log-detail-panel .card .row > .full-width + [class*="col"] {
-  margin-top: 0.5rem;
-}
 .dashboard .log-detail-panel .card .header p:not(.label) {
   font-size: 1rem;
 }
@@ -999,6 +998,275 @@ a.search-result:focus-visible {
     position: static;
     max-height: none;
     margin: 0 0 7px;
+  }
+}
+
+/* HTTP request log: toolbar above the card, one line per request, the reason of a failed one below
+   it. It adapts to the width of its place rather than of the window. */
+.request-log {
+  flex: 1 1 0;
+  min-width: 0;
+  container: request-log / inline-size;
+  /* below the fixed header and tabs of the Classic view */
+  scroll-margin-top: calc(var(--header-height) + 4rem);
+}
+.request-log .log-toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  margin: 7px 7px 0 0;
+}
+/* the popovers of the filters need the width that is left */
+.request-log .log-filters {
+  flex: 1 1 12rem;
+}
+.only-failed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid var(--layout-input-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-light);
+  font-size: 0.8rem;
+}
+.only-failed:hover {
+  background-color: var(--layout-hover-background);
+}
+.only-failed[aria-pressed="true"] {
+  border-color: var(--layout-accent);
+  background-color: var(--layout-chip-background);
+  color: var(--layout-text);
+}
+.only-failed:focus-visible,
+.request-link:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.only-failed b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard table.dataTable.request-table {
+  width: 100%;
+  margin-bottom: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard table.dataTable.request-table :is(th, td) {
+  white-space: nowrap;
+  vertical-align: top;
+}
+.dashboard table.dataTable.request-table :is(th, td):last-child {
+  padding-right: 12px;
+}
+.dashboard table.dataTable.request-table td:is(.request-time, .request-duration) {
+  color: var(--color-text-light);
+}
+.dashboard table.dataTable.request-table .request-duration {
+  text-align: right;
+}
+/* takes the rest: max-width keeps a long URL from widening the table */
+.request-table .request-target {
+  width: 100%;
+  max-width: 0;
+}
+.request-table .request-api {
+  min-width: 8rem;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.request-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+}
+.request-link .badge {
+  flex: none;
+}
+/* One line at every width. The path gets the room the labels leave, is cut off first and keeps
+   6rem (less if it is shorter), then the labels are cut, down to about four characters. Only then
+   does the path give way further, so that no label is lost: the large shrink factor of the labels
+   makes them go first. The labels stay directly after the path. */
+.request-path {
+  flex: 1 1 6rem;
+  min-width: 2rem;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.request-query {
+  color: var(--color-text-light);
+}
+.request-flag {
+  flex-shrink: 1000;
+  min-width: calc(5ch + 0.8rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 0.4rem;
+  border: 1px solid var(--color-text-light);
+  border-radius: 6px;
+  color: var(--color-text-light);
+  font-size: 0.7rem;
+}
+.request-table .problem-failure {
+  white-space: normal;
+}
+.request-time-below {
+  display: none;
+  margin-top: 0.15rem;
+  color: var(--color-text-light);
+  font-size: 0.8rem;
+}
+.log-state {
+  padding: 2.2rem 1rem;
+  text-align: center;
+}
+.log-state h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.dashboard .card .log-state p {
+  margin-bottom: 0.8rem;
+  color: var(--color-text-light);
+}
+.dashboard .card p.log-state {
+  margin: 0;
+  color: var(--color-text-light);
+}
+.log-state pre {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 6px;
+  background-color: var(--code-background);
+  color: var(--code-color);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* beside the panel the table has little room */
+.request-log.has-panel .request-table :is(.request-api, .request-duration, .request-status-text) {
+  display: none;
+}
+
+/* The head of the panel of a request: status line and, without a failure, how the response came about */
+/* URLs and path templates have no spaces: without this the whole value moves below the method badge */
+.request-url {
+  word-break: break-all;
+}
+/* side by side if their values fit in one line, a long one takes a line of its own */
+.problem-facts.request-links {
+  display: flex;
+  flex-wrap: wrap;
+}
+.request-links > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.request-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+  margin-bottom: 0.8rem;
+  color: var(--color-text-light);
+  font-variant-numeric: tabular-nums;
+}
+.request-facts .problem-status {
+  margin: 0;
+}
+.request-how {
+  margin-bottom: 0.9rem;
+  color: var(--color-text-light);
+  overflow-wrap: anywhere;
+}
+
+/* too little room beside each other: the panel covers the log, "Requests" leads back */
+@container request-log (max-width: 859.98px) {
+  .request-log .log-layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .request-log .log-layout > .card {
+    flex: none;
+  }
+  .request-log.has-panel .log-toolbar,
+  .request-log.has-panel .log-layout > .card {
+    display: none;
+  }
+  .request-log .log-detail-panel {
+    flex: none;
+    align-self: stretch;
+    width: auto;
+    position: static;
+    max-height: none;
+    margin: 7px 7px 7px 0;
+  }
+  .request-log .log-detail-actions .log-detail-back {
+    display: inline-block;
+  }
+  .request-log .log-detail-actions .btn-close {
+    display: none;
+  }
+}
+/* little room for the path: the text of the status is left to its tooltip, and the log of all APIs
+   keeps the API instead of the duration */
+@container request-log (max-width: 759.98px) {
+  .request-table .request-status-text,
+  .request-table:has(.request-api) .request-duration {
+    display: none;
+  }
+}
+@container request-log (max-width: 559.98px) {
+  .request-table :is(.request-api, .request-duration) {
+    display: none;
+  }
+}
+/* a phone: the time moves below the path */
+@container request-log (max-width: 419.98px) {
+  .request-table .request-time {
+    display: none;
+  }
+  .request-table .request-time-below {
+    display: block;
+  }
+  /* little room: tighter gaps leave more of the path */
+  .request-link {
+    gap: 0.3rem;
+  }
+  .request-flag {
+    min-width: calc(5ch + 0.5rem);
+    padding-inline: 0.25rem;
+  }
+  .dashboard table.dataTable.request-table :is(th, td) {
+    padding-inline: 6px;
+  }
+  /* the header of a body wraps between its facts, the buttons stay side by side */
+  .request-log .log-detail-panel .source-view .header .controls {
+    flex: none;
+    align-self: center;
+  }
+  .request-log .log-detail-panel .source-view .header .info {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    margin-right: 0.5rem;
+  }
+  /* keeps the spaces of the separator between the facts */
+  .request-log .log-detail-panel .source-view .header .info span {
+    white-space: pre;
+  }
+  /* the four tabs of the panel stay in one line */
+  .request-log .log-detail-panel .card-tabs button {
+    padding-inline: 0.35rem;
   }
 }
 
@@ -1324,11 +1592,14 @@ a.search-result:focus-visible {
 }
 .problem-status.error,
 .problem-why.error,
+.request-reason.error,
+.only-failed .has-failed,
 .overview-tile .error {
   color: var(--layout-status-error);
 }
 .problem-status.warning,
-.problem-why.warning {
+.problem-why.warning,
+.request-reason.warning {
   color: var(--layout-status-other);
 }
 .overview-more {
@@ -1522,7 +1793,8 @@ a.search-result:focus-visible {
    everything stays clickable (no pointer-events). Navigation such as search results is not dimmed.
    Opacity compounds, so only leaf values are dimmed: the value after a label is skipped when it
    holds a table, source view, code or buttons, those are dimmed (or left alone) by their own selector. */
-main.connection-lost :is(table, .metric-value, .source-view .source, pre, .card .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col) {
+/* The detail panel is not dimmed: it shows one recorded event, which doesn't change. */
+main.connection-lost :is(table, .metric-value, .source-view .source, pre, .card .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col):not(.log-detail-panel *) {
   opacity: 0.5;
 }
 .faker-playground ::placeholder {

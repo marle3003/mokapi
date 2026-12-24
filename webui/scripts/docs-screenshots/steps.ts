@@ -11,7 +11,8 @@ export function logOf(page: Page, { log, panel }: LogNames) {
     region,
     rows: region.getByRole('table', { name: log }).locator('tbody tr'),
     panel: page.getByRole('region', { name: panel }),
-    addFilter: region.getByRole('button', { name: 'Add filter' }),
+    // the toolbar of the HTTP request log is above the card, outside the region
+    addFilter: region.or(page.locator('.request-log')).getByRole('button', { name: 'Add filter' }),
   }
 }
 

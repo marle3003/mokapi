@@ -38,6 +38,32 @@ describe('demo dashboard getHttpWebhooks', () => {
   })
 })
 
+describe('demo dashboard getEvents without a recording', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('has the error of the recording and loads it again on refresh', async () => {
+    let response = () => new Response('missing', { status: 404, statusText: 'Not Found' })
+    vi.stubGlobal('fetch', vi.fn(async () => response()))
+    const { useDemoDashboard } = await import('./dashboard.demo')
+    const result = useDemoDashboard().getEvents({ labels: [], page: 1, size: 25 })
+    await vi.waitFor(() => expect(result.error.value).toContain('Not Found'))
+    expect(result.hasData.value).toBe(false)
+
+    response = () => new Response(JSON.stringify({ events: [] }), { headers: { 'Content-Type': 'application/json' } })
+    result.refresh()
+
+    await vi.waitFor(() => expect(result.hasData.value).toBe(true))
+    expect(result.error.value).toBeNull()
+  })
+})
+
 describe('demo dashboard getEvents', () => {
   // the recording stores the events newest first, like the dashboard API returns them
   const message = (index: number) => ({

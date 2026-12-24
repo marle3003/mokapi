@@ -1,6 +1,9 @@
 import { computed, nextTick, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { isShadowedSelection, logKeyAction, neighbourId, selectedLogId, withSelection } from '@/composables/log-selection'
+import {
+    adjacentId, isShadowedSelection, logKeyAction, neighbourDirections, neighbourId, selectedLogId, withSelection,
+    type Neighbour, type Neighbours,
+} from '@/composables/log-selection'
 
 // Connects the selection of a log (query key `request`, `message`, `job` or `event`) with the router and the
 // keyboard. The selected row is in the address, so a link opens the panel. A selection replaces the
@@ -11,7 +14,7 @@ export function useLogSelection(key: string, log: {
     // a log with a filter popover closes it with Escape before the panel
     popoverOpen?: () => boolean
     closePopover?: () => void
-    // called after an arrow key moved the selection
+    // called after an arrow key or Newer and Older moved the selection
     onMoved: () => void
 }) {
     const route = useRoute()
@@ -42,6 +45,24 @@ export function useLogSelection(key: string, log: {
         }
     }
 
+    function moveTo(id: string | undefined) {
+        select(id)
+        log.onMoved()
+    }
+
+    // what the buttons Newer and Older of the panel can do
+    const neighbours = computed<Neighbours>(() => ({
+        newer: adjacentId(log.ids(), selectedId.value, neighbourDirections.newer) !== undefined,
+        older: adjacentId(log.ids(), selectedId.value, neighbourDirections.older) !== undefined,
+    }))
+
+    function selectNeighbour(neighbour: Neighbour) {
+        const id = adjacentId(log.ids(), selectedId.value, neighbourDirections[neighbour])
+        if (id) {
+            moveTo(id)
+        }
+    }
+
     function onKeydown(e: KeyboardEvent) {
         const action = logKeyAction(e, { panelOpen: selectedId.value !== undefined, popoverOpen: log.popoverOpen?.() ?? false })
         if (!action) {
@@ -52,8 +73,7 @@ export function useLogSelection(key: string, log: {
             case 'close-popover': log.closePopover?.(); break
             case 'close-panel': select(undefined); break
             default:
-                select(neighbourId(log.ids(), selectedId.value, action))
-                log.onMoved()
+                moveTo(neighbourId(log.ids(), selectedId.value, action))
         }
     }
 
@@ -74,7 +94,7 @@ export function useLogSelection(key: string, log: {
     }, { immediate: true })
     onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
-    return { selectedId, select, onRowClick, onLinkClick }
+    return { selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour }
 }
 
 // After an arrow key the selected row may be out of view.

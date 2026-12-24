@@ -94,9 +94,10 @@ test.describe('Connection to Mokapi', () => {
 
         await expectNoConnectionLost(page)
         await expect(page.locator('main .spinner-border')).toHaveCount(0)
-        // the page shows its empty request table instead
-        await expect(page.getByRole('heading', { name: 'Recent Requests' })).toBeVisible()
-        await expect(page.getByRole('table', { name: 'Recent Requests' }).locator('tbody tr')).toHaveCount(0)
+        // the request log says that it has nothing to show
+        const log = page.getByRole('region', { name: 'Recent Requests' })
+        await expect(log.getByRole('alert')).toContainText('Requests could not be loaded')
+        await expect(log.getByRole('table')).toHaveCount(0)
     })
 })
 

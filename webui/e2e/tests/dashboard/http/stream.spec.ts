@@ -162,7 +162,7 @@ async function serveArrivingFeedMessage(page: Page) {
     return { arrive: () => { arrived = true } }
 }
 
-test.describe('HTTP request log: stream badge', () => {
+test.describe('HTTP request log: stream label', () => {
     const chatRequests = '/dashboard/http/services/Chat%20API#tab-requests'
 
     test('the Requests tab marks every stream of the Chat API', async ({ page }) => {
@@ -171,7 +171,7 @@ test.describe('HTTP request log: stream badge', () => {
         const log = new HttpRequestLogModel(page)
         await expect(log.rows).toHaveCount(4)
         for (const row of await log.rows.all()) {
-            await expect(log.cell(row, 'Method').locator('.badge.stream')).toHaveText('stream')
+            await expect(log.cell(row, 'Request').locator('.request-flag')).toHaveText('stream')
         }
     })
 
@@ -180,7 +180,7 @@ test.describe('HTTP request log: stream badge', () => {
 
         const log = new HttpRequestLogModel(page)
         await expect(log.rows).toHaveCount(1)
-        await expect(log.cell(log.rows.first(), 'Method').locator('.badge.stream')).toHaveText('stream')
+        await expect(log.cell(log.rows.first(), 'Request').locator('.request-flag')).toHaveText('stream')
     })
 
     test('the log of all APIs marks the streams of the Chat API', async ({ page }) => {
@@ -192,15 +192,15 @@ test.describe('HTTP request log: stream badge', () => {
         await page.keyboard.press('Escape')
 
         await expect(log.rows).toHaveCount(4)
-        await expect(log.table.locator('.badge.stream')).toHaveCount(4)
+        await expect(log.table.locator('.request-flag').filter({ hasText: 'stream' })).toHaveCount(4)
     })
 
-    test('requests that are not streams have no badge', async ({ page }) => {
+    test('requests that are not streams have no label', async ({ page }) => {
         await page.goto('/dashboard/http/services/Books%20API#tab-requests')
 
         const log = new HttpRequestLogModel(page)
         await expect(log.rows).not.toHaveCount(0)
-        await expect(log.table.locator('.badge.stream')).toHaveCount(0)
+        await expect(log.table.locator('.request-flag').filter({ hasText: 'stream' })).toHaveCount(0)
     })
 })
 

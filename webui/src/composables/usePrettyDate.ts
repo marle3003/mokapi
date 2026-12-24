@@ -3,6 +3,12 @@ import relativeTime from 'dayjs/plugin/relativeTime'
 
 dayjs.extend(relativeTime)
 
+// the time of day, with the date if it isn't today
+export function formatClock(time: string | number, now: number): string {
+    const date = dayjs(time)
+    return date.format(date.isSame(now, 'day') ? 'HH:mm:ss' : 'MM-DD HH:mm:ss')
+}
+
 export function usePrettyDates() {
     // `withoutSuffix` leaves out "ago": the length of time alone, such as an uptime
     function fromNow(value: number, withoutSuffix?: boolean): string {

@@ -1,0 +1,106 @@
+import { mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it } from 'vitest'
+import { defineComponent, nextTick, ref, useTemplateRef } from 'vue'
+import { useCoveringPanel } from '@/composables/use-covering-panel'
+
+// A log in the scroll area of the dashboard. `narrow` stands for the container query of the
+// stylesheet, which hides the card behind the panel.
+function mountLog(options: { narrow: boolean, classic?: boolean }) {
+    const selected = ref<string>()
+    const Log = defineComponent({
+        setup() {
+            const log = useTemplateRef<HTMLElement>('log')
+            useCoveringPanel(log, selected)
+            return { selected, narrow: options.narrow }
+        },
+        template: `
+            <div ref="log">
+                <div class="log-layout">
+                    <section class="card" :style="{ display: selected && narrow ? 'none' : 'block' }">
+                        <a class="request-link" href="/requests/a">a</a>
+                        <a class="request-link" href="/requests/b">b</a>
+                    </section>
+                    <section v-if="selected"><button class="log-detail-back">Requests</button></section>
+                </div>
+            </div>`,
+    })
+    const view = document.createElement('div')
+    // the Classic view has no scroll area of its own, the window scrolls
+    view.className = options.classic ? '' : 'dashboard-view'
+    let scrollTop = 0
+    Object.defineProperty(view, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value } })
+    document.body.append(view)
+    const wrapper = mount(Log, { attachTo: view })
+    const select = async (id: string | undefined) => {
+        selected.value = id
+        await nextTick()
+        await nextTick()
+    }
+    const link = (id: string) => wrapper.element.querySelector(`a[href$="/${id}"]`)
+    return { wrapper, view, select, link }
+}
+
+describe('useCoveringPanel', () => {
+    let mounted: ReturnType<typeof mountLog> | undefined
+    afterEach(() => {
+        mounted?.wrapper.unmount()
+        mounted?.view.remove()
+    })
+
+    it('shows the panel from its top and focuses the button back to the log', async () => {
+        const { view, select } = mounted = mountLog({ narrow: true })
+        view.scrollTop = 120
+
+        await select('a')
+
+        expect(view.scrollTop).toBe(0)
+        expect(document.activeElement?.textContent).toBe('Requests')
+    })
+
+    it('restores the scroll position and focuses the last selected row when the panel closes', async () => {
+        const { view, select, link } = mounted = mountLog({ narrow: true })
+        view.scrollTop = 120
+        await select('a')
+        view.scrollTop = 40
+        await select('b')
+        expect(view.scrollTop).toBe(0)
+
+        await select(undefined)
+
+        expect(view.scrollTop).toBe(120)
+        expect(document.activeElement).toBe(link('b'))
+    })
+
+    it('scrolls the window where the view has no scroll area of its own', async () => {
+        const { select } = mounted = mountLog({ narrow: true, classic: true })
+        document.documentElement.scrollTop = 80
+
+        await select('a')
+        expect(document.documentElement.scrollTop).toBe(0)
+        await select(undefined)
+
+        expect(document.documentElement.scrollTop).toBe(80)
+    })
+
+    it('leaves scroll position and focus alone where the panel is beside the log', async () => {
+        const { view, select } = mounted = mountLog({ narrow: false })
+        view.scrollTop = 120
+
+        await select('a')
+        view.scrollTop = 150
+        await select(undefined)
+
+        expect(view.scrollTop).toBe(150)
+        expect(document.activeElement).toBe(document.body)
+    })
+
+    it('focuses the row after a close without a scrolled log', async () => {
+        const { view, select, link } = mounted = mountLog({ narrow: true })
+        await select('a')
+
+        await select(undefined)
+
+        expect(view.scrollTop).toBe(0)
+        expect(document.activeElement).toBe(link('a'))
+    })
+})

@@ -40,15 +40,26 @@ export function withSelection(query: LocationQuery, key: string, id: string | un
     return result
 }
 
+// The buttons of the detail panel that step through the log: newer rows are above
+export type Neighbour = 'newer' | 'older'
+export type Neighbours = Record<Neighbour, boolean>
+
+export const neighbourDirections: Record<Neighbour, 'up' | 'down'> = { newer: 'up', older: 'down' }
+
+// The row next to the current one, none at the end of the page or if the current row is not on it.
+export function adjacentId(ids: string[], currentId: string | undefined, direction: 'up' | 'down'): string | undefined {
+    const index = currentId === undefined ? -1 : ids.indexOf(currentId)
+    return index < 0 ? undefined : ids[index + (direction === 'down' ? 1 : -1)]
+}
+
 // The row above or below the current one. It stops at the first and last row, and selects the first
 // row when the current row is not on the page. While the page has no rows yet (the panel opened from
 // a link before the table loaded) the current row stays selected.
 export function neighbourId(ids: string[], currentId: string | undefined, direction: 'up' | 'down'): string | undefined {
-    const index = currentId === undefined ? -1 : ids.indexOf(currentId)
-    if (index < 0) {
+    if (currentId === undefined || !ids.includes(currentId)) {
         return ids[0] ?? currentId
     }
-    return ids[Math.min(ids.length - 1, Math.max(0, index + (direction === 'down' ? 1 : -1)))]
+    return adjacentId(ids, currentId, direction) ?? currentId
 }
 
 // What a key press means for an open log. Keys typed into a field or inside an open dialog, with a
@@ -76,4 +87,17 @@ function isOwnedByTarget(target: EventTarget | null): boolean {
     return ['INPUT', 'TEXTAREA', 'SELECT'].includes(element?.tagName ?? '')
         || element?.isContentEditable === true
         || element?.closest?.('.modal') != null
+}
+
+type Location = { path: string, hash: string, query: LocationQuery }
+
+// Selecting, stepping through and closing rows replaces the address, but is not navigation: the
+// page keeps its scroll position.
+export function isOnlySelectionChange(to: Location, from: Location): boolean {
+    if (to.path !== from.path || to.hash !== from.hash) {
+        return false
+    }
+    const changed = [...new Set([...Object.keys(to.query), ...Object.keys(from.query)])]
+        .filter(key => String(to.query[key]) !== String(from.query[key]))
+    return changed.length > 0 && changed.every(key => selectionKeys.includes(key))
 }

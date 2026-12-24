@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import dayjs from 'dayjs'
-import { usePrettyDates } from './usePrettyDate'
+import { formatClock, usePrettyDates } from './usePrettyDate'
 
 describe('formatShort', () => {
     const { formatShort } = usePrettyDates()
@@ -134,5 +134,14 @@ describe('fromNow', () => {
 
     it('leaves out the suffix if only the length of time is asked for', () => {
         expect(fromNow(minutesAgo(38), true)).toBe('38 minutes')
+    })
+})
+
+describe('formatClock', () => {
+    it('adds the date to a time of another day', () => {
+        const today = dayjs('2026-02-14T12:00:00').valueOf()
+
+        expect(formatClock('2026-02-14T09:12:04', today)).toBe('09:12:04')
+        expect(formatClock('2026-02-13T09:12:04', today)).toBe('02-13 09:12:04')
     })
 })
