@@ -3,6 +3,7 @@ package acceptance
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"testing"
@@ -18,12 +19,21 @@ type timelineEvent struct {
 	Time     time.Time         `json:"time"`
 	CausedBy string            `json:"causedBy"`
 	Data     map[string]any    `json:"data"`
+	// Failure is nil for an event that did not fail
+	Failure *struct {
+		Status string `json:"status"`
+		Reason string `json:"reason"`
+	} `json:"failure"`
 }
 
 // fetchEvents returns the events of the dashboard REST API for the traits, as the dashboard reads them.
-func fetchEvents(t *testing.T, apiPort int, traits map[string]string) []timelineEvent {
+// params are further query parameters, such as "failed".
+func fetchEvents(t *testing.T, apiPort int, traits map[string]string, params ...url.Values) []timelineEvent {
 	t.Helper()
 	q := url.Values{"size": {"1000"}}
+	for _, p := range params {
+		maps.Copy(q, p)
+	}
 	for k, v := range traits {
 		q.Set(fmt.Sprintf("traits[%s]", k), v)
 	}

@@ -41,6 +41,12 @@ export default async function() {
 
             const order = req.query['order'] === 'oldest' ? 'oldest' : 'newest'
 
+            const failed = req.query['failed']
+            if (failed && failed !== 'true' && failed !== 'false') {
+                badRequest(res, "invalid query parameter 'failed'")
+                return
+            }
+
             const { items, total } = pageOfEvents(events.filter(x => match(x, query(req.query))), { page, size, order })
             res.data = { items, page, size, total }
         })
@@ -266,6 +272,10 @@ const events = [
 function query(q: Record<string, any>): Query {
     // a query without traits (the Timeline) asks for the events of all namespaces
     const result: Query = { labels: Object.keys(q.traits ?? {}).map(x => ({ name: x, value: q.traits[x] })) }
+
+    if (q.failed) {
+        result.failed = q.failed === 'true'
+    }
 
     if (q.http) {
         result.http = {

@@ -13,17 +13,12 @@ vi.mock('@/composables/dashboard', () => ({
 
 import HttpRequestMetricCard from './HttpRequestMetricCard.vue'
 
-const RouterLinkStub = {
-    props: ['to'],
-    template: '<a :href="to.path"><slot /></a>',
-}
-
 function mountCard(props: Record<string, unknown> = {}) {
     services.value = [
         { metrics: { requests_total: 3, requests_errors_total: 1 } },
         { metrics: { requests_total: 1 } },
     ]
-    return mount(HttpRequestMetricCard, { props, global: { stubs: { RouterLink: RouterLinkStub } } })
+    return mount(HttpRequestMetricCard, { props })
 }
 
 describe('HttpRequestMetricCard', () => {
@@ -75,17 +70,6 @@ describe('HttpRequestMetricCard', () => {
         const value = wrapper.find('.card-text')
         expect(value.attributes('role')).toBe('status')
         expect(value.attributes('aria-labelledby')).toBe(wrapper.find('.card-title').attributes('id'))
-    })
-
-    it('is a plain card without a route', () => {
-        expect(mountCard().element.tagName).toBe('DIV')
-    })
-
-    it('is a link when a route is given', () => {
-        const wrapper = mountCard({ to: { path: '/dashboard/http' } })
-
-        expect(wrapper.element.tagName).toBe('A')
-        expect(wrapper.attributes('href')).toBe('/dashboard/http')
     })
 
     it('closes the services subscription when unmounted', () => {

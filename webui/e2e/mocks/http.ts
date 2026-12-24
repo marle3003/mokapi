@@ -1264,6 +1264,7 @@ const petstoreEvents = [
             method: 'GET'
         },
         time: '2023-02-13T09:49:25.482366+01:00',
+        failure: { status: 'Script error', reason: 'An example script error message' },
         data: {
             request: {
                 method: "GET",
@@ -1520,12 +1521,13 @@ const petstoreEvents = [
 // two recorded handlers; dd000007-0000-4000-8000-000000000007 (400) has a trace that ends with a
 // failed Request step; dd000004-0000-4000-8000-000000000004 has a trace with handlers without
 // changes: groups at steps 6-8 and 10-11, a single one at step 13.
-function booksEvent(n: number, method: 'GET' | 'POST', path: string, statusCode: number, duration: number, clientIP = '10.0.0.5', details: { request?: object, response?: object, data?: object } = {}) {
+function booksEvent(n: number, method: 'GET' | 'POST', path: string, statusCode: number, duration: number, clientIP = '10.0.0.5', details: { request?: object, response?: object, data?: object, failure?: EventFailure } = {}) {
     const nn = String(n).padStart(2, '0')
     return {
         id: `dd0000${nn}-0000-4000-8000-0000000000${nn}`,
         traits: { namespace: 'http', name: 'Books API', path, method, type: 'request' },
         time: `2023-02-14T10:${nn}:00.000000+01:00`,
+        ...(details.failure ? { failure: details.failure } : {}),
         data: {
             request: { method, url: `http://127.0.0.1:18080${path}`, ...details.request },
             response: { statusCode, headers: { 'Content-Type': 'application/json' }, size: 64, ...details.response },
@@ -1631,6 +1633,9 @@ const invalidBookTrace: HttpTraceStep[] = [
     { kind: 'request', error: 'parameter dryRun: expected boolean, got "maybe"' }
 ]
 
+// Mokapi answered the request with its own error, which it also records as `error` of the event
+const invalidDryRun = 'parameter dryRun: expected boolean, got "maybe"'
+
 const booksEvents = [
     booksEvent(12, 'GET', '/books', 200, 25),
     booksEvent(11, 'POST', '/books', 201, 48, '10.0.0.5', {
@@ -1653,7 +1658,10 @@ const booksEvents = [
     booksEvent(10, 'GET', '/books', 200, 21),
     booksEvent(9, 'GET', '/users', 200, 12),
     booksEvent(8, 'GET', '/books', 404, 8, '10.0.0.9'),
-    booksEvent(7, 'POST', '/books', 500, 15, '10.0.0.5', { data: { trace: invalidBookTrace } }),
+    booksEvent(7, 'POST', '/books', 500, 15, '10.0.0.5', {
+        data: { trace: invalidBookTrace, error: invalidDryRun },
+        failure: { status: '500 Internal Server Error', reason: invalidDryRun }
+    }),
     booksEvent(6, 'GET', '/books', 200, 19),
     booksEvent(5, 'GET', '/users', 500, 230, '10.0.0.9'),
     booksEvent(4, 'POST', '/books', 201, 52, '10.0.0.5', { data: { actions: idleHandlersActions, trace: idleHandlersTrace } }),
@@ -1750,6 +1758,7 @@ const webhookEvents = [
         id: 'ee000003-0000-4000-8000-000000000003',
         traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', webhook: 'petUpdated', method: 'PUT' },
         time: '2023-02-14T11:03:00.000000+01:00',
+        failure: { status: '500 Internal Server Error', reason: 'response status code 500 is not defined in the webhook petUpdated' },
         data: {
             request: {
                 method: 'PUT',
@@ -1772,6 +1781,7 @@ const webhookEvents = [
         id: 'ee000002-0000-4000-8000-000000000002',
         traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', webhook: 'newPet', method: 'POST' },
         time: '2023-02-14T11:02:00.000000+01:00',
+        failure: { status: 'Not delivered', reason: 'Post "http://127.0.0.1:18082/pets?source=mokapi": dial tcp 127.0.0.1:18082: connect: connection refused' },
         data: {
             request: {
                 method: 'POST',

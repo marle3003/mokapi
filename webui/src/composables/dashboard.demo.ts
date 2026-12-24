@@ -172,6 +172,7 @@ export function useDemoDashboard() {
             const size = query?.size ?? 25
             const data = ref<ServiceEventPage>({ items: [], page, size, total: 0 })
             const isLoading = ref<boolean>(true)
+            const hasData = ref(false)
 
             watchEffect(() => {
                 isLoading.value = db.isLoading
@@ -196,8 +197,9 @@ export function useDemoDashboard() {
                 const { items, total } = pageOfEvents(result, { page, size, order: query?.order })
                 data.value.items = items
                 data.value.total = total
+                hasData.value = true
             })
-            return { data, isLoading, close: () => {} }
+            return { data, isLoading, hasData, close: () => {} }
         },
 
         getEvent(id: string) {

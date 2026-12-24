@@ -158,11 +158,11 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
         
         const rows = messages.locator('tbody tr');
-        await expect(rows).toHaveCount(6);
-        await expect(await getCellByColumnName(messages, 'Key', rows.nth(4))).toHaveText('a914817b-c5f0-433e-8280-1cd2fe44234e');
-        await expect(await getCellByColumnName(messages, 'Value', rows.nth(4))).toContainText('{"orderId":"a914817b-c5f0-433e-8280-1cd2fe44234e","productId":"2a');
-        await expect(await getCellByColumnName(messages, 'Topic', rows.nth(4))).toHaveText('order-topic');
-        await expect(await getCellByColumnName(messages, 'Time', rows.nth(4))).not.toBeEmpty();
+        await expect(rows).toHaveCount(7);
+        await expect(await getCellByColumnName(messages, 'Key', rows.nth(5))).toHaveText('a914817b-c5f0-433e-8280-1cd2fe44234e');
+        await expect(await getCellByColumnName(messages, 'Value', rows.nth(5))).toContainText('{"orderId":"a914817b-c5f0-433e-8280-1cd2fe44234e","productId":"2a');
+        await expect(await getCellByColumnName(messages, 'Topic', rows.nth(5))).toHaveText('order-topic');
+        await expect(await getCellByColumnName(messages, 'Time', rows.nth(5))).not.toBeEmpty();
 
     })
 
@@ -292,7 +292,7 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
             await expect(region.getByLabel('Summary')).toHaveText('Regional topics with shipment tracking events.')
             await expect(region.getByLabel('Description')).toContainText('Each fulfilment region publishes tracking')
             await expect(region.getByLabel('Type of API')).toHaveText('Kafka');
-            await expect(messages.locator('tbody tr')).toHaveCount(3);
+            await expect(messages.locator('tbody tr')).toHaveCount(4);
 
             const topics = page.getByRole('table', { name: 'Topics' })
             const rows = topics.locator('tbody tr');
@@ -303,7 +303,7 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
             await page.getByRole('table', { name: 'Topics' }).getByRole('link', { name: 'shipments.eu.updates' }).click();
 
             await expect(region.getByLabel('Topic', { exact: true })).toHaveText('shipments.eu.updates');
-            await expect(messages.locator('tbody tr')).toHaveCount(2);
+            await expect(messages.locator('tbody tr')).toHaveCount(3);
         });
 
     });

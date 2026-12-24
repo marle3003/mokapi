@@ -684,3 +684,16 @@ func TestUnindexedStore(t *testing.T) {
 		require.Len(t, idx.adds(), 1)
 	})
 }
+
+func TestStoreManager_WithoutSearchIndexDropsTheOldestEvent(t *testing.T) {
+	sm := &events.StoreManager{}
+	traits := events.NewTraits().WithNamespace("foo")
+	sm.SetStore(1, traits)
+
+	require.NoError(t, sm.Push(&eventstest.Event{Name: "first"}, traits))
+	require.NoError(t, sm.Push(&eventstest.Event{Name: "second"}, traits))
+
+	evts := sm.GetEvents(traits)
+	require.Len(t, evts, 1)
+	require.Equal(t, "second", evts[0].Data.Title())
+}

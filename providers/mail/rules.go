@@ -6,6 +6,15 @@ import (
 	"regexp"
 )
 
+// reason is the error of the event. A rejectResponse of a rule may have no message, and an event
+// without an error would show the mail as accepted.
+func (r *RejectResponse) reason() string {
+	if r.Message == "" {
+		return fmt.Sprintf("rejected with status %d", r.StatusCode)
+	}
+	return r.Message
+}
+
 func (r Rules) RunSender(sender string) *RejectResponse {
 	for _, rule := range r {
 		if rule.Sender != nil {

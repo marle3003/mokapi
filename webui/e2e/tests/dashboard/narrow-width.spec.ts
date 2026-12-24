@@ -31,7 +31,7 @@ const overflowing = (page: Page) => page.evaluate(() => {
 // `ready` is content that arrives with the data (a protocol tile, a table's first data row), so the
 // check doesn't pass on the empty page
 const pages = [
-    { name: 'overview', path: '/dashboard', ready: (page: Page) => page.locator('.metric-grid').getByRole('link').first() },
+    { name: 'overview', path: '/dashboard', ready: (page: Page) => page.getByRole('navigation', { name: 'Protocols' }).getByRole('link').first() },
     { name: 'HTTP service', path: '/dashboard/http/services/Swagger%20Petstore', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },
     { name: 'Kafka service', path: '/dashboard/kafka/service/Kafka%20World', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },
     { name: 'Mail service', path: '/dashboard/mail/service/Mail%20Testserver', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },

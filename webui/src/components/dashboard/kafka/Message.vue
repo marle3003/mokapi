@@ -7,12 +7,13 @@ import Actions from '../Actions.vue'
 import MessageHeaderTable from './MessageHeaderTable.vue'
 import MessageSummary from './message/MessageSummary.vue'
 import MessageDetails from './message/MessageDetails.vue'
+import MessageError from '../MessageError.vue'
 import { useKafkaMessageEvent } from '@/composables/kafka-message-event'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute()
-const { event, data, isLoading, message, hasActions } = useKafkaMessageEvent(() => route.params.id as string)
-useBreadcrumb(() => event.value ? eventBreadcrumb('kafka', event.value.traits, route, 'Message') : [])
+const { event, data, isLoading, message, hasActions, topicMissing } = useKafkaMessageEvent(() => route.params.id as string)
+useBreadcrumb(() => event.value ? eventBreadcrumb('kafka', event.value.traits, route, 'Message', topicMissing.value) : [])
 </script>
 
 <template>
@@ -20,10 +21,14 @@ useBreadcrumb(() => event.value ? eventBreadcrumb('kafka', event.value.traits, r
     <div class="card-group">
       <section class="card" aria-label="Meta">
         <div class="card-body">
-          <message-summary :event="event" :data="data" />
+          <message-summary :event="event" :data="data" :topic-missing="topicMissing" />
           <message-details :event="event" :data="data" :key-type="message?.keyType" :content-type="message?.contentTypeTitle" />
         </div>
       </section>
+    </div>
+
+    <div class="card-group" v-if="data.error">
+      <message-error :error="data.error" />
     </div>
 
     <div class="card-group" v-if="hasActions">

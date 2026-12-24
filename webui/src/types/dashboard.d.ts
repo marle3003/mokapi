@@ -88,6 +88,8 @@ export interface KafkaTopicResult {
 }
 
 export interface EventsResult {
+    // false until the events have arrived once, so an empty list is not taken for a failed request
+    hasData: Ref<boolean>
     data: Ref<ServiceEventPage>
     isLoading: Ref<boolean>
     close(): void
@@ -170,6 +172,8 @@ export interface EventQuery {
     page: number
     size: number
     order?: EventOrder
+    // true keeps only failed events, false only the others
+    failed?: boolean
 }
 
 export interface HttpEventFilter {

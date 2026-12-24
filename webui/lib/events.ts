@@ -6,6 +6,7 @@ interface Event {
     time: string;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- event data differs per namespace (http, kafka, mail, ...)
     data: any
+    failure?: { status: string, reason: string }
 }
 
 interface Label {
@@ -16,6 +17,8 @@ interface Label {
 export interface Query {
     labels: Label[]
     http?: HttpEventFilter
+    // true keeps only failed events, false only the others
+    failed?: boolean
 }
 
 export interface HttpEventFilter {
@@ -50,6 +53,9 @@ export function match(e: Event, q?: Query): boolean {
     }
 
     if (!matchTraits(e, q.labels)) {
+        return false
+    }
+    if (q.failed !== undefined && q.failed !== !!e.failure) {
         return false
     }
     if (q.http && e.traits.namespace === 'http') {

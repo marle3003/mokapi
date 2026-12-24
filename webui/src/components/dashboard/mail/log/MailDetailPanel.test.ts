@@ -15,8 +15,7 @@ const newId = (n: number) => `a1000000-0000-4000-8000-${String(n).padStart(12, '
 const testMail = { event: '273cd167-f5a5-4da1-969e-d44213686491', time: '2023-02-23T08:49:25.482366+01:00' }
 const plainMail = { event: '0b0f1b9e-1e4c-4a5b-8d0e-6f1d2a7c9e11' }
 const rejectedSender = { event: newId(1), error: 'Sender spammer@foo.bar is not allowed', time: '2023-02-21T11:00:00.100000+01:00' }
-const ruleMail = { event: newId(2) }
-const ruleRejected = { event: newId(3), error: 'Mail rejected by rule spam' }
+const ruleRejected = { event: newId(2), error: 'Mail rejected by rule spam' }
 const reportMail = { event: newId(4) }
 const handledMail = { event: newId(5) }
 const goneMail = { event: newId(6), messageId: '20230218-120000.005-4001@mokapi.io' }
@@ -63,8 +62,11 @@ describe('MailDetailPanel', () => {
       expect(text(field(head, 'Error'))).toBe(rejectedSender.error)
     })
 
-    it('shows the addresses and the error of a rejection by a rule', async () => {
+    it('shows subject, addresses and the error of a rejection by a rule', async () => {
       const { panel } = await mountPanel(ruleRejected.event)
+
+      expect(text(field(panel.element, 'Subject'))).toBe('Cheap spam')
+      expect(text(field(panel.element, 'Status'))).toBe('Rejected')
 
       expect(text(field(panel.element, 'From'))).toBe('mallory@foo.bar')
       expect(text(field(panel.element, 'To'))).toBe('bob@mokapi.io')
@@ -196,10 +198,10 @@ describe('MailDetailPanel', () => {
     })
   })
 
-  it('reads accepted for a rule rejection in DATA and says its content is not available', async () => {
-    const { panel } = await mountPanel(ruleMail.event)
+  it('has only Details for a rule rejection in DATA, its content was never stored', async () => {
+    const { panel } = await mountPanel(ruleRejected.event)
 
-    expect(text(field(panel.element, 'Status'))).toBe('Accepted')
-    expect(content(panel).textContent).toContain(notAvailable)
+    expect(tabNames(panel)).toEqual(['Details'])
+    expect(content(panel).textContent).not.toContain(notAvailable)
   })
 })

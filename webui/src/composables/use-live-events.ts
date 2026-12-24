@@ -16,6 +16,8 @@ export function useLiveEvents(request: () => EventQuery) {
     const { paused, toggle: togglePause, resume } = useLogPause()
     const result = ref<ServiceEventPage | null>(null)
     const isLoading = ref(true)
+    // false until the events have arrived once
+    const hasData = ref(false)
 
     watch(request, resume)
     watch(
@@ -27,7 +29,12 @@ export function useLiveEvents(request: () => EventQuery) {
             }
             const res = db.getEvents(query)
 
-            const stop = watch([res.data, res.isLoading], ([v, loading]) => { result.value = v; isLoading.value = loading }, { immediate: true })
+            const stop = watch([res.data, res.isLoading], ([v, loading]) => {
+                result.value = v
+                isLoading.value = loading
+                // set together with the data
+                hasData.value = !!res.hasData?.value
+            }, { immediate: true })
 
             onCleanup(() => {
                 stop()
@@ -37,5 +44,5 @@ export function useLiveEvents(request: () => EventQuery) {
         { immediate: true }
     )
 
-    return { result, isLoading, paused, canPause, togglePause, resume }
+    return { result, isLoading, hasData, paused, canPause, togglePause, resume }
 }

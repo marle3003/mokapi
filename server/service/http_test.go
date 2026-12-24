@@ -469,6 +469,95 @@ func TestHttpServer_AddOrUpdate(t *testing.T) {
 	}
 }
 
+// Mokapi's own errors make the event of a request a failed one.
+func TestHttpServer_OwnErrorsAreFailedEvents(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	cfg := openapitest.NewConfig("3.0", openapitest.WithInfo("Pets", "", ""),
+		openapitest.WithPath("/pets/{petId}", openapitest.WithOperation(http.MethodGet,
+			openapitest.WithOperationParam("petId", true, openapitest.WithParamSchema(schematest.New("integer"))),
+			openapitest.WithResponse(http.StatusOK),
+		)))
+	pets := func(sm *events.StoreManager) *service.HttpService {
+		return &service.HttpService{
+			Url:     mustParseUrl(""),
+			Handler: openapi.NewHandler(cfg, enginetest.HttpEventHandlerFunc(nil), sm),
+			Name:    "Pets",
+		}
+	}
+
+	testcases := []struct {
+		name    string
+		service func(sm *events.StoreManager) *service.HttpService
+		method  string
+		path    string
+		status  string
+		reason  string
+	}{
+		{
+			name:    "no matching endpoint",
+			service: pets,
+			method:  http.MethodGet,
+			path:    "/unknown",
+			status:  "404 Not Found",
+			reason:  "no matching endpoint found",
+		},
+		{
+			name:    "method not allowed",
+			service: pets,
+			method:  http.MethodDelete,
+			path:    "/pets/1",
+			status:  "405 Method Not Allowed",
+			reason:  "Method DELETE not defined",
+		},
+		{
+			name:    "invalid parameter",
+			service: pets,
+			method:  http.MethodGet,
+			path:    "/pets/abc",
+			status:  "500 Internal Server Error",
+			reason:  "petId",
+		},
+		{
+			name:   "no service",
+			method: http.MethodGet,
+			path:   "/pets",
+			status: "404 Not Found",
+			reason: "There was no service listening",
+		},
+		{
+			name: "no handler",
+			service: func(*events.StoreManager) *service.HttpService {
+				return &service.HttpService{Url: mustParseUrl(""), Name: "Pets"}
+			},
+			method: http.MethodGet,
+			path:   "/pets",
+			status: "500 Internal Server Error",
+			reason: "Handler is nil",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			sm := &events.StoreManager{}
+			sm.SetStore(20, events.NewTraits().WithNamespace("http"))
+			s := service.NewHttpServer("80", sm)
+			if tc.service != nil {
+				require.NoError(t, s.AddOrUpdate(tc.service(sm)))
+			}
+
+			s.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(tc.method, "http://localhost"+tc.path, nil))
+
+			evts := sm.GetEvents(events.NewTraits())
+			require.Len(t, evts, 1)
+			failure := evts[0].Data.(*openapi.HttpLog).Failure()
+			require.NotNil(t, failure)
+			require.Equal(t, tc.status, failure.Status)
+			require.Contains(t, failure.Reason, tc.reason)
+		})
+	}
+}
+
 func TestHttp(t *testing.T) {
 	logrus.SetOutput(io.Discard)
 	hook := test.NewGlobal()

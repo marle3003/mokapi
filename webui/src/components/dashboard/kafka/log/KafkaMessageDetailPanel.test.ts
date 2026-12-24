@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDateTime } from '../../../../../e2e/tests/helpers/format'
 import { loadKafkaDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { content, hasElementWithText, labelled, openTab, selectedTab, tabNames, text } from '@/test-support/dom-queries'
+import { content, hasElementWithText, labelled, openTab, region, selectedTab, tabNames, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the Event Handlers label is part of the panel, the list below it needs source view and ace
@@ -89,5 +89,41 @@ describe('KafkaMessageDetailPanel', () => {
     expect(text(labelled(content(panel), 'Producer Epoch'))).toBe('1')
     expect(text(labelled(content(panel), 'Sequence Number'))).toBe('1')
     expect(hasElementWithText(content(panel), 'Event Handlers')).toBe(false)
+  })
+
+  it('shows the error and the value of a rejected message, without an offset', async () => {
+    const error = vi.spyOn(console, 'error')
+    const { panel } = await mountPanel(newId(9))
+
+    expect(text(region(panel.element, 'Error'))).toContain('unknown topic mokapi.shop.payments')
+    expect(text(labelled(panel.element, 'Kafka Key'))).toBe('PAY-1001')
+    expect(labelled(panel.element, 'Offset')).toBeUndefined()
+    expect(text(content(panel))).toContain('"orderId":"b1b2c3d4"')
+    expect(error).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
+
+  it('shows the unknown topic of a rejected message as text, there is no page to link to', async () => {
+    const { panel } = await mountPanel(newId(9))
+
+    const topic = labelled(panel.element, 'Kafka Topic')!
+    expect(text(topic)).toBe('mokapi.shop.payments')
+    expect(topic.closest('a') ?? topic.querySelector('a')).toBeNull()
+  })
+
+  it('links the topic of a rejected message if the topic exists', async () => {
+    const accepted = api.events.find(e => e.id === newId(1))!
+    api.stubDashboardFetch([{ ...accepted, data: { ...accepted.data, messageId: '', error: 'invalid message' } }])
+
+    const { panel, router } = await mountPanel(newId(1))
+
+    expect(labelled(panel.element, 'Kafka Topic')!.getAttribute('href')).toBe(
+      router.resolve({ name: 'kafkaTopic', params: { service: 'Kafka World', topic: 'mokapi.shop.products' } }).href)
+  })
+
+  it('shows no error for an accepted message', async () => {
+    const { panel } = await mountPanel(newId(1))
+
+    expect(labelled(panel.element, 'Error')).toBeUndefined()
   })
 })

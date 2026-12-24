@@ -96,8 +96,8 @@ describe('log selection', () => {
   })
 
   describe('one selection per view', () => {
-    it('lists the selection keys by priority, the message log is above the request log and the job log', () => {
-      expect(selectionKeys).toEqual(['message', 'request', 'job'])
+    it('lists the selection keys by priority, the message log is above the request log, the job log and the Timeline', () => {
+      expect(selectionKeys).toEqual(['message', 'request', 'job', 'event'])
     })
 
     it('removes the other selection keys when a row is selected, and keeps refresh', () => {

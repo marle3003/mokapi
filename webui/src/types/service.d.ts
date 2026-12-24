@@ -50,6 +50,15 @@ declare interface ServiceEvent {
     traits: Traits
     // id of the event that caused this one (a handler's or job run's effect), missing for a root
     causedBy?: string
+    // missing for an event that did not fail
+    failure?: EventFailure
+}
+
+// Why Mokapi rejected an event or why it failed in Mokapi, in a script or on the way to its receiver
+declare interface EventFailure {
+    // the short outcome, e.g. "404 Not Found" or "Rejected"
+    status: string
+    reason: string
 }
 
 declare interface Traits {[name: string]: string}

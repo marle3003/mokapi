@@ -315,6 +315,7 @@ export const searches = [
         id: "b1c1a001-0000-4000-8000-000000000005",
         traits: { namespace: "ldap", name: "LDAP Testserver", operation: "add" },
         time: '2025-02-27T11:48:10.482366+01:00',
+        failure: { status: 'EntryAlreadyExists', reason: 'add operation failed: entry already exists: cn=bob,cn=users,dc=mokapi,dc=io' },
         data: {
             duration: 1,
             request: {

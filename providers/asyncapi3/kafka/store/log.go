@@ -5,6 +5,7 @@ import (
 	"mokapi/engine/common"
 	"mokapi/kafka"
 	"mokapi/runtime/events"
+	"strconv"
 	"strings"
 )
 
@@ -28,6 +29,8 @@ type KafkaMessageLog struct {
 	ClientId       string               `json:"clientId"`
 	ScriptFile     string               `json:"script"`
 	Actions        []*common.Action     `json:"actions"`
+	// Error is why the record was rejected. A rejected record is not stored and has no offset.
+	Error string `json:"error,omitempty"`
 }
 
 type KafkaMessageInfo struct {
@@ -50,6 +53,14 @@ func (l *KafkaMessageLog) Title() string {
 		return l.Key.Value
 	}
 	return string(l.Key.Binary)
+}
+
+// Failure returns why the record was rejected or its handler failed, nil if neither.
+func (l *KafkaMessageLog) Failure() *events.Failure {
+	if l.Error != "" {
+		return events.Rejected(l.Error)
+	}
+	return common.HandlerFailure(l.Actions)
 }
 
 type headerIndex struct {
@@ -109,6 +120,17 @@ func newKafkaLog(record *kafka.Record) *KafkaMessageLog {
 		ProducerEpoch:  record.ProducerEpoch,
 		SequenceNumber: record.SequenceNumber,
 	}
+}
+
+// logRejected logs a record that is not stored: its event has the reason, but no offset.
+func logRejected(logger LogRecord, origin events.Origin, l *KafkaMessageLog, topic string, partition int, opts WriteOptions, reason string) {
+	l.Topic = topic
+	l.Partition = partition
+	l.Offset = -1
+	l.ClientId = opts.ClientId
+	l.ScriptFile = opts.ScriptFile
+	l.Error = reason
+	logger(origin, l, events.NewTraits().With("partition", strconv.Itoa(partition)))
 }
 
 type KafkaRequestData interface {

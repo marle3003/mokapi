@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-website'
 import { DashboardModel } from '../models/dashboard'
+import { OverviewModel } from '../models/overview'
 
 test.use({ colorScheme: 'light' })
 // reset storage state
@@ -13,36 +14,51 @@ test('Visit Dashboard Demo Overview', async ({ page, baseURL }) => {
         await page.goto('/dashboard-demo')
     }
 
-    await test.step('Verify app metrics', async () => {
-        const main = page.locator('main')
-
+    await test.step('Verify uptime and memory', async () => {
         await expect(new DashboardModel(page).tabBar.locator('a[aria-current="page"]')).toHaveText('Overview');
 
-        await expect(main.getByLabel('Uptime Since')).not.toHaveText('-')
-        await expect(main.getByLabel('Started at')).not.toHaveText('-')
+        const { runtime } = new OverviewModel(page)
+        await expect(runtime).toContainText(/Uptime\s*(a|an|a few|\d+) (seconds|minutes?|hours?) since \d/)
+        await expect(runtime).toContainText(/Memory\s*[\d.]+ [kMG]B/)
     })
 
     // the live dashboard (baseURL :8080) is served below /dashboard, the demo below /dashboard-demo
     const base = baseURL === 'http://localhost:8080' ? '/dashboard' : '/dashboard-demo'
-    const dashboard = new DashboardModel(page)
+    const overview = new OverviewModel(page)
 
-    await test.step('Verify the overview shows metrics and no services tables', async () => {
-        await expect(dashboard.metricTile('HTTP Requests / Errors')).toBeVisible()
-        await expect(page.getByRole('table')).toHaveCount(0)
+    await test.step('Verify the overview shows what failed and why', async () => {
+        await expect(overview.heading).toHaveText(/^\s*\d+ problems$/)
+        // no services tables, the only table is the one of the problems
+        await expect(page.getByRole('table')).toHaveCount(1)
+        await expect(overview.table).toBeVisible()
+        await overview.showAll.or(overview.rows.first()).first().waitFor()
+        if (await overview.showAll.isVisible()) {
+            await overview.showAll.click()
+        }
+        await expect(overview.rows.filter({ hasText: 'shipments.eu.updates' })).toContainText('Rejected')
+        await expect(overview.rows.filter({ hasText: '/user/login' })).not.toHaveCount(0)
     })
 
-    for (const { title, value, route } of [
-        { title: 'HTTP Requests / Errors', value: '16 / 1', route: 'http' },
-        { title: 'Kafka Messages', value: '6', route: 'kafka' },
-        { title: 'SMTP Mails', value: '2', route: 'mail' },
-        { title: 'LDAP Searches', value: '10', route: 'ldap' },
+    for (const { label, value, route } of [
+        { label: 'HTTP requests', value: '16', route: 'http' },
+        { label: 'Kafka messages', value: '6', route: 'kafka' },
+        { label: 'Mails', value: '2', route: 'mail' },
+        { label: 'LDAP requests', value: '10', route: 'ldap' },
     ]) {
-        await test.step(`Verify the ${title} tile shows ${value} and links to ${route}`, async () => {
-            const tile = dashboard.metricTile(title)
-            await expect(tile.locator('.card-text')).toHaveText(value)
+        await test.step(`Verify the ${label} tile shows ${value} and links to ${route}`, async () => {
+            const tile = overview.tile(label)
+            await expect(tile.locator('.overview-tile-count')).toHaveText(value)
             await expect(tile).toHaveAttribute('href', `${base}/${route}`)
         })
     }
+
+    await test.step('Verify a problem opens with its details', async () => {
+        await overview.rows.filter({ hasText: 'shipments.eu.updates' }).getByRole('cell').last().click()
+
+        await expect(overview.panel.locator('.problem-why')).toContainText('Rejected')
+        await expect(overview.panel).toContainText('LOST')
+        await expect(overview.panel.getByRole('link', { name: 'Full details' })).toBeVisible()
+    })
 })
 
 test.describe('Connection to Mokapi', () => {
@@ -62,7 +78,7 @@ test.describe('Connection to Mokapi', () => {
         })
 
         await page.goto('/dashboard-demo')
-        await expect(page.locator('main').getByLabel('Uptime Since')).not.toHaveText('-')
+        await expect(new OverviewModel(page).runtime).toContainText('Uptime')
         await page.clock.runFor(10000)
 
         expect(infoRequests).toHaveLength(0)

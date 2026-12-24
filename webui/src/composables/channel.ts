@@ -22,16 +22,21 @@ export function useChannel<C extends BaseChannel, S extends BaseChannelService<C
     return []
   })
 
-  const data = computed<{ channel: C, instance?: ChannelInstance } | null>(() => {
-    for (const channel of channels.value ?? []) {
-      if (channel.name === channelName.value) return { channel }
-      const instance = channel.instances?.find(x => x.name === channelName.value)
-      if (instance) return { channel, instance }
-    }
-    return null
-  })
+  const data = computed(() => findChannel(channels.value, channelName.value))
 
   return { data, channelName }
+}
+
+// The channel or topic that has a page under `name`: its own or that of an instance of a template.
+export function findChannel<C extends { name: string, instances?: ChannelInstance[] }>(
+  channels: C[] | undefined, name: string | undefined
+): { channel: C, instance?: ChannelInstance } | null {
+  for (const channel of channels ?? []) {
+    if (channel.name === name) return { channel }
+    const instance = channel.instances?.find(x => x.name === name)
+    if (instance) return { channel, instance }
+  }
+  return null
 }
 
 export function splitTemplate(name: string) {

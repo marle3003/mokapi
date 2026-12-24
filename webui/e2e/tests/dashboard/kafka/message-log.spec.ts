@@ -20,7 +20,7 @@ function useMessageLog(page: Page) {
     return { ...layoutLocators(page), log: new KafkaMessageLogModel(page) }
 }
 
-// More than one page: 10 rows per page, the log has 12 messages.
+// More than one page: 10 rows per page, the log has 13 messages.
 async function usePageSize10(page: Page) {
     await page.addInitScript(() => localStorage.setItem('page_size', '10'))
 }
@@ -41,7 +41,7 @@ test.describe('Kafka message log: routes', () => {
         await page.goto(serviceLog)
 
         await expect(tabs).toHaveText(['Kafka World messages'])
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
         await expect(log.row(products0827)).toHaveCount(1)
     })
 
@@ -76,7 +76,7 @@ test.describe('Kafka message log: Messages sub tab', () => {
         await page.getByRole('tab', { name: 'Messages', exact: true }).click()
 
         await expect(page).toHaveURL(/#tab-messages$/)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
         const link = page.getByRole('link', { name: 'Open as tab' })
         await expect(link).toHaveAttribute('href', /\/dashboard\/kafka\/log\/Kafka%20World$/)
     })
@@ -84,7 +84,7 @@ test.describe('Kafka message log: Messages sub tab', () => {
     test('Open as tab replaces the tab with a plain click', async ({ page }) => {
         const { tabs, log } = useMessageLog(page)
         await page.goto('/dashboard/kafka/service/Kafka%20World#tab-messages')
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
 
         await page.getByRole('link', { name: 'Open as tab' }).click()
 
@@ -129,7 +129,7 @@ test.describe('Kafka message log: Messages sub tab', () => {
 
         await page.getByRole('tab', { name: 'Messages', exact: true }).click()
 
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
     })
 })
 
@@ -139,7 +139,7 @@ test.describe('Kafka message log: embedded logs keep the panel', () => {
         ['template topic view', '/dashboard/kafka/service/Kafka%20World/topics/orders.%7Bregion%7D.%7BeventType%7D', 3],
         ['topic instance view', '/dashboard/kafka/service/Kafka%20World/topics/orders.us.created', 3],
         ['client view', '/dashboard/kafka/service/Kafka%20World/clients/consumer-1', 4],
-        ['Kafka page', '/dashboard/kafka', 12],
+        ['Kafka page', '/dashboard/kafka', 13],
     ]
     for (const [name, path, count] of views) {
         test(`${name} shows the log with the detail panel`, async ({ page }) => {
@@ -279,7 +279,7 @@ test.describe('Kafka message log: filter chips', () => {
         await popover.getByRole('combobox', { name: 'Cluster' }).selectOption('Kafka World')
 
         await expect(log.chip('Cluster: Kafka World').element).toBeVisible()
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
     })
 
     const offered: [string, string, string[]][] = [
@@ -375,7 +375,7 @@ test.describe('Kafka message log: Pause', () => {
         const events = await serveArrivingMessage(page)
         await page.clock.install()
         await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
         await pauseClock(page)
         return { log, events }
     }
@@ -393,7 +393,7 @@ test.describe('Kafka message log: Pause', () => {
         events.arrive()
         await page.clock.runFor(3000)
         expect(events.loads()).toBe(before)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
     })
 })
 
@@ -404,7 +404,7 @@ test.describe('Kafka message log: Classic layout', () => {
     test('a message can be selected', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
 
         await log.time(log.row(newId(1))).click()
 
@@ -416,7 +416,7 @@ test.describe('Kafka message log: Classic layout', () => {
     test('a filter can be added and removed', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
 
         const popover = await log.openAddFilter('Partition')
         await popover.getByRole('spinbutton', { name: 'Partition' }).fill('1')
@@ -427,13 +427,13 @@ test.describe('Kafka message log: Classic layout', () => {
         await log.chip('Partition: 1').remove.click()
 
         await expect(log.chips).toHaveCount(0)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
     })
 
     test('the log can be paused and resumed', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
 
         await log.pause.click()
         await expect(log.paused).toBeVisible()

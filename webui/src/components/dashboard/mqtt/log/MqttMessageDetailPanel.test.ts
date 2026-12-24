@@ -150,6 +150,22 @@ describe('MqttMessageDetailPanel', () => {
       expect(text(content(panel))).toContain('not json')
     })
 
+    it('shows the value and the unknown topic of a rejected message as text', async () => {
+      const unknown = {
+        ...api.rejectedWithoutMessage,
+        traits: { ...api.rejectedWithoutMessage.traits, topic: 'home/unknown' },
+        data: { ...api.rejectedWithoutMessage.data, topic: 'home/unknown', error: 'topic home/unknown not found' },
+      }
+      api.stubDashboardFetch([unknown])
+
+      const { panel } = await mountPanel(unknown.id)
+
+      const topic = labelled(panel.element, 'Topic')!
+      expect(text(topic)).toBe('home/unknown')
+      expect(topic.closest('a') ?? topic.querySelector('a')).toBeNull()
+      expect(text(content(panel))).toContain('not json')
+    })
+
     it('shows no error for an accepted message', async () => {
       const { panel } = await mountPanel(homeFirst)
 

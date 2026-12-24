@@ -26,6 +26,8 @@ type EventInfo struct {
 	Data   any           `json:"data,omitempty"`
 	// CausedBy is the id of the event that started this one, empty for a root event
 	CausedBy string `json:"causedBy,omitempty"`
+	// Failure is nil for an event that did not fail
+	Failure *events.Failure `json:"failure,omitempty"`
 }
 
 type EventPage struct {
@@ -42,6 +44,8 @@ type eventQuery struct {
 	size   int
 	// oldestFirst reverses the default order, which is newest first
 	oldestFirst bool
+	// failed is the value of the flag "failed", empty to keep all events
+	failed []string
 }
 
 const maxEventPageSize = 1000
@@ -95,7 +99,7 @@ func (h *handler) getEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	writeJsonBody(w, withSnapshot(e))
+	writeJsonBody(w, eventInfo(withSnapshot(e)))
 }
 
 // withSnapshot replaces the HTTP log of the event by a snapshot of it, because an open feed
@@ -122,6 +126,9 @@ func filterEvents(data []events.Event, q eventQuery) ([]events.Event, error) {
 
 	for _, e := range data {
 		e = withSnapshot(e)
+		if !includeFlag(q.failed, failureOf(e) != nil) {
+			continue
+		}
 		switch d := e.Data.(type) {
 		case *openapi.HttpLog:
 			// webhook calls are HTTP events with a webhook trait and without a path
@@ -399,6 +406,13 @@ func parseEventFilter(v url.Values) (eventQuery, error) {
 		return q, fmt.Errorf("invalid query parameter 'order'")
 	}
 
+	switch failed := v.Get("failed"); failed {
+	case "", "true", "false":
+		q.failed = []string{failed}
+	default:
+		return q, fmt.Errorf("invalid query parameter 'failed'")
+	}
+
 	q.http = deepObject(v, "http")
 
 	/*if h := deepObject(q, "http"); len(h["method"]) > 0 {
@@ -447,5 +461,14 @@ func eventInfo(e events.Event) EventInfo {
 		Time:     e.Time,
 		Data:     e.Data,
 		CausedBy: e.CausedBy,
+		Failure:  failureOf(e),
 	}
+}
+
+// failureOf returns why the event failed, nil if it did not.
+func failureOf(e events.Event) *events.Failure {
+	if r, ok := e.Data.(events.FailureReporter); ok {
+		return r.Failure()
+	}
+	return nil
 }

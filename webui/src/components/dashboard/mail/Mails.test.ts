@@ -12,8 +12,7 @@ let Mails: typeof import('./Mails.vue').default
 
 const testMail = { messageId: '20230223-084925.763-4196@mokapi.io', time: '2023-02-23T08:49:25.482366+01:00' }
 const rejectedSender = { error: 'Sender spammer@foo.bar is not allowed', time: '2023-02-21T11:00:00.100000+01:00' }
-const ruleMail = { messageId: '20230221-103000.004-3001@foo.bar' }
-const ruleRejected = { error: 'Mail rejected by rule spam' }
+const ruleRejected = { error: 'Mail rejected by rule spam', time: '2023-02-21T10:30:00.200000+01:00' }
 const service = { name: 'Mail Testserver' } as MailService
 
 async function mountMails(query = '') {
@@ -73,11 +72,13 @@ describe('Mails', () => {
       router.resolve({ name: 'smtpMail', params: { id: testMail.messageId } }).href)
   })
 
-  it('shows two rows for a rule rejection in DATA: the mail and the rejection', async () => {
-    const { row, rejectedRow, cells } = await mountMails()
+  it('shows one rejected row with its subject for a rule rejection in DATA', async () => {
+    const { rows, rejectedRow, cells } = await mountMails()
 
-    expect(cells(row(ruleMail.messageId))[3]).toBe('Accepted')
-    expect(cells(rejectedRow(ruleRejected.error))[3]).toBe('Rejected')
+    expect(cells(rejectedRow(ruleRejected.error))).toEqual([
+      'Cheap spam', 'mallory@foo.bar', 'bob@mokapi.io', 'Rejected', formatDateTime(ruleRejected.time), '15 [ms]',
+    ])
+    expect(rows().filter(row => row.textContent!.includes('mallory@foo.bar'))).toHaveLength(1)
   })
 
   it('shows the not found state in the panel for a mail event that is gone', async () => {
@@ -87,6 +88,6 @@ describe('Mails', () => {
     expect(panelText).toContain('Mail not found')
     expect(panelText).toContain('Event store size')
     expect(panelText).not.toContain('Full details')
-    expect(rows()).toHaveLength(8)
+    expect(rows()).toHaveLength(7)
   })
 })

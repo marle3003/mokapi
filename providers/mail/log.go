@@ -13,8 +13,8 @@ import (
 
 // Log is pushed to the event store before the request has been processed. Duration and
 // actions are set afterwards (see common.EventLog). MessageId and Subject follow changes of
-// the event handlers (see UpdateContent), so readers lock mu. Other fields are final after
-// NewLogEvent.
+// the event handlers (see UpdateContent) and Error is set if the mail is rejected, so readers
+// lock mu. Other fields are final after NewLogEvent.
 type Log struct {
 	common.EventLog
 	mu        sync.Mutex
@@ -74,6 +74,22 @@ func (l *Log) UpdateContent(msg *smtp.Message) {
 	defer l.mu.Unlock()
 	l.MessageId = msg.MessageId
 	l.Subject = subject
+}
+
+func (l *Log) setError(message string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.Error = message
+}
+
+// Failure returns why the mail or login was rejected or its handler failed, nil if neither.
+func (l *Log) Failure() *events.Failure {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.Error != "" {
+		return events.Rejected(l.Error)
+	}
+	return common.HandlerFailure(l.GetActions())
 }
 
 func (l *Log) Title() string {

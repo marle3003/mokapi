@@ -27,11 +27,10 @@ export const dashboard: Dashboard = {
 
         watchEffect(() => {
             isLoading.value = response.isLoading
-            if (!response.data){
-                services.value = []
-                return
+            // a failed reload empties the response, the services that are shown stay
+            if (response.data) {
+                services.value = response.data.sort(compareService)
             }
-            services.value = response.data .sort(compareService)
         })
         return { services, isLoading, close: response.close }
     },
@@ -177,6 +176,9 @@ export const dashboard: Dashboard = {
             if (query.order !== undefined) {
                 params.append('order', query.order)
             }
+            if (query.failed !== undefined) {
+                params.append('failed', String(query.failed))
+            }
 
             url += `?${params.toString()}`
         }
@@ -186,17 +188,17 @@ export const dashboard: Dashboard = {
         const res = useFetch(url)
         const data = ref<ServiceEventPage>({ items: [], page: 1, size: 25, total: 0 })
         const isLoading = ref<boolean>(true)
+        const hasData = ref(false)
 
         watchEffect(() => {
             isLoading.value = res.isLoading
-            if (!res.data){
-                data.value.items = []
-                data.value.total = 0
-                return
+            // a failed reload empties the response, the events that are shown stay
+            if (res.data) {
+                data.value = res.data
+                hasData.value = true
             }
-            data.value = res.data
         })
-        return { data, isLoading, close: res.close }
+        return { data, isLoading, hasData, close: res.close }
     },
 
     getEvent(id: string){

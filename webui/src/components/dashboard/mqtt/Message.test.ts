@@ -30,4 +30,19 @@ describe('Message', () => {
 
     expect(text(region(view, 'Error'))).toContain(api.rejected.data.error)
   })
+
+  it('shows the unknown topic of a rejected message in the breadcrumb without a link', async () => {
+    const unknown = {
+      ...api.rejectedWithoutMessage,
+      traits: { ...api.rejectedWithoutMessage.traits, topic: 'home/unknown' },
+      data: { ...api.rejectedWithoutMessage.data, topic: 'home/unknown' },
+    }
+    api.stubDashboardFetch([unknown])
+    const { withBreadcrumb, tailOf, tailTexts } = await import('@/test-support/breadcrumb-host')
+
+    const { wrapper } = await api.mountAt(withBreadcrumb(Message), {}, { name: 'mqttMessage', params: { id: unknown.id } })
+
+    expect(tailTexts(wrapper)).toEqual([api.clusters[0].name, 'home/unknown', 'Message'])
+    expect(tailOf(wrapper)[1].to).toBeUndefined()
+  })
 })

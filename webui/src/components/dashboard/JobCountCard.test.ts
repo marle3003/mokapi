@@ -13,13 +13,8 @@ vi.mock('@/composables/dashboard', () => ({
 
 import JobCountCard from './JobCountCard.vue'
 
-const RouterLinkStub = {
-    props: ['to'],
-    template: '<a :href="to.path"><slot /></a>',
-}
-
 function mountCard(props: Record<string, unknown> = {}) {
-    return mount(JobCountCard, { props, global: { stubs: { RouterLink: RouterLinkStub } } })
+    return mount(JobCountCard, { props })
 }
 
 describe('JobCountCard', () => {
@@ -40,15 +35,6 @@ describe('JobCountCard', () => {
         expect(wrapper.find('.card-title').text()).toBe('Jobs')
         expect(wrapper.find('.card-text').text()).toBe('5')
         expect(wrapper.attributes('data-testid')).toBe('metric-job-count')
-        expect(wrapper.element.tagName).toBe('DIV')
-    })
-
-    it('is a link when a route is given', () => {
-        metrics.value = [{ name: 'app_job_run_total', value: 1 }]
-        const wrapper = mountCard({ to: { path: '/dashboard/jobs' } })
-
-        expect(wrapper.element.tagName).toBe('A')
-        expect(wrapper.attributes('href')).toBe('/dashboard/jobs')
     })
 
     it('closes the metrics subscription when unmounted', () => {

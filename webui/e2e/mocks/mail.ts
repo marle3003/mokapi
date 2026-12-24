@@ -269,11 +269,12 @@ export const mailEvents = [
     },
 ]
 
-function mailEvent(id: string, time: string, data: object, service = 'Mail Testserver') {
+function mailEvent(id: string, time: string, data: { error?: string } & Record<string, unknown>, service = 'Mail Testserver') {
     return {
         id,
         traits: { namespace: 'mail', name: service },
         time,
+        ...(data.error ? { failure: { status: 'Rejected', reason: data.error } } : {}),
         data: { from: '', to: [], messageId: '', subject: '', duration: 0, error: '', actions: null, ...data },
     }
 }
@@ -286,18 +287,13 @@ mailEvents.push(
     mailEvent('a1000000-0000-4000-8000-000000000001', '2023-02-21T11:00:00.100000+01:00', {
         error: 'Sender spammer@foo.bar is not allowed',
     }),
-    // A rule rejection in DATA: the event of processMail (mail is never stored) ...
+    // a rule rejection in DATA: the event has the mail and the error, the mail is never stored
     mailEvent('a1000000-0000-4000-8000-000000000002', '2023-02-21T10:30:00.200000+01:00', {
         from: 'mallory@foo.bar',
         to: ['bob@mokapi.io'],
         messageId: '20230221-103000.004-3001@foo.bar',
         subject: 'Cheap spam',
         duration: 15,
-    }),
-    // ... and the rejected event without messageId
-    mailEvent('a1000000-0000-4000-8000-000000000003', '2023-02-21T10:30:00.100000+01:00', {
-        from: 'mallory@foo.bar',
-        to: ['bob@mokapi.io'],
         error: 'Mail rejected by rule spam',
     }),
     mailEvent('a1000000-0000-4000-8000-000000000004', '2023-02-20T09:00:00.300000+01:00', {

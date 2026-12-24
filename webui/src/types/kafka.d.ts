@@ -118,6 +118,9 @@ declare interface KafkaMessageData {
   clientId: string
   script: string
   actions: Action[]
+  // why Mokapi rejected the message: it is not stored, has offset -1 and usually no messageId,
+  // its key and value are only in `binary`; unset if accepted
+  error?: string
 }
 
 declare interface KafkaHeader { [name: string]: KafkaHeaderValue }

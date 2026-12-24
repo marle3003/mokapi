@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch, type PropType } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
+import { computed, ref, watch } from 'vue'
 import MetricCard from '../MetricCard.vue'
 import { useDashboard } from '@/composables/dashboard';
 
 const props = defineProps({
     includeError: Boolean,
-    onlyError: Boolean,
-    to: { type: [String, Object] as PropType<RouteLocationRaw> }
+    onlyError: Boolean
 })
 
 const { dashboard } = useDashboard()
@@ -68,7 +66,7 @@ const title = computed(() => {
 </script>
 
 <template>
-    <metric-card :title="title" :to="to" data-testid="metric-http-requests">
+    <metric-card :title="title" data-testid="metric-http-requests">
         <template #value>
             <span v-if="!onlyError">{{ requests }}</span>
             <span v-if="includeError"> / </span>

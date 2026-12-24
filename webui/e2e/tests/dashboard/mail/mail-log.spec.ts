@@ -51,7 +51,7 @@ test.describe('Mail log: routes', () => {
         await page.goto(serviceLog)
 
         await expect(tabs).toHaveText([`${service} mails`])
-        await expect(log.rows).toHaveCount(8)
+        await expect(log.rows).toHaveCount(7)
         await expect(log.row(testMail.messageId)).toHaveCount(1)
         await expect(log.row(secondMail.messageId)).toHaveCount(0)
     })
@@ -61,7 +61,7 @@ test.describe('Mail log: routes', () => {
         await page.goto(allServicesLog)
 
         await expect(tabs).toHaveText(['Mails'])
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(11)
         await expect(log.row(testMail.messageId)).toHaveCount(1)
         await expect(log.row(secondMail.messageId)).toHaveCount(1)
     })
@@ -102,7 +102,7 @@ test.describe('Mail log: Mails sub tab', () => {
         await page.getByRole('tab', { name: 'Mails', exact: true }).click()
 
         await expect(page).toHaveURL(/#tab-mails$/)
-        await expect(log.rows).toHaveCount(8)
+        await expect(log.rows).toHaveCount(7)
         await expect(page.getByRole('table', { name: 'Servers' })).toHaveCount(0)
     })
 
@@ -111,7 +111,7 @@ test.describe('Mail log: Mails sub tab', () => {
         await page.goto(`${serviceView}#tab-mails`)
         await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText(service)
 
-        await expect(log.rows).toHaveCount(8)
+        await expect(log.rows).toHaveCount(7)
         await expect(page.getByRole('link', { name: 'Open as tab' })).toHaveAttribute('href', new RegExp(`/dashboard/mail/log/${servicePath}$`))
     })
 })
@@ -120,7 +120,7 @@ test.describe('Mail log: protocol page', () => {
     test('keeps the log with panel, chips and Pause', async ({ page }) => {
         const { log } = useMailLog(page)
         await page.goto('/dashboard/mail?refresh=1')
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(11)
 
         await log.time(log.rows.first()).click()
 
@@ -147,8 +147,8 @@ test.describe('Mail log: table', () => {
         const { log } = useMailLog(page)
         await page.goto(serviceLog)
 
-        await expect(log.rows).toHaveCount(8)
-        await expect(log.log.getByText('Showing 8 of 8 mails')).toBeVisible()
+        await expect(log.rows).toHaveCount(7)
+        await expect(log.log.getByText('Showing 7 of 7 mails')).toBeVisible()
     })
 })
 
@@ -427,7 +427,7 @@ test.describe('Mail log: Pause', () => {
         const events = await serveArrivingMail(page)
         await page.clock.install()
         await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(8)
+        await expect(log.rows).toHaveCount(7)
         await pauseClock(page)
         return { log, events }
     }
@@ -445,6 +445,6 @@ test.describe('Mail log: Pause', () => {
         events.arrive()
         await page.clock.runFor(3000)
         expect(events.loads()).toBe(before)
-        await expect(log.rows).toHaveCount(8)
+        await expect(log.rows).toHaveCount(7)
     })
 })

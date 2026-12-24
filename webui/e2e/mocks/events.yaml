@@ -23,6 +23,11 @@ components:
               type: string
               enum: [newest, oldest]
               default: newest
+          - name: failed
+            in: query
+            description: true keeps only failed events, false only the others
+            schema:
+              type: string
         responses:
           "200":
             description: name of kafka cluster
@@ -30,6 +35,12 @@ components:
               application/json:
                 schema:
                   $ref: '#/components/schemas/Events'
+          "400":
+            description: invalid query parameter
+            content:
+              text/plain:
+                schema:
+                  type: string
     Event:
       get:
         summary: Information about the kafka cluster
@@ -97,12 +108,22 @@ components:
         causedBy:
           type: string
           description: Id of the event that caused this one, missing for an event without a cause
+        failure:
+          $ref: '#/components/schemas/Failure'
         data:
           anyOf:
             - $ref: 'kafka.yml#/components/schemas/KafkaEvent'
             - description: any
           type: object
           additionalProperties: true
+    Failure:
+      type: object
+      description: Why the event failed, missing for an event that did not fail
+      properties:
+        status:
+          type: string
+        reason:
+          type: string
     HttpEventFilter:
       type: object
       properties:

@@ -590,6 +590,10 @@ describe('dashboard tabs', () => {
       expect(tabIdentity('/dashboard/faker?a=1&node=/email&refresh=5&b=2')).toBe('/dashboard/faker?a=1&b=2')
     })
 
+    it('ignores the selected event, so the Timeline keeps one tab', () => {
+      expect(tabIdentity('/dashboard/timeline?event=abc&refresh=5')).toBe('/dashboard/timeline')
+    })
+
     it('keeps a parameter that only starts with a view-state name', () => {
       expect(tabIdentity('/dashboard/search?requests=1&refreshing=2')).toBe('/dashboard/search?requests=1&refreshing=2')
     })
@@ -617,6 +621,11 @@ describe('dashboard tabs', () => {
       expect(viewKey('/dashboard/jobs?job=abc')).toBe('/dashboard/jobs')
       expect(viewKey('/dashboard/jobs?job=abc&refresh=5')).toBe('/dashboard/jobs?refresh=5')
       expect(viewKey('/dashboard/jobs?a=1&job=abc&b=2')).toBe('/dashboard/jobs?a=1&b=2')
+    })
+
+    it('stays the same when an event is selected, so filter and pause of the Timeline stay', () => {
+      expect(viewKey('/dashboard/timeline?event=abc')).toBe('/dashboard/timeline')
+      expect(viewKey('/dashboard/timeline?event=abc&refresh=5')).toBe('/dashboard/timeline?refresh=5')
     })
 
     it('stays the same when a Faker node is selected, so filter and playground stay', () => {

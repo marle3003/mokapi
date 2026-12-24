@@ -558,3 +558,136 @@ func TestHandler_SmtpMailHandlerGetsTheIdOfTheStoredEvent(t *testing.T) {
 	require.Equal(t, []string{evts[0].Id}, emitter.ids)
 	require.Empty(t, evts[0].CausedBy)
 }
+
+// A mail rejected after DATA is one event, so the log does not show it a second time as accepted.
+func TestHandler_MailRejectedAfterDataIsOneFailedEvent(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	cfg := &mail.Config{
+		Settings: &mail.Settings{AutoCreateMailbox: true},
+		Rules:    map[string]*mail.Rule{"spam": {Subject: mail.NewRuleExpr("spam"), Action: mail.Deny}},
+	}
+	sm := events.NewStoreManager(nil)
+	sm.SetStore(10, events.NewTraits().WithNamespace("mail"))
+	h := mail.NewHandler(cfg, mail.NewStore(cfg), enginetest.NewEngine(), sm)
+	ctx := context.WithValue(smtp.NewClientContext(context.Background(), ""), "time", time.Now())
+
+	res := sendMailWithSubjectAndBody(t, h, "buy spam", "body", ctx)
+
+	require.Equal(t, smtp.MailReject.StatusCode, res.Result.StatusCode)
+	evts := sm.GetEvents(events.NewTraits().WithNamespace("mail"))
+	require.Len(t, evts, 1)
+	l := evts[0].Data.(*mail.Log)
+	require.Equal(t, "buy spam", l.Subject)
+	require.Equal(t, "Subject buy spam does match deny rule: spam", l.Error)
+	require.Equal(t, events.Rejected(l.Error), l.Failure())
+}
+
+func TestHandler_RejectionBeforeDataHasItsOwnEvent(t *testing.T) {
+	testcases := []struct {
+		name  string
+		send  func(t *testing.T, h smtp.Handler, ctx context.Context)
+		error string
+	}{
+		{
+			name: "login",
+			send: func(t *testing.T, h smtp.Handler, ctx context.Context) {
+				sendLogin(t, h, ctx, "bob", "wrong")
+			},
+			error: smtp.InvalidAuthCredentials.Message,
+		},
+		{
+			name: "sender",
+			send: func(t *testing.T, h smtp.Handler, ctx context.Context) {
+				h.ServeSMTP(smtptest.NewRecorder(), smtp.NewMailRequest("unknown@foo.bar", ctx))
+			},
+			error: "Unknown mailbox unknown@foo.bar",
+		},
+		{
+			name: "recipient",
+			send: func(t *testing.T, h smtp.Handler, ctx context.Context) {
+				sendThisRcpt(t, h, ctx, "unknown@foo.bar")
+			},
+			error: "Unknown mailbox unknown@foo.bar",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			logrus.SetOutput(io.Discard)
+			cfg := &mail.Config{
+				Mailboxes: map[string]*mail.MailboxConfig{"alice@foo.bar": {}},
+				Settings:  &mail.Settings{},
+			}
+			sm := events.NewStoreManager(nil)
+			sm.SetStore(10, events.NewTraits().WithNamespace("mail"))
+			h := mail.NewHandler(cfg, mail.NewStore(cfg), enginetest.NewEngine(), sm)
+
+			tc.send(t, h, smtp.NewClientContext(context.Background(), ""))
+
+			evts := sm.GetEvents(events.NewTraits().WithNamespace("mail"))
+			require.Len(t, evts, 1)
+			require.Equal(t, events.Rejected(tc.error), evts[0].Data.(*mail.Log).Failure())
+		})
+	}
+}
+
+// Without a message the error of the event would be empty and the mail would look accepted.
+func TestHandler_RejectionWithoutMessageNamesTheStatus(t *testing.T) {
+	rejection := &mail.RejectResponse{StatusCode: 550, EnhancedStatusCode: smtp.EnhancedStatusCode{5, 7, 1}}
+	denySender := &mail.Rule{Sender: mail.NewRuleExpr("spam"), Action: mail.Deny, RejectResponse: rejection}
+	denySubject := &mail.Rule{Subject: mail.NewRuleExpr("spam"), Action: mail.Deny, RejectResponse: rejection}
+
+	testcases := []struct {
+		name string
+		rule *mail.Rule
+		send func(t *testing.T, h *mail.Handler, ctx context.Context)
+	}{
+		{
+			name: "before DATA",
+			rule: denySender,
+			send: func(t *testing.T, h *mail.Handler, ctx context.Context) {
+				rec := smtptest.NewRecorder()
+				h.ServeSMTP(rec, smtp.NewMailRequest("spam@foo.bar", ctx))
+				res := rec.Response.(*smtp.MailResponse)
+				require.Equal(t, smtp.StatusCode(550), res.Result.StatusCode)
+				require.Empty(t, res.Result.Message)
+			},
+		},
+		{
+			name: "after DATA",
+			rule: denySubject,
+			send: func(t *testing.T, h *mail.Handler, ctx context.Context) {
+				res := sendMailWithSubjectAndBody(t, h, "spam", "body", context.WithValue(ctx, "time", time.Now()))
+				require.Equal(t, smtp.StatusCode(550), res.Result.StatusCode)
+				require.Empty(t, res.Result.Message)
+			},
+		},
+		{
+			name: "Deliver",
+			rule: denySubject,
+			send: func(t *testing.T, h *mail.Handler, _ context.Context) {
+				err := h.Deliver("alice@foo.bar", &smtp.Message{Subject: "spam"}, []string{"bob@foo.bar"}, nil)
+				require.Error(t, err)
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			logrus.SetOutput(io.Discard)
+			cfg := &mail.Config{
+				Settings: &mail.Settings{AutoCreateMailbox: true},
+				Rules:    map[string]*mail.Rule{"spam": tc.rule},
+			}
+			sm := events.NewStoreManager(nil)
+			sm.SetStore(10, events.NewTraits().WithNamespace("mail"))
+			h := mail.NewHandler(cfg, mail.NewStore(cfg), enginetest.NewEngine(), sm)
+
+			tc.send(t, h, smtp.NewClientContext(context.Background(), ""))
+
+			evts := sm.GetEvents(events.NewTraits().WithNamespace("mail"))
+			require.Len(t, evts, 1)
+			require.Equal(t, events.Rejected("rejected with status 550"), evts[0].Data.(*mail.Log).Failure())
+		})
+	}
+}

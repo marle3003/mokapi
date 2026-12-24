@@ -27,6 +27,26 @@ type EventData interface {
 	Title() string
 }
 
+// Failure tells why an event failed: Mokapi rejected it, or it failed in Mokapi, in a script or
+// on the way to its receiver. A response that a script or an example returns on purpose is none.
+type Failure struct {
+	// Status is the short outcome, e.g. "404 Not Found" or "Rejected"
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}
+
+// Rejected is the failure of an event for something that Mokapi refused to accept.
+func Rejected(reason string) *Failure {
+	return &Failure{Status: "Rejected", Reason: reason}
+}
+
+// FailureReporter is event data that can fail.
+type FailureReporter interface {
+	// Failure returns nil if the event did not fail. It is asked when the event is read, because
+	// a log can get its error after it was stored, so it must be safe while the log is written to.
+	Failure() *Failure
+}
+
 type StoreManager struct {
 	stores []*store
 	index  search.Index
@@ -76,7 +96,7 @@ func (m *StoreManager) PushFrom(origin Origin, data EventData, traits Traits) (E
 	}
 
 	removed := bestStore.Push(evt)
-	if removed != nil && bestStore.indexed() {
+	if removed != nil && bestStore.indexed() && m.index != nil {
 		m.index.Delete(removed.Id)
 	}
 

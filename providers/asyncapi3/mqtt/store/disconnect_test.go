@@ -1,7 +1,11 @@
 package store_test
 
 import (
+	"mokapi/engine/enginetest"
 	"mokapi/mqtt"
+	"mokapi/providers/asyncapi3/mqtt/store"
+	"mokapi/runtime/events"
+	"mokapi/runtime/events/eventstest"
 	"testing"
 	"time"
 
@@ -138,4 +142,38 @@ func TestDisconnect_CleanSessionReceivesNothingAfterwards(t *testing.T) {
 	publisher.publishAt("/foo/bar", 1, 1, false)
 
 	device.requireNothingReceived(t)
+}
+
+func TestDisconnect_FailureOfTheRequestEvent(t *testing.T) {
+	testcases := []struct {
+		name    string
+		end     func(s *store.Store, device *client)
+		failure *events.Failure
+	}{
+		{
+			name: "by the client",
+			end:  func(_ *store.Store, device *client) { disconnect(device, mqtt.DisconnectNormal) },
+		},
+		{
+			name:    "by the server",
+			end:     func(s *store.Store, device *client) { s.PacketTooLarge(device.clientCtx, 2048, 1200) },
+			failure: events.Rejected("packet size 2048 exceeds maximumPacketSize 1200 of server "),
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			eh := &eventstest.Handler{}
+			s := newQosStoreWith(t, time.Second, enginetest.NewEngine(), eh)
+			device := newClient("device", s)
+			defer device.close()
+			device.connect()
+
+			tc.end(s, device)
+
+			evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt"))
+			require.Len(t, evts, 2)
+			require.Equal(t, tc.failure, evts[1].Data.(events.FailureReporter).Failure())
+		})
+	}
 }

@@ -114,3 +114,25 @@ describe('requestDuration', () => {
         expect(requestDuration({ duration: 12, open: false } as HttpEventData)).toBe('12 [ms]')
     })
 })
+
+describe('fromNow', () => {
+    const { fromNow } = usePrettyDates()
+
+    beforeEach(() => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date(2026, 11, 15, 14, 30, 0))
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    const minutesAgo = (minutes: number) => dayjs().subtract(minutes, 'minute').unix()
+
+    it('says how long ago it was', () => {
+        expect(fromNow(minutesAgo(38))).toBe('38 minutes ago')
+    })
+
+    it('leaves out the suffix if only the length of time is asked for', () => {
+        expect(fromNow(minutesAgo(38), true)).toBe('38 minutes')
+    })
+})

@@ -2,7 +2,7 @@ package store
 
 import (
 	"encoding/base64"
-	"mokapi/engine/common"
+	engine "mokapi/engine/common"
 	"mokapi/mqtt"
 	"mokapi/runtime/events"
 	"unicode/utf8"
@@ -18,7 +18,7 @@ type LogMessage struct {
 	Api        string           `json:"api"`
 	ClientId   string           `json:"clientId"`
 	ScriptFile string           `json:"script"`
-	Actions    []*common.Action `json:"actions"`
+	Actions    []*engine.Action `json:"actions"`
 	Error      string           `json:"error,omitempty"`
 }
 
@@ -68,6 +68,14 @@ func (l *LogMessage) Title() string {
 	return l.Topic
 }
 
+// Failure returns why the message was rejected or its handler failed, nil if neither.
+func (l *LogMessage) Failure() *events.Failure {
+	if l.Error != "" {
+		return events.Rejected(l.Error)
+	}
+	return engine.HandlerFailure(l.Actions)
+}
+
 type RequestLogEvent struct {
 	Api      string     `json:"api"`
 	Type     mqtt.Type  `json:"type"`
@@ -77,6 +85,17 @@ type RequestLogEvent struct {
 
 func (r *RequestLogEvent) Title() string {
 	return r.Request.Title()
+}
+
+// Failure returns why the server rejected a connect or ended a connection, nil if it did not.
+func (r *RequestLogEvent) Failure() *events.Failure {
+	if res, ok := r.Response.(ConnectResponse); ok && res.Error != "" {
+		return events.Rejected(res.Error)
+	}
+	if req, ok := r.Request.(*DisconnectRequest); ok && req.Error != "" {
+		return events.Rejected(req.Error)
+	}
+	return nil
 }
 
 type RequestLog interface {

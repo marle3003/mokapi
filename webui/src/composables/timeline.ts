@@ -4,6 +4,7 @@ import { formatScriptName, isPlaygroundScript } from '@/composables/playground-s
 import { jobStatus } from '@/composables/job'
 import { ldapHeadText } from '@/composables/ldap'
 import { mailStatus } from '@/composables/mail'
+import { rawValue } from '@/composables/message-value'
 import { useMqtt } from '@/composables/mqtt'
 
 export type TimelineProtocol = 'http' | 'kafka' | 'mqtt' | 'websocket' | 'ldap' | 'mail' | 'job'
@@ -31,6 +32,9 @@ export interface TimelineRow {
     // short protocol name of the row, `HTTP→` for a request that a script sends
     label: string
     title: string
+    // of an HTTP request: its method and what it asked for, which `title` shows as one text
+    method?: string
+    target?: string
     status?: TimelineStatus
     // the script the event came from: the id of its config, see `scriptLabel`
     script?: string
@@ -163,6 +167,11 @@ export function fullViewOf(event: ServiceEvent): { route: string, params: Record
     }
 }
 
+// What a single event is about, without the place it has in a chain.
+export function describeEvent(event: ServiceEvent): TimelineRow {
+    return toRow(event, 0, undefined, false)
+}
+
 function toRow(event: ServiceEvent, depth: number, offset: string | undefined, missingCause: boolean): TimelineRow {
     const protocol = eventProtocol(event)!
     const row = { event, protocol, depth, offset, missingCause, status: undefined, script: undefined, service: event.traits.name as string | undefined }
@@ -178,7 +187,7 @@ function toRow(event: ServiceEvent, depth: number, offset: string | undefined, m
     }
 }
 
-type RowParts = Pick<TimelineRow, 'title'> & Partial<Pick<TimelineRow, 'status' | 'script' | 'label' | 'service'>>
+type RowParts = Pick<TimelineRow, 'title'> & Partial<Pick<TimelineRow, 'method' | 'target' | 'status' | 'script' | 'label' | 'service'>>
 
 // The script of an event is the id of its config (a script request of the HTTP client has its file name).
 // The file name of the config, else the last segment of what the event has, which is all there is
@@ -199,13 +208,21 @@ function httpRow(event: ServiceEvent, label: string): RowParts & { label: string
     if (isClient || isWebhook) {
         return {
             label: `${label}→`,
-            title: `${data.request.method} ${data.request.url}`,
+            ...requestTitle(data.request.method, data.request.url),
             status,
             script: isClient ? event.traits.name : data.script,
             service: isClient ? undefined : event.traits.name,
         }
     }
-    return { label, title: `${event.traits.method} ${event.traits.path}`, status }
+    // a request that matches no endpoint has no path in its traits
+    const title = event.traits.path
+        ? requestTitle(event.traits.method, event.traits.path)
+        : requestTitle(data.request.method, data.request.url)
+    return { label, ...title, status }
+}
+
+function requestTitle(method: string, target: string) {
+    return { method, target, title: `${method} ${target}` }
 }
 
 function httpStatus(data: HttpEventData): TimelineStatus | undefined {
@@ -221,8 +238,13 @@ function kafkaRow(event: ServiceEvent): RowParts {
         return { title: (event.data as KafkaRequestLog).header.requestName }
     }
     const data = event.data as KafkaMessageData
-    const key = data.key?.value
-    return { title: key ? `${data.topic} key ${key}` : data.topic, script: data.script }
+    const key = data.error ? rawValue(data.key ?? {}) : data.key?.value
+    return { title: key ? `${data.topic} key ${key}` : data.topic, script: data.script, status: rejectedStatus(data.error) }
+}
+
+// A rejected message was not delivered; an accepted one has no status.
+function rejectedStatus(error: string | undefined): TimelineStatus | undefined {
+    return error ? { text: 'Rejected', tone: 'error' } : undefined
 }
 
 function mqttRow(event: ServiceEvent): RowParts {
@@ -233,7 +255,7 @@ function mqttRow(event: ServiceEvent): RowParts {
     return {
         title: data.topic,
         script: data.script,
-        status: data.error ? { text: 'Rejected', tone: 'error' } : undefined,
+        status: rejectedStatus(data.error),
     }
 }
 
@@ -260,7 +282,8 @@ function mailRow(event: ServiceEvent): RowParts {
     const data = event.data as SmtpEventData
     const rejected = mailStatus(data) === 'Rejected'
     return {
-        title: data.subject || data.from,
+        // a mail rejected before its content has neither
+        title: data.subject || data.from || '(no subject)',
         status: { text: rejected ? 'Rejected' : 'Accepted', tone: rejected ? 'error' : 'success' },
     }
 }

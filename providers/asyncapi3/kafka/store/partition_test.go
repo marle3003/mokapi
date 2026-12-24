@@ -563,3 +563,197 @@ func TestPartition_Write_WithoutCauseIsRoot(t *testing.T) {
 	require.NotEmpty(t, origin.Id)
 	require.Empty(t, origin.CausedBy)
 }
+
+type loggedRecord struct {
+	origin events.Origin
+	log    *KafkaMessageLog
+	traits events.Traits
+}
+
+// newLoggingPartition returns partition 0 of topic "foo" that takes string values and collects
+// what it logs. handle runs as the event handler of a record.
+func newLoggingPartition(handle func(eventId string, record *kafka.Record) []*common.Action) (*Partition, *[]loggedRecord, ProducerState) {
+	s := NewEmpty(nil, nil, nil)
+	topic := newTopicWithConfig(&asyncapi3.Channel{Bindings: &asyncapi3.ChannelBindings{
+		Kafka: asyncapi3.TopicBindings{ValueSchemaValidation: new(true)},
+	}})
+	topic.Name, topic.s = "foo", s
+	logs := &[]loggedRecord{}
+	p := newPartition(
+		0,
+		[]*Broker{{Id: 1}},
+		func(origin events.Origin, log *KafkaMessageLog, traits events.Traits) {
+			*logs = append(*logs, loggedRecord{origin: origin, log: log, traits: traits})
+		},
+		func(eventId string, _ string, _ int, record *kafka.Record, _ int) []*common.Action {
+			if handle == nil {
+				return nil
+			}
+			return handle(eventId, record)
+		},
+		topic,
+	)
+	p.validator.Store(&validator{validators: []recordValidator{&messageValidator{
+		messageId: "message-foo-id",
+		payload: &schemaValidator{
+			parser:      &parser.Parser{Schema: schematest.New("string")},
+			contentType: "application/json",
+		},
+	}}})
+	return p, logs, s.registerProducer()
+}
+
+func valueRecord(value string) *kafka.Record {
+	return &kafka.Record{Key: kafka.NewBytes([]byte("key")), Value: kafka.NewBytes([]byte(value))}
+}
+
+const notAString = "Validation error count 1:\n\t- #/type: invalid type, expected string but got number"
+
+func TestPartition_Write_LogsRejectedRecord(t *testing.T) {
+	p, logs, _ := newLoggingPartition(nil)
+
+	_, err := p.WriteWithOptions(kafka.RecordBatch{Records: []*kafka.Record{valueRecord("12")}},
+		WriteOptions{ClientId: "client", ScriptFile: "script.js", CausedBy: "request-1"})
+
+	require.NoError(t, err)
+	require.Len(t, *logs, 1)
+	got := (*logs)[0]
+	require.Equal(t, &KafkaMessageLog{
+		Topic:      "foo",
+		Offset:     -1,
+		Key:        &LogValue{Binary: []byte("key")},
+		Message:    &LogValue{Binary: []byte("12")},
+		Headers:    map[string]*LogValue{},
+		Error:      notAString,
+		ClientId:   "client",
+		ScriptFile: "script.js",
+	}, got.log)
+	require.Equal(t, "request-1", got.origin.CausedBy)
+	require.NotEmpty(t, got.origin.Id)
+	require.Equal(t, "0", got.traits.Get("partition"))
+}
+
+func TestPartition_Write_RejectedAfterHandlersKeepsIdAndActions(t *testing.T) {
+	var eventId string
+	actions := []*common.Action{{Duration: 1}}
+	p, logs, _ := newLoggingPartition(func(id string, record *kafka.Record) []*common.Action {
+		eventId = id
+		record.Value = kafka.NewBytes([]byte("12"))
+		return actions
+	})
+
+	_, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{valueRecord(`"ok"`)}})
+
+	require.NoError(t, err)
+	require.Len(t, *logs, 1)
+	got := (*logs)[0]
+	require.Equal(t, eventId, got.origin.Id)
+	require.Equal(t, actions, got.log.Actions)
+	require.Equal(t, notAString, got.log.Error)
+	require.Equal(t, []byte("12"), got.log.Message.Binary, "the value that was refused")
+}
+
+func TestPartition_Write_LogsOnlyTheRecordAtFault(t *testing.T) {
+	p, logs, _ := newLoggingPartition(nil)
+	batch := kafka.RecordBatch{Records: []*kafka.Record{valueRecord(`"ok"`), valueRecord("12"), valueRecord("13")}}
+
+	_, err := p.Write(batch)
+
+	require.NoError(t, err)
+	require.Len(t, *logs, 1)
+	require.Equal(t, []byte("12"), (*logs)[0].log.Message.Binary)
+}
+
+func TestPartition_Write_LogsRejectedProducerState(t *testing.T) {
+	testcases := []struct {
+		name     string
+		producer func(p ProducerState) ProducerState
+		sequence int32
+		reason   string
+		handled  bool
+	}{
+		{
+			name:     "unknown producer id",
+			producer: func(p ProducerState) ProducerState { p.ProducerId = 42; return p },
+			reason:   "unknown producer id",
+		},
+		{
+			name:     "invalid epoch",
+			producer: func(p ProducerState) ProducerState { p.ProducerEpoch = 5; return p },
+			reason:   "producer epoch does not match",
+		},
+		{
+			// the gap is only refused at the commit, so the handlers have run
+			name:     "sequence gap",
+			producer: func(p ProducerState) ProducerState { return p },
+			sequence: 3,
+			reason:   "expected sequence number 0 but got 3",
+			handled:  true,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			var eventId string
+			p, logs, producer := newLoggingPartition(func(id string, _ *kafka.Record) []*common.Action {
+				eventId = id
+				return []*common.Action{{}}
+			})
+			record := producerRecord(tc.producer(producer), tc.sequence)
+			record.Value = kafka.NewBytes([]byte(`"ok"`))
+
+			_, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{record}})
+
+			require.NoError(t, err)
+			require.Len(t, *logs, 1)
+			got := (*logs)[0]
+			require.Equal(t, tc.reason, got.log.Error)
+			require.Equal(t, int64(-1), got.log.Offset)
+			require.Equal(t, tc.handled, len(got.log.Actions) == 1)
+			if tc.handled {
+				require.Equal(t, eventId, got.origin.Id)
+			}
+		})
+	}
+}
+
+func TestPartition_Write_DuplicateIsNotLoggedAgain(t *testing.T) {
+	testcases := []struct {
+		name string
+		// retry writes the committed record a second time
+		retry func(t *testing.T, p *Partition, producer ProducerState)
+	}{
+		{
+			name: "found before the handlers run",
+			retry: func(t *testing.T, p *Partition, producer ProducerState) {
+				record := producerRecord(producer, 0)
+				record.Value = kafka.NewBytes([]byte(`"ok"`))
+				wr, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{record}})
+				require.NoError(t, err)
+				require.Equal(t, kafka.DuplicateSequenceNumber, wr.ErrorCode)
+			},
+		},
+		{
+			name: "found at the commit",
+			retry: func(t *testing.T, p *Partition, producer ProducerState) {
+				record := producerRecord(producer, 0)
+				result := p.commit([]*kafka.Record{record}, nil, time.Now())
+				require.Equal(t, kafka.DuplicateSequenceNumber, result.ErrorCode)
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, logs, producer := newLoggingPartition(nil)
+			record := producerRecord(producer, 0)
+			record.Value = kafka.NewBytes([]byte(`"ok"`))
+			_, err := p.Write(kafka.RecordBatch{Records: []*kafka.Record{record}})
+			require.NoError(t, err)
+
+			tc.retry(t, p, producer)
+
+			require.Len(t, *logs, 1)
+		})
+	}
+}

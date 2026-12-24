@@ -39,7 +39,9 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 	apiName := s.cfg.Info.Name
 	s.m.Unlock()
 	if !ok {
-		return mqtt.TopicNameInvalid, fmt.Errorf("topic %s not found", msg.Topic)
+		err := fmt.Errorf("topic %s not found", msg.Topic)
+		s.logUnknownTopic(origin, apiName, msg, args, err)
+		return mqtt.TopicNameInvalid, err
 	}
 
 	evt := &engine.MqttMessageEvent{
@@ -67,7 +69,7 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 	messageId, err := topic.matchMessage(msg.Data)
 	if err != nil && !args.SkipValidation {
 		err = schemaError(err)
-		s.logRejectedMessage(origin, apiName, "", topic, msg, args, err)
+		s.logRejectedMessage(origin, apiName, "", topic, msg, actions, args, err)
 		return mqtt.PayloadFormatInvalid, err
 	}
 
@@ -178,7 +180,7 @@ func (s *Store) publishChecked(publish *mqtt.PublishRequest, args PublishArgs) (
 	s.m.Unlock()
 	if ok {
 		if rej := checkPublish(topic.cfg, publish.Data, args.QoS, args.Retain, publish.Properties); rej != nil {
-			s.logRejectedMessage(events.Begin(args.CausedBy), apiName, rej.MessageId, topic, newMessage(publish, args), args, rej.Err)
+			s.logRejectedMessage(events.Begin(args.CausedBy), apiName, rej.MessageId, topic, newMessage(publish, args), nil, args, rej.Err)
 			return rej.Reason, rej.Err
 		}
 	}
@@ -234,22 +236,31 @@ func parameterizedChannel(cfg *asyncapi3.Config, name string) *asyncapi3.Channel
 }
 
 func (s *Store) logMessage(origin events.Origin, apiName string, messageId string, topic *Topic, msg *Message, actions []*engine.Action, args PublishArgs) {
-	entry := newLogMessage(apiName, messageId, topic, msg, args)
+	entry := newLogMessage(apiName, messageId, msg, args)
 	entry.Actions = actions
-	s.pushMessageLog(origin, apiName, topic, entry, args)
+	s.countAndPushMessageLog(origin, apiName, topic, entry, args)
 }
 
-// logRejectedMessage logs a message that was not accepted. It has no actions: the handlers did not
-// see it, or its value was refused after they did.
-func (s *Store) logRejectedMessage(origin events.Origin, apiName string, messageId string, topic *Topic, msg *Message, args PublishArgs, reason error) {
-	entry := newLogMessage(apiName, messageId, topic, msg, args)
+// logRejectedMessage logs a message that was not accepted. It has no actions if the handlers did
+// not see it.
+func (s *Store) logRejectedMessage(origin events.Origin, apiName string, messageId string, topic *Topic, msg *Message, actions []*engine.Action, args PublishArgs, reason error) {
+	entry := newLogMessage(apiName, messageId, msg, args)
+	entry.Actions = actions
 	entry.Error = singleLine(reason)
-	s.pushMessageLog(origin, apiName, topic, entry, args)
+	s.countAndPushMessageLog(origin, apiName, topic, entry, args)
 }
 
-func newLogMessage(apiName string, messageId string, topic *Topic, msg *Message, args PublishArgs) *LogMessage {
+// logUnknownTopic logs a message to a topic that the spec does not define. It is not counted in
+// the metrics: its topic comes from the client and would create any number of labels.
+func (s *Store) logUnknownTopic(origin events.Origin, apiName string, msg *Message, args PublishArgs, reason error) {
+	entry := newLogMessage(apiName, "", msg, args)
+	entry.Error = singleLine(reason)
+	s.pushMessageLog(origin, entry, messageTraits(apiName, msg.Topic, args.ClientId))
+}
+
+func newLogMessage(apiName string, messageId string, msg *Message, args PublishArgs) *LogMessage {
 	return &LogMessage{
-		Topic:     topic.Name,
+		Topic:     msg.Topic,
 		MessageId: messageId,
 		Message: &LogValue{
 			Value:  string(msg.Data),
@@ -264,30 +275,35 @@ func newLogMessage(apiName string, messageId string, topic *Topic, msg *Message,
 	}
 }
 
-func (s *Store) pushMessageLog(origin events.Origin, apiName string, topic *Topic, entry *LogMessage, args PublishArgs) {
+func (s *Store) countAndPushMessageLog(origin events.Origin, apiName string, topic *Topic, entry *LogMessage, args PublishArgs) {
 	topicName := topic.Name
 	if topic.cfg != nil {
 		topicName = topic.cfg.ResolveAddress()
 	}
 	labels := []string{apiName, topicName}
+	traits := messageTraits(apiName, topicName, args.ClientId)
 	if topic.Name != topicName {
 		labels = append(labels, topic.Name)
+		traits.With("instance", topic.Name)
 	}
 
 	s.monitor.Messages.WithLabel(labels...).Add(1)
 	s.monitor.LastMessage.WithLabel(labels...).Set(float64(time.Now().Unix()))
 
-	traits := events.
+	s.pushMessageLog(origin, entry, traits)
+}
+
+func messageTraits(apiName, topicName, clientId string) events.Traits {
+	return events.
 		NewTraits().
 		WithNamespace("mqtt").
 		WithName(apiName).
 		With("topic", topicName).
 		With("type", "message").
-		With("clientId", args.ClientId)
-	if topic.Name != topicName {
-		traits.With("instance", topic.Name)
-	}
+		With("clientId", clientId)
+}
 
+func (s *Store) pushMessageLog(origin events.Origin, entry *LogMessage, traits events.Traits) {
 	if _, err := s.eh.PushFrom(origin, entry, traits); err != nil {
 		log.Errorf("mqtt: failed to log message: %s", err)
 	}

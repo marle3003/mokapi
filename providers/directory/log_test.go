@@ -2,13 +2,16 @@ package directory_test
 
 import (
 	"encoding/json"
+	"io"
 	"mokapi/engine/common"
 	"mokapi/ldap"
+	"mokapi/ldap/ldaptest"
 	"mokapi/providers/directory"
 	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
 	"testing"
 
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
 )
 
@@ -123,7 +126,7 @@ func TestLog_MarshalJSON(t *testing.T) {
 func TestSearchLog_SetResponse(t *testing.T) {
 	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{BaseDN: "dc=foo"}, &eventstest.Handler{}, events.NewTraits())
 
-	l.SetResponse(&ldap.SearchResponse{Status: ldap.Success, Results: []ldap.SearchResult{{Dn: "cn=foo"}}})
+	l.SetResponse(&ldap.SearchResponse{Status: ldap.Success, Results: []ldap.SearchResult{{Dn: "cn=foo"}}}, "", false)
 
 	b, err := json.Marshal(l)
 	require.NoError(t, err)
@@ -132,10 +135,10 @@ func TestSearchLog_SetResponse(t *testing.T) {
 
 func TestSearchLog_IndexFieldsDoesNotAliasResults(t *testing.T) {
 	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{}, &eventstest.Handler{}, events.NewTraits())
-	l.SetResponse(&ldap.SearchResponse{Status: ldap.SizeLimitExceeded, Results: []ldap.SearchResult{{Dn: "cn=foo"}}})
+	l.SetResponse(&ldap.SearchResponse{Status: ldap.SizeLimitExceeded, Results: []ldap.SearchResult{{Dn: "cn=foo"}}}, "", false)
 
 	fields := l.IndexFields()
-	l.SetResponse(&ldap.SearchResponse{Status: ldap.Success, Results: []ldap.SearchResult{{Dn: "cn=bar"}, {Dn: "cn=baz"}}})
+	l.SetResponse(&ldap.SearchResponse{Status: ldap.Success, Results: []ldap.SearchResult{{Dn: "cn=bar"}, {Dn: "cn=baz"}}}, "", false)
 
 	response := fields["response"].(*directory.SearchResponse)
 	require.Equal(t, ldap.StatusText[ldap.SizeLimitExceeded], response.Status)
@@ -157,7 +160,7 @@ func TestSearchLog_SetResponseUpdatesEvent(t *testing.T) {
 	eh := &updateRecorder{}
 	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{}, eh, events.NewTraits())
 
-	l.SetResponse(&ldap.SearchResponse{Status: ldap.Success, Results: []ldap.SearchResult{{Dn: "cn=bob"}}})
+	l.SetResponse(&ldap.SearchResponse{Status: ldap.Success, Results: []ldap.SearchResult{{Dn: "cn=bob"}}}, "", false)
 
 	require.Len(t, eh.updated, 1)
 	require.Same(t, l, eh.updated[0])
@@ -169,10 +172,116 @@ func TestSearchLog_SetStatusUpdatesEvent(t *testing.T) {
 	eh := &updateRecorder{}
 	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{}, eh, events.NewTraits())
 
-	l.SetStatus(ldap.StatusText[ldap.ProtocolError])
+	l.SetStatus(ldap.ProtocolError, "unsupported search scope")
 
 	require.Len(t, eh.updated, 1)
 	require.Same(t, l, eh.updated[0])
 	response := l.IndexFields()["response"].(*directory.SearchResponse)
 	require.Equal(t, ldap.StatusText[ldap.ProtocolError], response.Status)
+}
+
+// Only an error status of the directory and a failed handler are failures. Regular answers of a
+// directory and a status that a script sets on purpose are none.
+func TestDirectory_Failure(t *testing.T) {
+	const bob = "cn=bob,ou=people,dc=foo,dc=com"
+	bind := func(password string) ldap.Message {
+		return &ldap.BindRequest{Version: 3, Name: bob, Password: password, Auth: ldap.Simple}
+	}
+	search := func(filter string) *ldap.SearchRequest {
+		return &ldap.SearchRequest{BaseDN: "dc=foo,dc=com", Scope: ldap.ScopeWholeSubtree, Filter: filter}
+	}
+	compare := func(value string) ldap.Message {
+		return &ldap.CompareRequest{Dn: bob, Attribute: "cn", Value: value}
+	}
+	throwing := func(*common.LdapEvent) []*common.Action {
+		return []*common.Action{{Error: &common.Error{Message: "boom"}}}
+	}
+	scripted := func(status uint8, message string) func(*common.LdapEvent) []*common.Action {
+		return func(e *common.LdapEvent) []*common.Action {
+			setStatus(status, message)(e)
+			return []*common.Action{{}}
+		}
+	}
+	scriptFailure := &events.Failure{Status: "Script error", Reason: "boom"}
+
+	testcases := []struct {
+		name      string
+		request   ldap.Message
+		handler   func(*common.LdapEvent) []*common.Action
+		sizeLimit int64
+		failure   *events.Failure
+	}{
+		{name: "successful bind", request: bind("secret")},
+		{name: "rejected bind", request: bind("wrong"), failure: &events.Failure{Status: "InvalidCredentials"}},
+		{name: "unsupported bind method", request: &ldap.BindRequest{Version: 3, Auth: 3},
+			failure: &events.Failure{Status: "AuthMethodNotSupported", Reason: "server supports only simple auth method"}},
+		{name: "compare true", request: compare("bob")},
+		{name: "compare false", request: compare("amy")},
+		{name: "delete of unknown entry", request: &ldap.DeleteRequest{Dn: "cn=nobody,dc=foo,dc=com"}},
+		{name: "modify of unknown entry", request: &ldap.ModifyRequest{Dn: "cn=nobody,dc=foo,dc=com"}},
+		{name: "modify rejected by a failed handler", request: &ldap.ModifyRequest{Dn: bob}, handler: throwing, failure: scriptFailure},
+		{name: "modifyDn of unknown entry", request: &ldap.ModifyDNRequest{Dn: "cn=nobody,dc=foo,dc=com", NewRdn: "cn=other"}},
+		{name: "add of an existing entry", request: &ldap.AddRequest{Dn: bob},
+			failure: &events.Failure{Status: "EntryAlreadyExists", Reason: "record dn='" + bob + "' already exists"}},
+		{name: "status set by a script", request: &ldap.DeleteRequest{Dn: bob}, handler: scripted(ldap.UnwillingToPerform, "no writes")},
+		{name: "bind rejected by a script", request: bind("secret"), handler: scripted(ldap.InvalidCredentials, "")},
+		{name: "compare status set by a script", request: compare("bob"), handler: scripted(ldap.Busy, "")},
+		{name: "search status set by a script", request: search("(cn=*)"), handler: scripted(ldap.Busy, "")},
+		{name: "unknown status set by a script", request: search("(cn=*)"), handler: scripted(200, "")},
+		{name: "handler message keeps the status of the directory", request: bind("wrong"),
+			handler: scripted(ldap.InvalidCredentials, "account locked"),
+			failure: &events.Failure{Status: "InvalidCredentials", Reason: "account locked"}},
+		{name: "failed handler", request: bind("secret"), handler: throwing, failure: scriptFailure},
+		{name: "failed handler of a search", request: search("(cn=*)"), handler: throwing, failure: scriptFailure},
+		{name: "failed handler after a regular answer", request: compare("amy"), handler: throwing, failure: scriptFailure},
+		{name: "error of the directory wins over failed handler", request: bind("wrong"), handler: throwing,
+			failure: &events.Failure{Status: "InvalidCredentials"}},
+		{name: "successful search", request: search("(cn=*)")},
+		{name: "invalid filter", request: search("cn=bob"),
+			failure: &events.Failure{Status: "OperationsError", Reason: "filter syntax error: expected starting with ( got cn=bob"}},
+		{name: "unsupported filter", request: search("(cn=bob)x"),
+			failure: &events.Failure{Status: "OperationsError", Reason: "unsupported filter: (cn=bob)x"}},
+		{name: "unsupported scope", request: &ldap.SearchRequest{BaseDN: "dc=foo,dc=com", Scope: 9, Filter: "(cn=*)"},
+			failure: &events.Failure{Status: "ProtocolError", Reason: "unsupported search scope"}},
+		{name: "size limit of the directory", request: search("(cn=*)"), sizeLimit: 1,
+			failure: &events.Failure{Status: "SizeLimitExceeded", Reason: "size limit of 1 exceeded"}},
+		{name: "size limit with a handler", request: search("(cn=*)"), sizeLimit: 1, handler: scripted(ldap.SizeLimitExceeded, "too many"),
+			failure: &events.Failure{Status: "SizeLimitExceeded", Reason: "too many"}},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			logrus.SetOutput(io.Discard)
+			eh := &eventstest.Handler{}
+			h := directory.NewHandler(
+				&directory.Config{Info: directory.Info{Name: "foo"}, SizeLimit: tc.sizeLimit, Entries: peopleEntries()},
+				ldapEmitterFunc(func(e *common.LdapEvent) []*common.Action {
+					if tc.handler == nil {
+						return nil
+					}
+					return tc.handler(e)
+				}), eh)
+
+			h.ServeLDAP(ldaptest.NewRecorder(), monitoredRequest(tc.request))
+
+			require.Len(t, eh.Events, 1)
+			require.Equal(t, tc.failure, eh.Events[0].Data.(events.FailureReporter).Failure())
+		})
+	}
+}
+
+// A status without a name is shown with its number.
+func TestSearchLog_UnknownStatus(t *testing.T) {
+	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{}, &eventstest.Handler{}, events.NewTraits())
+
+	l.SetResponse(&ldap.SearchResponse{Status: 80}, "other", false)
+
+	require.Equal(t, &events.Failure{Status: "Status 80", Reason: "other"}, l.Failure())
+}
+
+// A search is stored before it has finished, which is no failure yet.
+func TestSearchLog_RunningSearchIsNoFailure(t *testing.T) {
+	l := directory.NewSearchLogEvent(events.Begin(""), &ldap.SearchRequest{}, &eventstest.Handler{}, events.NewTraits())
+
+	require.Nil(t, l.Failure())
 }

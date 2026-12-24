@@ -223,6 +223,7 @@ func TestDeliver_WritesLogEventOnReject(t *testing.T) {
 
 	logs := f.logs()
 	require.Len(t, logs, 1)
+	require.Equal(t, "hello", logs[0].Subject)
 	require.Equal(t, "Too many recipients of 1 reached", logs[0].Error)
 }
 

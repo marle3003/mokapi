@@ -4,6 +4,7 @@ import MemoryUsageCard from './MemoryCard.vue'
 import JobCountCard from '@/components/dashboard/JobCountCard.vue'
 import Search from './Search.vue'
 import ProtocolMetricTiles from './ProtocolMetricTiles.vue'
+import Overview from './overview/Overview.vue'
 
 import HttpRequestCard from './http/HttpRequestMetricCard.vue'
 import HttpServicesCard from './http/HttpServicesCard.vue'
@@ -59,8 +60,7 @@ const props = defineProps({
     appInfo: { type: Object as PropType<AppInfo>, required: true },
 })
 
-// The new layout lists the services in the sidebar, so its overview shows only the
-// metrics, each one as a link to the page of its protocol.
+// The new layout has its own overview, the Classic view keeps its cards and services tables.
 const { layout } = useDashboardLayout()
 const isNewLayout = computed(() => layout.value === 'new')
 
@@ -68,10 +68,6 @@ const isNewLayout = computed(() => layout.value === 'new')
 const route = useRoute()
 const tail = provideBreadcrumb()
 const breadcrumb = computed(() => [...outsideServiceBreadcrumb(route), ...tail.value])
-
-function metricLink(route: string) {
-    return isNewLayout.value ? { name: getRouteName(route).value } : undefined
-}
 
 function isServiceAvailable(service: string): boolean {
     if (!props.appInfo.activeServices) {
@@ -88,20 +84,21 @@ function isAnyServiceAvailable() {
 <template>
     <Breadcrumb :items="breadcrumb" />
     <div v-if="$route.name === getRouteName('dashboard').value">
-        <div class="card-group">
-            <app-start-card />
-            <memory-usage-card />
-        </div>
-        <div :class="isNewLayout ? 'metric-grid' : 'card-group'">
-            <http-request-card v-if="isServiceAvailable('http')" includeError :to="metricLink('http')" />
-            <kafka-message-metric-card v-if="isServiceAvailable('kafka')" :to="metricLink('kafka')" />
-            <mqtt-message-metric-card v-if="isServiceAvailable('mqtt')" :to="metricLink('mqtt')" />
-            <websocket-message-metric-card v-if="isServiceAvailable('websocket')" :to="metricLink('websocket')" />
-            <smtp-message-metric-card v-if="isServiceAvailable('mail')" :to="metricLink('mail')" />
-            <ldap-search-metric-card v-if="isServiceAvailable('ldap')" :to="metricLink('ldap')" />
-            <job-count-card :to="metricLink('jobs')" />
-        </div>
-        <template v-if="!isNewLayout">
+        <overview v-if="isNewLayout" :app-info="appInfo" />
+        <template v-else>
+            <div class="card-group">
+                <app-start-card />
+                <memory-usage-card />
+            </div>
+            <div class="card-group">
+                <http-request-card v-if="isServiceAvailable('http')" includeError />
+                <kafka-message-metric-card v-if="isServiceAvailable('kafka')" />
+                <mqtt-message-metric-card v-if="isServiceAvailable('mqtt')" />
+                <websocket-message-metric-card v-if="isServiceAvailable('websocket')" />
+                <smtp-message-metric-card v-if="isServiceAvailable('mail')" />
+                <ldap-search-metric-card v-if="isServiceAvailable('ldap')" />
+                <job-count-card />
+            </div>
             <div class="card-group" v-if="isServiceAvailable('http')">
                 <http-services-card />
             </div>
@@ -120,9 +117,9 @@ function isAnyServiceAvailable() {
             <div class="card-group" v-if="isServiceAvailable('ldap')">
                 <ldap-services-card />
             </div>
-        </template>
 
-        <message message="No service available" v-if="!isAnyServiceAvailable()"></message>
+            <message message="No service available" v-if="!isAnyServiceAvailable()"></message>
+        </template>
     </div>
 
     <div v-if="$route.name === getRouteName('http').value">

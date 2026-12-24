@@ -4,8 +4,9 @@ import relativeTime from 'dayjs/plugin/relativeTime'
 dayjs.extend(relativeTime)
 
 export function usePrettyDates() {
-    function fromNow(value: number): string {
-        return dayjs.unix(value).fromNow()
+    // `withoutSuffix` leaves out "ago": the length of time alone, such as an uptime
+    function fromNow(value: number, withoutSuffix?: boolean): string {
+        return dayjs.unix(value).fromNow(withoutSuffix)
     }
     function format(value: number | string): string {
         if (typeof value == 'string') {

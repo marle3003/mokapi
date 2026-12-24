@@ -28,6 +28,12 @@ interface Label {
 
 type Traits = Record<string, string | undefined>;
 
+// as in src/types/service.d.ts
+interface EventFailure {
+    status: string;
+    reason: string;
+}
+
 interface ServiceEvent {
     id: string;
     traits: Traits;

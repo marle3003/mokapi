@@ -77,7 +77,41 @@ export async function driveKafka() {
   });
 
   console.log('Published order:', order);
+
+  await reportLostParcel();
 };
+
+// The carrier reports a status the shipment schema doesn't know, so Mokapi rejects the message and
+// the dashboard shows it as a problem. A producer of its own, the rejection would break the
+// sequence of the idempotent one.
+async function reportLostParcel() {
+  const carrier = producerClient.producer();
+  await carrier.connect();
+  try {
+    await carrier.send({
+      topic: 'shipments.eu.updates',
+      messages: [{
+        key: '8f14e45f-ceea-467f-a8f2-3c6e5b1d2a90',
+        value: JSON.stringify({
+          shipmentId: '8f14e45f-ceea-467f-a8f2-3c6e5b1d2a90',
+          orderId: 'c9bf9e57-1685-4c89-bafb-ff5af830be8a',
+          region: 'eu',
+          carrier: 'DHL',
+          status: 'LOST',
+          timestamp: '2026-10-21T07:40:00Z'
+        })
+      }],
+    });
+    throw new Error('the shipment update with an unknown status was accepted');
+  } catch (err) {
+    if (!(err instanceof Error) || err.name !== 'KafkaJSProtocolError') {
+      throw err;
+    }
+    console.log('Rejected shipment update:', err.message);
+  } finally {
+    await carrier.disconnect();
+  }
+}
 
 export async function closeKafka() {
   await consumer.stop();

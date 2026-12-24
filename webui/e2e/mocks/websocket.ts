@@ -224,7 +224,7 @@ function connectionEvent(seed: { id: string, time: string, type: 'connect' | 'cl
 
 // event data differs per type (message, connection), handlers read the fields of the type they filter for
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const events: { id: string, traits: Record<string, string>, time: string, data: any }[] = [
+export const events: { id: string, traits: Record<string, string>, time: string, failure?: EventFailure, data: any }[] = [
   {
     id: 'a1b2c3d4-0001-4d2d-a1b4-f022aeddeaf8',
     traits: {
@@ -311,6 +311,11 @@ export const events: { id: string, traits: Record<string, string>, time: string,
       clientId: clients[1].id,
     },
     time: '2026-02-13T09:50:26.100000+01:00',
+    // the validation errors, sorted by the message id
+    failure: {
+      status: 'Invalid message',
+      reason: 'Validation error count 1:\n\t- #/type: invalid type, expected object but got string\nValidation error count 2:\n\t- #/bar/type: invalid type, expected number but got string\n\t- #/required: required properties are missing: foo'
+    },
     data: {
       channel: '/chats/1234',
       message: {

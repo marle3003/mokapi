@@ -68,3 +68,45 @@ func TestHandler_LogIsReadWhileHandlerIsRunning(t *testing.T) {
 	require.Len(t, log.GetActions(), 1)
 	require.Equal(t, "changed by handler", log.Subject, "SMTP path: the log shows the changed mail")
 }
+
+// A rejection is written to the log after it was stored, while the dashboard API may already ask
+// for its failure and serialize it. Run with -race.
+func TestHandler_RejectionIsReadWhileItIsLogged(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	config := &mail.Config{
+		Mailboxes: map[string]*mail.MailboxConfig{"alice@foo.bar": {}, "bob@foo.bar": {}},
+		Rules:     map[string]*mail.Rule{"spam": {Subject: mail.NewRuleExpr("spam"), Action: mail.Deny}},
+	}
+	sm := events.NewStoreManager(nil)
+	sm.SetStore(100, events.NewTraits().WithNamespace("mail"))
+	h := mail.NewHandler(config, mail.NewStore(config), enginetest.NewEngine(), sm)
+
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			for _, e := range sm.GetEvents(events.NewTraits().WithNamespace("mail")) {
+				_ = e.Data.(events.FailureReporter).Failure()
+				_, err := json.Marshal(e.Data)
+				require.NoError(t, err)
+			}
+		}
+	}()
+
+	for range 100 {
+		ctx := smtp.NewClientContext(context.Background(), "")
+		h.ServeSMTP(smtptest.NewRecorder(), smtp.NewDataRequest(&smtp.Message{Subject: "spam"}, ctx))
+		h.ServeSMTP(smtptest.NewRecorder(), smtp.NewMailRequest("alice@foo.bar", ctx))
+		h.ServeSMTP(smtptest.NewRecorder(), smtp.NewRcptRequest("unknown@foo.bar", ctx))
+	}
+	close(done)
+	wg.Wait()
+}

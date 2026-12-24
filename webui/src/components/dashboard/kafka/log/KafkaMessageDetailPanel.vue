@@ -6,6 +6,7 @@ import Actions from '../../Actions.vue'
 import MessageHeaderTable from '../MessageHeaderTable.vue'
 import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
+import MessageError from '../../MessageError.vue'
 import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useKafkaMessageEvent } from '@/composables/kafka-message-event'
@@ -13,7 +14,7 @@ import { useKafkaMessageEvent } from '@/composables/kafka-message-event'
 const props = defineProps<{ messageId: string }>()
 defineEmits<{ close: [] }>()
 
-const { event, data, isLoading, message: value, hasActions } = useKafkaMessageEvent(() => props.messageId)
+const { event, data, isLoading, message: value, hasActions, topicMissing } = useKafkaMessageEvent(() => props.messageId)
 
 const tabs = ['Value', 'Headers', 'Details'] as const
 // The sub tab belongs to the panel, not to the address: the next message opens on the same tab.
@@ -27,9 +28,11 @@ const activeTab = ref<typeof tabs[number]>('Value')
         <template v-if="event && data">
             <div class="card">
                 <div class="card-body">
-                    <message-summary :event="event" :data="data" />
+                    <message-summary :event="event" :data="data" :topic-missing="topicMissing" />
                 </div>
             </div>
+
+            <message-error v-if="data.error" :error="data.error" />
 
             <div class="nav card-tabs" role="tablist">
                 <button v-for="tab in tabs" :key="tab" type="button" role="tab" :class="{ active: activeTab === tab }"

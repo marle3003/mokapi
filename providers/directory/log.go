@@ -21,6 +21,7 @@ type LogInfo struct {
 // SearchLog is pushed to the event store before the search has finished. The response is
 // filled when the search ends, so it is only changed through SetResponse and SetStatus, which
 // ask the event store to index the event again.
+// The reason and scripted arguments of both tell Failure why the search ended with its status.
 type SearchLog struct {
 	common.EventLog
 	Request  *SearchRequest
@@ -31,23 +32,27 @@ type SearchLog struct {
 }
 
 // SetResponse logs what is sent to the client, including changes made by a JavaScript handler.
-func (l *SearchLog) SetResponse(res *ldap.SearchResponse) {
+func (l *SearchLog) SetResponse(res *ldap.SearchResponse, reason string, scripted bool) {
 	var results []SearchResult
 	for _, r := range res.Results {
 		results = append(results, SearchResult{Dn: r.Dn, Attributes: r.Attributes})
 	}
 
 	l.m.Lock()
-	l.Response.Status = ldap.StatusText[res.Status]
+	l.Response.Status = statusText(res.Status)
 	l.Response.Results = results
+	l.Response.reason = reason
+	l.Response.scripted = scripted
 	l.m.Unlock()
 
 	l.eh.Update(l)
 }
 
-func (l *SearchLog) SetStatus(status string) {
+// SetStatus logs the status of a search that the directory rejected before running handlers.
+func (l *SearchLog) SetStatus(status uint8, reason string) {
 	l.m.Lock()
-	l.Response.Status = status
+	l.Response.Status = statusText(status)
+	l.Response.reason = reason
 	l.m.Unlock()
 
 	l.eh.Update(l)
@@ -69,6 +74,9 @@ type SearchRequest struct {
 type SearchResponse struct {
 	Status  string         `json:"status"`
 	Results []SearchResult `json:"results"`
+	reason  string
+	// scripted is true if a handler set the status
+	scripted bool
 }
 
 type SearchResult struct {
@@ -144,9 +152,11 @@ type Response struct {
 	Status    string `json:"status"`
 	MatchedDn string `json:"matchedDn,omitempty"`
 	Message   string `json:"message"`
+	// scripted is true if a handler set the status
+	scripted bool
 }
 
-func NewBindLogEvent(origin events.Origin, req *ldap.BindRequest, res *ldap.BindResponse, eh events.Handler, traits events.Traits) *BindLog {
+func NewBindLogEvent(origin events.Origin, req *ldap.BindRequest, res *ldap.BindResponse, scripted bool, eh events.Handler, traits events.Traits) *BindLog {
 	l := &BindLog{
 		Request: &BindRequest{
 			Operation: "Bind",
@@ -156,8 +166,9 @@ func NewBindLogEvent(origin events.Origin, req *ldap.BindRequest, res *ldap.Bind
 			Auth:      "Simple",
 		},
 		Response: &Response{
-			Status:  ldap.StatusText[res.Result],
-			Message: res.Message,
+			Status:   statusText(res.Result),
+			Message:  res.Message,
+			scripted: scripted,
 		},
 	}
 	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "bind"))
@@ -170,7 +181,7 @@ func NewUnbindEvent(origin events.Origin, eh events.Handler, traits events.Trait
 	return l
 }
 
-func NewAddLogEvent(origin events.Origin, req *ldap.AddRequest, res *ldap.AddResponse, eh events.Handler, traits events.Traits) *AddLog {
+func NewAddLogEvent(origin events.Origin, req *ldap.AddRequest, res *ldap.AddResponse, scripted bool, eh events.Handler, traits events.Traits) *AddLog {
 	var attr []Attribute
 	for _, v := range req.Attributes {
 		attr = append(attr, Attribute{
@@ -186,9 +197,10 @@ func NewAddLogEvent(origin events.Origin, req *ldap.AddRequest, res *ldap.AddRes
 			Attributes: attr,
 		},
 		Response: &Response{
-			Status:    ldap.StatusText[res.ResultCode],
+			Status:    statusText(res.ResultCode),
 			MatchedDn: res.MatchedDn,
 			Message:   res.Message,
+			scripted:  scripted,
 		},
 	}
 	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "add"))
@@ -213,7 +225,7 @@ type Modify struct {
 	Attribute    *Attribute `json:"attribute"`
 }
 
-func NewModifyLogEvent(origin events.Origin, req *ldap.ModifyRequest, res *ldap.ModifyResponse, eh events.Handler, traits events.Traits) *ModifyLog {
+func NewModifyLogEvent(origin events.Origin, req *ldap.ModifyRequest, res *ldap.ModifyResponse, scripted bool, eh events.Handler, traits events.Traits) *ModifyLog {
 	var items []Modify
 	for _, v := range req.Items {
 		items = append(items, Modify{
@@ -232,9 +244,10 @@ func NewModifyLogEvent(origin events.Origin, req *ldap.ModifyRequest, res *ldap.
 			Items:     items,
 		},
 		Response: &Response{
-			Status:    ldap.StatusText[res.ResultCode],
+			Status:    statusText(res.ResultCode),
 			MatchedDn: res.MatchedDn,
 			Message:   res.Message,
+			scripted:  scripted,
 		},
 	}
 	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "modify"))
@@ -253,16 +266,17 @@ type DeleteRequest struct {
 	Dn        string `json:"dn"`
 }
 
-func NewDeleteLogEvent(origin events.Origin, req *ldap.DeleteRequest, res *ldap.DeleteResponse, eh events.Handler, traits events.Traits) *DeleteLog {
+func NewDeleteLogEvent(origin events.Origin, req *ldap.DeleteRequest, res *ldap.DeleteResponse, scripted bool, eh events.Handler, traits events.Traits) *DeleteLog {
 	l := &DeleteLog{
 		Request: &DeleteRequest{
 			Operation: "Delete",
 			Dn:        req.Dn,
 		},
 		Response: &Response{
-			Status:    ldap.StatusText[res.ResultCode],
+			Status:    statusText(res.ResultCode),
 			MatchedDn: res.MatchedDn,
 			Message:   res.Message,
+			scripted:  scripted,
 		},
 	}
 	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "delete"))
@@ -284,7 +298,7 @@ type ModifyDNRequest struct {
 	NewSuperiorDn string `json:"newSuperiorDn"`
 }
 
-func NewModifyDNLogEvent(origin events.Origin, req *ldap.ModifyDNRequest, res *ldap.ModifyDNResponse, eh events.Handler, traits events.Traits) *ModifyDNLog {
+func NewModifyDNLogEvent(origin events.Origin, req *ldap.ModifyDNRequest, res *ldap.ModifyDNResponse, scripted bool, eh events.Handler, traits events.Traits) *ModifyDNLog {
 	l := &ModifyDNLog{
 		Request: &ModifyDNRequest{
 			Operation:     "ModifyDN",
@@ -294,9 +308,10 @@ func NewModifyDNLogEvent(origin events.Origin, req *ldap.ModifyDNRequest, res *l
 			NewSuperiorDn: req.NewSuperiorDn,
 		},
 		Response: &Response{
-			Status:    ldap.StatusText[res.ResultCode],
+			Status:    statusText(res.ResultCode),
 			MatchedDn: res.MatchedDn,
 			Message:   res.Message,
+			scripted:  scripted,
 		},
 	}
 	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "modifydn"))
@@ -317,7 +332,7 @@ type CompareRequest struct {
 	Value     string `json:"value"`
 }
 
-func NewCompareLogEvent(origin events.Origin, req *ldap.CompareRequest, res *ldap.CompareResponse, eh events.Handler, traits events.Traits) *CompareLog {
+func NewCompareLogEvent(origin events.Origin, req *ldap.CompareRequest, res *ldap.CompareResponse, scripted bool, eh events.Handler, traits events.Traits) *CompareLog {
 	l := &CompareLog{
 		Request: &CompareRequest{
 			Operation: "Compare",
@@ -326,14 +341,72 @@ func NewCompareLogEvent(origin events.Origin, req *ldap.CompareRequest, res *lda
 			Value:     req.Value,
 		},
 		Response: &Response{
-			Status:  ldap.StatusText[res.ResultCode],
-			Message: res.Message,
+			Status:   statusText(res.ResultCode),
+			Message:  res.Message,
+			scripted: scripted,
 		},
 	}
 	_, _ = eh.PushFrom(origin, l, traits.WithNamespace("ldap").With("operation", "compare"))
 
 	return l
 
+}
+
+// statusText is the name of a result code, with its number if it has none.
+func statusText(code uint8) string {
+	if text, ok := ldap.StatusText[code]; ok {
+		return text
+	}
+	return fmt.Sprintf("Status %d", code)
+}
+
+// isRegularAnswer reports whether a status is a normal answer of a directory. It is empty while
+// a search is still running.
+func isRegularAnswer(status string) bool {
+	switch status {
+	case "", statusText(ldap.Success), statusText(ldap.CompareFalse), statusText(ldap.CompareTrue), statusText(ldap.NoSuchObject):
+		return true
+	}
+	return false
+}
+
+// failureOf returns why an operation failed, nil if it did not. A status that a script set is
+// returned on purpose.
+func failureOf(e *common.EventLog, status, reason string, scripted bool) *events.Failure {
+	if !scripted && !isRegularAnswer(status) {
+		return &events.Failure{Status: status, Reason: reason}
+	}
+	return common.HandlerFailure(e.GetActions())
+}
+
+func (l *SearchLog) Failure() *events.Failure {
+	l.m.Lock()
+	defer l.m.Unlock()
+	return failureOf(&l.EventLog, l.Response.Status, l.Response.reason, l.Response.scripted)
+}
+
+func (l *BindLog) Failure() *events.Failure {
+	return failureOf(&l.EventLog, l.Response.Status, l.Response.Message, l.Response.scripted)
+}
+
+func (l *AddLog) Failure() *events.Failure {
+	return failureOf(&l.EventLog, l.Response.Status, l.Response.Message, l.Response.scripted)
+}
+
+func (l *ModifyLog) Failure() *events.Failure {
+	return failureOf(&l.EventLog, l.Response.Status, l.Response.Message, l.Response.scripted)
+}
+
+func (l *DeleteLog) Failure() *events.Failure {
+	return failureOf(&l.EventLog, l.Response.Status, l.Response.Message, l.Response.scripted)
+}
+
+func (l *ModifyDNLog) Failure() *events.Failure {
+	return failureOf(&l.EventLog, l.Response.Status, l.Response.Message, l.Response.scripted)
+}
+
+func (l *CompareLog) Failure() *events.Failure {
+	return failureOf(&l.EventLog, l.Response.Status, l.Response.Message, l.Response.scripted)
 }
 
 func (l *BindLog) Title() string {

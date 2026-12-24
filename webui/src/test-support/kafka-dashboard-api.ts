@@ -21,9 +21,19 @@ function answerChannel(url: URL) {
   return json(Object.fromEntries(Object.entries(topic).filter(([key]) => key !== 'partitions')))
 }
 
+// The part of the operation `serviceKafka` that tells whether a topic exists, which the views of a
+// rejected message ask (`useKafkaMessageEvent`).
+function answerService(url: URL) {
+  const name = url.pathname.match(/^\/api\/services\/kafka\/([^/]+)$/)?.[1]
+  if (!name) {
+    return undefined
+  }
+  return decodeURIComponent(name) === clusters[0].name ? json({ name: clusters[0].name, topics: clusters[0].topics }) : notFound()
+}
+
 // `events` can be overridden to inject data the mock doesn't have.
 export function stubDashboardFetch(events: MockEvent[] = kafkaEvents) {
-  stubFetch(events, answerChannel)
+  stubFetch(events, url => answerService(url) ?? answerChannel(url))
 }
 
 // The routes the Kafka views link to, as in src/router/index.ts.

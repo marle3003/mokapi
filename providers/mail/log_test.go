@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"mokapi/engine/common"
 	"mokapi/providers/mail"
+	"mokapi/runtime/events"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -45,6 +46,32 @@ func TestLog_MarshalJSON(t *testing.T) {
 			b, err := json.Marshal(tc.log())
 			require.NoError(t, err)
 			require.Equal(t, tc.json, string(b))
+		})
+	}
+}
+
+func TestLog_Failure(t *testing.T) {
+	failed := func() []*common.Action {
+		return []*common.Action{{Error: &common.Error{Message: "boom"}}}
+	}
+	testcases := []struct {
+		name    string
+		error   string
+		actions []*common.Action
+		failure *events.Failure
+	}{
+		{name: "accepted mail"},
+		{name: "rejected", error: "Unknown mailbox", failure: events.Rejected("Unknown mailbox")},
+		{name: "failed handler", actions: failed(), failure: &events.Failure{Status: "Script error", Reason: "boom"}},
+		{name: "rejection wins over failed handler", error: "Unknown mailbox", actions: failed(), failure: events.Rejected("Unknown mailbox")},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			l := &mail.Log{Error: tc.error}
+			l.SetActions(tc.actions)
+
+			require.Equal(t, tc.failure, l.Failure())
 		})
 	}
 }

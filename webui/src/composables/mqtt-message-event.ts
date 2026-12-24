@@ -1,10 +1,7 @@
 import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import { findChannel } from '@/composables/channel'
 import { useDashboard } from '@/composables/dashboard'
-import { messageValue } from '@/composables/message-value'
-
-// A rejected message can fail the payload schema of every message of its topic, no configuration
-// belongs to it: its value is shown as it was sent.
-const unmatchedMessage = { contentType: 'text/plain', payload: {} } as BaseMessage
+import { messageValue, unmatchedMessage } from '@/composables/message-value'
 
 // A recorded MQTT message by id, with the value shown the way its message configuration (content
 // type, Avro) says. Used by the full view of a message and by the detail panel of the message log.
@@ -43,14 +40,20 @@ export function useMqttMessageEvent(id: MaybeRefOrGetter<string>) {
         return service?.topics.find(t => t.name === event.value?.traits.topic)
     })
 
+    // only a rejected message can name a topic that doesn't exist, which then has no page to link to
+    const topicMissing = computed(() => {
+        const service = serviceRes.value?.service.value as MqttService | null | undefined
+        return !!data.value?.error && !findChannel(service?.topics, event.value?.traits.topic)
+    })
+
+    // a rejected message without messageId belongs to no configuration, its topic may not even exist
+    const isUnmatched = computed(() => !!data.value?.error && !data.value.messageId)
+
     const messageConfig = computed(() => {
         if (!topic.value || !data.value) {
             return undefined
         }
         const messageId = data.value.messageId
-        if (!messageId && data.value.error) {
-            return unmatchedMessage
-        }
         if (!messageId) {
             console.error('missing messageId in MQTT event log')
             return undefined
@@ -59,7 +62,13 @@ export function useMqttMessageEvent(id: MaybeRefOrGetter<string>) {
     })
 
     const message = computed(() => {
-        if (!data.value || !topic.value) {
+        if (!data.value) {
+            return undefined
+        }
+        if (isUnmatched.value) {
+            return messageValue(unmatchedMessage, data.value.message)
+        }
+        if (!topic.value) {
             return undefined
         }
         if (!messageConfig.value) {
@@ -71,5 +80,5 @@ export function useMqttMessageEvent(id: MaybeRefOrGetter<string>) {
 
     const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 
-    return { event, data, isLoading, topic, message, hasActions }
+    return { event, data, isLoading, topic, message, hasActions, topicMissing }
 }

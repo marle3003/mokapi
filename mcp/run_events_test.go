@@ -73,6 +73,24 @@ func TestEvents(t *testing.T) {
 			},
 		},
 		{
+			name: "rejected kafka message has its value and reason",
+			code: "mokapi.getEvents({ type: 'kafka' })",
+			app: runtimetest.NewApp(
+				runtimetest.WithEvent(events.NewTraits().WithNamespace("kafka"), &store.KafkaMessageLog{
+					Offset:  -1,
+					Key:     &store.LogValue{Binary: []byte("key")},
+					Message: &store.LogValue{Binary: []byte("message")},
+					Error:   "invalid value",
+				}),
+			),
+			test: func(t *testing.T, result any, err error) {
+				require.NoError(t, err)
+				evt := result.([]any)[0].(*mcp.KafkaEvent)
+				require.Equal(t, "message", evt.Message)
+				require.Equal(t, "invalid value", evt.Error)
+			},
+		},
+		{
 			name: "filter by API type kafka",
 			code: "mokapi.getEvents({ type: 'kafka' })",
 			app: runtimetest.NewApp(

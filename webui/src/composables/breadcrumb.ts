@@ -46,7 +46,7 @@ export function protocolBreadcrumb(type: ServiceType): BreadcrumbItem {
   return { text: protocolText[type], to: { name: getRouteName(type).value } }
 }
 
-function serviceRoute(type: ServiceType, serviceName: string) {
+export function serviceRoute(type: ServiceType, serviceName: string) {
   return { name: getRouteName(`${type}Service`).value, params: { service: serviceName } }
 }
 
@@ -134,8 +134,9 @@ export function configLabel(url: string): string {
 /**
  * Tail of an event detail page, built from the traits only. Levels without trait data are left out.
  * A route with a :service param is inside a service view that already shows the service.
+ * `resourceMissing`: the topic the event names doesn't exist, it is shown without a link.
  */
-export function eventBreadcrumb(type: ServiceType, traits: Traits, route: BreadcrumbRoute, lastLabel: string): BreadcrumbItem[] {
+export function eventBreadcrumb(type: ServiceType, traits: Traits, route: BreadcrumbRoute, lastLabel: string, resourceMissing = false): BreadcrumbItem[] {
   const hasServiceInBase = !!route.params.service
   const service = hasServiceInBase ? route.params.service.toString() : traits.name
   const tail: BreadcrumbItem[] = []
@@ -144,7 +145,8 @@ export function eventBreadcrumb(type: ServiceType, traits: Traits, route: Breadc
     tail.push({ text: service, to: serviceRoute(type, service) })
   }
   if (service) {
-    tail.push(...resourceBreadcrumbs(type, service, traits))
+    const resources = resourceBreadcrumbs(type, service, traits)
+    tail.push(...resourceMissing ? resources.map(({ text }) => ({ text })) : resources)
   }
   return [...tail, { text: lastLabel }]
 }

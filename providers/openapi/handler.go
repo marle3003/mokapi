@@ -656,12 +656,15 @@ func writeError(rw http.ResponseWriter, r *http.Request, err error, serviceName 
 	http.Error(rw, message, status)
 	logHttp, ok := LogEventFromContext(r.Context())
 	if ok {
-		logHttp.Response.StatusCode = status
-		logHttp.Response.Body = message
-		logHttp.Response.Size = len([]byte(message))
-		for k, v := range rw.Header() {
-			logHttp.Response.Headers[k] = strings.Join(v, ",")
-		}
+		logHttp.modify(func() {
+			logHttp.Error = message
+			logHttp.Response.StatusCode = status
+			logHttp.Response.Body = message
+			logHttp.Response.Size = len([]byte(message))
+			for k, v := range rw.Header() {
+				logHttp.Response.Headers[k] = strings.Join(v, ",")
+			}
+		})
 	}
 }
 

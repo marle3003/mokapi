@@ -100,13 +100,15 @@ func (d *Directory) serveSearch(rw ldap.ResponseWriter, r *ldap.Request) {
 	p := &parser{s: d.config.Schema}
 	predicate, pos, err := p.parse(msg.Filter)
 	if pos != len(msg.Filter) || err != nil {
+		reason := fmt.Sprintf("unsupported filter: %v", msg.Filter)
 		if err != nil {
+			reason = err.Error()
 			log.Errorf("ldap: filter syntax error: %v", err)
 		} else {
-			log.Errorf("ldap: unsupported filter: %v", msg.Filter)
+			log.Errorf("ldap: %s", reason)
 		}
 		countError()
-		event.SetStatus(ldap.StatusText[ldap.OperationsError])
+		event.SetStatus(ldap.OperationsError, reason)
 		_ = rw.Write(&ldap.SearchResponse{Status: ldap.OperationsError})
 		return
 	}
@@ -115,11 +117,14 @@ func (d *Directory) serveSearch(rw ldap.ResponseWriter, r *ldap.Request) {
 	default:
 		log.Errorf("ldap: unsupported search scope: %v", msg.Scope)
 		countError()
-		event.SetStatus(ldap.StatusText[ldap.ProtocolError])
-		_ = rw.Write(&ldap.SearchResponse{Status: ldap.ProtocolError, Message: "unsupported search scope"})
+		const reason = "unsupported search scope"
+		event.SetStatus(ldap.ProtocolError, reason)
+		_ = rw.Write(&ldap.SearchResponse{Status: ldap.ProtocolError, Message: reason})
 		return
 	}
 	status := ldap.Success
+	// the client gets only the status as message, the log names what was exceeded
+	var sizeLimitError string
 	subschemaDN := d.subschemaDN()
 	for _, e := range d.config.Entries.Entries() {
 		if !predicate(e) {
@@ -166,6 +171,7 @@ func (d *Directory) serveSearch(rw ldap.ResponseWriter, r *ldap.Request) {
 		if maxSizeLimit > 0 && n >= maxSizeLimit {
 			log.Errorf("ldap search query %v: size limit exceeded", msg.Filter)
 			status = ldap.SizeLimitExceeded
+			sizeLimitError = fmt.Sprintf("size limit of %d exceeded", maxSizeLimit)
 			break
 		}
 		n++
@@ -184,11 +190,15 @@ func (d *Directory) serveSearch(rw ldap.ResponseWriter, r *ldap.Request) {
 		Controls: msg.Controls,
 	}
 
-	answered := outcome{res.Status, res.Message}
+	answered := outcome{status: res.Status, message: res.Message}
 	event.SetActions(d.emitter.EmitLdap(origin.Id, d.newLdapEvent(engine.LdapSearch, msg.BaseDN, engine.NewLdapSearchRequest(d.apiName(), msg), res)))
-	res.Message = answerAfterHandlers(answered, outcome{res.Status, res.Message}).message
+	res.Message = answerAfterHandlers(answered, outcome{status: res.Status, message: res.Message}).message
 	// a JavaScript handler may have changed status and results, so log and count them after emitting
-	event.SetResponse(res)
+	reason := res.Message
+	if sizeLimitError != "" && res.Message == answered.message {
+		reason = sizeLimitError
+	}
+	event.SetResponse(res, reason, res.Status != answered.status)
 	if res.Status != ldap.Success {
 		countError()
 	}

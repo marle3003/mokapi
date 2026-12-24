@@ -37,7 +37,7 @@ test.describe('Protocol page: metric tiles', () => {
             expect(Math.abs(boxes[1].y - boxes[0].y)).toBeLessThan(1)
             expect(Math.abs(boxes[2].y - boxes[0].y)).toBeLessThan(1)
             await expect(grid.getByRole('link')).toHaveCount(0)
-            await expect(page.locator('a.metric-tile')).toHaveCount(0)
+            await expect(page.locator('.metric-grid a')).toHaveCount(0)
         })
     }
 

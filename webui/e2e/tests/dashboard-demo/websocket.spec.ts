@@ -1,5 +1,6 @@
 import { test, expect } from '../models/fixture-dashboard'
 import { DashboardModel } from '../models/dashboard'
+import { OverviewModel } from '../models/overview'
 import { layoutLocators } from '../models/layout'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { getCellByColumnName } from '../helpers/table'
@@ -17,9 +18,9 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
 
     await test.step('Verify Dashboard', async () => {
 
-        await expect(page.getByLabel('Websocket Messages')).toHaveText('4')
+        await expect(new OverviewModel(page).tile('WebSocket messages').locator('.overview-tile-count')).toHaveText('4')
 
-        // the overview shows only the metrics, the services are on the protocol page
+        // the overview shows no services tables, the services are on the protocol page
         await expect(page.getByRole('table', { name: 'Websocket Services' })).toHaveCount(0)
 
         await sidebar.getByRole('link', { name: 'Websocket', exact: true }).click()

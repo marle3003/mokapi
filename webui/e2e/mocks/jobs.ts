@@ -22,11 +22,12 @@ const cleanupTags = {
     team: "platform",
 }
 
-function jobRun(id: string, name: string, tags: Record<string, string>, time: string, data: Record<string, unknown>) {
+function jobRun(id: string, name: string, tags: Record<string, string>, time: string, data: Record<string, unknown> & { error?: { message: string } }) {
     return {
         id,
         traits: { namespace: "job", name },
         time,
+        ...(data.error ? { failure: { status: 'Error', reason: data.error.message } } : {}),
         data: { duration: 1500, ...data, tags },
     }
 }
@@ -59,6 +60,7 @@ export const jobs = [
             name: "cron",
         },
         time: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+        failure: { status: 'Error', reason: 'There was an error' },
         data: {
             schedule: '3s',
             maxRuns: 10,

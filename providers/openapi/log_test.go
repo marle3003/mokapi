@@ -3,10 +3,15 @@ package openapi_test
 import (
 	"context"
 	"encoding/json"
+	"mokapi/engine/common"
+	"mokapi/engine/enginetest"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
+	"mokapi/providers/openapi/schema/schematest"
 	"mokapi/runtime/events"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -209,6 +214,121 @@ func TestHttpLog_TraceJson(t *testing.T) {
 	})
 }
 
+func TestHttpLog_Failure(t *testing.T) {
+	response := func(status int) *openapi.HttpResponseLog {
+		return &openapi.HttpResponseLog{StatusCode: status}
+	}
+	failedHandler := []*common.Action{{}, {Error: &common.Error{Message: "TypeError: x is undefined"}}}
+
+	testcases := []struct {
+		name     string
+		log      *openapi.HttpLog
+		expected *events.Failure
+	}{
+		{
+			name: "a response without error is no failure, whatever its status",
+			log:  &openapi.HttpLog{Response: response(http.StatusInternalServerError)},
+		},
+		{
+			name:     "a request Mokapi rejected has the status sent and its error",
+			log:      &openapi.HttpLog{Response: response(http.StatusNotFound), Error: "no matching endpoint found"},
+			expected: &events.Failure{Status: "404 Not Found", Reason: "no matching endpoint found"},
+		},
+		{
+			name:     "a request without response was not delivered",
+			log:      &openapi.HttpLog{Error: "connection refused"},
+			expected: &events.Failure{Status: "Not delivered", Reason: "connection refused"},
+		},
+		{
+			name:     "a status without text",
+			log:      &openapi.HttpLog{Response: response(599), Error: "no response for '599' specified"},
+			expected: &events.Failure{Status: "599", Reason: "no response for '599' specified"},
+		},
+		{
+			name:     "a failed event handler",
+			log:      &openapi.HttpLog{Response: response(http.StatusOK), Actions: failedHandler},
+			expected: &events.Failure{Status: "Script error", Reason: "TypeError: x is undefined"},
+		},
+		{
+			name:     "the error of Mokapi wins over the error of a handler",
+			log:      &openapi.HttpLog{Response: response(http.StatusInternalServerError), Actions: failedHandler, Error: "marshalling failed"},
+			expected: &events.Failure{Status: "500 Internal Server Error", Reason: "marshalling failed"},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.expected, tc.log.Failure())
+			require.Equal(t, tc.expected, tc.log.Snapshot().Failure(), "snapshot")
+		})
+	}
+}
+
+func TestHandler_Log_Failure(t *testing.T) {
+	jsonResponse := func(status int) openapitest.OperationOptions {
+		return openapitest.WithResponse(status, openapitest.WithContent("application/json",
+			openapitest.WithSchema(schematest.New("string"))))
+	}
+	get := func() *http.Request {
+		return httptest.NewRequest(http.MethodGet, "http://localhost/pets/1", nil)
+	}
+	setStatus := func(status int) common.HttpEventEmitter {
+		return enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, response *common.HttpEventResponse) []*common.Action {
+			response.StatusCode = status
+			return nil
+		})
+	}
+	serve := func(t *testing.T, cfg *openapi.Config, r *http.Request, emitter common.HttpEventEmitter) *events.Failure {
+		t.Helper()
+		sm := &events.StoreManager{}
+		sm.SetStore(10, events.NewTraits().WithNamespace("http"))
+		require.Nil(t, openapi.NewHandler(cfg, emitter, sm).ServeHTTP(httptest.NewRecorder(), r))
+		logs := sm.GetEvents(events.NewTraits())
+		require.Len(t, logs, 1)
+		return logs[0].Data.(*openapi.HttpLog).Failure()
+	}
+
+	t.Run("404 and 500 that a script returns are no failure", func(t *testing.T) {
+		for _, status := range []int{http.StatusNotFound, http.StatusInternalServerError} {
+			cfg := petConfig(jsonResponse(http.StatusOK), jsonResponse(status))
+
+			require.Nil(t, serve(t, cfg, get(), setStatus(status)))
+		}
+	})
+
+	t.Run("a status that the specification does not define", func(t *testing.T) {
+		f := serve(t, petConfig(jsonResponse(http.StatusOK)), get(), setStatus(http.StatusTeapot))
+
+		require.Equal(t, "500 Internal Server Error", f.Status)
+		require.Contains(t, f.Reason, "no configuration was found for HTTP status code 418")
+	})
+
+	t.Run("an invalid request body", func(t *testing.T) {
+		cfg := openapitest.NewConfig("3.0", openapitest.WithInfo("Pets", "", ""),
+			openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodPost,
+				openapitest.WithRequestBody("", true, openapitest.WithRequestContent("application/json",
+					openapitest.WithSchema(schematest.New("integer")))),
+				jsonResponse(http.StatusOK))))
+		r := httptest.NewRequest(http.MethodPost, "http://localhost/pets", strings.NewReader(`"foo"`))
+		r.Header.Set("Content-Type", "application/json")
+
+		f := serve(t, cfg, r, enginetest.HttpEventHandlerFunc(nil))
+
+		require.Equal(t, "500 Internal Server Error", f.Status)
+		require.Contains(t, f.Reason, "invalid type")
+	})
+
+	t.Run("a failed event handler although the client gets a normal response", func(t *testing.T) {
+		emitter := enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, _ *common.HttpEventResponse) []*common.Action {
+			return []*common.Action{{Error: &common.Error{Message: "boom"}}}
+		})
+
+		f := serve(t, petConfig(jsonResponse(http.StatusOK)), get(), emitter)
+
+		require.Equal(t, &events.Failure{Status: "Script error", Reason: "boom"}, f)
+	})
+}
+
 // A feed writes to its log after the log was published, readers must not race with it.
 func TestHttpLog_ReadWhileFeedWrites(t *testing.T) {
 	feed, l := openFeedLog(t)
@@ -237,6 +357,7 @@ func TestHttpLog_ReadWhileFeedWrites(t *testing.T) {
 		_, err := json.Marshal(snapshot)
 		require.NoError(t, err)
 		l.IndexFields()
+		require.Nil(t, l.Failure())
 	}
 	close(stop)
 	wg.Wait()

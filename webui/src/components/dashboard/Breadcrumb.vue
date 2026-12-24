@@ -8,7 +8,7 @@ defineProps<{ items: BreadcrumbItem[] }>()
       <li v-for="(item, i) in items" :key="i"
         class="breadcrumb-item"
         :class="{ active: !item.to }"
-        :aria-current="item.to ? undefined : 'page'">
+        :aria-current="i === items.length - 1 ? 'page' : undefined">
         <router-link v-if="item.to" :to="item.to" :title="item.text">{{ item.text }}</router-link>
         <span v-else :title="item.text">{{ item.text }}</span>
       </li>

@@ -3,6 +3,7 @@ package openapi_test
 import (
 	"errors"
 	"mokapi/providers/openapi"
+	"mokapi/runtime/events"
 	"net/http"
 	"net/url"
 	"testing"
@@ -53,5 +54,6 @@ func TestNewClientLog(t *testing.T) {
 
 		require.Nil(t, l.Response)
 		require.Equal(t, "connection refused", l.Error)
+		require.Equal(t, &events.Failure{Status: "Not delivered", Reason: "connection refused"}, l.Failure())
 	})
 }

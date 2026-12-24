@@ -3,7 +3,11 @@ package websocket
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"mokapi/engine/common"
+	"mokapi/runtime/events"
+	"slices"
+	"strings"
 	"sync"
 )
 
@@ -60,6 +64,21 @@ func (l *MessageLog) MarshalJSON() ([]byte, error) {
 		ValidationErrors map[string]string `json:"validationErrors,omitempty"`
 		Script           string            `json:"script,omitempty"`
 	}{l.Channel, l.Message, l.MessageId, l.Direction, l.Client, l.Api, l.GetActions(), l.ValidationErrors, l.Script})
+}
+
+// Failure returns why the message is invalid or its handler failed, nil if neither.
+func (l *MessageLog) Failure() *events.Failure {
+	if len(l.ValidationErrors) == 0 {
+		return common.HandlerFailure(l.GetActions())
+	}
+	// messages of the channel can refuse for the same reason, which is named once
+	reasons := make([]string, 0, len(l.ValidationErrors))
+	for _, messageId := range slices.Sorted(maps.Keys(l.ValidationErrors)) {
+		if reason := l.ValidationErrors[messageId]; !slices.Contains(reasons, reason) {
+			reasons = append(reasons, reason)
+		}
+	}
+	return &events.Failure{Status: "Invalid message", Reason: strings.Join(reasons, "\n")}
 }
 
 type MessageLogInfo struct {
@@ -143,6 +162,11 @@ func (l *ConnectLog) Title() string {
 	return fmt.Sprintf("Connect to %s", l.Channel)
 }
 
+// Failure returns why the connect handler failed, nil if it did not.
+func (l *ConnectLog) Failure() *events.Failure {
+	return common.HandlerFailure(l.GetActions())
+}
+
 type CloseLog struct {
 	Type     string           `json:"type"`
 	Channel  string           `json:"channel"`
@@ -166,4 +190,10 @@ func closeLog(c *Channel, client *Client, reason, closedBy string) *CloseLog {
 
 func (l *CloseLog) Title() string {
 	return fmt.Sprintf("Connect to %s", l.Channel)
+}
+
+// Failure returns why the close handler failed, nil if it did not. A connection that the server
+// closed because of a message is no failure of its own, the message has it.
+func (l *CloseLog) Failure() *events.Failure {
+	return common.HandlerFailure(l.Actions)
 }

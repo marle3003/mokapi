@@ -39,7 +39,9 @@ export function stubFetch(events: MockEvent[], extra: (url: URL) => Promise<Resp
         ? { ...(webhook ? { webhook: webhook === 'true' } : {}), ...(stream ? { stream: stream === 'true' } : {}) }
         : undefined
       const order = url.searchParams.get('order') === 'oldest' ? 'oldest' : 'newest'
-      const { items, total } = pageOfEvents(events.filter(e => match(e, { labels, http })), { page, size, order })
+      const failedParameter = url.searchParams.get('failed')
+      const failed = failedParameter ? failedParameter === 'true' : undefined
+      const { items, total } = pageOfEvents(events.filter(e => match(e, { labels, http, failed })), { page, size, order })
       return json({ items, page, size, total })
     }
 

@@ -6,13 +6,13 @@ import Message from '@/components/Message.vue'
 import Actions from '../Actions.vue'
 import MessageSummary from './message/MessageSummary.vue'
 import MessageDetails from './message/MessageDetails.vue'
-import MessageError from './message/MessageError.vue'
+import MessageError from '../MessageError.vue'
 import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute()
-const { event, data, isLoading, message, hasActions } = useMqttMessageEvent(() => route.params.id as string)
-useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, route, 'Message') : [])
+const { event, data, isLoading, message, hasActions, topicMissing } = useMqttMessageEvent(() => route.params.id as string)
+useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, route, 'Message', topicMissing.value) : [])
 </script>
 
 <template>
@@ -20,7 +20,7 @@ useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, ro
     <div class="card-group">
       <section class="card" aria-label="Meta">
         <div class="card-body">
-          <message-summary :event="event" :data="data" />
+          <message-summary :event="event" :data="data" :topic-missing="topicMissing" />
           <message-details :event="event" :data="data" :content-type="message?.contentTypeTitle" />
         </div>
       </section>

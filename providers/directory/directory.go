@@ -59,6 +59,7 @@ func (d *Directory) serveBind(rw ldap.ResponseWriter, r *ldap.Request) {
 	origin := events.Begin("")
 	var res *ldap.BindResponse
 	var actions []*engine.Action
+	var scripted bool
 	switch msg.Auth {
 	case ldap.Simple:
 		log.Debugf("received bind request with messageId %v, version %v. auth: %v", r.MessageId, msg.Version, msg.Name)
@@ -66,8 +67,8 @@ func (d *Directory) serveBind(rw ldap.ResponseWriter, r *ldap.Request) {
 		var answer outcome
 		answer, actions = d.emitAnswer(origin.Id, engine.LdapBind, msg.Name,
 			&engine.LdapBindRequest{Api: d.apiName(), Dn: msg.Name, Password: msg.Password},
-			outcome{res.Result, res.Message})
-		res.Result, res.Message = answer.status, answer.message
+			outcome{status: res.Result, message: res.Message})
+		res.Result, res.Message, scripted = answer.status, answer.message, answer.scripted
 	default:
 		// handlers don't see SASL, there is no DN and password to look at
 		res = &ldap.BindResponse{
@@ -78,7 +79,7 @@ func (d *Directory) serveBind(rw ldap.ResponseWriter, r *ldap.Request) {
 
 	m, doMonitor := monitor.LdapFromContext(r.Context)
 	if doMonitor {
-		l := NewBindLogEvent(origin, msg, res, d.eh, d.traits())
+		l := NewBindLogEvent(origin, msg, res, scripted, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := r.Context.Value("time")
@@ -138,6 +139,8 @@ func (d *Directory) getEntry(dn string) *Entry {
 type outcome struct {
 	status  uint8
 	message string
+	// scripted is true if a handler changed the status, set by emitAnswer
+	scripted bool
 }
 
 func (d *Directory) apiName() string {
@@ -166,7 +169,9 @@ func (d *Directory) emitAnswer(eventId string, op engine.LdapOperation, dn strin
 		})
 		return answer, actions
 	}
-	return answerAfterHandlers(answer, outcome{uint8(res.Status), res.Message}), actions
+	after := answerAfterHandlers(answer, outcome{status: uint8(res.Status), message: res.Message})
+	after.scripted = after.status != answer.status
+	return after, actions
 }
 
 // answerAfterHandlers gives a status changed by a handler its standard message, unless the
@@ -191,7 +196,7 @@ func (d *Directory) serveModify(rw ldap.ResponseWriter, r *ldap.ModifyRequest, c
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewModifyLogEvent(origin, r, res, d.eh, d.traits())
+		l := NewModifyLogEvent(origin, r, res, answer.scripted, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
@@ -262,7 +267,7 @@ func (d *Directory) serveAdd(rw ldap.ResponseWriter, r *ldap.AddRequest, ctx con
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewAddLogEvent(origin, r, res, d.eh, d.traits())
+		l := NewAddLogEvent(origin, r, res, answer.scripted, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
@@ -308,7 +313,7 @@ func (d *Directory) serveDelete(rw ldap.ResponseWriter, r *ldap.DeleteRequest, c
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewDeleteLogEvent(origin, r, res, d.eh, d.traits())
+		l := NewDeleteLogEvent(origin, r, res, answer.scripted, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
@@ -354,7 +359,7 @@ func (d *Directory) serveModifyDn(rw ldap.ResponseWriter, r *ldap.ModifyDNReques
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewModifyDNLogEvent(origin, r, res, d.eh, d.traits())
+		l := NewModifyDNLogEvent(origin, r, res, answer.scripted, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")
@@ -390,12 +395,12 @@ func (d *Directory) serveCompare(rw ldap.ResponseWriter, r *ldap.CompareRequest,
 
 	request := &engine.LdapCompareRequest{Api: d.apiName(), Dn: r.Dn, Attribute: r.Attribute, Value: r.Value}
 	origin := events.Begin("")
-	answer, actions := d.emitAnswer(origin.Id, engine.LdapCompare, r.Dn, request, outcome{res.ResultCode, res.Message})
+	answer, actions := d.emitAnswer(origin.Id, engine.LdapCompare, r.Dn, request, outcome{status: res.ResultCode, message: res.Message})
 	res.ResultCode, res.Message = answer.status, answer.message
 
 	m, doMonitor := monitor.LdapFromContext(ctx)
 	if doMonitor {
-		l := NewCompareLogEvent(origin, r, res, d.eh, d.traits())
+		l := NewCompareLogEvent(origin, r, res, answer.scripted, d.eh, d.traits())
 		l.SetActions(actions)
 		defer func() {
 			i := ctx.Value("time")

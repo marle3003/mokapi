@@ -5,7 +5,7 @@ import SourceView from '../../SourceView.vue'
 import Actions from '../../Actions.vue'
 import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
-import MessageError from '../message/MessageError.vue'
+import MessageError from '../../MessageError.vue'
 import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
@@ -13,7 +13,7 @@ import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
 const props = defineProps<{ messageId: string }>()
 defineEmits<{ close: [] }>()
 
-const { event, data, isLoading, message: value, hasActions } = useMqttMessageEvent(() => props.messageId)
+const { event, data, isLoading, message: value, hasActions, topicMissing } = useMqttMessageEvent(() => props.messageId)
 
 const tabs = ['Value', 'Details'] as const
 // The sub tab belongs to the panel, not to the address: the next message opens on the same tab.
@@ -27,7 +27,7 @@ const activeTab = ref<typeof tabs[number]>('Value')
         <template v-if="event && data">
             <div class="card">
                 <div class="card-body">
-                    <message-summary :event="event" :data="data" in-panel />
+                    <message-summary :event="event" :data="data" :topic-missing="topicMissing" in-panel />
                 </div>
             </div>
 

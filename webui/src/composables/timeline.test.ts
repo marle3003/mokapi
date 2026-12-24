@@ -30,6 +30,19 @@ function ids(chain: TimelineChain) {
 }
 
 describe('buildTimeline', () => {
+    it('has a title for a mail without subject and sender', () => {
+        const [chain] = buildTimeline([event('a', 0, { namespace: 'mail', name: 'Mail' }, { from: '', subject: '', error: 'rejected' })])
+
+        expect(chain.root.title).toBe('(no subject)')
+    })
+
+    it('takes the title of a request without endpoint from the request', () => {
+        const [chain] = buildTimeline([event('a', 0, { namespace: 'http', type: 'request' },
+            { request: { method: 'GET', url: 'http://127.0.0.1/nothing' } })])
+
+        expect(chain.root).toMatchObject({ title: 'GET http://127.0.0.1/nothing', method: 'GET', target: 'http://127.0.0.1/nothing' })
+    })
+
     it('makes an event without a cause a root, newest first', () => {
         const chains = buildTimeline([http('old', 0), http('new', 5000)])
 
@@ -175,6 +188,15 @@ describe('rows', () => {
 
         expect(row(noKey).title).toBe('t')
         expect(row(noKey).script).toBeUndefined()
+    })
+
+    // a rejected message has its key only in `binary`
+    it('shows a rejected Kafka message as an error', () => {
+        const rejected = event('a', 0, { namespace: 'kafka', type: 'message', name: 'Shop', topic: 't' },
+            { topic: 't', offset: -1, messageId: '', key: { value: '', binary: btoa('4711') }, error: 'unknown topic t' })
+
+        expect(row(rejected)).toMatchObject({ title: 't key 4711', status: { text: 'Rejected', tone: 'error' } })
+        expect(fullViewOf(rejected)).toEqual({ route: 'kafkaMessage', params: { id: 'a' } })
     })
 
     it('shows a Kafka request by its name', () => {

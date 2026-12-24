@@ -198,8 +198,8 @@ await producer.ProduceAsync(
 ```
 
 Mokapi rejects this message because `orderId` is required by the schema. Check Mokapi's logs, you'll
-see a validation error identifying the missing field. The message won't appear on the `orders` topic
-in the dashboard either, since it was never accepted.
+see a validation error identifying the missing field. The message isn't stored on the `orders` topic.
+The dashboard lists it as [rejected](/docs/kafka/dashboard.md#rejected-messages) with the reason.
 
 ## Next Steps
 

@@ -183,6 +183,8 @@ func (p *Partition) write(batch kafka.RecordBatch, opts WriteOptions) (WriteResu
 	result, _, _ := p.checkIdempotenceLocked(batch.Records)
 	p.m.RUnlock()
 	if result.ErrorCode != kafka.None && result.ErrorCode != kafka.OutOfOrderSequenceNumber {
+		r := batch.Records[result.rejectedIndex()]
+		p.logRejection(result, events.Begin(opts.CausedBy), newKafkaLog(r), opts)
 		return result, nil
 	}
 
@@ -192,7 +194,22 @@ func (p *Partition) write(batch kafka.RecordBatch, opts WriteOptions) (WriteResu
 		return result, nil
 	}
 
-	return p.commit(batch.Records, prepared, now), nil
+	result = p.commit(batch.Records, prepared, now)
+	if result.ErrorCode != kafka.None {
+		// logged after the commit released the partition lock
+		r := prepared[result.rejectedIndex()]
+		p.logRejection(result, r.origin, r.log, opts)
+	}
+	return result, nil
+}
+
+// logRejection logs the record a batch was refused for, one event for the whole batch. A
+// duplicate is no rejection: the client retries a batch that is already stored.
+func (p *Partition) logRejection(result WriteResult, origin events.Origin, l *KafkaMessageLog, opts WriteOptions) {
+	if result.ErrorCode == kafka.DuplicateSequenceNumber {
+		return
+	}
+	logRejected(p.logger, origin, l, p.Topic.Name, p.Index, opts, result.ErrorMessage)
 }
 
 // prepare validates the records and runs the handlers. It reads no field that the partition
@@ -201,19 +218,23 @@ func (p *Partition) prepare(records []*kafka.Record, opts WriteOptions, now time
 	result := WriteResult{}
 	prepared := make([]preparedRecord, 0, len(records))
 	for i, r := range records {
+		// the id is reserved before the handlers run, so what they start points to this record
+		origin := events.Begin(opts.CausedBy)
 		kLog, err := p.validator.Load().Validate(r)
 		if err != nil && !opts.SkipValidation {
 			result.fail(i, kafka.InvalidRecord, err.Error())
+			p.logRejection(result, origin, newKafkaLog(r), opts)
 			return nil, result
 		}
-		// the id is reserved before the handlers run, so what they start points to this record
-		origin := events.Begin(opts.CausedBy)
 		actions := p.trigger(origin.Id, p.Topic.Name, p.Index, r, kLog.SchemaId)
 		if len(actions) > 0 && !opts.SkipValidation {
 			// validate again
 			kLog, err = p.validator.Load().Validate(r)
 			if err != nil {
 				result.fail(i, kafka.InvalidRecord, err.Error())
+				rejected := newKafkaLog(r)
+				rejected.Actions = actions
+				p.logRejection(result, origin, rejected, opts)
 				return nil, result
 			}
 		}
@@ -449,6 +470,11 @@ func (s *Segment) delete() {
 		}
 		r.Log.Deleted = true
 	}
+}
+
+// rejectedIndex is the position in the batch of the record that fail named.
+func (r *WriteResult) rejectedIndex() int {
+	return int(r.Records[0].BatchIndex)
 }
 
 func (r *WriteResult) fail(index int, code kafka.ErrorCode, msg string) {

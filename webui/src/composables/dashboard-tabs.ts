@@ -27,7 +27,7 @@ export function emptyTabs(): TabsState {
 }
 
 // Parameters that change how a view looks, not what it shows: the refresh interval is a setting of
-// the dashboard, `request`, `message` and `job` select a row of a request, message or job log and
+// the dashboard, `request`, `message`, `job` and `event` select a row of a log or the Timeline and
 // `node` a node of the Faker tree (it is no log selection, so it is not one of the selectionKeys).
 const refreshParameter = 'refresh'
 const selectionParameters = [...selectionKeys, nodeKey]

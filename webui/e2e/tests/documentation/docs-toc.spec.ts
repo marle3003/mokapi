@@ -62,6 +62,7 @@ test.describe('On this page', () => {
             await expect(toc).toBeVisible()
             await expect(toc.getByText('On this page', { exact: true })).toBeVisible()
             await expect(entries).toHaveText([
+                'Failed events',
                 'Override an operation',
                 'Validate a request and response',
                 'Result',
@@ -171,7 +172,7 @@ test.describe('On this page', () => {
             await page.goto(dashboardApi)
             const { entry, current } = useToc(page)
 
-            await expect(current).toHaveText('Override an operation')
+            await expect(current).toHaveText('Failed events')
 
             await scrollHeadingBelowHeader(page, 'what-is-checked')
             await expect(current).toHaveText('What is checked')

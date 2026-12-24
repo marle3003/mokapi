@@ -128,11 +128,14 @@ In windows narrower than 768 px, the panel is shown below the table.
 ### Rejected messages
 
 Mokapi rejects a message from a client that breaks the schema or the `mqtt` bindings, see
-[Checks on client messages](/docs/mqtt/bindings.md#checks-on-client-messages). The message log still
-lists it, with a **Rejected** badge next to the topic. A rejected message has no actions, because no
-handler ran for it. Open it to see the reason: the detail panel shows the error, for example
+[Checks on client messages](/docs/mqtt/bindings.md#checks-on-client-messages), or that is published to
+a topic without a channel. The message log still lists it, with a **Rejected** badge next to the
+topic. Open it to see the reason: the detail panel shows the error, for example
 `qos 2 exceeds binding qos 1 of operation publishReading`, and the message and operation still show if
 Mokapi could match a message of the channel.
+
+A rejected message has no actions, unless a handler changed it and the result no longer matches the
+schema. A message to an unknown topic isn't counted in the message metrics.
 
 ### Filter messages
 

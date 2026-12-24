@@ -525,6 +525,36 @@ func TestPublish(t *testing.T) {
 				))
 			},
 		},
+		{
+			name: "a message to an unknown topic is a failed event, but not counted",
+			test: func(t *testing.T, _ *store.Store, _ events.Handler, m *monitor.Mqtt) {
+				sm := &events.StoreManager{}
+				sm.SetStore(5, events.NewTraits().WithNamespace("mqtt").WithName("test-server"))
+				s := store.New(asyncapi3test.NewConfig(asyncapi3test.WithInfo("test-server", "", "")),
+					enginetest.NewEngine(), sm, m)
+				defer s.Close()
+				publisher := newClient("publisher", s)
+				defer publisher.close()
+				publisher.connect()
+
+				publisher.send(&mqtt.Message{
+					Header:  &mqtt.Header{QoS: 0},
+					Payload: &mqtt.PublishRequest{Topic: "/unknown", Data: []byte("hello")},
+					Context: publisher.ctx,
+				})
+
+				evts := sm.GetEvents(events.NewTraits().WithNamespace("mqtt").With("type", "message"))
+				require.Len(t, evts, 1)
+				require.Equal(t, "namespace=mqtt, name=test-server, clientId=publisher, topic=/unknown, type=message", evts[0].Traits.String())
+				d := evts[0].Data.(*store.LogMessage)
+				require.Equal(t, "/unknown", d.Topic)
+				require.Equal(t, "hello", d.Message.Value)
+				require.Equal(t, "publisher", d.ClientId)
+				require.Equal(t, events.Rejected("topic /unknown not found"), d.Failure())
+				require.Equal(t, 0.0, m.Messages.Sum(metrics.NewQuery()))
+				require.Equal(t, 0.0, m.LastMessage.Value(metrics.NewQuery()))
+			},
+		},
 	}
 
 	logrus.SetOutput(io.Discard)

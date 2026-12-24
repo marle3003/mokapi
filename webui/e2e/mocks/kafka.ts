@@ -604,7 +604,7 @@ const actions = [
 
 // event data differs per type (message, request), handlers read the fields of the type they filter for
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const events: { id: string, traits: Record<string, string>, time: string, causedBy?: string, data: any }[] = [
+export const events: { id: string, traits: Record<string, string>, time: string, causedBy?: string, failure?: EventFailure, data: any }[] = [
     {
         id: '5d549ffe-97cd-477d-8db6-27ed4963c08d',
         traits: {
@@ -784,6 +784,39 @@ export const events: { id: string, traits: Record<string, string>, time: string,
     productMessage('a0000000-0000-4000-8000-000000000006', { partition: 2, offset: 2, clientId: 'consumer-2', key: 'GGOEWXXX0834', time: '2025-03-01T10:05:00+01:00' }),
     orderMessage('a0000000-0000-4000-8000-000000000007', { offset: 1, clientId: 'consumer-1', orderId: 'b1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c01', time: '2025-03-01T10:06:00+01:00' }),
     orderMessage('a0000000-0000-4000-8000-000000000008', { offset: 2, clientId: 'consumer-2', orderId: 'b1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c02', time: '2025-03-01T10:07:00+01:00' }),
+    // A rejected message: it is not stored and has no offset and no messageId, its key and value
+    // are only in `binary`
+    {
+        id: 'a0000000-0000-4000-8000-000000000009',
+        traits: {
+            namespace: 'kafka',
+            name: 'Kafka World',
+            type: 'message',
+            topic: 'mokapi.shop.payments',
+            partition: '0',
+            clientId: 'producer-1'
+        },
+        time: '2023-02-12T09:00:00.000000+01:00',
+        failure: { status: 'Rejected', reason: 'unknown topic mokapi.shop.payments' },
+        data: {
+            topic: 'mokapi.shop.payments',
+            offset: -1,
+            key: { value: '', binary: 'UEFZLTEwMDE=' },
+            message: { value: '', binary: 'eyJvcmRlcklkIjoiYjFiMmMzZDQiLCJhbW91bnQiOjQ5Ljl9' },
+            schemaId: 0,
+            messageId: '',
+            partition: 0,
+            headers: {},
+            producerId: -1,
+            producerEpoch: -1,
+            sequenceNumber: -1,
+            deleted: false,
+            clientId: 'producer-1',
+            script: '',
+            actions: null,
+            error: 'unknown topic mokapi.shop.payments'
+        }
+    },
     // requests of client 'consumer', one per request type (FindCoordinator is above)
     kafkaRequest('b0000000-0000-4000-8000-000000000011', {
         time: '2025-02-13T09:50:00+01:00',

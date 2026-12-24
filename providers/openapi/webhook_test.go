@@ -9,6 +9,7 @@ import (
 	"mokapi/providers/openapi/openapitest"
 	"mokapi/providers/openapi/schema/schematest"
 	"mokapi/runtime"
+	"mokapi/runtime/events"
 	"mokapi/runtime/runtimetest"
 	"net/http"
 	"net/http/httptest"
@@ -1080,6 +1081,7 @@ func TestPath_RunWebhook_Log(t *testing.T) {
 				require.Equal(t, "http://127.0.0.1:1/hooks", l.Request.Url)
 				require.Nil(t, l.Response)
 				require.Contains(t, l.Error, "connection refused")
+				require.Equal(t, &events.Failure{Status: "Not delivered", Reason: l.Error}, l.Failure())
 			},
 		},
 		{
@@ -1108,6 +1110,7 @@ func TestPath_RunWebhook_Log(t *testing.T) {
 				require.NotNil(t, l)
 				require.Equal(t, http.StatusTeapot, l.Response.StatusCode)
 				require.Equal(t, "no response for '418' specified", l.Error)
+				require.Equal(t, &events.Failure{Status: "418 I'm a teapot", Reason: l.Error}, l.Failure())
 			},
 		},
 		{
@@ -1126,6 +1129,7 @@ func TestPath_RunWebhook_Log(t *testing.T) {
 				require.Equal(t, "hello", l.Response.Body)
 				require.Equal(t, err.Error(), l.Error)
 				require.Contains(t, l.Error, "text/plain")
+				require.Equal(t, &events.Failure{Status: "200 OK", Reason: l.Error}, l.Failure())
 			},
 		},
 		{

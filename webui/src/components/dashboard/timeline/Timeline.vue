@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
-import { getRouteName } from '@/composables/dashboard'
-import { fullViewOf, formatTime, timelineProtocols, type TimelineRow } from '@/composables/timeline'
-import { useTimeline } from '@/composables/use-timeline'
+import { formatTime, timelineProtocols } from '@/composables/timeline'
+import { fullViewLocation, useTimeline } from '@/composables/use-timeline'
 import Loading from '@/components/Loading.vue'
 import Paging from '../Paging.vue'
 import ScriptName from '../ScriptName.vue'
@@ -16,11 +15,6 @@ const {
 } = useTimeline(table)
 
 const toneClass = { success: 'text-bg-success', warning: 'text-bg-warning', error: 'text-bg-danger' }
-
-function fullView(row: TimelineRow) {
-    const view = fullViewOf(row.event)
-    return view && { name: getRouteName(view.route).value, params: view.params }
-}
 
 // The protocols menu closes when the focus leaves it.
 function onMenuFocusOut(e: FocusEvent) {
@@ -78,7 +72,7 @@ function onMenuFocusOut(e: FocusEvent) {
                                     <div :style="{ paddingLeft: `${row.depth * 1.25}rem` }">
                                         <div class="d-flex align-items-baseline">
                                             <i v-if="row.depth > 0" class="bi bi-arrow-return-right me-1" aria-hidden="true"></i>
-                                            <router-link v-if="fullView(row)" custom :to="fullView(row)!" v-slot="{ href }">
+                                            <router-link v-if="fullViewLocation(row.event)" custom :to="fullViewLocation(row.event)!" v-slot="{ href }">
                                                 <a class="row-link" :href="href" @click="onLinkClick">{{ row.title }}</a>
                                             </router-link>
                                             <span v-else>{{ row.title }}</span>

@@ -290,6 +290,22 @@ test.describe('Timeline: Pause', () => {
         await expect(timeline.pause).toBeVisible()
     })
 
+    // selecting a row must not mount the view again, which would end the pause
+    test('keeps filter and pause when a row is selected', async ({ page }) => {
+        const { timeline } = useTimeline(page)
+        await useBigPage(page)
+        await page.goto('/dashboard/timeline?refresh=1')
+        await timeline.onlyChains.check()
+        await timeline.pause.click()
+        await expect(timeline.paused).toBeVisible()
+
+        await timeline.cells(timeline.row(`/requests/${books.id}`)).first().click()
+
+        await expect(timeline.panel('Request details')).toBeVisible()
+        await expect(timeline.paused).toBeVisible()
+        await expect(timeline.onlyChains).toBeChecked()
+    })
+
     test('is not offered without a reload interval', async ({ page }) => {
         const { timeline } = useTimeline(page)
         await page.goto('/dashboard/timeline')

@@ -132,6 +132,8 @@ interface KafkaEvent extends Event {
     offset: number
     key: string
     message: string
+    // why the message was rejected, it is not stored in the topic then
+    error?: string
 }
 
 interface LogEvent extends Event {

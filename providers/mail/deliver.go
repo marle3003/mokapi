@@ -26,7 +26,7 @@ func (h *Handler) Deliver(from string, msg *smtp.Message, rcpts []string, monito
 	clientContext := &smtp.ClientContext{Client: scriptClient, From: from, To: rcpts}
 
 	if rej := h.checkDelivery(from, msg, rcpts); rej != nil {
-		h.logError(clientContext, rej.Message)
+		h.logError(clientContext, msg, rej.reason())
 		return errors.New(rej.Message)
 	}
 

@@ -163,7 +163,9 @@ func TestValidation(t *testing.T) {
 				})
 				require.NoError(t, err)
 				require.Len(t, wr.Records, 1)
-				require.Len(t, sm.GetEvents(events.NewTraits()), 0)
+				e := sm.GetEvents(events.NewTraits())
+				require.Len(t, e, 1)
+				require.Equal(t, wr.Records[0].BatchIndexErrorMessage, e[0].Data.(*store.KafkaMessageLog).Error)
 			},
 		},
 		{

@@ -62,7 +62,9 @@ func (h *Handler) processMail(rw smtp.ResponseWriter, r *smtp.DataRequest) {
 	}()
 
 	if rej := h.config.Rules.runMail(r.Message); rej != nil {
-		h.writeRejection(rw, r, rej)
+		// the event of the mail exists already, a second one would leave this one as accepted
+		event.setError(rej.reason())
+		writeStatus(rw, r, rej)
 		return
 	}
 
@@ -115,12 +117,16 @@ func (h *Handler) writeErrorResponse(rw smtp.ResponseWriter, r smtp.Request, sta
 	if len(message) > 0 {
 		status.Message = message
 	}
-	h.logError(smtp.ClientFromContext(r.Context()), status.Message)
+	h.logError(smtp.ClientFromContext(r.Context()), nil, status.Message)
 	_ = rw.Write(r.NewResponse(&status))
 }
 
 func (h *Handler) writeRejection(rw smtp.ResponseWriter, r smtp.Request, rej *RejectResponse) {
-	h.logError(smtp.ClientFromContext(r.Context()), rej.Message)
+	h.logError(smtp.ClientFromContext(r.Context()), nil, rej.reason())
+	writeStatus(rw, r, rej)
+}
+
+func writeStatus(rw smtp.ResponseWriter, r smtp.Request, rej *RejectResponse) {
 	_ = rw.Write(r.NewResponse(&smtp.Status{
 		StatusCode:         rej.StatusCode,
 		EnhancedStatusCode: rej.EnhancedStatusCode,
@@ -128,9 +134,9 @@ func (h *Handler) writeRejection(rw smtp.ResponseWriter, r smtp.Request, rej *Re
 	}))
 }
 
-func (h *Handler) logError(clientContext *smtp.ClientContext, message string) {
-	l := NewLogEvent(events.Begin(""), nil, clientContext, h.eh, h.logTraits())
-	l.Error = message
+// logError logs a rejection that has no event yet. msg is nil if the client has not sent the mail.
+func (h *Handler) logError(clientContext *smtp.ClientContext, msg *smtp.Message, message string) {
+	NewLogEvent(events.Begin(""), msg, clientContext, h.eh, h.logTraits()).setError(message)
 }
 
 func (h *Handler) logTraits() events.Traits {

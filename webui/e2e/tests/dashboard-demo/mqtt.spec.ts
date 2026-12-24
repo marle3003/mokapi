@@ -1,5 +1,6 @@
 import { test, expect } from '../models/fixture-dashboard'
 import { DashboardModel } from '../models/dashboard'
+import { OverviewModel } from '../models/overview'
 import { layoutLocators } from '../models/layout'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { getCellByColumnName } from '../helpers/table'
@@ -19,9 +20,9 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
 
     await test.step('Verify Dashboard', async () => {
 
-        await expect(page.getByLabel('MQTT Messages')).toHaveText('1')
+        await expect(new OverviewModel(page).tile('MQTT messages').locator('.overview-tile-count')).toHaveText('1')
 
-        // the overview shows only the metrics, the services are on the protocol page
+        // the overview shows no services tables, the services are on the protocol page
         await expect(page.getByRole('table', { name: 'MQTT Clusters' })).toHaveCount(0)
 
         await sidebar.getByRole('link', { name: 'MQTT', exact: true }).click()

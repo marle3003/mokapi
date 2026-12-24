@@ -1,13 +1,19 @@
 import { computed, reactive, ref, watch, type Ref } from 'vue'
-import { useDashboard } from '@/composables/dashboard'
+import { getRouteName, useDashboard } from '@/composables/dashboard'
 import { useLiveEvents } from '@/composables/use-live-events'
 import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
 import { usePageSize } from '@/composables/paging'
-import { buildTimeline, filterChains, pageOfChains, scriptLabel, type TimelineFilter, type TimelineProtocol, type TimelineRow } from '@/composables/timeline'
+import { buildTimeline, filterChains, fullViewOf, pageOfChains, scriptLabel, type TimelineFilter, type TimelineProtocol, type TimelineRow } from '@/composables/timeline'
 
 // The newest events the Timeline loads. The API pages on the server, the chains are built here, so
 // a cause that is older than this window shows as "no longer kept".
 export const timelineWindow = 1000
+
+// Where the full view of an event is, for a link.
+export function fullViewLocation(event: ServiceEvent) {
+    const view = fullViewOf(event)
+    return view && { name: getRouteName(view.route).value, params: view.params }
+}
 
 // The state of the Timeline: the events of the window (reloaded while it is shown, with Pause), the
 // chains built from them, the filter, the page of roots and the selected row.

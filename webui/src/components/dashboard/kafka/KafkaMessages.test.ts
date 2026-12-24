@@ -73,6 +73,20 @@ describe('KafkaMessages', () => {
     expect(links[0].getAttribute('href')).toBe(router.resolve({ name: 'kafkaMessage', params: { id: newId(1) } }).href)
   })
 
+  // a rejected message of the Kafka mock: no offset and no messageId, key and value only in `binary`
+  it('marks a rejected message and shows its key and value as sent', async () => {
+    const id = newId(9)
+    const { rows, row } = await mountMessages(true)
+
+    const badge = (el: Element) => [...el.querySelectorAll('.badge')].filter(b => text(b) === 'Rejected')
+    const rejected = row(id)
+    expect(badge(rejected)).toHaveLength(1)
+    expect(badge(rejected)[0].getAttribute('title')).toBe('unknown topic mokapi.shop.payments')
+    expect(text(rejected.querySelector('td.key')!)).toBe('PAY-1001')
+    expect(text(rejected.querySelector('td.message')!)).toBe('Rejected{"orderId":"b1b2c3d4","amount":49.9}')
+    expect(rows().flatMap(badge)).toHaveLength(1)
+  })
+
   it('shows the not found state in the panel for a message that is gone', async () => {
     const { messages, rows } = await mountMessages(true, '?message=00000000-0000-4000-8000-000000000000')
 
@@ -80,6 +94,6 @@ describe('KafkaMessages', () => {
     expect(panelText).toContain('Kafka message not found')
     expect(panelText).toContain('Event store size')
     expect(panelText).not.toContain('Full details')
-    expect(rows()).toHaveLength(12)
+    expect(rows()).toHaveLength(13)
   })
 })

@@ -26,7 +26,7 @@ export const metrics = [
     },
     {
         name: 'app_job_run_total',
-        value:  1
+        value:  14 // the runs in the job log, see jobs.ts
     },
     {
         name: 'http_requests_total{service="Swagger Petstore",endpoint="/pet",method="POST"}',

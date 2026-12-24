@@ -7,6 +7,7 @@ import (
 	"mokapi/mqtt/mqtttest"
 	"mokapi/providers/asyncapi3/asyncapi3test"
 	"mokapi/providers/asyncapi3/mqtt/store"
+	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
 	"mokapi/runtime/monitor"
 	"strings"
@@ -252,4 +253,30 @@ func TestConnect(t *testing.T) {
 			tc.test(t, s)
 		})
 	}
+}
+
+func TestConnect_RejectedClientIdentifierIsAFailedEvent(t *testing.T) {
+	eh := &eventstest.Handler{}
+	s := newQosStoreWith(t, time.Second, enginetest.NewEngine(), eh)
+
+	s.ServeMessage(mqtttest.NewRecorder(), &mqtt.Message{Payload: &mqtt.ConnectRequest{Version: 4}})
+
+	evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt"))
+	require.Len(t, evts, 1)
+	require.Equal(t,
+		events.Rejected("empty client identifier requires CleanSession=1"),
+		evts[0].Data.(events.FailureReporter).Failure())
+}
+
+func TestConnect_AcceptedIsNoFailure(t *testing.T) {
+	eh := &eventstest.Handler{}
+	s := newQosStoreWith(t, time.Second, enginetest.NewEngine(), eh)
+	device := newClient("device", s)
+	defer device.close()
+
+	device.connect()
+
+	evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt"))
+	require.Len(t, evts, 1)
+	require.Nil(t, evts[0].Data.(events.FailureReporter).Failure())
 }

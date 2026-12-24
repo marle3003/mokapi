@@ -104,12 +104,12 @@ rejected it before it received them. The table shows `-` for a missing value. A 
 no link in the Subject column, because there is no mail to open. A click on its row only selects it.
 
 A [rule](/docs/mail/rules.md) that rejects a mail after the server received its content (in the
-DATA command) shows two rows. The first row reads **Accepted** and has the subject, but its panel
-says "Mail content is no longer available", because Mokapi never stores the mail. The second row
-reads **Rejected** and shows the error.
+DATA command) gives one **Rejected** row with the subject. Mokapi doesn't store the mail, so there
+is no body to read. If the `rejectResponse` of the rule has no `message`, the error reads
+`rejected with status <code>`.
 
 A rule on the sender or a recipient rejects the mail earlier, in the MAIL FROM or RCPT TO command,
-before the server receives the content. That gives a single **Rejected** row without a subject.
+before the server receives the content. That gives a **Rejected** row without a subject.
 
 ### Mail details
 

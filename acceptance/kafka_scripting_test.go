@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"encoding/base64"
 	"fmt"
 	"mokapi/config/static"
 	"mokapi/kafka"
@@ -10,6 +11,7 @@ import (
 	"mokapi/providers/asyncapi3/kafka/store"
 	"mokapi/try"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -170,6 +172,14 @@ func (suite *KafkaScriptingSuite) TestInvalidValueIsStoredUnvalidated() {
 	code := suite.produceAsClient("orders", "broken", `{"id": "not-a-number"}`)
 	require.Equal(suite.T(), kafka.InvalidRecord, code)
 	require.Equal(suite.T(), offset, suite.partition("orders").Offset())
+
+	// the message the client could not produce is a failed event
+	failed := fetchEvents(suite.T(), suite.cfg.Api.Port, map[string]string{"namespace": "kafka", "topic": "orders"},
+		url.Values{"failed": {"true"}})
+	require.Len(suite.T(), failed, 1)
+	require.Equal(suite.T(), "Rejected", failed[0].Failure.Status)
+	require.Contains(suite.T(), failed[0].Failure.Reason, "expected integer but got string")
+	require.Equal(suite.T(), base64.StdEncoding.EncodeToString([]byte("broken")), failed[0].Data["key"].(map[string]any)["binary"])
 }
 
 // kafkaEventOfOrder waits for the Kafka event of the order with the id.

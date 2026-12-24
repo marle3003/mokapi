@@ -6,6 +6,8 @@ import { messageKey } from '@/composables/kafka'
 defineProps<{
     event: ServiceEvent
     data: KafkaMessageData
+    // the topic of a rejected message may not exist, then there is no page to link to
+    topicMissing?: boolean
 }>()
 
 const { format } = usePrettyDates()
@@ -20,7 +22,8 @@ const { format } = usePrettyDates()
         <div class="col">
             <p id="message-topic" class="label">Kafka Topic</p>
             <p>
-                <router-link
+                <span v-if="topicMissing" aria-labelledby="message-topic">{{ event.traits.topic }}</span>
+                <router-link v-else
                     :to="{ name: getRouteName('kafkaTopic').value, params: { service: event.traits.name, topic: event.traits.topic } }"
                     aria-labelledby="message-topic">
                     {{ event.traits.topic }}
@@ -32,7 +35,8 @@ const { format } = usePrettyDates()
         </div>
     </div>
     <div class="row mb-2">
-        <div class="col-2">
+        <!-- a rejected message is not stored, it has no offset -->
+        <div v-if="!data.error" class="col-2">
             <p id="message-offset" class="label">Offset</p>
             <p aria-labelledby="message-offset">{{ data.offset }}</p>
         </div>

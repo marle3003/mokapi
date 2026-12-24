@@ -11,7 +11,7 @@ from a schema and validate data against your specification.
 The dashboard is available on port 8080 by default. Open `http://localhost:8080` from your browser.
 To change the port, see [Dashboard Configuration](/docs/configuration/dashboard.md).
 
-<img src="/docs/get-started/dashboard-overview-mock-api.png" width="700" alt="The dashboard overview with the sidebar, the tabs and the metric tiles of all protocols" />
+<img src="/docs/get-started/dashboard-overview-mock-api.png" width="700" alt="The dashboard overview with the list of failed requests and messages, their reasons and a tile per protocol" />
 
 ## Layout
 
@@ -44,7 +44,7 @@ is collapsed, Mokapi expands it, or opens the overlay in a narrow window. In the
 The sidebar lists everything Mokapi serves. From top to bottom it contains:
 
 - a filter field (see [Filter the sidebar](#filter-the-sidebar))
-- **Overview**, the start page with runtime info and a metric tile per protocol (see [Overview](#overview))
+- **Overview**, the start page that lists what failed and why (see [Overview](#overview))
 - **Pinned**, your pinned views (see [Pinned](#pinned))
 - one group per protocol that has at least one service, in the order HTTP, Kafka, MQTT,
   WebSocket, Mail and LDAP
@@ -58,11 +58,68 @@ The chevron next to the heading collapses or expands the group.
 
 ### Overview
 
-The overview shows the runtime info (Uptime Since and Memory Usage) and one metric tile for each
-active protocol. A Jobs tile appears as well once a job has run. It doesn't list services.
-Click a protocol tile to open the page of that protocol with its metrics, services and log. The
-Jobs tile opens the Jobs page. Ctrl+click, Cmd+click or middle click opens a page in a new tab,
-as described in [Tabs](#tabs).
+The overview answers what failed and why. The heading counts the problems, for example "3 problems",
+and shows **Uptime** and **Memory** on the same line. Below it are the list of problems and one tile
+per protocol.
+
+#### What counts as a problem
+
+A problem is something that Mokapi rejected, or that failed in Mokapi, in a script or on the way to a
+receiver:
+
+| Protocol  | Listed                                                                                       |
+|-----------|----------------------------------------------------------------------------------------------|
+| HTTP      | Requests that Mokapi answers with its own error, for example no matching endpoint or an invalid request. Outgoing calls that fail: a [`mokapi/http`](/docs/javascript-api/mokapi-http/get.md) request without a response, and a webhook that can't be delivered or gets a response that doesn't match the specification. |
+| Kafka     | [Rejected messages](/docs/kafka/dashboard.md#rejected-messages)                               |
+| MQTT      | [Rejected messages](/docs/mqtt/dashboard.md#rejected-messages), rejected connects and connections that Mokapi closed |
+| WebSocket | Messages that don't match the specification                                                  |
+| Mail      | Rejected mails and logins over SMTP                                                          |
+| LDAP      | Requests that end with an error status                                                       |
+| Jobs      | Runs with the status **Error**, see [Runs tab](#runs-tab)                                    |
+
+An event whose handler threw an error is a problem too, also if the client got a normal response.
+
+A status that you return on purpose is not a problem. If a script or an example answers with `404` or
+`500`, it isn't listed, and neither is an LDAP status that a script sets. The LDAP answers
+`noSuchObject`, `compareFalse` and `compareTrue` are regular answers of a directory and aren't
+listed either.
+
+#### Problems
+
+Each row shows the method or protocol, what was requested and, below it, the status and the reason.
+**Service** is the API or job, **Times** how often it happened and **Last** the time of the latest
+one. Events with the same service, endpoint or topic, status and reason share a row. For Kafka, the
+key has to match as well. A reason that contains a value, such as the URL of an unknown endpoint,
+gives each value its own row.
+
+The row with the latest event comes first. The list shows 5 rows, **Show all 9 problems** shows the
+rest. It only contains events that Mokapi still keeps, 100 per API by default, see
+[`--event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size). It
+groups at most the latest 1000 failed events.
+
+Click a row to open the details next to the list, or below it in a window up to 1200 px wide. The
+panel shows the status, the reason, the service, the time, the duration and the request body or
+message value, if there are any. If a problem happened more than once, click one of the times to see
+that event. **Full details** opens the full view, which a rejected mail doesn't have. Ctrl+click,
+Cmd+click or middle click on the title of a row opens the full view in a new tab. The arrow keys up
+and down select another row and `Escape` closes the panel. The selected event is part of the address
+(`?event=<id>`), so you can share it.
+
+#### Protocol tiles
+
+There is one tile per active protocol, and a **Job runs** tile once a job has run. It shows the number
+of requests, messages or mails, the failed events and the last activity. The failed number counts the
+events in the list, while the total counts since the start and leaves out some rejections, such as a
+request without a matching endpoint or a rejected Kafka message. A tile can therefore show `0` and
+`3 failed`.
+
+Click a tile to open the page of that protocol with its metrics, services and log. The **Job runs**
+tile opens the Jobs page. Ctrl+click, Cmd+click or middle click opens a page in a new tab, as
+described in [Tabs](#tabs).
+
+Without problems, the heading is "No problems", or "Waiting for traffic" before the first request,
+message or job run. If Mokapi has counted HTTP or WebSocket errors whose events it no longer keeps,
+the page says "Older errors are no longer kept." Without any API it shows "No service available".
 
 ### Tabs
 
@@ -79,7 +136,7 @@ How a click opens a view depends on how you click:
 | Middle click on a tab or click on x       | Closes the tab                                                          |
 
 This applies to the sidebar, the activity bar, pinned entries and to links and table rows
-inside a view. The rows of the HTTP request log, the LDAP request log, the mail log, the jobs log
+inside a view. The rows of the [problems list](#problems), the HTTP request log, the LDAP request log, the mail log, the jobs log
 and the Kafka, MQTT and WebSocket message logs are an exception: a click selects the row and shows its details next to the table, see
 [Request log](/docs/http/dashboard.md#request-log),
 [Kafka message log](/docs/kafka/dashboard.md#message-log),
@@ -128,7 +185,8 @@ remembers whether the sidebar and each protocol group is collapsed or expanded.
 The previous layout with protocol tabs and a breadcrumb is still available as a temporary
 fallback. Click **Classic view** in the header to switch to it, and **New view** to switch back.
 Mokapi remembers your choice. URLs are the same in both layouts. The overview of the Classic view
-still shows the runtime metrics and the tables with all services.
+still shows the **Uptime Since** and **Memory Usage** cards, a metric card per protocol and the
+tables with all services. It has no list of problems.
 
 Classic view exists only in the live dashboard and will be removed in a later release. The
 [demo dashboard](/dashboard-demo) always uses the new layout.

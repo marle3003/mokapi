@@ -99,6 +99,48 @@ func (suite *HttpScriptingSuite) TestErrorStatusForSpecificRequest() {
 	suite.getPet(999, try.HasStatusCode(http.StatusNotFound), try.HasBody(""))
 }
 
+// TestOnlyRejectedRequestIsAFailedEvent verifies that a developer finds the request Mokapi
+// rejected among the failed events, but not the 404 the script returns on purpose.
+func (suite *HttpScriptingSuite) TestOnlyRejectedRequestIsAFailedEvent() {
+	t := suite.T()
+	suite.getPet(999, try.HasStatusCode(http.StatusNotFound))
+	try.Request(t, http.MethodGet, suite.baseUrl+"/no-such-endpoint", nil, nil, try.HasStatusCode(http.StatusNotFound))
+
+	// the event of a request is stored when the handler returns, which can be after the response
+	var scripted, rejected *timelineEvent
+	try.WaitFor(t, func() bool {
+		scripted, rejected = nil, nil
+		for _, e := range fetchEvents(t, suite.cfg.Api.Port, map[string]string{"namespace": "http"}) {
+			switch requestUrl(e) {
+			case suite.baseUrl + "/pet/999":
+				scripted = &e
+			case suite.baseUrl + "/no-such-endpoint":
+				rejected = &e
+			}
+		}
+		return scripted != nil && rejected != nil
+	})
+
+	require.Nil(t, scripted.Failure)
+	require.NotNil(t, rejected.Failure)
+	require.Equal(t, "404 Not Found", rejected.Failure.Status)
+	require.Contains(t, rejected.Failure.Reason, "no matching endpoint found")
+
+	var failed []string
+	for _, e := range fetchEvents(t, suite.cfg.Api.Port, map[string]string{"namespace": "http"}, url.Values{"failed": {"true"}}) {
+		require.NotNil(t, e.Failure)
+		failed = append(failed, requestUrl(e))
+	}
+	require.Contains(t, failed, suite.baseUrl+"/no-such-endpoint")
+	require.NotContains(t, failed, suite.baseUrl+"/pet/999")
+}
+
+func requestUrl(e timelineEvent) string {
+	request, _ := e.Data["request"].(map[string]any)
+	u, _ := request["url"].(string)
+	return u
+}
+
 // TestResponseIsDelayed verifies that the script holds back the response of one pet.
 func (suite *HttpScriptingSuite) TestResponseIsDelayed() {
 	start := time.Now()

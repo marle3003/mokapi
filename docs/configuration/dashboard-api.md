@@ -19,7 +19,7 @@ The endpoints:
 |-----------------------------------|-----------------------------------------------------------|
 | GET /api/info                     | Version and build time of Mokapi, the active protocols    |
 | GET /api/services                 | All services with their protocol                          |
-| GET /api/events                   | Recorded events, newest first by default, in pages (`page`, `size`, `order`) |
+| GET /api/events                   | Recorded events, newest first by default, in pages (`page`, `size`, `order`), see [Failed events](#failed-events) |
 | GET /api/events/{id}              | One event                                                 |
 | GET /api/jobs                     | Scheduled jobs                                            |
 | GET /api/search/query?q=...       | Full-text search, see [Search panel](/docs/get-started/dashboard.md#search-panel)       |
@@ -33,6 +33,53 @@ The dashboard also uses `/api/playground/...` endpoints to run scripts. They are
 documented API and may change without notice. They answer `403` unless you turn on
 [`--api-playground`](/docs/configuration/static/cli-flags#api-playground), and even then they ignore `*` in
 `api.cors.origins`, see [Local Setup and Defaults](/docs/configuration/local-setup.md#script-playground).
+
+## Failed events
+
+An event that Mokapi rejected, or that failed in Mokapi, in a script or on the way to a receiver, has
+the field `failure`. `GET /api/events` and `GET /api/events/{id}` both return it, and it's omitted for
+all other events. A status that a script or an example returns on purpose is no failure, see
+[What counts as a problem](/docs/get-started/dashboard.md#what-counts-as-a-problem).
+
+A request for a path that the specification doesn't define looks like this, with `data` shortened:
+
+```json
+{
+  "id": "6affa2a3-5361-4a98-bfdf-4982ed96f35f",
+  "traits": { "name": "Petstore", "namespace": "http", "type": "request" },
+  "time": "2026-12-24T10:34:49.357789+01:00",
+  "data": { "...": "..." },
+  "failure": {
+    "status": "404 Not Found",
+    "reason": "no matching endpoint found: GET http://localhost:18765/orders"
+  }
+}
+```
+
+`reason` is the error text and can have several lines. `status` depends on the event:
+
+| Event                                             | `status`                                        |
+|---------------------------------------------------|-------------------------------------------------|
+| HTTP request that Mokapi answers with its own error | The status sent, for example `404 Not Found`  |
+| Outgoing HTTP request or webhook without response | `Not delivered`                                 |
+| Webhook response that doesn't match the specification | The status received                         |
+| Kafka or MQTT message, MQTT connection, mail      | `Rejected`                                      |
+| WebSocket message                                 | `Invalid message`                               |
+| LDAP request                                      | The LDAP status, or `Status <code>` for a code without a name |
+| Job run                                           | `Error`                                         |
+| Failed event handler                              | `Script error`                                  |
+
+If Mokapi rejected an event and its handler failed as well, `failure` describes the rejection.
+
+`failed=true` returns only failed events, `failed=false` only the others. Any other value returns
+`400` with `{ "message": "invalid query parameter 'failed'" }`. Mokapi filters before paging, so
+`total` is the number of matching events. You can combine it with `traits`, `page`, `size` and
+[`order`](#stream-messages). This returns the 10 oldest failed requests of one API that Mokapi still
+keeps:
+
+```bash
+curl -g "http://localhost:8080/api/events?traits[namespace]=http&traits[name]=Petstore&failed=true&order=oldest&page=1&size=10"
+```
 
 ## Override an operation
 

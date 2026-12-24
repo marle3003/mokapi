@@ -1094,7 +1094,7 @@ func TestHandler_Events(t *testing.T) {
 					h,
 					try.HasStatusCode(200),
 					try.HasHeader("Content-Type", "application/json"),
-					try.HasBody(fmt.Sprintf(`{"id":"%v","traits":{"namespace":"http"},"data":{"name":"foo","api":""},"time":"%v"}`,
+					try.HasBody(fmt.Sprintf(`{"id":"%v","traits":{"namespace":"http"},"time":"%v","data":{"name":"foo","api":""}}`,
 						evt.Id,
 						evt.Time.Format(time.RFC3339Nano))))
 			},
@@ -1331,7 +1331,7 @@ func TestHandler_Events(t *testing.T) {
 					"",
 					h,
 					try.HasStatusCode(200),
-					try.HasBody(fmt.Sprintf(`{"id":"%v","traits":{"namespace":"kafka"},"data":{"name":"foo","api":""},"time":"%v","causedBy":"cause-id"}`,
+					try.HasBody(fmt.Sprintf(`{"id":"%v","traits":{"namespace":"kafka"},"time":"%v","data":{"name":"foo","api":""},"causedBy":"cause-id"}`,
 						evt.Id,
 						evt.Time.Format(time.RFC3339Nano))))
 			},
@@ -1347,6 +1347,109 @@ func TestHandler_Events(t *testing.T) {
 			tc.fn(t, h, app.Events)
 		})
 	}
+}
+
+// failableEvent is a log that decides itself whether it failed.
+type failableEvent struct {
+	Name    string `json:"name"`
+	failure *events.Failure
+}
+
+func (e *failableEvent) Title() string { return e.Name }
+
+func (e *failableEvent) Failure() *events.Failure { return e.failure }
+
+func TestHandler_Events_Failure(t *testing.T) {
+	kafkaTraits := events.NewTraits().WithNamespace("kafka")
+	rejected := func(name string) *failableEvent {
+		return &failableEvent{Name: name, failure: &events.Failure{Status: "Rejected", Reason: "invalid " + name}}
+	}
+
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	app.Events.SetStore(10, events.NewTraits())
+	push := func(data events.EventData, traits events.Traits) events.Event {
+		evt, err := app.Events.PushEvent(data, traits)
+		require.NoError(t, err)
+		return evt
+	}
+	push(rejected("first"), kafkaTraits)
+	push(&failableEvent{Name: "ok"}, kafkaTraits)
+	push(rejected("second"), kafkaTraits)
+	push(&eventstest.Event{Name: "no-reporter"}, kafkaTraits)
+	push(rejected("third"), kafkaTraits)
+	push(rejected("other-protocol"), events.NewTraits().WithNamespace("mqtt"))
+	h := api.New(app, static.Api{})
+
+	get := func(t *testing.T, query string) (api.EventPage, []string) {
+		var page api.EventPage
+		var names []string
+		try.Handler(t, http.MethodGet, "http://foo.api/api/events?traits[namespace]=kafka&"+query, nil, "", h,
+			try.HasStatusCode(200),
+			try.AssertBody(func(t *testing.T, body string) {
+				require.NoError(t, json.Unmarshal([]byte(body), &page))
+			}))
+		for _, item := range page.Items {
+			names = append(names, item.Data.(map[string]any)["name"].(string))
+		}
+		return page, names
+	}
+
+	t.Run("a failed event has its failure, any other event has no field", func(t *testing.T) {
+		try.Handler(t, http.MethodGet, "http://foo.api/api/events?traits[namespace]=kafka", nil, "", h,
+			try.HasStatusCode(200),
+			try.AssertBody(func(t *testing.T, body string) {
+				var page struct{ Items []map[string]any }
+				require.NoError(t, json.Unmarshal([]byte(body), &page))
+				require.Len(t, page.Items, 5)
+				require.Equal(t, map[string]any{"status": "Rejected", "reason": "invalid third"}, page.Items[0]["failure"])
+				require.NotContains(t, page.Items[1], "failure")
+				require.NotContains(t, page.Items[3], "failure")
+			}))
+	})
+
+	t.Run("failed=true returns only failed events", func(t *testing.T) {
+		page, names := get(t, "failed=true")
+		require.Equal(t, []string{"third", "second", "first"}, names)
+		require.Equal(t, 3, page.Total)
+	})
+
+	t.Run("failed=false returns only the other events", func(t *testing.T) {
+		page, names := get(t, "failed=false")
+		require.Equal(t, []string{"no-reporter", "ok"}, names)
+		require.Equal(t, 2, page.Total)
+	})
+
+	t.Run("failed works with paging and order", func(t *testing.T) {
+		page, names := get(t, "failed=true&order=oldest&page=2&size=2")
+		require.Equal(t, []string{"third"}, names)
+		require.Equal(t, 3, page.Total)
+	})
+
+	t.Run("invalid value of failed", func(t *testing.T) {
+		for _, value := range []string{"yes", "True", "1"} {
+			try.Handler(t, http.MethodGet, "http://foo.api/api/events?failed="+value, nil, "", h,
+				try.HasStatusCode(400),
+				try.HasBody(`{"message":"invalid query parameter 'failed'"}`))
+		}
+	})
+
+	t.Run("a single event has every field of the stored event and its failure", func(t *testing.T) {
+		evt, err := app.Events.PushFrom(events.Begin("cause-id"), rejected("single"), kafkaTraits)
+		require.NoError(t, err)
+		b, err := json.Marshal(evt)
+		require.NoError(t, err)
+		var expected map[string]any
+		require.NoError(t, json.Unmarshal(b, &expected))
+		expected["failure"] = map[string]any{"status": "Rejected", "reason": "invalid single"}
+
+		try.Handler(t, http.MethodGet, "http://foo.api/api/events/"+evt.Id, nil, "", h,
+			try.HasStatusCode(200),
+			try.AssertBody(func(t *testing.T, body string) {
+				var actual map[string]any
+				require.NoError(t, json.Unmarshal([]byte(body), &actual))
+				require.Equal(t, expected, actual)
+			}))
+	})
 }
 
 func TestHandler_KafkaEvents(t *testing.T) {
@@ -1404,7 +1507,7 @@ func TestHandler_KafkaEvents(t *testing.T) {
 					h,
 					try.HasStatusCode(200),
 					try.HasHeader("Content-Type", "application/json"),
-					try.HasBody(fmt.Sprintf(`{"id":"%v","traits":{"namespace":"kafka"},"data":{"name":"foo","api":""},"time":"%v"}`,
+					try.HasBody(fmt.Sprintf(`{"id":"%v","traits":{"namespace":"kafka"},"time":"%v","data":{"name":"foo","api":""}}`,
 						event.Id,
 						event.Time.Format(time.RFC3339Nano))))
 			},

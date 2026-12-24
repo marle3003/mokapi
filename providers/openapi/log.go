@@ -3,6 +3,7 @@ package openapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"mokapi/engine/common"
 	"mokapi/lib"
@@ -39,7 +40,8 @@ type HttpLog struct {
 	ClientIP   string           `json:"clientIP"`
 	// Script is the script that sent a webhook request
 	Script string `json:"script,omitempty"`
-	// Error is why a webhook request failed after it was sent
+	// Error is why the request failed: the error Mokapi answered with, or why a webhook or script
+	// request failed after it was sent
 	Error string `json:"error,omitempty"`
 	// Trace is how the response came about, in the order of the steps. A request without
 	// operation, like a webhook call, has none.
@@ -365,6 +367,23 @@ func (l *HttpLog) IndexFields() map[string]any {
 		m["statusCode"] = l.Response.StatusCode
 	}
 	return m
+}
+
+// Failure returns why the request failed, nil if it did not. A status that a script or an example
+// returns on purpose is no failure.
+func (l *HttpLog) Failure() *events.Failure {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
+	if l.Error == "" {
+		return common.HandlerFailure(l.Actions)
+	}
+	status := "Not delivered"
+	if l.Response != nil {
+		// a status code without a text must not leave a trailing blank
+		status = strings.TrimSpace(fmt.Sprintf("%d %s", l.Response.StatusCode, http.StatusText(l.Response.StatusCode)))
+	}
+	return &events.Failure{Status: status, Reason: l.Error}
 }
 
 // addMissingHeaders adds the headers that are not in the log yet.

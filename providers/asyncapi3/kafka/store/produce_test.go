@@ -608,6 +608,98 @@ func TestProduce(t *testing.T) {
 				require.Greater(t, m.LastMessage.Value(metrics.NewQuery(metrics.ByLabel("instance", "products.us"))), 1.0)
 			},
 		},
+		{
+			name: "a refused batch is one event with its first record",
+			test: func(t *testing.T, s *store.Store, sm *events.StoreManager, m *monitor.Kafka) {
+				ch := asyncapi3test.NewChannel(asyncapi3test.WithMessage("foo"))
+				s.Update(asyncapi3test.NewConfig(
+					asyncapi3test.WithInfo("test", "", ""),
+					asyncapi3test.AddChannel("foo", ch),
+					asyncapi3test.AddChannel("bar", asyncapi3test.NewChannel()),
+					asyncapi3test.WithOperation("bar",
+						asyncapi3test.WithOperationAction("send"),
+						asyncapi3test.WithOperationChannel(ch),
+						asyncapi3test.WithOperationBinding(asyncapi3.KafkaOperationBinding{ClientId: schematest.New("string", schematest.WithPattern("^[A-Z]+$"))}),
+					),
+				))
+				sm.SetStore(5, events.NewTraits().WithNamespace("kafka").WithName("test"))
+				batch := func() kafka.RecordBatch {
+					return kafka.RecordBatch{Records: []*kafka.Record{
+						{Key: kafka.NewBytes([]byte("first")), Value: kafka.NewBytes([]byte("1"))},
+						{Key: kafka.NewBytes([]byte("second")), Value: kafka.NewBytes([]byte("2"))},
+					}}
+				}
+
+				testcases := []struct {
+					name      string
+					topic     string
+					partition int32
+					traits    string
+					reason    string
+				}{
+					{
+						name:   "unknown topic",
+						topic:  "unknown",
+						traits: "namespace=kafka, name=test, clientId=kafkatest, partition=0, topic=unknown, type=message",
+						reason: "unknown topic unknown",
+					},
+					{
+						name:      "unknown partition",
+						topic:     "bar",
+						partition: 7,
+						traits:    "namespace=kafka, name=test, clientId=kafkatest, partition=7, topic=bar, type=message",
+						reason:    "unknown partition 7",
+					},
+					{
+						name:   "invalid client id",
+						topic:  "foo",
+						traits: "namespace=kafka, name=test, clientId=kafkatest, partition=0, topic=foo, type=message",
+						reason: "invalid producer clientId 'kafkatest' for topic foo: Validation error count 1:\n\t- #/pattern: string 'kafkatest' does not match regex pattern '^[A-Z]+$'",
+					},
+				}
+
+				for _, tc := range testcases {
+					t.Run(tc.name, func(t *testing.T) {
+						r := kafkatest.NewRequest("kafkatest", 3, &produce.Request{
+							Topics: []produce.RequestTopic{{Name: tc.topic, Partitions: []produce.RequestPartition{
+								{Index: tc.partition, Record: batch()},
+							}}},
+						})
+						r.Context = monitor.NewKafkaContext(r.Context, m)
+
+						s.ServeMessage(kafkatest.NewRecorder(), r)
+
+						logs := sm.GetEvents(events.NewTraits().WithNamespace("kafka").WithName("test").With("topic", tc.topic))
+						require.Len(t, logs, 1)
+						require.Equal(t, tc.traits, logs[0].Traits.String())
+						data := logs[0].Data.(*store.KafkaMessageLog)
+						require.Equal(t, tc.reason, data.Error)
+						require.Equal(t, "first", string(data.Key.Binary))
+						require.Equal(t, int64(-1), data.Offset)
+						require.Equal(t, tc.topic, data.Topic)
+						require.Equal(t, int(tc.partition), data.Partition)
+						require.Equal(t, "test", data.Api)
+					})
+				}
+
+				time.Sleep(100 * time.Millisecond)
+				require.Equal(t, 0.0, m.Messages.Sum(metrics.NewQuery()), "a refused batch is no message")
+				require.Equal(t, int64(0), s.Topic("foo").Partition(0).Offset())
+			},
+		},
+		{
+			name: "a refused batch without records has no event",
+			test: func(t *testing.T, s *store.Store, sm *events.StoreManager, _ *monitor.Kafka) {
+				s.Update(asyncapi3test.NewConfig(asyncapi3test.WithInfo("test", "", "")))
+				sm.SetStore(5, events.NewTraits().WithNamespace("kafka"))
+
+				s.ServeMessage(kafkatest.NewRecorder(), kafkatest.NewRequest("kafkatest", 3, &produce.Request{
+					Topics: []produce.RequestTopic{{Name: "unknown", Partitions: []produce.RequestPartition{{}}}},
+				}))
+
+				require.Empty(t, sm.GetEvents(events.NewTraits()))
+			},
+		},
 	}
 
 	for _, tc := range testcases {

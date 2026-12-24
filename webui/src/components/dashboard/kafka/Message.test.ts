@@ -61,12 +61,45 @@ describe('Message', () => {
     expect(label('Sequence Number')).toBe('1')
   })
 
+  const rejected = 'a0000000-0000-4000-8000-000000000009'
+
+  it('shows the error and the value of a rejected message, without an offset', async () => {
+    const { view, label } = await mountMessage(rejected)
+
+    expect(text(region(view, 'Error'))).toContain('unknown topic mokapi.shop.payments')
+    expect(label('Kafka Key')).toBe('PAY-1001')
+    expect(label('Partition')).toBe('0')
+    expect(hasElementWithText(view, 'Offset')).toBe(false)
+    expect(text(region(view, 'Value'))).toContain('"orderId":"b1b2c3d4"')
+  })
+
+  // refused only when it was stored: it passed the validation of its topic, so it has a messageId
+  it('shows a rejected message with messageId as its configuration says', async () => {
+    const accepted = api.events.find(e => e.id === withoutProducer.id)!
+    const refused = { ...accepted, data: { ...accepted.data, offset: -1, error: 'out of order sequence number' } }
+    api.stubDashboardFetch([refused])
+
+    const { view, label } = await mountMessage(refused.id)
+
+    expect(text(region(view, 'Error'))).toContain('out of order sequence number')
+    expect(label('Key Type')).toBe('string')
+    expect(text(region(view, 'Value'))).toContain("Waze Women's Short Sleeve Tee")
+  })
+
   it('shows the service, the topic and Message as breadcrumb tail', async () => {
     const { withBreadcrumb, tailOf, tailTexts } = await import('@/test-support/breadcrumb-host')
     const { wrapper } = await api.mountAt(withBreadcrumb(Message), {}, { name: 'kafkaMessage', params: { id: withoutProducer.id } })
 
     expect(tailTexts(wrapper)).toEqual(['Kafka World', 'mokapi.shop.products', 'Message'])
     expect(tailOf(wrapper)[1].to).toEqual({ name: 'kafkaTopic', params: { service: 'Kafka World', topic: 'mokapi.shop.products' } })
+  })
+
+  it('shows the unknown topic of a rejected message in the breadcrumb without a link', async () => {
+    const { withBreadcrumb, tailOf, tailTexts } = await import('@/test-support/breadcrumb-host')
+    const { wrapper } = await api.mountAt(withBreadcrumb(Message), {}, { name: 'kafkaMessage', params: { id: rejected } })
+
+    expect(tailTexts(wrapper)).toEqual(['Kafka World', 'mokapi.shop.payments', 'Message'])
+    expect(tailOf(wrapper)[1].to).toBeUndefined()
   })
 
   it('has no breadcrumb tail for an unknown message', async () => {

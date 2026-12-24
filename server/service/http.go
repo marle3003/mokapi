@@ -240,6 +240,7 @@ func (s *HttpServer) dispatchRequest(rw http.ResponseWriter, r *http.Request) *o
 	return &openapi.HttpError{
 		StatusCode: http.StatusNotFound,
 		Message:    fmt.Sprintf("There was no service listening at %s", lib.GetUrl(r)),
+		Traits:     openapi.NewRequestTraits(),
 	}
 }
 
@@ -287,7 +288,11 @@ func (s *HttpServer) serve(services map[string][]*HttpService, rw http.ResponseW
 			}
 
 			if service.Handler == nil {
-				return &openapi.HttpError{StatusCode: http.StatusInternalServerError, Message: fmt.Sprintf("Handler is nil for %s", lib.GetUrl(r))}
+				return &openapi.HttpError{
+					StatusCode: http.StatusInternalServerError,
+					Message:    fmt.Sprintf("Handler is nil for %s", lib.GetUrl(r)),
+					Traits:     openapi.NewRequestTraits(),
+				}
 			}
 
 			httpError = service.Handler.ServeHTTP(rw, r)
@@ -361,6 +366,7 @@ func serveError(w http.ResponseWriter, r *http.Request, err error, eh events.Han
 			Size:       len([]byte(msg)),
 		},
 		ClientIP: lib.ClientIP(r),
+		Error:    msg,
 	}
 
 	for k, v := range r.Header {

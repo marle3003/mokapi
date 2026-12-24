@@ -20,8 +20,9 @@ test.describe('Kafka message log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}${serviceLog}`)
 
         const log = new KafkaMessageLogModel(page)
-        await expect(log.rows).toHaveCount(6)
+        await expect(log.rows).toHaveCount(7)
         await expect(log.rows.filter({ hasText: orderKey })).toHaveCount(1)
+        await expect(log.rows.filter({ hasText: 'Rejected' })).toHaveCount(1)
     })
 
     test('log of all clusters shows the recorded messages', async ({ page }) => {
@@ -54,7 +55,7 @@ test.describe('Kafka message log in the demo dashboard', () => {
     test('the Topic chip filters the log', async ({ page }) => {
         await page.goto(`${dashboardPath}${serviceLog}`)
         const log = new KafkaMessageLogModel(page)
-        await expect(log.rows).toHaveCount(6)
+        await expect(log.rows).toHaveCount(7)
 
         const popover = await log.openAddFilter('Topic')
         await popover.getByRole('combobox', { name: 'Topic' }).fill('no-such-topic')
@@ -64,13 +65,13 @@ test.describe('Kafka message log in the demo dashboard', () => {
         await expect(log.rows).toHaveCount(0)
 
         await log.chip('Topic: no-such-topic').remove.click()
-        await expect(log.rows).toHaveCount(6)
+        await expect(log.rows).toHaveCount(7)
     })
 
     test('the Client chip filters the log', async ({ page }) => {
         await page.goto(`${dashboardPath}${serviceLog}`)
         const log = new KafkaMessageLogModel(page)
-        await expect(log.rows).toHaveCount(6)
+        await expect(log.rows).toHaveCount(7)
 
         const popover = await log.openAddFilter('Client')
         await popover.getByRole('textbox', { name: 'Client' }).fill('producer-1')
@@ -86,7 +87,7 @@ test.describe('Kafka message log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}${serviceLog}`)
 
         const log = new KafkaMessageLogModel(page)
-        await expect(log.rows).toHaveCount(6)
+        await expect(log.rows).toHaveCount(7)
         await expect(log.pause).toHaveCount(0)
     })
 })

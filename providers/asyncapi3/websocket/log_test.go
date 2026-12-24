@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"mokapi/engine/common"
 	"mokapi/providers/asyncapi3/websocket"
+	"mokapi/runtime/events"
 	"sync"
 	"testing"
 
@@ -103,4 +104,48 @@ func TestLog_ConcurrentSetActionsAndMarshalJSON(t *testing.T) {
 
 	require.Len(t, message.GetActions(), 1)
 	require.Len(t, connect.GetActions(), 1)
+}
+
+func TestLog_Failure(t *testing.T) {
+	failedHandler := []*common.Action{{}, {Error: &common.Error{Message: "boom"}}}
+	scriptError := &events.Failure{Status: "Script error", Reason: "boom"}
+	message := func(validationErrors map[string]string, actions []*common.Action) *websocket.MessageLog {
+		l := &websocket.MessageLog{ValidationErrors: validationErrors}
+		l.SetActions(actions)
+		return l
+	}
+	connect := &websocket.ConnectLog{}
+	connect.SetActions(failedHandler)
+
+	testcases := []struct {
+		name    string
+		log     events.FailureReporter
+		failure *events.Failure
+	}{
+		{name: "valid message", log: message(nil, nil)},
+		{
+			// the map has no order, the reason has to be the same on every read
+			name:    "message that matches none of the channel's messages",
+			log:     message(map[string]string{"c": "third", "a": "first", "b": "second"}, failedHandler),
+			failure: &events.Failure{Status: "Invalid message", Reason: "first\nsecond\nthird"},
+		},
+		{
+			name:    "the same error for several messages is named once",
+			log:     message(map[string]string{"a": "missing text", "b": "other", "c": "missing text"}, nil),
+			failure: &events.Failure{Status: "Invalid message", Reason: "missing text\nother"},
+		},
+		{name: "failed message handler", log: message(nil, failedHandler), failure: scriptError},
+		{name: "connect", log: &websocket.ConnectLog{}},
+		{name: "failed connect handler", log: connect, failure: scriptError},
+		{name: "close", log: &websocket.CloseLog{Reason: "invalid message", ClosedBy: "server"}},
+		{name: "failed close handler", log: &websocket.CloseLog{Actions: failedHandler}, failure: scriptError},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			for range 10 {
+				require.Equal(t, tc.failure, tc.log.Failure())
+			}
+		})
+	}
 }

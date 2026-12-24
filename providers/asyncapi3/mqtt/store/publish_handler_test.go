@@ -483,3 +483,26 @@ func TestPublish_WithoutCauseIsRoot(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, eh.GetEvents(events.NewTraits().WithNamespace("mqtt"))[0].CausedBy)
 }
+
+func TestPublish_ValueRefusedAfterHandlerKeepsActions(t *testing.T) {
+	eh := &eventstest.Handler{}
+	s := newStringTopicStore(changeValue(`unknown`), eh)
+	defer s.Close()
+
+	_, err := s.Publish(&mqtt.PublishRequest{Topic: "foo", Data: []byte(`on`)}, store.PublishArgs{})
+	require.Error(t, err)
+
+	evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt"))
+	require.Len(t, evts, 1)
+	entry := evts[0].Data.(*store.LogMessage)
+	require.Len(t, entry.Actions, 1)
+	require.Equal(t, "Rejected", entry.Failure().Status)
+}
+
+func TestLogMessage_Failure(t *testing.T) {
+	failedHandler := []*common.Action{{Error: &common.Error{Message: "boom"}}}
+
+	require.Nil(t, (&store.LogMessage{}).Failure())
+	require.Equal(t, events.Rejected("invalid"), (&store.LogMessage{Error: "invalid", Actions: failedHandler}).Failure())
+	require.Equal(t, &events.Failure{Status: "Script error", Reason: "boom"}, (&store.LogMessage{Actions: failedHandler}).Failure())
+}

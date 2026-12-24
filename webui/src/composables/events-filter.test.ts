@@ -210,3 +210,27 @@ describe('pageOfEvents', () => {
     expect(ids(events)).toEqual(['5', '4', '3', '2', '1'])
   })
 })
+
+describe('match with failed', () => {
+  const failure = { status: '404 Not Found', reason: 'no matching endpoint found' }
+  const failed = { ...incoming, failure }
+  const rejected = { id: '8', traits: { namespace: 'kafka', name: 'Kafka World' }, time: '', data: {}, failure: { status: 'Rejected', reason: 'unknown topic' } }
+
+  it('keeps only the failed events with true', () => {
+    expect([incoming, failed, rejected].filter(e => match(e, { labels: [], failed: true }))).toEqual([failed, rejected])
+  })
+
+  it('keeps only the other events with false', () => {
+    expect([incoming, failed, rejected].filter(e => match(e, { labels: [], failed: false }))).toEqual([incoming])
+  })
+
+  it('keeps all events without it', () => {
+    expect([incoming, failed, rejected].filter(e => match(e, { labels: [] }))).toHaveLength(3)
+  })
+
+  it('works together with the other filters', () => {
+    const labels = [{ name: 'namespace', value: 'http' }]
+    expect([failed, rejected].filter(e => match(e, { labels, failed: true }))).toEqual([failed])
+    expect(match(failed, { labels, failed: true, http: { methods: ['GET'] } })).toBe(false)
+  })
+})

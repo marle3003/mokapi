@@ -1,6 +1,16 @@
 import { usePrettyLanguage } from '@/composables/usePrettyLanguage'
+import { usePrettyText } from '@/composables/usePrettyText'
 
 const binaryContentTypes = ['avro/binary', 'application/avro', 'application/octet-stream']
+
+// A rejected message can have no configuration (it fails the schema of every message, or its topic
+// is unknown): its value is shown as it was sent.
+export const unmatchedMessage = { contentType: 'text/plain', payload: {} } as BaseMessage
+
+// A recorded value as it was sent. A message that Mokapi rejected has it only in `binary`.
+export function rawValue({ value, binary }: { value?: string, binary?: string }): string {
+    return value || (binary ? usePrettyText().fromBinary(binary) : '')
+}
 
 // A recorded message value shown the way its message configuration (content type, Avro) says.
 // Used by the Kafka and MQTT message views.

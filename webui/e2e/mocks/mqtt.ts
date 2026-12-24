@@ -176,7 +176,7 @@ export default async function () {
 
 // event data differs per type (message, request), handlers read the fields of the type they filter for
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const events: { id: string, traits: Record<string, string>, time: string, causedBy?: string, data: any }[] = [
+export const events: { id: string, traits: Record<string, string>, time: string, causedBy?: string, failure?: EventFailure, data: any }[] = [
   {
     id: '9f8bd24d-1480-4d2d-a1b4-f022aeddeaf8',
     traits: {
@@ -303,6 +303,7 @@ export const events: { id: string, traits: Record<string, string>, time: string,
       clientId: 'mqtt-client-1',
     },
     time: '2026-02-16T09:00:00.000000+01:00',
+    failure: { status: 'Rejected', reason: "will topic 'home/other' does not match lastWill topic 'sensors/status' of server Broker" },
     data: {
       type: 1,
       request: {
@@ -332,6 +333,7 @@ export const events: { id: string, traits: Record<string, string>, time: string,
       clientId: 'mqtt-client-1',
     },
     time: '2026-02-16T09:05:00.000000+01:00',
+    failure: { status: 'Rejected', reason: 'packet size 2048 exceeds maximumPacketSize 1200 of server Broker' },
     data: {
       type: 14,
       request: {

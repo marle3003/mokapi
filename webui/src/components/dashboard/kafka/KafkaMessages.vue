@@ -3,6 +3,7 @@ import { computed, useTemplateRef } from 'vue'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { getRouteName } from '@/composables/dashboard'
 import { messageKey } from '@/composables/kafka'
+import { rawValue } from '@/composables/message-value'
 import * as kafkaMessageFilter from '@/composables/kafka-message-filter'
 import { useMessageLog } from '@/composables/use-message-log'
 import Loading from '@/components/Loading.vue'
@@ -29,7 +30,8 @@ const {
 
 const messages = computed(() => events.value.map(event => {
     const data = <KafkaMessageData>event.data
-    return { id: event.id, time: event.time, topic: data.topic, key: messageKey(data.key), value: data.message.value ?? data.message.binary, deleted: data.deleted }
+    const value = data.error ? rawValue(data.message) : data.message.value ?? data.message.binary
+    return { id: event.id, time: event.time, topic: data.topic, key: messageKey(data.key), value, deleted: data.deleted, error: data.error }
 }))
 </script>
 
@@ -68,7 +70,10 @@ const messages = computed(() => events.value.map(event => {
                                         <a class="row-link" :href="href" @click="onLinkClick">{{ msg.key }}</a>
                                     </router-link>
                                 </td>
-                                <td class="message">{{ msg.value }}</td>
+                                <td class="message">
+                                    <span v-if="msg.error" class="badge bg-danger me-1" :title="msg.error">Rejected</span>
+                                    <span>{{ msg.value }}</span>
+                                </td>
                                 <td class="text-center">{{ format(msg.time) }}</td>
                             </tr>
                         </tbody>
@@ -96,6 +101,10 @@ const messages = computed(() => events.value.map(event => {
     text-overflow: ellipsis;
     white-space: nowrap;
     max-width: 0;
+}
+/* the value column gives way to the others, but not so far that it cuts the badge "Rejected" */
+.message:has(> .badge) {
+    min-width: 6rem;
 }
 /* beside the panel the cells of a table wrap (dashboard.css), a message value stays on one line */
 .log-layout.has-panel > .card .table-responsive table.dataTable td.message {

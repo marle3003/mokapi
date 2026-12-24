@@ -55,6 +55,8 @@ type KafkaEvent struct {
 	Offset    int64  `json:"offset"`
 	Key       string `json:"key"`
 	Message   string `json:"message"`
+	// Error is why the message was rejected, it was not stored then
+	Error string `json:"error,omitempty"`
 }
 
 type LogEvent struct {
@@ -213,6 +215,7 @@ func convertEvent(evt events.Event) any {
 			Topic:     evt.Traits.Get("topic"),
 			Partition: e.Partition,
 			Offset:    e.Offset,
+			Error:     e.Error,
 		}
 		if e.Key.Value != "" {
 			kafkaEvent.Key = e.Key.Value
@@ -222,7 +225,7 @@ func convertEvent(evt events.Event) any {
 		if e.Message.Value != "" {
 			kafkaEvent.Message = e.Message.Value
 		} else {
-			kafkaEvent.Message = string(e.Message.Value)
+			kafkaEvent.Message = string(e.Message.Binary)
 		}
 		item = kafkaEvent
 	case *runtime.LogData:

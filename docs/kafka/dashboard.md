@@ -129,6 +129,23 @@ In windows narrower than 768 px, the panel is shown below the table.
 
 <img src="/docs/kafka/dashboard-message-log-panel.png" width="700" alt="The Kafka message log with the detail panel open on the Value sub tab" />
 
+### Rejected messages
+
+The log also lists messages that Mokapi refused, with a **Rejected** badge in front of the value.
+This happens if the message doesn't match its schema, the topic or partition doesn't exist, the
+client id isn't allowed, or the producer id, epoch or sequence number is wrong. A duplicate
+sequence number isn't listed, because the producer only retries a message that Mokapi already
+stored.
+
+Open the message to read the reason, for example `unknown partition 5`. A rejected message has no
+offset. If handlers ran before Mokapi rejected it, the Details sub tab lists them. A rejected batch
+gives one entry, for the record that failed, or for the first record if Mokapi refused the whole
+batch. The message counts don't include rejected messages. A message to an unknown topic shows up
+in the log of the cluster and of all clusters.
+
+A producer that keeps retrying a rejected message can push older messages out of the log, because
+they share the same [event store](/docs/configuration/static/cli-flags#event-store-default-size).
+
 ### Filter messages
 
 Active filters are shown as chips above the table. Click a chip to change its value in a popover,

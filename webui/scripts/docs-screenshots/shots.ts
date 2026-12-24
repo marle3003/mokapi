@@ -37,6 +37,19 @@ const website = '../webui/public/website'
 
 // ---- get-started/dashboard.md and running.md ----
 
+// The overview shows script errors with the path of the script on this machine.
+async function overviewWithoutLocalPaths(page: Page) {
+  await page.getByRole('table', { name: 'Problems' }).locator('tbody tr').first().waitFor()
+  await page.getByRole('navigation', { name: 'Protocols' }).getByRole('link').first().waitFor()
+  await page.locator('.overview-problems').evaluate((table) => {
+    const texts = document.createTreeWalker(table, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text
+      text.data = text.data.replace(/\S*\/demo-configs\//g, '')
+    }
+  })
+}
+
 const petstore = 'Swagger%20Petstore'
 const petstoreUrl = `${dashboard}/http/services/${petstore}`
 
@@ -48,9 +61,7 @@ const getStarted: Shot[] = [
     name: 'overview',
     file: 'get-started/dashboard-overview-mock-api.png',
     url: dashboard,
-    steps: async (page) => {
-      await page.locator('.metric-grid').getByRole('link').first().waitFor()
-    },
+    steps: overviewWithoutLocalPaths,
   },
   {
     name: 'search',
@@ -58,6 +69,8 @@ const getStarted: Shot[] = [
     url: dashboard,
     viewport: { width: 1400, height: 1320 },
     steps: async (page) => {
+      // the overview is visible beside the search panel
+      await overviewWithoutLocalPaths(page)
       await page.getByRole('navigation', { name: 'Activity bar' }).getByRole('button', { name: 'Search' }).click()
       const panel = page.getByRole('complementary', { name: 'Search' })
       const input = panel.getByRole('textbox', { name: 'Search' })

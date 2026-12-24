@@ -64,14 +64,6 @@ main.connection-lost .dashboard-content {
 .dashboard .metric-grid .card {
   margin: 0;
 }
-.dashboard .metric-tile {
-  text-decoration: none;
-  color: inherit;
-}
-.dashboard .metric-tile:hover,
-.dashboard .metric-tile:focus-visible {
-  border-color: var(--layout-accent);
-}
 .dashboard .modal .card-group:last-child{
   margin-bottom: 0;
 }
@@ -1167,6 +1159,362 @@ a.search-result:focus-visible {
   }
   .faker-nodes {
     max-height: 24rem;
+  }
+}
+
+/* Overview of the new layout: heading with uptime and memory, problems, detail panel, tiles */
+/* not .overview: the Overview entry of the Classic tabs has that class */
+.overview-page {
+  position: relative;
+  min-height: 10rem;
+}
+.overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.9rem;
+}
+.dashboard .overview-head h2,
+.dashboard .overview-empty h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+.overview-head h2 i {
+  font-size: 1.2rem;
+}
+.overview-icon-problem {
+  color: var(--layout-status-error);
+}
+.overview-icon-ok {
+  color: var(--color-green);
+}
+.overview-runtime {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1.5rem;
+  margin: 0 0 0 auto;
+  font-size: 0.9rem;
+  color: var(--color-text-light);
+}
+.overview-runtime > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+.overview-runtime dt {
+  font-weight: 400;
+}
+.overview-runtime dd {
+  margin: 0;
+}
+.overview-runtime strong {
+  color: var(--color-text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.overview-note {
+  margin: 0 0 0.9rem;
+  font-size: 0.9rem;
+  color: var(--color-text-light);
+}
+.overview-empty {
+  max-width: 34rem;
+  margin: 3rem auto;
+  text-align: center;
+}
+.dashboard .overview-empty h2 {
+  justify-content: center;
+  margin-bottom: 0.5rem;
+}
+.overview-empty p {
+  color: var(--color-text-light);
+}
+.overview-empty pre {
+  display: inline-block;
+  min-width: 18rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 6px;
+  background-color: var(--code-background);
+  color: var(--code-color);
+  text-align: left;
+}
+
+/* the cards end at the edge of the heading and the tiles, only the panel beside the table needs a gap */
+.log-layout.overview-layout {
+  column-gap: var(--card-gap);
+}
+.dashboard .overview-layout > .card {
+  margin-right: 0;
+}
+
+/* the table of problems: the title cell takes the rest */
+.dashboard table.dataTable.overview-problems {
+  table-layout: fixed;
+  width: 100%;
+  margin-bottom: 0;
+}
+.dashboard table.dataTable.overview-problems :is(th, td) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+/* the same inset on the right of a selected row as on the left */
+.dashboard table.dataTable.overview-problems :is(th, td):last-child {
+  padding-right: 12px;
+}
+.overview-problems th.problem-service {
+  width: 24%;
+}
+.overview-problems th.problem-times {
+  width: 4.5rem;
+}
+.overview-problems th.problem-last {
+  width: 7.75rem;
+}
+.overview-problems td {
+  font-variant-numeric: tabular-nums;
+}
+.dashboard table.dataTable.overview-problems tbody tr:last-child td {
+  border-bottom: 0;
+}
+.dashboard table.dataTable.overview-problems td:first-child {
+  white-space: normal;
+}
+.problem-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--color-text);
+}
+.problem-title:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.problem-title .badge,
+.problem-heading .badge {
+  flex: none;
+}
+.problem-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* at most two lines, the panel has all of it */
+.problem-failure {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+}
+.problem-status {
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+.problem-status.error,
+.problem-why.error,
+.overview-tile .error {
+  color: var(--layout-status-error);
+}
+.problem-status.warning,
+.problem-why.warning {
+  color: var(--layout-status-other);
+}
+.overview-more {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.9rem;
+  color: var(--link-color);
+  text-decoration: none;
+}
+.overview-more:hover {
+  text-decoration: underline;
+}
+
+/* the panel is as high as its content, the wrapper stretches to the table so it can stick */
+.overview-panel {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+.overview-panel .log-detail-panel {
+  margin-left: 0;
+}
+.dashboard .log-detail-panel .problem-heading {
+  margin: 0 0 0.7rem;
+  font-size: 1rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.problem-heading .badge {
+  margin-right: 0.4rem;
+  vertical-align: 2px;
+}
+.problem-why {
+  margin-bottom: 0.9rem;
+  padding: 0.1rem 0 0.1rem 0.6rem;
+  border-left: 3px solid currentColor;
+}
+/* validation errors have several lines */
+.problem-why p {
+  margin: 0;
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.problem-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem 1rem;
+  margin-bottom: 0.8rem;
+}
+.problem-facts dt,
+.dashboard .log-detail-panel p.problem-label {
+  margin-bottom: 0;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--color-text-light);
+}
+.dashboard .log-detail-panel p.problem-label {
+  margin-bottom: 0.3rem;
+}
+.problem-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.problem-occurrences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.problem-occurrences .btn[aria-pressed="true"] {
+  background-color: var(--layout-row-selected-background);
+  border-color: var(--layout-accent);
+  color: var(--layout-text);
+}
+
+.overview-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 7px;
+  margin: 7px 0 50px;
+}
+.overview-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.55rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background-color: var(--color-background-soft);
+  box-shadow: 0 4px 8px rgba(255, 255, 255, 0.05);
+  color: var(--color-text);
+}
+[data-theme="light"] .overview-tile {
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+}
+.overview-tile:hover,
+.overview-tile:focus-visible {
+  border-color: var(--layout-accent);
+  color: var(--color-text);
+}
+.overview-tile:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: -2px;
+}
+.overview-tile-label,
+.overview-tile-note {
+  font-size: 0.7rem;
+  color: var(--color-text-light);
+}
+.overview-tile-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overview-tile-count {
+  font-size: 1.4rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* beside the panel the table would be too narrow: the panel goes below it */
+@media only screen and (max-width: 1200px) {
+  .log-layout.overview-layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .overview-layout > .card {
+    flex: none;
+  }
+  .overview-panel {
+    display: block;
+  }
+  .overview-panel .log-detail-panel {
+    width: auto;
+    position: static;
+    max-height: none;
+    margin: 0 0 7px;
+  }
+}
+
+@media only screen and (max-width: 767.98px) {
+  .overview-runtime {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+  .dashboard table.dataTable.overview-problems .problem-service {
+    display: none;
+  }
+  .overview-problems th.problem-times {
+    width: 3.5rem;
+  }
+  .overview-problems th.problem-last {
+    width: 7rem;
+  }
+  .overview-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* a phone: the title gets a line of its own below the badge */
+@media only screen and (max-width: 479.98px) {
+  /* two or three tiles in a row are too narrow for "WebSocket messages", the counts stay on one line */
+  .overview-tile-label {
+    white-space: normal;
+  }
+  .overview-tile-count {
+    margin-top: auto;
+  }
+  .problem-title {
+    flex-wrap: wrap;
+    row-gap: 0.15rem;
+  }
+  .problem-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .dashboard table.dataTable.overview-problems th {
+    white-space: normal;
+  }
+  .overview-problems th.problem-times {
+    width: 3.75rem;
+  }
+  .overview-problems th.problem-last {
+    width: 5.25rem;
+  }
+  .dashboard table.dataTable.overview-problems td:last-child {
+    white-space: normal;
   }
 }
 

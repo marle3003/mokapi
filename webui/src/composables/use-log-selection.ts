@@ -2,7 +2,7 @@ import { computed, nextTick, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { isShadowedSelection, logKeyAction, neighbourId, selectedLogId, withSelection } from '@/composables/log-selection'
 
-// Connects the selection of a log (query key `request`, `message` or `job`) with the router and the
+// Connects the selection of a log (query key `request`, `message`, `job` or `event`) with the router and the
 // keyboard. The selected row is in the address, so a link opens the panel. A selection replaces the
 // history entry: stepping through rows is not navigation.
 export function useLogSelection(key: string, log: {
@@ -20,7 +20,7 @@ export function useLogSelection(key: string, log: {
     const selectedId = computed(() => selectedLogId(route.query, key))
 
     function select(id: string | undefined) {
-        router.replace({ query: withSelection(route.query, key, id), hash: route.hash })
+        return router.replace({ query: withSelection(route.query, key, id), hash: route.hash })
     }
 
     // A click that opens a new tab (Ctrl/Cmd, middle button) is not ours: the link keeps its address.
@@ -28,10 +28,11 @@ export function useLogSelection(key: string, log: {
         return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey
     }
 
+    // resolves once the row is selected, undefined if the click doesn't select it
     function onRowClick(e: MouseEvent, id: string) {
         // selecting text of a row is not selecting the row
         if (isPlainClick(e) && !getSelection()?.toString()) {
-            select(id)
+            return select(id)
         }
     }
 
