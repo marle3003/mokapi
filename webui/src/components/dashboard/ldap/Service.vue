@@ -48,15 +48,15 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
         <section class="card" aria-label="Service Data">
           <div class="card-body">
             <div class="nav card-tabs" role="tablist">
-              <button :class="{ active: activeTab === 'tab-requests' }" id="requests-tab" type="button" role="tab"
+              <button :class="{ active: activeTab === 'tab-requests' }" :aria-selected="activeTab === 'tab-requests'" id="requests-tab" type="button" role="tab"
                 aria-controls="requests-pane" @click="setTab('tab-requests')">
                 Requests
               </button>
-              <button :class="{ active: activeTab === 'tab-servers' }" id="servers-tab" type="button" role="tab"
+              <button :class="{ active: activeTab === 'tab-servers' }" :aria-selected="activeTab === 'tab-servers'" id="servers-tab" type="button" role="tab"
                 aria-controls="servers" @click="setTab('tab-servers')">
                 Servers
               </button>
-              <button :class="{ active: activeTab === 'tab-configs' }" id="configs-tab" type="button" role="tab"
+              <button :class="{ active: activeTab === 'tab-configs' }" :aria-selected="activeTab === 'tab-configs'" id="configs-tab" type="button" role="tab"
                 aria-controls="configs" @click="setTab('tab-configs')">
                 Configs
               </button>

@@ -97,6 +97,7 @@ useBreadcrumb(() => {
             <div class="nav card-tabs" id="myTab" role="tablist">
               <button 
                 :class="{ active: activeTab === 'tab-messages' }"
+                :aria-selected="activeTab === 'tab-messages'"
                 id="messages-tab" type="button"
                 role="tab"
                 aria-controls="messages"
@@ -107,6 +108,7 @@ useBreadcrumb(() => {
               <button 
                 v-if="topic"
                 :class="{ active: activeTab === 'tab-partitions' }"
+                :aria-selected="activeTab === 'tab-partitions'"
                 id="partitions-tab"
                 type="button"
                 role="tab"
@@ -118,6 +120,7 @@ useBreadcrumb(() => {
               <button
                 v-if="topic"
                 :class="{ active: activeTab === 'tab-groups' }"
+                :aria-selected="activeTab === 'tab-groups'"
                 id="groups-tab"
                 type="button"
                 role="tab"
@@ -128,6 +131,7 @@ useBreadcrumb(() => {
               </button>
               <button
                 :class="{ active: activeTab === 'tab-configs' }"
+                :aria-selected="activeTab === 'tab-configs'"
                 id="configs-tab"
                 type="button"
                 role="tab"

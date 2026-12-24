@@ -70,27 +70,27 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
             <section class="card" aria-label="Service Data">
                 <div class="card-body">
                     <div class="nav card-tabs" id="myTab" role="tablist">
-                        <button :class="{ active: activeTab === 'tab-topics' }" id="topics-tab" type="button" role="tab"
+                        <button :class="{ active: activeTab === 'tab-topics' }" :aria-selected="activeTab === 'tab-topics'" id="topics-tab" type="button" role="tab"
                             aria-controls="topics-pane" @click="setTab('tab-topics')">
                             Topics
                         </button>
-                        <button :class="{ active: activeTab === 'tab-messages' }" id="messages-tab" type="button" role="tab"
+                        <button :class="{ active: activeTab === 'tab-messages' }" :aria-selected="activeTab === 'tab-messages'" id="messages-tab" type="button" role="tab"
                             aria-controls="messages-pane" @click="setTab('tab-messages')">
                             Messages
                         </button>
-                        <button :class="{ active: activeTab === 'tab-groups' }" id="groups-tab" type="button" role="tab"
+                        <button :class="{ active: activeTab === 'tab-groups' }" :aria-selected="activeTab === 'tab-groups'" id="groups-tab" type="button" role="tab"
                             aria-controls="groups" @click="setTab('tab-groups')">
                             Groups
                         </button>
-                        <button :class="{ active: activeTab === 'tab-servers' }" id="servers-tab" type="button"
+                        <button :class="{ active: activeTab === 'tab-servers' }" :aria-selected="activeTab === 'tab-servers'" id="servers-tab" type="button"
                             role="tab" aria-controls="servers" @click="setTab('tab-servers')">
                             Servers
                         </button>
-                        <button :class="{ active: activeTab === 'tab-clients' }" id="clients-tab" type="button"
+                        <button :class="{ active: activeTab === 'tab-clients' }" :aria-selected="activeTab === 'tab-clients'" id="clients-tab" type="button"
                             role="tab" aria-controls="clients" @click="setTab('tab-clients')">
                             Clients
                         </button>
-                        <button :class="{ active: activeTab === 'tab-configs' }" id="configs-tab" type="button"
+                        <button :class="{ active: activeTab === 'tab-configs' }" :aria-selected="activeTab === 'tab-configs'" id="configs-tab" type="button"
                             role="tab" aria-controls="configs" @click="setTab('tab-configs')">
                             Configs
                         </button>

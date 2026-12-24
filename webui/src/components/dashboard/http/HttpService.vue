@@ -178,27 +178,27 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
             <section class="card" aria-label="Service Data">
                 <div class="card-body">
                     <div class="nav card-tabs" id="myTab" role="tablist">
-                        <button :class="{ active: activeTab === 'tab-paths' }" id="tab-paths" type="button" role="tab"
+                        <button :class="{ active: activeTab === 'tab-paths' }" :aria-selected="activeTab === 'tab-paths'" id="tab-paths" type="button" role="tab"
                             aria-controls="paths-pane" @click="setTab('tab-paths')">
                             Paths
                         </button>
-                        <button v-if="service.webhooks?.length" :class="{ active: activeTab === 'tab-webhooks' }" id="tab-webhooks" type="button" role="tab"
+                        <button v-if="service.webhooks?.length" :class="{ active: activeTab === 'tab-webhooks' }" :aria-selected="activeTab === 'tab-webhooks'" id="tab-webhooks" type="button" role="tab"
                             aria-controls="webhooks-pane" @click="setTab('tab-webhooks')">
                             Webhooks
                         </button>
-                        <button :class="{ active: activeTab === 'tab-requests' }" id="tab-requests" type="button" role="tab"
+                        <button :class="{ active: activeTab === 'tab-requests' }" :aria-selected="activeTab === 'tab-requests'" id="tab-requests" type="button" role="tab"
                             aria-controls="requests-pane" @click="setTab('tab-requests')">
                             Requests
                         </button>
-                        <button v-if="hasStreaming" :class="{ active: activeTab === 'tab-streaming' }" id="tab-streaming" type="button" role="tab"
+                        <button v-if="hasStreaming" :class="{ active: activeTab === 'tab-streaming' }" :aria-selected="activeTab === 'tab-streaming'" id="tab-streaming" type="button" role="tab"
                             aria-controls="streaming-pane" @click="setTab('tab-streaming')">
                             Streaming
                         </button>
-                        <button :class="{ active: activeTab === 'tab-servers' }" id="tab-servers" type="button" role="tab"
+                        <button :class="{ active: activeTab === 'tab-servers' }" :aria-selected="activeTab === 'tab-servers'" id="tab-servers" type="button" role="tab"
                             aria-controls="servers-pane" @click="setTab('tab-servers')">
                             Servers
                         </button>
-                        <button :class="{ active: activeTab === 'tab-configs' }" id="tab-configs" type="button"
+                        <button :class="{ active: activeTab === 'tab-configs' }" :aria-selected="activeTab === 'tab-configs'" id="tab-configs" type="button"
                             role="tab" aria-controls="configs-pane" @click="setTab('tab-configs')">
                             Configs
                         </button>

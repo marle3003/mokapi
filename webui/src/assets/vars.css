@@ -142,6 +142,9 @@
     --layout-chip-background:        #24232c;
     --layout-popover-background:     #1b1a20;
     --layout-popover-shadow:         0 6px 16px rgba(0, 0, 0, 0.5);
+
+    --dashboard-nav-border:          var(--color-border);
+    --dashboard-nav-border-active:   var(--layout-accent);
 }
 
 /* Code blocks are dark in both themes, so they keep the dark thumb colors in the light theme. */
