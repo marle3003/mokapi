@@ -214,6 +214,8 @@ func (suite *PlaygroundTemplatesSuite) TestTemplateFakeWithASchema() {
 func (suite *PlaygroundTemplatesSuite) TestTemplateSharedStateBetweenHandlers() {
 	t := suite.T()
 	suite.run("shared-state")
+	// until the script is loaded, the mock alone may answer a random empty list and drops the posted pet
+	try.WaitFor(t, func() bool { return suite.outputContains("shared-state", "shared-state.ts loaded") })
 
 	// the handler of GET answers the list of the script, empty until a pet was posted
 	try.GetRequest(t, suite.httpUrl("/pets"), nil, try.HasBody(`[]`))
