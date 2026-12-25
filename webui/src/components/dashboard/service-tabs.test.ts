@@ -142,6 +142,14 @@ describe('ServiceTabs component', () => {
     expect(panel.attributes('aria-labelledby')).toBe(tab.attributes('id'))
   })
 
+  it('is the region Service Data, or the one the view names', async () => {
+    const { wrapper } = await mountServiceTabs()
+    expect(wrapper.get('section').attributes('aria-label')).toBe('Service Data')
+
+    await wrapper.setProps({ label: 'Topic Data' })
+    expect(wrapper.get('section').attributes('aria-label')).toBe('Topic Data')
+  })
+
   it('leaves the id of a tab free of the hash, so selecting it doesn\'t scroll to it', async () => {
     const { wrapper } = await mountServiceTabs()
 

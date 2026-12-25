@@ -15,7 +15,7 @@ and send the first message right away.
 ## Export from the Dashboard
 
 1. Open the [Dashboard](/docs/websocket/dashboard.md) and select a WebSocket service.
-2. Click **Export** at the top right of the service card.
+2. Click **Export** at the top right of the service header.
 3. Select **Bruno collection**.
 4. Adjust the options if needed and click **Download**.
 

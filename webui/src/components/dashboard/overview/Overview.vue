@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useOverview } from '@/composables/use-overview'
+import { useCoveringPanel } from '@/composables/use-covering-panel'
 import type { AppInfo } from '@/types/dashboard'
 import Loading from '@/components/Loading.vue'
+import DockedPanel from '../DockedPanel.vue'
 import OverviewHeading from './OverviewHeading.vue'
 import OverviewTiles from './OverviewTiles.vue'
 import ProblemDetailPanel from './ProblemDetailPanel.vue'
@@ -12,7 +14,6 @@ import ProblemsTable from './ProblemsTable.vue'
 const props = defineProps<{ appInfo: AppInfo }>()
 
 const table = useTemplateRef('table')
-const panel = useTemplateRef<HTMLElement>('panel')
 const tableElement = computed<HTMLElement | null>(() => table.value?.$el ?? null)
 
 const {
@@ -23,31 +24,18 @@ const {
 // Closing the panel removes the focused button: the focus goes back to the row. This runs before the
 // DOM changes, so the row is still marked as selected.
 watch(selectedId, id => {
-    if (id === undefined && panel.value?.contains(document.activeElement)) {
+    if (id === undefined && document.activeElement?.closest('.log-detail-panel')) {
         tableElement.value?.querySelector<HTMLElement>('[aria-selected="true"] a')?.focus({ preventScroll: true })
     }
 })
 
-// Below the table the panel can open off screen, and then the click seems to do nothing. Only a
-// click scrolls: arrow keys follow the rows, and a live update or a link must not move the page.
-async function openRow(event: MouseEvent, id: string) {
-    const selected = onRowClick(event, id)
-    if (!selected) {
-        return
-    }
-    await selected
-    await nextTick()
-    if (panel.value!.getBoundingClientRect().top >= tableElement.value!.getBoundingClientRect().bottom) {
-        // without a behavior it jumps, which also suits prefers-reduced-motion
-        panel.value!.scrollIntoView({ block: 'nearest' })
-    }
-}
+useCoveringPanel(useTemplateRef<HTMLElement>('page'), selectedId)
 
 const loaded = computed(() => state.value !== 'loading')
 </script>
 
 <template>
-    <div class="overview-page">
+    <div ref="page" class="overview-page">
         <div v-if="state === 'no-service'" class="overview-empty">
             <h2>No service available</h2>
             <p>Mokapi is running, but it hasn't loaded an API yet. Start it with a specification or a folder:</p>
@@ -73,11 +61,11 @@ const loaded = computed(() => state.value !== 'loading')
                 <div class="log-layout overview-layout">
                     <problems-table v-if="problems.length > 0" ref="table" :rows="rows" :total="problems.length" :expanded="expanded"
                         :selected-id="selectedId" :now="now"
-                        @row-click="openRow" @link-click="onLinkClick" @toggle="toggleExpanded" />
-                    <div v-if="selectedId" ref="panel" class="overview-panel">
-                        <problem-detail-panel :event="selectedEvent" :problem="selectedProblem" :now="now"
-                            @close="select(undefined)" @select="select" />
-                    </div>
+                        @row-click="onRowClick" @link-click="onLinkClick" @toggle="toggleExpanded" />
+                    <docked-panel>
+                        <problem-detail-panel v-if="selectedId" :event="selectedEvent" :problem="selectedProblem" :now="now"
+                            back="Problems" @close="select(undefined)" @select="select" />
+                    </docked-panel>
                 </div>
             </div>
         </template>

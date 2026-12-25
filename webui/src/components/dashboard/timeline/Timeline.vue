@@ -2,7 +2,9 @@
 import { useTemplateRef } from 'vue'
 import { formatTime, timelineProtocols } from '@/composables/timeline'
 import { fullViewLocation, useTimeline } from '@/composables/use-timeline'
+import { useCoveringPanel } from '@/composables/use-covering-panel'
 import Loading from '@/components/Loading.vue'
+import DockedPanel from '../DockedPanel.vue'
 import Paging from '../Paging.vue'
 import ScriptName from '../ScriptName.vue'
 import LogPauseButton from '../log/LogPauseButton.vue'
@@ -13,6 +15,8 @@ const {
     filter, protocolsOpen, toggleProtocol, paging, isLoading, paused, canPause, togglePause,
     chains, pageOfRoots, rows, chainSize, scriptOf, selectedEvent, selectedId, select, onRowClick, onLinkClick,
 } = useTimeline(table)
+
+useCoveringPanel(useTemplateRef<HTMLElement>('root'), selectedId)
 
 const toneClass = { success: 'text-bg-success', warning: 'text-bg-warning', error: 'text-bg-danger' }
 
@@ -25,7 +29,7 @@ function onMenuFocusOut(e: FocusEvent) {
 </script>
 
 <template>
-    <div class="log-layout" :class="{ 'has-panel': selectedId }">
+    <div ref="root" class="log-layout" :class="{ 'has-panel': selectedId }">
         <section class="card" aria-labelledby="timeline-title">
             <div class="card-body">
                 <h2 id="timeline-title" class="card-title text-center">Timeline</h2>
@@ -63,7 +67,7 @@ function onMenuFocusOut(e: FocusEvent) {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="row in rows" :key="row.event.id" :data-depth="row.depth"
+                            <tr v-for="row in rows" :key="row.event.id" :data-depth="row.depth" :data-event-id="row.event.id"
                                 :aria-selected="row.event.id === selectedId ? 'true' : undefined"
                                 @click="onRowClick($event, row.event.id)">
                                 <td>{{ row.depth === 0 ? formatTime(row.event.time) : row.offset }}</td>
@@ -109,6 +113,8 @@ function onMenuFocusOut(e: FocusEvent) {
             </div>
         </section>
 
-        <timeline-detail-panel v-if="selectedId" :event="selectedEvent" @close="select(undefined)" />
+        <docked-panel>
+            <timeline-detail-panel v-if="selectedId" :event="selectedEvent" back="Timeline" @close="select(undefined)" />
+        </docked-panel>
     </div>
 </template>

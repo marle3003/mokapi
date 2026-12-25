@@ -60,7 +60,7 @@ function getStatus(action: Action) {
                 <th scope="col" class="text-left" style="width: 30px;"></th>
                 <th scope="col" class="text-left col-1">Status</th>
                 <th scope="col" class="text-left col">Name</th>
-                <th scope="col" class="text-center col-1">Duration</th>
+                <th scope="col" class="text-center col-1 action-duration">Duration</th>
             </tr>
         </thead>
         <tbody>
@@ -73,7 +73,7 @@ function getStatus(action: Action) {
                         <span class="badge bg-success" v-else>Success</span>
                     </td>
                     <td>{{ getName(action) }}</td>
-                    <td class="text-center">{{ duration(action.duration) }}</td>
+                    <td class="text-center action-duration">{{ duration(action.duration) }}</td>
                 </tr>
                 <tr class="collapse-row">
                     <td colspan="4">
@@ -144,6 +144,14 @@ function getStatus(action: Action) {
     border-bottom-width: 2px;
     border-top-width: 0;
     background-color: var(--color-background-soft);
+}
+/* a collapsed handler has no band of its own: the cell only has room while the details are open */
+.actions tbody tr.collapse-row td:has(.collapse:not(.show)) {
+    padding: 0;
+}
+/* "20 [ms]" stays in one line in a narrow view */
+.action-duration {
+    white-space: nowrap;
 }
 .collapse {
     padding: 2rem;

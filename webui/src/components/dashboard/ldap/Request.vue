@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import Message from '@/components/Message.vue'
+import DetailNotFound from '../DetailNotFound.vue'
 import Loading from '@/components/Loading.vue'
 import { useRequestEvent } from '@/composables/request-event'
-import RequestCards from '../log/RequestCards.vue'
+import RequestLayout from '../RequestLayout.vue'
 import Actions from '../Actions.vue'
 import RequestSummary from './RequestSummary.vue'
 import { ldapRequestTypes } from './requests/request-types'
@@ -19,7 +19,7 @@ const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 
 <template>
     <div v-if="event && data">
-        <request-cards>
+        <request-layout>
             <template #head>
                 <request-summary :event="event" :data="data" />
             </template>
@@ -32,11 +32,9 @@ const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
             <template v-if="type?.response" #response>
                 <component :is="type.response" :response="data.response" />
             </template>
-        </request-cards>
+        </request-layout>
     </div>
 
     <loading v-if="!event && isLoading"></loading>
-    <div v-if="!event && !isLoading">
-        <message message="LDAP Request not found"></message>
-    </div>
+    <detail-not-found v-if="!event && !isLoading" subject="LDAP Request" event />
 </template>

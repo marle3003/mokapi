@@ -1,10 +1,12 @@
 <script setup lang="ts" generic="Channel extends BaseChannel">
 import { computed, reactive } from 'vue'
-import { usePrettyDates } from '@/composables/usePrettyDate'
 import router from '@/router'
 import { getRouteName, } from '@/composables/dashboard'
 import { usePageSize } from '@/composables/paging'
 import Paging from '../Paging.vue'
+import DetailSection from '../DetailSection.vue'
+import NumberCell from '../NumberCell.vue'
+import LastCell from '../LastCell.vue'
 
 const props = defineProps<{
     serviceName: string
@@ -14,8 +16,6 @@ const props = defineProps<{
     instanceLabel: string
     channelRoute: string
 }>()
-
-const { formatLast, formatLastTitle } = usePrettyDates()
 
 const paging = reactive({
     current: 1,
@@ -52,43 +52,38 @@ function goToChannel(instance: string, openInNewTab = false) {
 </script>
 
 <template>
-    <section class="card" aria-labelledby="channels">
-        <div class="card-body">
-            <h2 id="channels" class="card-title text-center">{{ instancesLabel }}</h2>
-
-            <div class="table-responsive">
-                <table class="table dataTable selectable" aria-labelledby="channels">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="text-left col-3">{{ instanceLabel }}</th>
-                            <th scope="col" class="text-center col-2" title="Time of the last message">Last</th>
-                            <th scope="col" class="text-center col-1">Messages</th>
-
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="instance in data" :key="instance.name" @mouseup.left="goToChannel(instance.name)"
-                            @mousedown.middle="goToChannel(instance.name, true)">
-                            <td>
-                                <router-link @click.stop class="row-link"
-                                    :to="{ name: getRouteName(channelRoute).value, params: { service: props.serviceName, ...(channelRoute === 'websocketChannel' ? {channel: instance.name} : { topic: instance.name }) } }">
-                                    {{ instance.name }}
-                                </router-link>
-                            </td>
-                            <td class="text-center text-nowrap" :title="formatLastTitle(instance.metrics.message_timestamp)">{{ formatLast(instance.metrics.message_timestamp) }}</td>
-                            <td class="text-center">{{ instance.metrics?.messages_total ?? 0 }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-            
-            <Paging v-if="instances"
-                :item-label="instancesLabel.toLowerCase()"
-                :count="data.length"
-                :total="instances.length"
-                v-model:current="paging.current"
-                v-model:size="paging.size"
-            />
+    <detail-section :title="instancesLabel">
+        <div class="table-responsive-sm">
+            <table class="table dataTable selectable" :aria-label="instancesLabel">
+                <thead>
+                    <tr>
+                        <th scope="col" class="text-left">{{ instanceLabel }}</th>
+                        <th scope="col" class="num">Messages</th>
+                        <th scope="col" class="num" title="Time of the last message">Last</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="instance in data" :key="instance.name" @mouseup.left="goToChannel(instance.name)"
+                        @mousedown.middle="goToChannel(instance.name, true)">
+                        <td>
+                            <router-link @click.stop class="row-link"
+                                :to="{ name: getRouteName(channelRoute).value, params: { service: props.serviceName, ...(channelRoute === 'websocketChannel' ? {channel: instance.name} : { topic: instance.name }) } }">
+                                {{ instance.name }}
+                            </router-link>
+                        </td>
+                        <number-cell :value="instance.metrics?.messages_total ?? 0" />
+                        <last-cell :timestamp="instance.metrics?.message_timestamp" />
+                    </tr>
+                </tbody>
+            </table>
         </div>
-    </section>
+
+        <Paging v-if="instances"
+            :item-label="instancesLabel.toLowerCase()"
+            :count="data.length"
+            :total="instances.length"
+            v-model:current="paging.current"
+            v-model:size="paging.size"
+        />
+    </detail-section>
 </template>

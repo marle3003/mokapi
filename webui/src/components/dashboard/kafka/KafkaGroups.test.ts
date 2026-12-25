@@ -29,6 +29,14 @@ describe('KafkaGroups', () => {
     ])
   })
 
+  it('leaves out Protocol, Generation and Last Rebalancing of a narrow view, Name, State and Members stay', async () => {
+    const { wrapper } = await api.mountAt(KafkaGroups, { service }, '/kafka/service/Orders')
+
+    const goesFirst = (cell: { classes(): string[] }) => cell.classes().some(c => c === 'col-detail' || c === 'col-last')
+    expect(wrapper.findAll('th').filter(goesFirst).map(th => th.text())).toEqual(['Protocol', 'Generation', 'Last Rebalancing'])
+    expect(wrapper.findAll('tbody tr')[0].findAll('td').map(goesFirst)).toEqual([false, false, true, true, true, false])
+  })
+
   it('mutes a group without members', async () => {
     const { wrapper } = await api.mountAt(KafkaGroups, { service }, '/kafka/service/Orders')
 

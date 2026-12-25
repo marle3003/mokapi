@@ -8,6 +8,8 @@ const props = defineProps<{
     tabs: ServiceTab[]
     // the parameter of the selected row of the log in the view, see `useServiceTabs`
     selectionKey: string
+    // the name of the region of the tabs and their content: "Topic Data" in the view of a topic
+    label?: string
 }>()
 
 const { activeId, select, selectByKey } = useServiceTabs(() => props.tabs, props.selectionKey)
@@ -24,7 +26,7 @@ onMounted(focusPendingTab)
 </script>
 
 <template>
-    <section aria-label="Service Data">
+    <section :aria-label="label ?? 'Service Data'">
         <div class="service-tab-list" role="tablist" @keydown="onKeydown">
             <button v-for="tab in tabs" :key="tab.id" type="button" role="tab"
                 :id="tabElementId(tab.id)" :class="{ active: tab.id === activeId }"

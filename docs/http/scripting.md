@@ -298,11 +298,11 @@ from `security` schemes or to return `401` for invalid ones, see
 ## See it in the dashboard
 
 Select a request in the request log and click **Full details** to open the full view of the request, see
-[Request details](/docs/http/dashboard.md#request-details). The **Trace** card lists every step on the way to the
+[Request details](/docs/http/dashboard.md#request-details). The **Trace** section lists every step on the way to the
 response, including each handler that ran, see [Trace](/docs/http/dashboard.md#trace). The same Trace is a sub
 tab in the detail panel of the request log.
 
-A handler step shows what it changed: in the Trace card a diff of the response before and after the handler,
+A handler step shows what it changed: in the Trace section a diff of the response before and after the handler,
 in the detail panel a short summary such as `statusCode 200 → 404` and `data: 2 changes`. A handler that changed nothing is listed too, as `no changes`. Several of them in a row are grouped into one row that **Show** expands. For `GET /pet/12`, you see the handler from the
 first task and the middleware with their changes. For `GET /pet/13`, the first handler shows `no changes`, which
 tells you that it ran but its condition didn't match this pet. Use this to debug a handler that doesn't seem

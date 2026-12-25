@@ -48,17 +48,18 @@ The values cover all mail services, and a value that doesn't exist yet shows `0`
 
 ## Mailbox view
 
-Click a mailbox in the **Mailboxes** sub tab to open it. The view shows the name, username,
-password and description of the mailbox, its folders and its mails with subject, From, To and
-date. If the mailbox doesn't exist, the view shows "Mailbox `<name>` not found".
+Click a mailbox in the **Mailboxes** sub tab to open it. The header of the
+[detail view](/docs/get-started/dashboard.md#detail-views) shows the name of the mailbox, its username,
+password and description. Below it are the sections **Folders** and **Mails**, which lists the mails with
+subject, From, To and date. If the mailbox doesn't exist, the view shows `Mailbox "<name>" not found`.
 
 Click a mail to open it in the [mail view](#mail-view). The mails of a mailbox don't include
 rejected mails, and the mailbox view has no detail panel.
 
 ## Mail view
 
-The mail view shows the subject, the service, the date and the addresses (From, To, Cc and Bcc) of
-a mail, followed by its body, its attachments (if it has any) and technical details: content type,
+The header of the mail view shows the subject, the service, the date and the addresses (From, To, Cc and
+Bcc) of a mail. Below it follow its body, its attachments (if it has any) and technical details: content type,
 encoding, Message-ID and In-Reply-To. A click on the In-Reply-To value opens that mail.
 
 A mail with an HTML body is rendered as HTML. Use the sun or moon icon at the top right of the body
@@ -126,7 +127,8 @@ before the server receives the content. That gives a **Rejected** row without a 
 
 ### Mail details
 
-Click a row to open the details of the mail next to the table. The selected row is highlighted.
+Click a row to open the details of the mail in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is highlighted.
 While the panel is open beside the log, the **Service** and **Duration** columns are hidden. A failed
 mail has a box with status and full reason at the top of the panel. Below it, the panel shows:
 
@@ -168,8 +170,8 @@ again, and you can copy the address to share the mail with a colleague. Mokapi o
 a limited number of events in memory. If Mokapi has dropped the event, the panel shows
 "Mail not found".
 
-If there isn't room for the log and the panel side by side, the panel covers the log. Click
-**Mails** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+If the panel covers the view, the button back is called **Mails**, see
+[Detail panel](/docs/get-started/dashboard.md#detail-panel). In a
 narrow window, the log also hides the **Service** and then the **Duration** column, and on a phone
 the time moves below the mail.
 

@@ -50,12 +50,12 @@ onUnmounted(() => removeEventListener('click', keepAccordionOpenWhileSelectingTe
 </script>
 
 <template>
-    <div class="p-0 m-0" role="table" aria-label="Validation Errors">
+    <div class="table-wrapper p-0 m-0" role="table" aria-label="Validation Errors">
         <!-- Table Header -->
         <div class="rowgroup">
             <div class="row header fw-bold border-bottom m-0" role="row">
-                <div class="col-4" role="columnheader">Message Id</div>
-                <div class="col-8" role="columnheader">Error</div>
+                <div class="col-5" role="columnheader">Message Id</div>
+                <div class="col-5" role="columnheader">Error</div>
                 <div class="col-2" role="columnheader"></div>
             </div>
         </div>
@@ -110,12 +110,31 @@ onUnmounted(() => removeEventListener('click', keepAccordionOpenWhileSelectingTe
 </template>
 
 <style scoped>
-.header, .data {
-    border-bottom-width: 2px !important;
+/* the same look as the flat tables: small muted header, hairlines, the first column at the edge */
+.table-wrapper {
+    --bs-border-color: var(--layout-row-separator);
+    /* rows as high as those of the other flat tables (Event Handlers) */
+    font-size: 0.9rem;
+}
+.header, .data, .detail {
+    border-bottom-width: 1px !important;
+}
+.header {
+    --bs-border-color: var(--layout-border);
+    font-size: 0.75rem;
+    font-weight: 400 !important;
+    color: var(--layout-text-muted);
 }
 
 .header>div, .data>div, .detail {
-    padding: 3px 0 3px 12px;
+    padding: 5px 0 5px 12px;
+}
+.header>div {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+.header>div:first-child, .data>div:first-child {
+    padding-left: 0;
 }
 
 .bg-hover:hover {
@@ -141,8 +160,6 @@ onUnmounted(() => removeEventListener('click', keepAccordionOpenWhileSelectingTe
 }
 
 .detail {
-    border-bottom-width: 2px !important;
-
     ul li {
         color: var(--color-red);
     }

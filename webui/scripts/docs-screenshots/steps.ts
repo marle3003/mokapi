@@ -27,8 +27,9 @@ export async function openRow(page: Page, names: LogNames, row: (rows: Locator) 
   return view
 }
 
+// A tab can show a count behind its name ("Paths 12").
 export async function openTab(page: Page, name: string) {
-  await page.getByRole('tab', { name, exact: true }).click()
+  await page.getByRole('tab', { name: new RegExp(`^${name}( \\d+)?$`) }).click()
 }
 
 // Opens the popover of a field through "+ Add filter". The menu sometimes closes before the click

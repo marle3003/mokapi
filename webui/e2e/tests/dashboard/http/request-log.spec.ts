@@ -313,7 +313,7 @@ test.describe('HTTP request log: detail panel', () => {
     })
 
     for (const theme of ['light', 'dark']) {
-        test(`a selected row stands out from the card in the ${theme} theme`, async ({ page }) => {
+        test(`a selected row stands out from the view in the ${theme} theme`, async ({ page }) => {
             const { log } = useRequestLog(page)
             await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
             await page.goto(serviceLog)
@@ -322,9 +322,9 @@ test.describe('HTTP request log: detail panel', () => {
             await log.cell(log.row(id(11)), 'Time').click()
 
             const background = (el: Element) => getComputedStyle(el).backgroundColor
-            const card = await log.log.locator('xpath=ancestor-or-self::*[contains(@class, "card")][1]').evaluate(background)
+            const view = await dashboardView(page).evaluate(background)
             const selected = await log.selectedRow.locator('td').first().evaluate(background)
-            expect(selected).not.toBe(card)
+            expect(selected).not.toBe(view)
         })
     }
 
@@ -437,11 +437,11 @@ test.describe('HTTP request log: detail panel', () => {
         await log.panel.fullDetails.click()
 
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
-        // the breadcrumb above the card has the same links
-        const infoCard = page.locator('.card').first()
-        await expect(infoCard.getByRole('link', { name: 'POST /books' }))
+        // the breadcrumb above the header has the same links
+        const info = page.getByRole('region', { name: 'Info' })
+        await expect(info.getByRole('link', { name: 'POST /books' }))
             .toHaveAttribute('href', '/dashboard/http/services/Books%20API/paths/books/post')
-        await expect(infoCard.getByRole('link', { name: 'Books API', exact: true }))
+        await expect(info.getByRole('link', { name: 'Books API', exact: true }))
             .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
         await expect(page.getByText('Specification')).toHaveCount(0)
     })
@@ -1234,7 +1234,7 @@ test.describe('HTTP request log: layout', () => {
         expect(table.x + table.width).toBeLessThanOrEqual(panel.x)
     })
 
-    test('at 1024 px with the sidebar open the panel covers the log, Requests leads back', async ({ page }) => {
+    test('at 1024 px with the sidebar open the panel covers the view, Requests leads back', async ({ page }) => {
         const { log, sidebar } = useRequestLog(page)
         await page.setViewportSize({ width: 1024, height: 420 })
         await page.goto(serviceLog)
@@ -1250,7 +1250,8 @@ test.describe('HTTP request log: layout', () => {
         await expect(log.panel.element).toBeVisible()
         await expect(log.table).toBeHidden()
         await expect(log.onlyFailed).toBeHidden()
-        await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible()
+        // the whole view is covered, also what is above and below the log
+        await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeHidden()
         await expect(log.panel.closeButton).toBeHidden()
         expect((await boxOf(log.panel.element)).width).toBeGreaterThan(600)
         expect(await dashboardView(page).evaluate(el => el.scrollTop)).toBe(0)
@@ -1291,6 +1292,32 @@ test.describe('HTTP request log: layout', () => {
         await expect(log.panel.closeButton).toBeVisible()
         await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeHidden()
         await expect(log.table).toBeVisible()
+    })
+
+    test('the panel is docked at the right edge at full height with its own scroll, and takes no room while closed', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 1400, height: 500 })
+        await page.goto(serviceLog)
+        await expect(log.rows).toHaveCount(12)
+        const closed = await boxOf(log.table)
+
+        await log.row(id(11)).click()
+
+        const panel = await boxOf(log.panel.element)
+        const view = await boxOf(dashboardView(page))
+        expect(panel.x + panel.width).toBeCloseTo(1400, 0)
+        expect(panel.y).toBeCloseTo(view.y, 0)
+        expect(panel.height).toBeCloseTo(view.height, 0)
+        expect((await boxOf(log.table)).width).toBeLessThan(closed.width - 400)
+        const overflows = await log.panel.element.evaluate(el => el.scrollHeight > el.clientHeight)
+        expect(overflows).toBe(true)
+        await log.panel.element.evaluate(el => { el.scrollTop = 100 })
+        expect(await dashboardView(page).evaluate(el => el.scrollTop)).toBe(0)
+
+        await log.panel.closeButton.click()
+
+        await expect(log.panel.element).toHaveCount(0)
+        expect((await boxOf(log.table)).width).toBeCloseTo(closed.width, 0)
     })
 
     test('a narrow log has no API and duration, the status only its code', async ({ page }) => {

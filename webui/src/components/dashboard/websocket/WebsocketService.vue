@@ -63,7 +63,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
     <service-load-notice v-if="onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
 
     <div v-if="$route.name == getRouteName('websocketService').value && service != null">
-        <service-info-card :service="service" type="Websocket" />
+        <service-info-card :service="service" type="WebSocket" />
 
         <service-tabs :tabs="tabs" selection-key="message">
             <template #channels>
@@ -75,9 +75,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
                         Open as tab
                     </router-link>
                 </div>
-                <div class="card-group">
-                    <websocket-messages :service="service" />
-                </div>
+                <websocket-messages :service="service" />
             </template>
             <template #servers>
                 <servers :service-name="service.name" :servers="service.servers" />
@@ -90,9 +88,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
             </template>
         </service-tabs>
     </div>
-    <div class="card-group" v-if="$route.name == getRouteName('websocketServiceLog').value && service != null">
-        <websocket-messages :service="service" />
-    </div>
+    <websocket-messages v-if="$route.name == getRouteName('websocketServiceLog').value && service != null" :service="service" />
     <div v-if="$route.matched.some(route => route.name === getRouteName('websocketChannel').value)">
         <websocket-channel v-if="service" :service="service"></websocket-channel>
     </div>

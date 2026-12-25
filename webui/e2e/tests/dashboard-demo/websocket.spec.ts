@@ -59,7 +59,7 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
 
             await expect(info.getByLabel('Path Template', { exact: true })).toHaveText('/chats/{roomId}');
             await expect(info.getByLabel('Description')).toHaveText('The communication channel for a specific chat room.')
-            await expect(info.getByLabel('Type of API')).toHaveText('Websocket');
+            await expect(info.getByLabel('Type of API')).toHaveText('WebSocket');
 
             // the instances of the template are listed in a table of their own
             const instances = page.getByRole('table', { name: 'Paths' });
@@ -76,7 +76,7 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
 
                 await expect(info.getByLabel('Path', { exact: true })).toHaveText('/chats/general');
                 await expect(info.getByLabel('Description')).toHaveText('The communication channel for a specific chat room.')
-                await expect(info.getByLabel('Type of API')).toHaveText('Websocket');
+                await expect(info.getByLabel('Type of API')).toHaveText('WebSocket');
                 await expect(messages.locator('tbody tr')).toHaveCount(4);
 
                 await breadcrumb.getByRole('link', { name: '/chats/{roomId}' }).click();
@@ -100,7 +100,7 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
                 await expect(meta.getByLabel('Time')).not.toBeEmpty();
                 await expect(meta.getByLabel('Client')).toContainText(':');
                 await expect(meta.getByLabel('Content Type')).toHaveText('application/json');
-                await expect(meta.getByLabel('Service Type')).toHaveText('Websocket');
+                await expect(meta.getByLabel('Type of API')).toHaveText('WebSocket');
 
                 const value = page.getByRole('region', { name: 'Value' });
                 await expect(value.getByLabel('Content Type')).toHaveText('application/json');
@@ -115,7 +115,7 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
                     const info = page.getByRole('region', { name: 'Info' })
                     await expect(info.getByLabel('Client Address')).toContainText(':');
                     await expect(info.getByLabel('Server')).toContainText(':8000')
-                    await expect(info.getByLabel('Type of API')).toHaveText('Websocket');
+                    await expect(info.getByLabel('Type of API')).toHaveText('WebSocket');
 
                     const messages = page.getByRole('table', { name: 'Messages' });
                     const rows = messages.locator('tbody tr');

@@ -65,7 +65,7 @@ watch(() => props.selectedId, async () => {
                     </tr>
                 </thead>
                 <tbody ref="body">
-                    <tr v-for="(row, index) in rows" :key="row.problem.key"
+                    <tr v-for="(row, index) in rows" :key="row.problem.key" :data-event-id="row.eventId"
                         :aria-selected="row.eventId === selectedId ? 'true' : undefined"
                         @click="$emit('rowClick', $event, row.eventId)">
                         <td>

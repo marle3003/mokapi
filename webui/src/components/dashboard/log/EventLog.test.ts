@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h, nextTick, reactive, ref } from 'vue'
+import { panelSlotId, panelSlotKey } from '@/composables/panel-slot'
 import type { LogState } from '@/composables/use-filtered-log'
 import EventLog from './EventLog.vue'
 
@@ -90,6 +91,81 @@ describe('EventLog', () => {
 
         expect(wrapper.classes()).toContain('has-panel')
         expect(wrapper.get('.log-layout').classes()).toContain('has-panel')
+    })
+
+    describe('panel slot', () => {
+        let slot: HTMLElement | undefined
+        afterEach(() => slot?.remove())
+
+        // a log whose panel is in the slot of the layout, with a panel that shows its selected row
+        function mountDocked(log = logModel()) {
+            slot = document.createElement('div')
+            slot.id = panelSlotId
+            document.body.append(slot)
+            const wrapper = mount(EventLog, {
+                props: { log, noun: 'message', title: 'Recent Messages' },
+                slots: { panel: () => log.selectedId.value ? h('aside', `panel of ${log.selectedId.value}`) : null },
+                global: { provide: { [panelSlotKey as symbol]: `#${panelSlotId}` } },
+            })
+            return wrapper
+        }
+
+        it('shows the panel in the slot of the layout, not in the log', async () => {
+            const log = logModel()
+            const wrapper = mountDocked(log)
+            await nextTick()
+            expect(slot!.querySelector('aside')).toBeNull()
+
+            log.selectedId.value = 'a'
+            await nextTick()
+
+            expect(slot!.querySelector('aside')?.textContent).toBe('panel of a')
+            expect(wrapper.find('aside').exists()).toBe(false)
+            expect(wrapper.get('.log-layout').classes()).toContain('has-panel')
+        })
+
+        it('shows a panel that is open from the start in the slot', async () => {
+            const log = logModel()
+            log.selectedId.value = 'a'
+
+            mountDocked(log)
+            await nextTick()
+
+            expect(slot!.querySelectorAll('aside')).toHaveLength(1)
+        })
+
+        it('leaves nothing in the slot when the log goes', async () => {
+            const log = logModel()
+            log.selectedId.value = 'a'
+            const wrapper = mountDocked(log)
+            await nextTick()
+
+            wrapper.unmount()
+
+            expect(slot!.querySelector('aside')).toBeNull()
+        })
+
+        it('holds the panel of one log at a time where two logs share a view', async () => {
+            const [first, second] = [logModel(), logModel()]
+            slot = document.createElement('div')
+            slot.id = panelSlotId
+            document.body.append(slot)
+            mount({
+                render: () => h('div', [first, second].map((log, n) => h(EventLog, { log, noun: 'message', title: `Log ${n}` },
+                    { panel: () => log.selectedId.value ? h('aside', `panel of log ${n}`) : null }))),
+            }, { global: { provide: { [panelSlotKey as symbol]: `#${panelSlotId}` } } })
+
+            first.selectedId.value = 'a'
+            await nextTick()
+            expect([...slot.querySelectorAll('aside')].map(a => a.textContent)).toEqual(['panel of log 0'])
+
+            // a selection in the other log takes the view over
+            first.selectedId.value = undefined
+            second.selectedId.value = 'b'
+            await nextTick()
+
+            expect([...slot.querySelectorAll('aside')].map(a => a.textContent)).toEqual(['panel of log 1'])
+        })
     })
 
     describe('Only failed', () => {

@@ -174,24 +174,20 @@ test.describe('Overview: grid', () => {
         expect(new Set(heights).size).toBe(1)
     })
 
-    test('has the same gap between tiles as between the problems and the panel', async ({ page }) => {
-        const { overview, tiles: links } = useOverview(page)
+    test('has the same gap between the tiles of a row as between two rows, and the problems start at the edge of the tiles', async ({ page }) => {
+        const { tiles: links } = useOverview(page)
         await page.setViewportSize({ width: 600, height: 900 })
         await page.goto('/dashboard')
         await expect(links).toHaveCount(tiles.length)
-        await overview.rows.first().getByRole('cell').last().click()
-        await expect(overview.panel).toBeVisible()
 
         const problems = (await page.getByRole('region', { name: 'Problems' }).boundingBox())!
-        const panel = (await overview.panel.boundingBox())!
         const first = (await links.nth(0).boundingBox())!
         const second = (await links.nth(1).boundingBox())!
         const fourth = (await links.nth(3).boundingBox())!
-        const cardGap = panel.y - (problems.y + problems.height)
+        const rowGap = fourth.y - (first.y + first.height)
 
-        expect(cardGap).toBeGreaterThan(0)
-        expect(second.x - (first.x + first.width)).toBeCloseTo(cardGap, 0)
-        expect(fourth.y - (first.y + first.height)).toBeCloseTo(cardGap, 0)
+        expect(rowGap).toBeGreaterThan(0)
+        expect(second.x - (first.x + first.width)).toBeCloseTo(rowGap, 0)
         expect(first.x).toBeCloseTo(problems.x, 0)
     })
 

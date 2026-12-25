@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { ServiceInfoModel } from './service-info'
-import { EventLogModel, LogModel } from './log'
+import { EventLogModel } from './log'
 
 export class HttpModel {
     readonly serviceList: Locator
@@ -87,9 +87,9 @@ export class HttpRequestLogModel extends EventLogModel<'API Name' | 'Method' | '
 type StreamColumn = 'Method' | 'URL' | 'Format' | 'Events' | 'Size' | 'Time' | 'Duration'
 const streamColumns: StreamColumn[] = ['Method', 'URL', 'Format', 'Events', 'Size', 'Time', 'Duration']
 
-// The streams log of an API (Streaming tab and its own dashboard tab): region "Recent Streams",
+// The streams log of an API (Streaming tab and its own dashboard tab): toolbar above region "Recent Streams",
 // panel "Request details".
-export class HttpStreamLogModel extends LogModel<'Method' | 'URL' | 'Request Header' | 'Status Code' | 'Response Header' | 'Client IP'> {
+export class HttpStreamLogModel extends EventLogModel<'Method' | 'URL' | 'Request Header' | 'Status Code' | 'Response Header' | 'Client IP'> {
     readonly tab: Locator
 
     constructor(page: Page) {
@@ -110,8 +110,8 @@ export class HttpStreamLogModel extends LogModel<'Method' | 'URL' | 'Request Hea
 type WebhookCallColumn = 'Webhook' | 'Method' | 'URL' | 'Status Code' | 'Time' | 'Duration'
 
 // The webhook calls of an API (with a Webhook column) or of one webhook operation (without it):
-// region "Recent Webhook Calls", panel "Request details".
-export class HttpWebhookCallsModel extends LogModel {
+// toolbar above region "Recent Webhook Calls", panel "Request details".
+export class HttpWebhookCallsModel extends EventLogModel {
     private columns: WebhookCallColumn[]
 
     constructor(page: Page, options: { webhookColumn: boolean }) {

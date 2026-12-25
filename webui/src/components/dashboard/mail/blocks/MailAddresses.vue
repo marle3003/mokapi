@@ -27,6 +27,11 @@ const labelId = computed(() => `${props.label.toLowerCase()}-label`)
 </template>
 
 <style scoped>
+/* the size of the facts beside it (Service, Date) */
+.address-list {
+  margin: 0;
+  font-size: 0.9rem;
+}
 .address-list li {
   display: inline;
 }

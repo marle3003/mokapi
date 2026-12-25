@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import ChannelView from '@/components/dashboard/asyncapi/ChannelView.vue'
 import ChannelInstanceView from '@/components/dashboard/asyncapi/ChannelInstanceView.vue'
+import DetailNotFound from '../DetailNotFound.vue'
 import Messages from './MqttMessages.vue'
 import TopicConfig from './MqttTopicConfig.vue'
 import { getRouteName } from '@/composables/dashboard'
@@ -14,10 +14,6 @@ const props = defineProps<{
 }>()
 
 const { data, channelName } = useChannel<MqttTopic, MqttService>(() => props.service)
-const serviceRoute = computed(() => ({
-  name: getRouteName('mqttService').value,
-  params: { service: props.service?.name },
-}))
 
 useBreadcrumb(() => {
   if (!data.value) return []
@@ -39,22 +35,16 @@ useBreadcrumb(() => {
 <template>
   <channel-view v-if="service && data"
     :channel="data.channel" :instance="data.instance"
-    api-label="MQTT" service-label="Cluster"
-    channel-label="Topic" template-label="Topic Template"
-    :service-route="serviceRoute">
+    api-label="MQTT" channel-label="Topic" template-label="Topic Template">
     <template #messages>
       <template v-if="data.channel.instances && !data.instance">
         <channel-instance-view v-if="data.channel.instances"
           :service-name="service.name" :channel="data.channel" :instances="data.channel.instances"
           instances-label="Topics" instance-label="Topic" channel-route="mqttTopic">
         </channel-instance-view>
-        <div class="card-group">
-          <messages :service="service" :address-name="channelName" />
-        </div>
+        <messages :service="service" :address-name="channelName" />
       </template>
-      <div v-else class="card-group">
-        <messages :service="service" :address-name="data.channel.name" :instance-name="data.instance?.name" />
-      </div>
+      <messages v-else :service="service" :address-name="data.channel.name" :instance-name="data.instance?.name" />
     </template>
     <template #config>
       <section v-if="data.channel.operations?.length" class="mb-4" aria-labelledby="operations">
@@ -72,7 +62,7 @@ useBreadcrumb(() => {
               <tr v-for="operation in sortOperations(data.channel.operations)" :key="operation.name">
                 <td>{{ operation.name }}</td>
                 <td>{{ operation.action }}</td>
-                <td>{{ formatBindings(operation.bindings) }}</td>
+                <td class="text-break">{{ formatBindings(operation.bindings) }}</td>
               </tr>
             </tbody>
           </table>
@@ -81,4 +71,5 @@ useBreadcrumb(() => {
       <topic-config :topic="data.channel" />
     </template>
   </channel-view>
+  <detail-not-found v-else-if="service" :subject="`MQTT topic &quot;${channelName}&quot;`" />
 </template>

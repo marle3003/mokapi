@@ -11,10 +11,10 @@ export function orderedMethods(operations: { method: string }[] | undefined): st
 
 export type EndpointResolution =
     | { path: HttpPath, method?: string }
-    | { error: string }
+    | { notFound: string }
 
 // What the segments of the URL below `paths/` point to: a path, or a method of a path. A path wins
-// when the specification has one that ends in a method name (`/pet/post`).
+// when the specification has one that ends in a method name (`/pet/post`). `notFound` names what is missing.
 export function resolveEndpoint(paths: HttpPath[] | undefined, segments: string[]): EndpointResolution | undefined {
     if (segments.length === 0) {
         return undefined
@@ -30,10 +30,10 @@ export function resolveEndpoint(paths: HttpPath[] | undefined, segments: string[
     const parent = segments.slice(0, -1).join('/')
     const path = paths?.find(p => p.path.substring(1) === parent)
     if (!path) {
-        return { error: `Path '${endpoint}' not found` }
+        return { notFound: `Path '${endpoint}'` }
     }
     if (!path.operations?.some(o => o.method === method)) {
-        return { error: `Endpoint '${method.toUpperCase()} ${path.path}' not found` }
+        return { notFound: `Endpoint '${method.toUpperCase()} ${path.path}'` }
     }
     return { path, method }
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRoute } from "@/router";
 import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
+import DetailNotFound from '../DetailNotFound.vue'
 import MailBody from './MailBody.vue'
 import MailDetails from './blocks/MailDetails.vue'
 import MailSummary from './blocks/MailSummary.vue'
@@ -39,26 +39,11 @@ watch([() => dashboard.value, () => route.params.id as string],
     <mail-summary :mail="mail" />
     <mail-body :messageId="mail.data.messageId" :body="mail.data.body" :contentType="mail.data.contentType" />
     <mail-attachments v-if="mail.data.attachments && mail.data.attachments.length > 0" :messageId="mail.data.messageId" :attachments="mail.data.attachments" />
-    <div class="card-group">
-      <section class="card" aria-label="Footer">
-        <div class="card-body">
-          <mail-details :contentType="mail.data.contentType" :encoding="mail.data.contentTransferEncoding" :messageId="mail.data.messageId" :inReplyTo="mail.data.inReplyTo" />
-        </div>
-      </section>
-    </div>
+    <!-- no title: the facts of the mail, Footer is the name of the region -->
+    <section class="detail-section" aria-label="Footer">
+      <mail-details :contentType="mail.data.contentType" :encoding="mail.data.contentTransferEncoding" :messageId="mail.data.messageId" :inReplyTo="mail.data.inReplyTo" />
+    </section>
   </div>
   <loading v-if="isLoading"></loading>
-  <div v-if="!mail && !isLoading">
-      <message message="Mail not found"></message>
-  </div>
+  <detail-not-found v-if="!mail && !isLoading" subject="Mail" />
 </template>
-
-<style scoped>
-
-.address-name {
-  font-weight:700;
-}
-.dashboard .card p.subject {
-  font-size: 1.4rem;
-}
-</style>

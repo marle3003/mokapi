@@ -4,11 +4,9 @@ import { usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyHttp } from '@/composables/http'
 import { getRouteName } from '@/composables/dashboard'
 import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
-import { useEventLog } from '@/composables/use-event-log'
+import { useFilteredLog } from '@/composables/use-filtered-log'
 import { httpRequestLabels, type RequestTab } from '@/composables/use-http-request-log'
-import Paging from '../Paging.vue'
-import Loading from '@/components/Loading.vue'
-import LogPauseButton from '../log/LogPauseButton.vue'
+import EventLog from '../log/EventLog.vue'
 import RequestDetailPanel from './log/RequestDetailPanel.vue'
 
 // The webhook calls of an API, or of one webhook operation when `webhook` and `method` are given.
@@ -29,11 +27,12 @@ const labels = computed<Label[]>(() => {
     return result
 })
 
-const { paging, result, isLoading, events, paused, canPause, togglePause } = useEventLog(() => ({
+const filteredLog = useFilteredLog(() => ({
     labels: labels.value,
     // an API has no single webhook trait to ask for, so ask for every call that has one
     http: { webhook: true },
-}))
+}), { filtered: () => false })
+const { events } = filteredLog
 
 const { format, duration } = usePrettyDates()
 const { formatStatusCode } = usePrettyHttp()
@@ -46,36 +45,37 @@ function eventData(event: ServiceEvent): HttpEventData {
     return <HttpEventData>event.data
 }
 
-const { selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour } = useLogSelection('request', {
+const selection = useLogSelection('request', {
     ids: () => events.value.map(x => x.id),
     onMoved: () => scrollSelectedRowIntoView(table.value),
 })
+const { selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour } = selection
+const log = { ...filteredLog, ...selection }
 </script>
 
 <template>
-    <div class="log-layout" :class="{ 'has-panel': selectedId }">
-        <section class="log-list" aria-labelledby="webhook-calls">
-            <h2 id="webhook-calls" class="log-heading">Recent Webhook Calls</h2>
-            <div v-if="canPause" class="log-toolbar">
-                <log-pause-button :paused="paused" @toggle="togglePause" />
-            </div>
+    <event-log :log="log" noun="call" title="Recent Webhook Calls" heading>
+        <template #empty>
+            <p>A call of a webhook of {{ webhook ?? serviceName }} shows up here as soon as Mokapi sends one.</p>
+        </template>
 
+        <template #table="{ headingId }">
             <div class="table-responsive">
-                <table ref="table" class="table dataTable selectable" data-testid="webhook-calls" aria-labelledby="webhook-calls">
+                <table ref="table" class="table dataTable selectable plain-log-table" data-testid="webhook-calls" :aria-labelledby="headingId">
                     <thead>
                         <tr>
-                            <th v-if="!webhook" scope="col" class="text-left col-2">Webhook</th>
+                            <th v-if="!webhook" scope="col" class="text-left col-2 plain-optional-narrow">Webhook</th>
                             <th scope="col" class="text-left col-1">Method</th>
                             <th scope="col" class="text-left col">URL</th>
                             <th scope="col" class="text-center col-1">Status Code</th>
-                            <th scope="col" class="text-center col-2">Time</th>
-                            <th scope="col" class="text-center col-1">Duration</th>
+                            <th scope="col" class="text-center col-2 plain-time">Time</th>
+                            <th scope="col" class="text-center col-1 plain-optional">Duration</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="event in events" :key="event.id" :aria-selected="event.id === selectedId ? 'true' : undefined"
+                        <tr v-for="event in events" :key="event.id" :data-event-id="event.id" :aria-selected="event.id === selectedId ? 'true' : undefined"
                             @click="onRowClick($event, event.id)">
-                            <td v-if="!webhook" class="text-left">{{ event.traits.webhook }}</td>
+                            <td v-if="!webhook" class="text-left plain-optional-narrow">{{ event.traits.webhook }}</td>
                             <td class="text-left">
                                 <span class="badge operation" :class="event.traits.method.toLowerCase()">
                                     {{ event.traits.method }}
@@ -91,25 +91,18 @@ const { selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour
                                 <span v-else class="text-danger" :title="eventData(event).error">failed</span>
                             </td>
                             <td class="text-center">{{ format(event.time) }}</td>
-                            <td class="text-center">{{ duration(eventData(event).duration) }}</td>
+                            <td class="text-center plain-optional">{{ duration(eventData(event).duration) }}</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
+        </template>
 
-            <loading v-if="isLoading && events.length === 0" />
-            <Paging v-if="result"
-                item-label="calls"
-                :count="events.length"
-                :total="result.total"
-                v-model:current="paging.current"
-                v-model:size="paging.size"
-             />
-        </section>
-
-        <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"
-            @neighbour="selectNeighbour" @close="select(undefined)" />
-    </div>
+        <template #panel>
+            <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"
+                back="Calls" @neighbour="selectNeighbour" @close="select(undefined)" />
+        </template>
+    </event-log>
 </template>
 
 <style scoped>

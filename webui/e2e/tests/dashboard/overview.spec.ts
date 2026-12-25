@@ -257,6 +257,17 @@ test.describe('Overview: details', () => {
         })
     }
 
+    test('the panel belongs to the view: another view closes it', async ({ page }) => {
+        const overview = await openPetstore(page)
+        await clickRow(overview, 0)
+        await expect(overview.panel).toBeVisible()
+
+        await page.getByRole('link', { name: 'Swagger Petstore' }).first().click()
+
+        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore/)
+        await expect(overview.panel).toHaveCount(0)
+    })
+
     test('a rejected mail has no full view, its title opens the panel', async ({ page }) => {
         const overview = await openOverview(page)
         await overview.showAll.click()
@@ -356,13 +367,6 @@ test.describe('Overview: window sizes', () => {
 
             const [heading, tiles, table] = await rightEdges(page, overview)
             expect([tiles, table]).toEqual([heading, heading])
-
-            await clickRow(overview, 0)
-            const panel = (await overview.panel.boundingBox())!
-            expect(Math.round(panel.x + panel.width)).toBe(heading)
-            if (width <= 1200) {
-                expect((await rightEdges(page, overview))[2]).toBe(heading)
-            }
         })
     }
 
@@ -385,29 +389,9 @@ test.describe('Overview: window sizes', () => {
 
     const scrollTop = (page: Page) => page.locator('.dashboard-view').evaluate(e => e.scrollTop)
 
-    // the panel starts inside the view and ends there too, unless it is higher than the view
-    const panelInView = async (page: Page, overview: OverviewModel) => {
-        const view = (await page.locator('.dashboard-view').boundingBox())!
-        const panel = (await overview.panel.boundingBox())!
-        const startsInView = panel.y >= view.y - 1 && panel.y < view.y + view.height
-        const endsInView = panel.y + panel.height <= view.y + view.height + 1
-        return startsInView && (endsInView || panel.y - view.y < 10)
-    }
-
-    test('scrolls the panel below the table into view after a click on a row', async ({ page }) => {
-        await serveProblems(page, () => many(5))
-        await page.setViewportSize({ width: 1100, height: 500 })
-        const overview = await openOverview(page)
-
-        await clickRow(overview, 1)
-
-        await expect(overview.panel).toBeVisible()
-        await expect.poll(() => panelInView(page, overview)).toBe(true)
-    })
-
     test('does not scroll to the panel of a link that is opened', async ({ page }) => {
         await serveProblems(page, () => many(5))
-        await page.setViewportSize({ width: 1100, height: 500 })
+        await page.setViewportSize({ width: 1400, height: 500 })
         const overview = await openOverview(page, '/dashboard?event=00000000-0000-4000-8000-000000000002')
 
         await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/p2')
@@ -426,26 +410,52 @@ test.describe('Overview: window sizes', () => {
         expect(await scrollTop(page)).toBe(0)
     })
 
-    test('shows the panel beside the table on a wide window', async ({ page }) => {
-        await page.setViewportSize({ width: 1400, height: 900 })
+    test('the panel is docked at the right edge at full height, beside the table', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 700 })
         const overview = await openPetstore(page)
         await clickRow(overview, 0)
 
         const table = (await overview.table.boundingBox())!
         const panel = (await overview.panel.boundingBox())!
+        const view = (await page.locator('.dashboard-view').boundingBox())!
         expect(panel.x).toBeGreaterThan(table.x + table.width)
-        expect(Math.abs(panel.y - (await page.getByRole('region', { name: 'Problems' }).boundingBox())!.y)).toBeLessThan(2)
+        expect(panel.x + panel.width).toBeCloseTo(1400, 0)
+        expect(panel.y).toBeCloseTo(view.y, 0)
+        expect(panel.height).toBeCloseTo(view.height, 0)
     })
 
-    test('shows the panel below the table up to 1200 px', async ({ page }) => {
-        await page.setViewportSize({ width: 1100, height: 900 })
+    test('where the view is too narrow the panel covers it, Problems leads back to the row', async ({ page }) => {
+        await page.setViewportSize({ width: 1100, height: 700 })
         const overview = await openPetstore(page)
-        await clickRow(overview, 0)
+        await clickRow(overview, 1)
 
-        const table = (await overview.table.boundingBox())!
-        const panel = (await overview.panel.boundingBox())!
-        expect(panel.y).toBeGreaterThan(table.y + table.height)
-        expect(panel.width).toBeGreaterThan(table.width - 5)
+        await expect(overview.panel).toBeVisible()
+        await expect(overview.table).toBeHidden()
+        await expect(overview.panel.getByRole('button', { name: 'Close' })).toBeHidden()
+        expect((await overview.panel.boundingBox())!.width).toBeGreaterThan(600)
+
+        await overview.panel.getByRole('button', { name: 'Problems' }).click()
+
+        await expect(overview.panel).toHaveCount(0)
+        await expect(overview.table).toBeVisible()
+        await expect(overview.link(overview.rows.nth(1))).toBeFocused()
+    })
+
+    test('while the panel covers the view the arrow keys step through the problems and Escape closes it', async ({ page }) => {
+        await page.setViewportSize({ width: 1100, height: 700 })
+        const overview = await openPetstore(page)
+        await clickRow(overview, 1)
+        await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/store/order')
+
+        await page.keyboard.press('ArrowUp')
+
+        await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/pet')
+        await expect(overview.table).toBeHidden()
+
+        await page.keyboard.press('Escape')
+
+        await expect(overview.panel).toHaveCount(0)
+        await expect(overview.link(overview.rows.nth(0))).toBeFocused()
     })
 
     test('below 768 px has uptime below the heading, no service column and 3 tiles per row', async ({ page }) => {

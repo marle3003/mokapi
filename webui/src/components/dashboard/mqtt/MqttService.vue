@@ -68,9 +68,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
                         Open as tab
                     </router-link>
                 </div>
-                <div class="card-group">
-                    <mqtt-messages :service="service" />
-                </div>
+                <mqtt-messages :service="service" />
             </template>
             <template #servers>
                 <servers :service-name="service.name" :servers="service.servers" />
@@ -83,9 +81,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
             </template>
         </service-tabs>
     </div>
-    <div class="card-group" v-if="$route.name == getRouteName('mqttServiceLog').value && service != null">
-        <mqtt-messages :service="service" />
-    </div>
+    <mqtt-messages v-if="$route.name == getRouteName('mqttServiceLog').value && service != null" :service="service" />
     <div v-if="$route.matched.some(route => route.name === getRouteName('mqttTopic').value)">
         <mqtt-topic :service="service"></mqtt-topic>
     </div>

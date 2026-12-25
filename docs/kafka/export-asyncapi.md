@@ -13,7 +13,7 @@ check what Mokapi actually read from your files.
 ## Export from the Dashboard
 
 1. Open the dashboard and select a Kafka, MQTT or WebSocket service.
-2. Click **Export** at the top right of the service card.
+2. Click **Export** at the top right of the service header.
 3. Select **AsyncAPI specification**.
 4. Choose **JSON** or **YAML** and click **Download**.
 

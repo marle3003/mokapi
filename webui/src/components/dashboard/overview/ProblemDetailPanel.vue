@@ -17,6 +17,8 @@ const props = defineProps<{
     event?: ServiceEvent
     problem?: Problem
     now: number
+    // the text of the button that leads back to the table, shown where the panel covers the view
+    back?: string
 }>()
 defineEmits<{ close: [], select: [id: string] }>()
 
@@ -39,7 +41,7 @@ const serviceLink = computed(() => {
 </script>
 
 <template>
-    <log-detail-panel label="Problem details" :full-view="event && fullViewLocation(event)"
+    <log-detail-panel label="Problem details" :full-view="event && fullViewLocation(event)" :back="back"
         :not-found="event ? undefined : 'Event'" @close="$emit('close')">
         <template v-if="event && problem">
             <h3 class="problem-heading">

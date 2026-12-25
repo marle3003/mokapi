@@ -44,9 +44,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
               Open as tab
             </router-link>
           </div>
-          <div class="card-group">
-            <ldap-requests :service="service" />
-          </div>
+          <ldap-requests :service="service" />
         </template>
         <template #servers>
           <servers :service="service" />
@@ -56,8 +54,6 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
         </template>
       </service-tabs>
   </div>
-  <div class="card-group" v-if="$route.name == getRouteName('ldapServiceLog').value && service != null">
-    <ldap-requests :service="service" />
-  </div>
+  <ldap-requests v-if="$route.name == getRouteName('ldapServiceLog').value && service != null" :service="service" />
   <request v-if="$route.name == getRouteName('ldapRequest').value"></request>
 </template>

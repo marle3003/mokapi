@@ -57,7 +57,7 @@ test('Visit Websocket overview', async ({ page }) => {
 
             await expect(page.getByLabel('Path', { exact: true })).toHaveText('/chat');
             await expect(page.getByLabel('Summary')).toHaveText('Single WS endpoint carrying all chat messages');
-            await expect(page.getByLabel('Type of API')).toHaveText('Websocket');
+            await expect(page.getByLabel('Type of API')).toHaveText('WebSocket');
 
             const messages = page.getByRole('table', { name: 'Messages' });
             const rows = messages.locator('tbody tr');
@@ -74,7 +74,7 @@ test('Visit Websocket overview', async ({ page }) => {
                 await expect(meta.getByLabel('Time')).not.toBeEmpty();
                 await expect(meta.getByLabel('Client')).toHaveText('127.0.0.1:53211');
                 await expect(meta.getByLabel('Content Type')).toHaveText('application/json');
-                await expect(meta.getByLabel('Service Type')).toHaveText('Websocket');
+                await expect(meta.getByLabel('Type of API')).toHaveText('WebSocket');
 
                 const value = page.getByRole('region', { name: 'Value' });
                 await expect(value.getByLabel('Content Type')).toHaveText('application/json');
@@ -89,7 +89,7 @@ test('Visit Websocket overview', async ({ page }) => {
                     const info = page.getByRole('region', { name: 'Info' })
                     await expect(info.getByLabel('Client Address')).toHaveText('127.0.0.1:53211');
                     await expect(info.getByLabel('Server')).toHaveText('localhost:8080');
-                    await expect(info.getByLabel('Type of API')).toHaveText('Websocket');
+                    await expect(info.getByLabel('Type of API')).toHaveText('WebSocket');
 
                     const tblMessages = page.getByRole('table', { name: 'Messages' });
                     const messages = tblMessages.locator('tbody tr');
@@ -121,7 +121,7 @@ test('Visit Websocket overview', async ({ page }) => {
             await expect(page.getByLabel('Title')).not.toBeVisible();
             await expect(page.getByLabel('Summary')).not.toBeVisible();
             await expect(page.getByLabel('Description')).not.toBeVisible();
-            await expect(page.getByLabel('Type of API')).toHaveText('Websocket');
+            await expect(page.getByLabel('Type of API')).toHaveText('WebSocket');
 
             const instances = page.getByRole('table', { name: 'Paths' })
             const instance = instances.locator('tbody tr').nth(0);
@@ -158,7 +158,7 @@ test('Visit Websocket overview', async ({ page }) => {
                 await expect(meta.getByLabel('Time')).not.toBeEmpty();
                 await expect(meta.getByLabel('Client')).toHaveText('127.0.0.1:53298');
                 await expect(meta.getByLabel('Content Type')).toHaveText('application/json');
-                await expect(meta.getByLabel('Service Type')).toHaveText('Websocket');
+                await expect(meta.getByLabel('Type of API')).toHaveText('WebSocket');
 
                 const value = page.getByRole('region', { name: 'Value' });
                 await expect(value.getByLabel('Content Type')).toHaveText('application/json');
@@ -174,7 +174,7 @@ test('Visit Websocket overview', async ({ page }) => {
                     await expect(info.getByLabel('Client')).toHaveText('127.0.0.1:53298');
                     await expect(info.getByLabel('Service')).toHaveText('WebSocket Chat API');
                     await expect(info.getByLabel('Server')).toHaveText('localhost:8080');
-                    await expect(info.getByLabel('Type of API')).toHaveText('Websocket');
+                    await expect(info.getByLabel('Type of API')).toHaveText('WebSocket');
 
                     const messages = page.getByRole('table', { name: 'Messages' });
                     const rows = messages.locator('tbody tr');
@@ -218,7 +218,7 @@ test('Visit Websocket overview', async ({ page }) => {
                 await expect(meta.getByLabel('Time')).not.toBeEmpty();
                 await expect(meta.getByLabel('Client')).toHaveText('127.0.0.1:53298');
                 await expect(meta.getByLabel('Content Type')).toHaveText('-');
-                await expect(meta.getByLabel('Service Type')).toHaveText('Websocket');
+                await expect(meta.getByLabel('Type of API')).toHaveText('WebSocket');
 
                 const value = page.getByRole('region', { name: 'Value' });
                 await expect(value.getByLabel('Content Type')).not.toBeVisible();

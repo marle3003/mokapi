@@ -1,7 +1,7 @@
-import { computed, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import { computed, ref, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
 import { useDashboard } from '@/composables/dashboard'
 import { usePrettyText } from '@/composables/usePrettyText'
-import type { KafkaChannelResult, KafkaTopicResult } from '@/types/dashboard'
+import type { KafkaChannelResult, KafkaClientResult, KafkaGroupResult, KafkaTopicResult } from '@/types/dashboard'
 
 export function useKafka() {
 
@@ -68,6 +68,41 @@ export function useChannel(service: MaybeRefOrGetter<KafkaService | undefined>, 
   const topic = computed(() => topicResult.value?.topic as KafkaTopic | undefined)
 
   return { channel, instance: info.value?.instance, topic }
+}
+
+// A record of the cluster that has a page of its own (group, client), with what the page needs to tell
+// "not there yet" from "not there": `isLoading` is true until the answer has arrived.
+function useKafkaRecord<T, R extends { isLoading: Ref<boolean>, close: () => void }>(
+  open: (db: ReturnType<typeof useDashboard>['dashboard']['value']) => R,
+  recordOf: (result: R) => Ref<T | null>,
+) {
+  const { dashboard } = useDashboard()
+  const record = ref<T | null>(null)
+  const isLoading = ref(true)
+
+  watch(() => dashboard.value, (db, _, onCleanup) => {
+    const result = open(db)
+    const stop = watch(() => [recordOf(result).value, result.isLoading.value] as const, ([value, loading]) => {
+      record.value = value as T | null
+      isLoading.value = loading
+    }, { immediate: true })
+    onCleanup(() => {
+      stop()
+      result.close()
+    })
+  }, { immediate: true })
+
+  return { record, isLoading }
+}
+
+export function useKafkaGroup(serviceName: string, groupName: string) {
+  const { record, isLoading } = useKafkaRecord<KafkaGroup, KafkaGroupResult>(db => db.getKafkaGroup(serviceName, groupName), result => result.group)
+  return { group: record, isLoading }
+}
+
+export function useKafkaClient(serviceName: string, clientId: string) {
+  const { record, isLoading } = useKafkaRecord<KafkaClient, KafkaClientResult>(db => db.getKafkaClient(serviceName, clientId), result => result.client)
+  return { client: record, isLoading }
 }
 
 export function formatKey(json: string | null | undefined): string {

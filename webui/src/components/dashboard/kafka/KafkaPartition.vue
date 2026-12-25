@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NumberCell from '../NumberCell.vue'
 
 defineProps<{
     topic: KafkaTopic,
@@ -11,17 +12,17 @@ defineProps<{
         <thead>
             <tr>
                 <th scope="col" class="text-left">ID</th>
-                <th scope="col" class="text-center">Start Offset</th>
-                <th scope="col" class="text-center">Offset</th>
-                <th scope="col" class="text-center">Segments</th>
+                <th scope="col" class="num">Start Offset</th>
+                <th scope="col" class="num">Offset</th>
+                <th scope="col" class="num">Segments</th>
             </tr>
         </thead>
         <tbody>
             <tr v-for="partition in topic.partitions" :key="partition.id">
                 <td>{{ partition.id }}</td>
-                <td class="text-center">{{ partition.startOffset }}</td>
-                <td class="text-center">{{ partition.offset }}</td>
-                <td class="text-center">{{ partition.segments }}</td>
+                <number-cell :value="partition.startOffset" />
+                <number-cell :value="partition.offset" />
+                <number-cell :value="partition.segments" />
             </tr>
         </tbody>
     </table>

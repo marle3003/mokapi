@@ -22,7 +22,7 @@ async function mountRequest(id: string) {
   const view = wrapper.element
   return {
     view,
-    head: view.querySelector('.card-group')!,
+    head: view.querySelector('.detail-header')!,
     request: labelled(view, 'Request')!,
     response: labelled(view, 'Response'),
   }

@@ -71,6 +71,12 @@ describe('WebsocketMessageDetailPanel', () => {
     expect(text(labelled(head, 'Time'))).toBe(formatDateTime('2026-02-13T09:51:00.000000+01:00'))
   })
 
+  it('keeps the path a small fact, only the full view names itself after it', async () => {
+    const { panel } = await mountPanel(m(5))
+
+    expect(labelled(panel.element, 'Path')!.closest('.header')).toBeNull()
+  })
+
   it('links the path of a message of a template instance to the template', async () => {
     const { panel, router, service } = await mountPanel(carol)
 

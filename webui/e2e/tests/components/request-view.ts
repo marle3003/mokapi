@@ -7,7 +7,7 @@ export function useRequestView(page: Page) {
         parent.locator('p.label', { hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::*[1]')
 
     return {
-        head: page.getByRole('main').locator('.card-group').first(),
+        head: page.getByRole('main').locator('.detail-header'),
         request: page.getByRole('region', { name: 'Request', exact: true }),
         response: page.getByRole('region', { name: 'Response', exact: true }),
         field,

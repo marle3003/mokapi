@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TypeBadge from '../../TypeBadge.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 
@@ -28,7 +29,7 @@ const { format } = usePrettyDates()
             </p>
         </div>
         <div v-if="!inPanel" class="col text-end">
-            <span class="badge bg-secondary" aria-label="Service Type">MQTT</span>
+            <type-badge type="MQTT" />
         </div>
     </div>
     <div class="row mb-2">

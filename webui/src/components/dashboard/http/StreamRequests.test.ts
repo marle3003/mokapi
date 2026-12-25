@@ -20,6 +20,20 @@ async function mountStreams(serviceName = 'Chat API', query = '') {
   return { wrapper, router, table, headers, rows }
 }
 
+// The log in a layout that has a place for the panel at the right edge of the view
+async function mountDocked(props: { serviceName?: string }, query: string) {
+  const { defineComponent, h, provide } = await import('vue')
+  const { panelSlotId, panelSlotKey } = await import('@/composables/panel-slot')
+  const slot = document.createElement('div')
+  slot.id = panelSlotId
+  document.body.append(slot)
+  const Layout = defineComponent({
+    setup: () => { provide(panelSlotKey, `#${panelSlotId}`); return () => h(StreamRequests, { serviceName: 'Chat API', ...props }) },
+  })
+  const { wrapper } = await api.mountAt(Layout, {}, `/http/services/Chat API${query}`)
+  return { wrapper, slot }
+}
+
 describe('StreamRequests', () => {
   beforeEach(async () => {
     api = await loadHttpDashboard()
@@ -28,7 +42,10 @@ describe('StreamRequests', () => {
     StreamRequests = (await import('./StreamRequests.vue')).default
   })
 
-  afterEach(resetDashboard)
+  afterEach(() => {
+    document.getElementById('dashboard-panel-slot')?.remove()
+    resetDashboard()
+  })
 
   it('lies flat on the background, the tab names it', async () => {
     const { wrapper, table } = await mountStreams()
@@ -59,10 +76,31 @@ describe('StreamRequests', () => {
     expect(counts.map(c => [text(c), c.getAttribute('title')])).toEqual([['1', null], ['1200', null], ['2', null], ['3', null]])
   })
 
-  it('shows no request that is not a stream', async () => {
-    const { rows } = await mountStreams('Books API')
+  it('says there is no stream yet instead of showing an empty table, and shows no request that is not a stream', async () => {
+    const { wrapper } = await api.mountAt(StreamRequests, { serviceName: 'Books API' }, '/http/services/Books API')
 
-    expect(rows).toEqual([])
+    expect(wrapper.find('table').exists()).toBe(false)
+    expect(wrapper.get('.state-message').text()).toContain('No streams yet')
+  })
+
+  it('shows the details of a selected stream in the panel slot of the layout, not in the list', async () => {
+    const { wrapper, slot } = await mountDocked({ serviceName: 'Chat API' }, `?request=${sseChat}`)
+
+    expect(slot.querySelector('[aria-label="Request details"]')).not.toBeNull()
+    expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(false)
+    expect(wrapper.get('.log-layout').classes()).toContain('has-panel')
+  })
+
+  it('leads back to the streams where the panel covers the view', async () => {
+    const { slot } = await mountDocked({ serviceName: 'Chat API' }, `?request=${sseChat}`)
+
+    expect(text(slot.querySelector('.log-detail-back')!)).toBe('Streams')
+  })
+
+  it('has no Only failed, a stream is not a request that fails', async () => {
+    const { wrapper } = await mountStreams()
+
+    expect(wrapper.find('.only-failed').exists()).toBe(false)
   })
 
   it('selects a row with a click and opens the panel', async () => {

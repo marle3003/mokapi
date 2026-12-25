@@ -107,12 +107,13 @@ rest. It only contains events that Mokapi still keeps, 100 per API by default, s
 [`--event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size). It
 groups at most the latest 1000 failed events.
 
-Click a row to open the details next to the list, or below it in a window up to 1200 px wide. The
+Click a row to open its details in the [detail panel](#detail-panel). The
 panel shows the status, the reason, the service, the key of a Kafka message, the time, the duration
 and the request body or message value, if there are any. If a problem happened more than once, click
 one of the times to see that event. **Full details** opens the full view, which a rejected mail
 doesn't have. Ctrl+click, Cmd+click or middle click on the title of a row opens the full view in a
-new tab. The arrow keys up and down select another row and `Escape` closes the panel. The selected
+new tab. The arrow keys up and down select another row and `Escape` closes the panel. If the panel
+covers the view, the button back is called **Problems**. The selected
 event is part of the address (`?event=<id>`), so you can share it.
 
 Without problems, the heading is "No problems", or "Waiting for traffic" before the first request,
@@ -134,8 +135,9 @@ How a click opens a view depends on how you click:
 | Middle click on a tab or click on x       | Closes the tab                                                          |
 
 This applies to the sidebar, the activity bar, pinned entries and to links and table rows
-inside a view. The rows of the [problems list](#problems), the HTTP request log, the LDAP request log, the mail log, the jobs log
-and the Kafka, MQTT and WebSocket message logs are an exception: a click selects the row and shows its details next to the table, see
+inside a view. The rows of the [problems list](#problems), the HTTP request log, the streams and webhook calls of an HTTP API,
+the LDAP request log, the mail log, the jobs log and the Kafka, MQTT and WebSocket logs are an exception: a click
+selects the row and shows its details in the [detail panel](#detail-panel), see
 [Request log](/docs/http/dashboard.md#request-log),
 [Kafka message log](/docs/kafka/dashboard.md#message-log),
 [LDAP request log](/docs/ldap/dashboard.md#request-log),
@@ -186,9 +188,49 @@ sub tab of HTTP, Kafka, MQTT, WebSocket and Mail shows the number of its entries
 is part of the address (`#tab-<id>`).
 
 The tables of a service show `never` in the **Last** column if there was no request or message yet.
-The width of the view decides which columns it shows, not the width of the window. If a detail panel
-takes room beside a table, the same columns go as in a narrow window: first **Summary**, then **Last**
+The width of the view decides which columns it shows, not the width of the window. If the
+[detail panel](#detail-panel) takes room beside a table, the same columns go as in a narrow window: first **Summary**, then **Last**
 and, in the HTTP paths, **Operations**, whose methods then move below the path.
+
+### Detail panel
+
+Click a row of a log to open its details in the detail panel. The panel is docked at the right edge of
+the view, 440 px wide and as high as the view. It has its own scroll bar, so the log stays beside it and
+keeps its scroll position and the selected row. Logs show the panel for requests, messages, mails,
+LDAP requests, job runs, the streams and webhook calls of an HTTP API, the rows of the
+[problems list](#problems) and the events of the [Timeline](#timeline).
+
+| Control           | Description                                                                              |
+|-------------------|------------------------------------------------------------------------------------------|
+| Newer, Older      | Select the row above or below on the current page. The buttons are disabled at the first and last row. The problems list and the Timeline have no such buttons. |
+| Up, Down          | The arrow keys select the row above or below, also in the problems list and the Timeline |
+| Full details      | Opens the full view of the row, if it has one                                            |
+| Close, `Escape`   | Closes the panel                                                                         |
+
+The keys are ignored while you type in an input or a dialog is open.
+
+A log hides columns to keep the main text readable while the panel takes room beside it, see
+[Sub tabs and tables](#sub-tabs-and-tables). The reason of a failure and the time stay visible.
+
+If there are less than 860 px for the list and the panel together, for example in a narrow window, the panel
+covers the whole view. The close button then becomes a button named like the list, for example **Requests**,
+**Messages** or **Runs**. Click it or press `Escape` to get back to the log, at the scroll position and
+the row where you left it. The tab bar and the sidebar stay as they are.
+
+Only one panel is open per view. If a view has two logs, for example a Kafka client with its messages and
+its requests, selecting a row in one log closes the panel of the other. The panel belongs to its view: if you
+switch to another sub tab, tab or view, it closes. The address holds the selected row (for example
+`?request=<id>`), so a reload or a shared link opens the panel again.
+
+### Detail views
+
+The views below a service, such as a topic, a consumer group, a client, a message, a request or a mailbox,
+share one layout. The header starts with what it is (for example **Topic** or **Group Name**), its name and
+the badge of the protocol. Below it, a row of facts shows labels with their values, for example the cluster,
+the state and the address. The description from the specification follows if there is one. The rest of the
+view is split into sections such as **Members**, **Value** or **Headers**. A topic or channel has sub tabs
+instead, and a client has its logs. If the object doesn't exist any more, the view says so, for example
+`Kafka topic "orders" not found`. For an event, it adds that Mokapi keeps only the latest events.
 
 ## Find things
 
@@ -378,8 +420,8 @@ Mokapi derives the status from the run. The status is **Error** if the run faile
 logged a message with level `error`, and **Warning** if the script logged a message with level
 `warn`. Otherwise it's **Success**, also if the run has no logs.
 
-Click a row to open the run next to the table. The selected row is highlighted. While the panel is
-open beside the log, the **Duration** column is hidden. A run with the status `Error` has a box with
+Click a row to open the run in the [detail panel](#detail-panel). The selected row is highlighted. While the
+panel is open beside the log, the **Duration** column is hidden. A run with the status `Error` has a box with
 status and reason at the top of the panel. Below it, the panel shows the status, the name and the time
 of the run. Below the head, the panel has two sub
 tabs:
@@ -405,8 +447,7 @@ Click **Newer** and **Older**, or press the arrow keys up and down, to step thro
 current page. The buttons are disabled at the first and last run of the page. Press `Escape` or
 click **Close** to close the panel. The keys are ignored while you type in an input.
 
-If there isn't room for the log and the panel side by side, the panel covers the log. Click **Runs**
-at the top of the panel or press `Escape` to get back to where you were in the log. In a narrow
+If the panel covers the view, the button back is called **Runs**. In a narrow
 window, the log also hides the **Duration** column, and on a phone the time moves below the run.
 
 The selected run is part of the address (`?job=<id>`). After a reload, the panel opens again, and
@@ -440,8 +481,8 @@ Chain column of the root shows how many events the chain has. An effect that sta
 `setTimeout` or an `await` of [delay](/docs/javascript-api/mokapi/delay.md), stays in the chain of its root.
 The same applies to a `setInterval` callback, so such a chain keeps growing at its old root.
 
-Click a row to open the event next to the table, with the same detail panel as in the log of its protocol.
-Click the title, or use Ctrl+click, Cmd+click or middle click on it, to open the full view as described in
+Click a row to open the event in the [detail panel](#detail-panel), the same panel as in the log of its protocol.
+If the panel covers the view, the button back is called **Timeline**. Click the title, or use Ctrl+click, Cmd+click or middle click on it, to open the full view as described in
 [Tabs](#tabs). Log lines and the single messages of an HTTP stream aren't part of the Timeline.
 
 | Control      | Description                                                                                  |

@@ -75,7 +75,9 @@ export function stubDashboardFetch(events: MockEvent[] = mqttEvents) {
 
 // The routes the MQTT views link to, as in src/router/index.ts.
 const routes = viewlessRoutes([
+  { path: '/mqtt/service/:service', name: 'mqttService' },
   { path: '/mqtt/log/:service', name: 'mqttServiceLog' },
+  { path: '/mqtt/service/:service/servers/:server', name: 'mqttServer' },
   { path: '/mqtt/service/:service/topics/:topic', name: 'mqttTopic' },
   { path: '/mqtt/messages/:id', name: 'mqttMessage' },
   { path: '/mqtt/service/:service/requests/:id', name: 'mqttRequest' },

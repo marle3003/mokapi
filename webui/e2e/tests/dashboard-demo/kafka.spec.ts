@@ -214,9 +214,9 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
         await test.step('Verify Message 2', async () => {
 
-            // the panel of the first message is still open and covers the log of this narrow view
+            // the panel of the first message is still open, docked beside the view
             const panel = page.getByRole('region', { name: 'Message details' });
-            await panel.getByRole('button', { name: 'Messages' }).click();
+            await panel.getByRole('button', { name: 'Close' }).click();
             await expect(panel).toHaveCount(0);
 
             await page.getByRole('table', { name: 'Recent Messages' }).locator('tbody tr').getByRole('link', { name: 'random-message-1' }).click();

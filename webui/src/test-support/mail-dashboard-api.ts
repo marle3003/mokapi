@@ -16,6 +16,18 @@ function answerMail(url: URL) {
     return mail ? json({ service: services[0].name, data: mail }) : notFound()
   }
 
+  // Same answers as the operations `mailbox` and `smtpMessages`
+  const mailboxPath = url.pathname.match(/^\/api\/services\/mail\/[^/]+\/mailboxes\/([^/]+)(\/messages)?$/)
+  if (mailboxPath) {
+    const mailbox = services[0].mailboxes.find(mb => mb.name === decodeURIComponent(mailboxPath[1]))
+    if (!mailbox) {
+      return notFound()
+    }
+    return json(mailboxPath[2]
+      ? mailbox.folders.flatMap(folder => folder.messages)
+      : { ...mailbox, folders: mailbox.folders.map(folder => folder.name) })
+  }
+
   if (url.pathname === '/api/services') {
     return json(services)
   }

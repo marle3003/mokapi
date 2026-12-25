@@ -14,27 +14,20 @@ const { dashboard } = useDashboard()
 </script>
 
 <template>
-  <section aria-labelledby="attachments-title">
+  <section class="mail-attachments" aria-labelledby="attachments-title">
     <h2 id="attachments-title" class="visually-hidden">Attachments</h2>
 
-    <ul class="list-unstyled row row-cols-auto g-3 attachments">
-      <li class="col attachment" v-for="attach of attachments" :key="attach.name">
+    <ul class="list-unstyled attachments">
+      <li class="attachment" v-for="attach of attachments" :key="attach.name">
         <a :href="dashboard.getAttachmentUrl(messageId, attach.name)"
           download
           :aria-label="`${attach.name}, ${format(attach.size)}, disposition: ${attach.disposition}`"
           >
-          <div class="card">
-            <div class="card-body d-flex">
-              <div class="me-3 d-flex align-items-center">
-                <span class="bi bi-paperclip fs-4" aria-hidden="true"></span>
-              </div>
-              <div>
-                <p class="fw-semibold" aria-label="Name">{{ attach.name }}</p>
-                <p class="small" aria-label="Disposition">{{ attach.disposition }}</p>
-                <p class="small" aria-label="Size">{{ format(attach.size) }}</p>
-              </div>
-             
-            </div>
+          <span class="bi bi-paperclip fs-4" aria-hidden="true"></span>
+          <div>
+            <p class="fw-semibold" aria-label="Name">{{ attach.name }}</p>
+            <p class="small" aria-label="Disposition">{{ attach.disposition }}</p>
+            <p class="small" aria-label="Size">{{ format(attach.size) }}</p>
           </div>
         </a>
       </li>
@@ -44,21 +37,38 @@ const { dashboard } = useDashboard()
 </template>
 
 <style scoped>
-.attachments .card{
-    border-color: var(--color-border);
-    background-color: var(--color-background-soft);
-    margin: 7px;
-    margin-left: 0;
+/* a file to download: a bordered link, not a card */
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
 }
 .attachment {
- min-width: 200px;
+  min-width: 200px;
 }
-.attachments .card-body{
-  padding: 0.3rem;
-  padding-top: 0.5rem;
+.attachment a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--layout-border);
+  border-radius: 6px;
+  color: var(--layout-text);
+  text-decoration: none;
 }
-.attachments .card-body .small {
+.attachment a:hover {
+  background-color: var(--layout-hover-background);
+}
+.attachment a:focus-visible {
+  outline: 2px solid var(--layout-accent);
+}
+.attachment p {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: 0.9rem;
+}
+.attachment .small {
+  font-size: 0.8rem;
+  color: var(--layout-text-muted);
 }
 </style>

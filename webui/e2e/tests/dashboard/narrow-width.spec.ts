@@ -31,30 +31,118 @@ const overflowing = (page: Page) => page.evaluate(() => {
 
 // `ready` is content that arrives with the data (a protocol tile, a table's first data row), so the
 // check doesn't pass on the empty page
-const pages = [
-    { name: 'overview', path: '/dashboard', ready: (page: Page) => page.getByRole('navigation', { name: 'Protocols' }).getByRole('link').first() },
-    { name: 'HTTP service', path: '/dashboard/http/services/Swagger%20Petstore', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },
-    { name: 'Kafka service', path: '/dashboard/kafka/service/Kafka%20World', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },
-    { name: 'Mail service', path: '/dashboard/mail/service/Mail%20Testserver', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },
-    { name: 'HTTP operation', path: '/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },
-    { name: 'Kafka topic', path: '/dashboard/kafka/service/Kafka%20World/topics/mokapi.shop.products', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },
-    { name: 'HTTP request log', path: '/dashboard/http/log', ready: (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1) },
+type View = { name: string, path: string, ready: (page: Page) => Locator }
+const firstRow = (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1)
+const regionOf = (name: string) => (page: Page) => page.getByRole('region', { name })
+const view = (name: string, path: string, ready: View['ready'] = firstRow): View => ({ name, path, ready })
+// the tabs of a service or a topic: one view for each, at `#tab-<id>`
+const tabs = (name: string, path: string, ids: string[], ready?: View['ready']) => ids.map(id => view(`${name} ${id} tab`, `${path}#tab-${id}`, ready))
+const tabPanel = (page: Page) => page.getByRole('tabpanel')
+
+const petstore = '/dashboard/http/services/Swagger%20Petstore'
+const kafka = '/dashboard/kafka/service/Kafka%20World'
+const mqtt = '/dashboard/mqtt/service/MQTT%20Temperature%20Sensor%20API'
+const websocket = '/dashboard/websocket/service/WebSocket%20Chat%20API'
+const mail = '/dashboard/mail/service/Mail%20Testserver'
+const ldap = '/dashboard/ldap/service/LDAP%20Testserver'
+
+// every kind of view of the six protocols: the services with their tabs and all views below them
+const pages: View[] = [
+    view('overview', '/dashboard', page => page.getByRole('navigation', { name: 'Protocols' }).getByRole('link').first()),
+    view('HTTP service', petstore),
+    ...tabs('HTTP service', petstore, ['webhooks', 'requests', 'servers', 'configs']),
+    ...tabs('HTTP streaming service', '/dashboard/http/services/Chat%20API', ['streaming']),
+    view('HTTP operation', `${petstore}/paths/pet/%7BpetId%7D/get`),
+    view('HTTP path', `${petstore}/paths/pet/findByStatus`),
+    view('HTTP webhook', `${petstore}/webhooks/newPet/post`, regionOf('Response')),
+    view('HTTP request', '/dashboard/http/requests/a5348a42-b69d-409f-8698-044d2ba845a3', regionOf('Response')),
+    view('HTTP request with a trace', '/dashboard/http/requests/dd000011-0000-4000-8000-000000000011', regionOf('Trace')),
+    view('HTTP request with a stream', '/dashboard/http/requests/ff000001-0000-4000-8000-000000000001', regionOf('Response')),
+    view('HTTP webhook call', '/dashboard/http/requests/ee000001-0000-4000-8000-000000000001', regionOf('Response')),
+    view('HTTP request log', '/dashboard/http/log'),
+    view('Kafka service', kafka),
+    ...tabs('Kafka service', kafka, ['messages', 'groups', 'servers', 'clients', 'configs']),
+    view('Kafka topic', `${kafka}/topics/mokapi.shop.products`),
+    ...tabs('Kafka topic', `${kafka}/topics/mokapi.shop.products`, ['messages', 'partitions', 'groups']),
+    ...tabs('Kafka topic', `${kafka}/topics/mokapi.shop.products`, ['configs'], tabPanel),
+    view('Kafka group', `${kafka}/groups/foo`),
+    view('Kafka group member', `${kafka}/groups/foo/julie`, regionOf('Info')),
+    view('Kafka client', `${kafka}/clients/consumer-1`),
+    view('Kafka server', `${kafka}/servers/Broker`),
+    view('Kafka message', '/dashboard/kafka/messages/5d549ffe-97cd-477d-8db6-27ed4963c08d', regionOf('Value')),
+    view('Kafka request', `${kafka}/requests/b0000000-0000-4000-8000-000000000011`, regionOf('Response')),
+    view('MQTT service', mqtt),
+    ...tabs('MQTT service', mqtt, ['messages', 'servers', 'clients', 'configs']),
+    view('MQTT topic', `${mqtt}/topics/sensors%2F%7BsensorId%7D%2Fdata`),
+    ...tabs('MQTT topic', `${mqtt}/topics/sensors%2F%7BsensorId%7D%2Fdata`, ['messages']),
+    ...tabs('MQTT topic', `${mqtt}/topics/sensors%2F%7BsensorId%7D%2Fdata`, ['config'], tabPanel),
+    view('MQTT client', `${mqtt}/clients/mqtt-client-1`),
+    view('MQTT server', `${mqtt}/servers/Broker`),
+    view('MQTT message', '/dashboard/mqtt/messages/9f8bd24d-1480-4d2d-a1b4-f022aeddeaf8', regionOf('Value')),
+    view('MQTT request', `${mqtt}/requests/93834ead-6c61-47eb-8068-c269fb3f606b`, regionOf('Request')),
+    view('WebSocket service', websocket),
+    ...tabs('WebSocket service', websocket, ['messages', 'servers', 'clients', 'configs']),
+    view('WebSocket channel', `${websocket}/channels/%2Fchat`),
+    ...tabs('WebSocket channel', `${websocket}/channels/%2Fchat`, ['messages']),
+    ...tabs('WebSocket channel', `${websocket}/channels/%2Fchat`, ['config'], tabPanel),
+    view('WebSocket client', `${websocket}/clients/67bab4de-e477-4afe-8696-df3102f7a8d8`),
+    view('WebSocket server', `${websocket}/servers/Chat%20Server`),
+    view('WebSocket message', '/dashboard/websocket/messages/0ea1241e-2468-4f58-9da0-4d0c08bdf6fb', regionOf('Value')),
+    view('WebSocket event', `${websocket}/events/9ab700fa-0003-4c32-9c53-8cd3926dacc4`, regionOf('Event Handlers')),
+    view('Mail service', mail),
+    ...tabs('Mail service', mail, ['mails', 'servers', 'rules', 'configs']),
+    ...tabs('Mail service', mail, ['settings'], tabPanel),
+    view('Mailbox', `${mail}/maiboxes/bob@mokapi.io`, page => page.getByRole('table', { name: 'Mails' }).getByRole('row').nth(1)),
+    view('Mail', '/dashboard/mail/mail/mails/20230223-084925.763-4196@mokapi.io', regionOf('Mail Body')),
+    view('LDAP service', ldap),
+    ...tabs('LDAP service', ldap, ['requests', 'servers', 'configs']),
+    view('LDAP request', '/dashboard/ldap/ldap/requests/a1289b9b-aff7-4c53-92a0-808c7ce7d907', regionOf('Request')),
 ]
 
-test.describe('Dashboard on a narrow window', () => {
-    for (const width of [1400, 1000, 768, 700, 390]) {
-        for (const { name, path, ready } of pages) {
-            test(`${name} does not scroll horizontally at ${width}px`, async ({ page }) => {
-                await page.setViewportSize({ width, height: 800 })
-                await page.goto(path)
-                await expect(ready(page)).toBeVisible()
+// The frame of the flat design (spec dashboard-base-design): hairlines and spacing separate header, tabs,
+// tables and logs. A card is only an independent tile of the metrics grid, so a `.card` anywhere else is a
+// card around something (header, tabs, tables, logs, facts) or inside another card. Dialogs aren't part of a
+// view, their content lies on a layer of its own and isn't opened here. The overview has its own spec (a card
+// around the problems table stays, "Overview, Timeline ... get no new layout" in the spec), so it's left out.
+const cardViolations = (page: Page) => page.evaluate(() => {
+    const describe = (el: Element) => `${el.tagName.toLowerCase()}.${(el.getAttribute('class') ?? '').trim().split(/\s+/).join('.')}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''}`
+    const cards = Array.from(document.querySelectorAll('.card')).filter(card => !card.closest('.modal'))
+    const found: string[] = []
+    for (const card of cards) {
+        const outer = card.parentElement?.closest('.card')
+        if (outer) found.push(`${describe(card)} is inside ${describe(outer)}`)
+        else if (!card.closest('.metric-grid')) found.push(`${describe(card)} is a card, not a tile of the metrics`)
+    }
+    return found.slice(0, 8)
+})
 
-                await expect.poll(async () => {
-                    const result = await overflowing(page)
-                    return result.scrollWidth <= result.viewport ? 'fits' : JSON.stringify(result, null, 1)
-                }).toBe('fits')
-            })
-        }
+// Each view is loaded once: it is checked for cards at the widest width, then the window gets narrower and the
+// view must still fit. The steps name the check and the width, so a failure says which one broke.
+const widths = [1400, 1000, 768, 700, 390]
+
+test.describe('Dashboard views', () => {
+    for (const { name, path, ready } of pages) {
+        test(`${name} is flat and does not scroll horizontally`, async ({ page }) => {
+            await page.setViewportSize({ width: widths[0]!, height: 800 })
+            await page.goto(path)
+            await expect(ready(page).first()).toBeVisible()
+
+            if (name !== 'overview') {
+                await test.step('has no card but the tiles of the metrics', async () => {
+                    expect(await cardViolations(page)).toEqual([])
+                })
+            }
+
+            for (const width of widths) {
+                await test.step(`does not scroll horizontally at ${width}px`, async () => {
+                    await page.setViewportSize({ width, height: 800 })
+                    await expect.poll(async () => {
+                        const result = await overflowing(page)
+                        return result.scrollWidth <= result.viewport ? 'fits' : JSON.stringify(result, null, 1)
+                    }, { message: `${name} at ${width}px` }).toBe('fits')
+                })
+            }
+        })
     }
 })
 
@@ -82,6 +170,24 @@ test.describe('Columns of a table of a service view', () => {
             })
         }
     }
+
+    test('the groups of a topic keep Name, State, Members and Lag in a narrow view and fit without scrolling', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 800 })
+        await page.goto(`${kafka.path}/topics/mokapi.shop.products#tab-groups`)
+
+        const table = page.getByRole('table', { name: 'Topic Groups' })
+        await expect(table.getByRole('columnheader')).toHaveText(['Name', 'State', 'Members', 'Lag'])
+        // the table has its own scroll area (`table-responsive-sm`), which is empty if everything fits
+        expect(await table.evaluate(el => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(0)
+    })
+
+    test('the groups of a topic have all columns in a wide view', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 800 })
+        await page.goto(`${kafka.path}/topics/mokapi.shop.products#tab-groups`)
+
+        await expect(page.getByRole('table', { name: 'Topic Groups' }).getByRole('columnheader'))
+            .toHaveText(['Name', 'State', 'Protocol', 'Generation', 'Last Rebalancing', 'Members', 'Lag'])
+    })
 
     test('the methods of a path stand below it where the view has no column for them', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 800 })

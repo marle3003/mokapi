@@ -8,7 +8,9 @@ import { useDashboardLayout } from '@/composables/dashboard-layout'
 import { useNarrowWindow } from '@/composables/narrow-window'
 import { useTabs } from '@/composables/use-tabs'
 import type { AppInfo } from '@/types/dashboard'
-import type { PropType } from 'vue'
+import { useCoveringWidth } from '@/composables/covering-width'
+import { panelSlotId, panelSlotKey } from '@/composables/panel-slot'
+import { provide, useTemplateRef, type PropType } from 'vue'
 
 defineProps({
     appInfo: { type: Object as PropType<AppInfo>, required: true },
@@ -17,6 +19,11 @@ defineProps({
 const { isSidebarOpen } = useDashboardLayout()
 const isNarrow = useNarrowWindow()
 const { openInNewTab, dashboardPathOf } = useTabs()
+
+// The detail panel of a log is at the right edge of the view, outside of its scroll area: it has its own
+// scroll and, where there is too little room beside the view, it covers the whole view.
+provide(panelSlotKey, `#${panelSlotId}`)
+const covers = useCoveringWidth(useTemplateRef<HTMLElement>('body'))
 
 // A plain click is a navigation like any other: the tabs follow the router. Ctrl/Cmd+click and a
 // middle click would open a browser window or replace the active tab, so they open a tab instead.
@@ -75,8 +82,11 @@ function openInNewTabInstead(e: MouseEvent) {
         <sidebar v-if="isSidebarOpen(isNarrow)" :app-info="appInfo" />
         <div class="dashboard-main">
             <tab-bar />
-            <div class="dashboard-view">
-                <dashboard-views :key="viewKey($route.fullPath)" :app-info="appInfo" />
+            <div ref="body" class="dashboard-body" :class="{ 'panel-covers': covers }">
+                <div class="dashboard-view">
+                    <dashboard-views :key="viewKey($route.fullPath)" :app-info="appInfo" />
+                </div>
+                <div :id="panelSlotId" class="dashboard-panel-slot"></div>
             </div>
         </div>
     </div>

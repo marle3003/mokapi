@@ -45,7 +45,9 @@ export function stubDashboardFetch(events: MockEvent[] = websocketEvents) {
 
 // The routes the WebSocket views link to, as in src/router/index.ts.
 const routes = viewlessRoutes([
+  { path: '/websocket/service/:service', name: 'websocketService' },
   { path: '/websocket/log/:service', name: 'websocketServiceLog' },
+  { path: '/websocket/service/:service/servers/:server', name: 'websocketServer' },
   { path: '/websocket/service/:service/channels/:channel', name: 'websocketChannel' },
   { path: '/websocket/messages/:id', name: 'websocketMessage' },
   { path: '/websocket/service/:service/clients/:id', name: 'websocketClient' },

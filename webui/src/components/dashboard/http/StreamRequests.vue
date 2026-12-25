@@ -5,9 +5,7 @@ import { usePrettyBytes } from '@/composables/usePrettyBytes'
 import { getRouteName } from '@/composables/dashboard'
 import { useHttpRequestLog } from '@/composables/use-http-request-log'
 import { streamFormat } from '../../../../lib/http-stream'
-import Paging from '../Paging.vue'
-import Loading from '@/components/Loading.vue'
-import LogPauseButton from '../log/LogPauseButton.vue'
+import EventLog from '../log/EventLog.vue'
 import RequestLogFilters from './log/RequestLogFilters.vue'
 import RequestDetailPanel from './log/RequestDetailPanel.vue'
 
@@ -17,14 +15,16 @@ import RequestDetailPanel from './log/RequestDetailPanel.vue'
 const props = defineProps<{ serviceName: string }>()
 
 const table = useTemplateRef<HTMLElement>('table')
-const {
-    filter, editingFilter, serviceNames,
-    paging, result, isLoading, events, paused, canPause, togglePause,
-    selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour, pickedTab,
-} = useHttpRequestLog(props, table, {
+const log = useHttpRequestLog(props, table, {
     storageKey: `http-streams-filter-${props.serviceName}`,
     http: { stream: true, webhook: false },
 })
+const {
+    filter, editingFilter, serviceNames, events,
+    selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour, pickedTab,
+} = log
+// a stream has no failure to filter for, so the log has no Only failed
+const streamLog = { ...log, filter: undefined }
 
 const { format, requestDuration } = usePrettyDates()
 const { format: formatBytes } = usePrettyBytes()
@@ -46,29 +46,31 @@ const rows = computed(() => events.value.map(event => {
 </script>
 
 <template>
-    <div class="log-layout" :class="{ 'has-panel': selectedId }">
-        <section class="log-list" aria-labelledby="streams">
-            <h2 id="streams" class="visually-hidden">Recent Streams</h2>
-            <div class="log-toolbar">
-                <request-log-filters v-model="filter" v-model:editing="editingFilter" :service-name="serviceName" :service-names="serviceNames" />
-                <log-pause-button v-if="canPause" :paused="paused" @toggle="togglePause" />
-            </div>
+    <event-log :log="streamLog" noun="stream" title="Recent Streams">
+        <template #filters>
+            <request-log-filters v-model="filter" v-model:editing="editingFilter" :service-name="serviceName" :service-names="serviceNames" />
+        </template>
 
+        <template #empty>
+            <p>A streamed response of {{ serviceName }} shows up here as soon as a client requests one.</p>
+        </template>
+
+        <template #table="{ headingId }">
             <div class="table-responsive">
-                <table ref="table" class="table dataTable selectable" data-testid="streams" aria-labelledby="streams">
+                <table ref="table" class="table dataTable selectable plain-log-table" data-testid="streams" :aria-labelledby="headingId">
                     <thead>
                         <tr>
                             <th scope="col" class="text-left col-1">Method</th>
                             <th scope="col" class="text-left col">URL</th>
-                            <th scope="col" class="text-center col-1">Format</th>
-                            <th scope="col" class="text-center col-1">Events</th>
-                            <th scope="col" class="text-center col-1">Size</th>
-                            <th scope="col" class="text-center col-2">Time</th>
-                            <th scope="col" class="text-center col-1">Duration</th>
+                            <th scope="col" class="text-center col-1 plain-optional-narrow">Format</th>
+                            <th scope="col" class="text-center col-1 plain-optional-narrow">Events</th>
+                            <th scope="col" class="text-center col-1 plain-optional">Size</th>
+                            <th scope="col" class="text-center col-2 plain-time">Time</th>
+                            <th scope="col" class="text-center col-1 plain-optional">Duration</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="row in rows" :key="row.event.id" :aria-selected="row.event.id === selectedId ? 'true' : undefined"
+                        <tr v-for="row in rows" :key="row.event.id" :data-event-id="row.event.id" :aria-selected="row.event.id === selectedId ? 'true' : undefined"
                             @click="onRowClick($event, row.event.id)">
                             <td class="text-left">
                                 <span class="badge operation" :class="row.event.traits.method.toLowerCase()">
@@ -80,28 +82,22 @@ const rows = computed(() => events.value.map(event => {
                                     <a class="row-link url" :href="href" @click="onLinkClick">{{ row.data.request.url }}</a>
                                 </router-link>
                             </td>
-                            <td class="text-center">{{ row.format }}</td>
-                            <td class="text-center">{{ row.eventCount }}</td>
-                            <td class="text-center">{{ formatBytes(row.data.response?.size) }}</td>
+                            <td class="text-center plain-optional-narrow">{{ row.format }}</td>
+                            <td class="text-center plain-optional-narrow">{{ row.eventCount }}</td>
+                            <td class="text-center plain-optional">{{ formatBytes(row.data.response?.size) }}</td>
                             <td class="text-center">{{ format(row.event.time) }}</td>
-                            <td class="text-center">{{ requestDuration(row.data) }}</td>
+                            <td class="text-center plain-optional">{{ requestDuration(row.data) }}</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
+        </template>
 
-            <loading v-if="isLoading && events.length === 0" />
-            <Paging v-if="result"
-                :count="events.length"
-                :total="result.total"
-                v-model:current="paging.current"
-                v-model:size="paging.size"
-             />
-        </section>
-
-        <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"
-            @neighbour="selectNeighbour" @close="select(undefined)" />
-    </div>
+        <template #panel>
+            <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"
+                back="Streams" @neighbour="selectNeighbour" @close="select(undefined)" />
+        </template>
+    </event-log>
 </template>
 
 <style scoped>

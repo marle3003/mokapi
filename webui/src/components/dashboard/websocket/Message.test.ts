@@ -39,6 +39,15 @@ describe('Message', () => {
       router.resolve({ name: 'config', params: { id: scriptConfig } }).href)
   })
 
+  it('names the view after the path and shows the type badge of the other full views', async () => {
+    const { meta } = await mountMeta(m(5))
+
+    expect(labelled(meta, 'Path')!.closest('.header')).not.toBeNull()
+    const badge = labelled(meta, 'Type of API')!
+    expect(text(badge)).toBe('WebSocket')
+    expect(badge.classList).toContain('api')
+  })
+
   it('has no Script field for a message without a script', async () => {
     const { meta } = await mountMeta(m(5))
 

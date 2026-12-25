@@ -278,6 +278,26 @@ test.describe('HTTP Streaming tab', () => {
         await expect(streams.panel.element).toContainText('/chat')
     })
 
+    test('the address opens the panel of a stream, another tab closes it', async ({ page }) => {
+        const streams = new HttpStreamLogModel(page)
+        await page.goto(`${chat}?request=${sse}#tab-streaming`)
+        await expect(streams.panel.element).toBeVisible()
+        await expect(streams.row(sse)).toHaveAttribute('aria-selected', 'true')
+
+        await page.getByRole('tab', { name: 'Paths' }).click()
+
+        await expect(streams.panel.element).toHaveCount(0)
+    })
+
+    test('beside the panel the list leaves out Size and Duration and wraps, the time stays', async ({ page }) => {
+        const streams = new HttpStreamLogModel(page)
+        await page.setViewportSize({ width: 1400, height: 800 })
+        await page.goto(`${chat}?request=${sse}#tab-streaming`)
+
+        await expect(streams.table.getByRole('columnheader')).toHaveText(['Method', 'URL', 'Format', 'Events', 'Time'])
+        await expect(streams.row(sse).getByRole('cell').last()).toHaveText('2023-02-14 12:01:00')
+    })
+
     test('the data of a message in the panel stays on one line, the log beside it wraps', async ({ page }) => {
         const streams = new HttpStreamLogModel(page)
         await page.goto(`${chat}?request=${cut}#tab-streaming`)

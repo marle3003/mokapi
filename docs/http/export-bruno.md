@@ -16,7 +16,7 @@ so you can send the first request right away.
 ## Export from the Dashboard
 
 1. Open the [Dashboard](/docs/get-started/dashboard.md) and select an HTTP service.
-2. Click **Export** at the top right of the service card.
+2. Click **Export** at the top right of the service header.
 3. Select **Bruno collection**.
 4. Adjust the options if needed and click **Download**.
 

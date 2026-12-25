@@ -4,6 +4,8 @@ import { ref } from 'vue'
 import { field, hasElementWithText, text } from '@/test-support/dom-queries'
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }) }))
+// the header renders the markdown of a description, which loads the router
+vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 const getConfig = vi.fn()
 vi.mock('@/composables/dashboard', async () => {
     const { ref } = await import('vue')

@@ -72,9 +72,9 @@ function lags(group: KafkaGroupInfo) {
                 <tr>
                     <th scope="col" class="text-left col-2">Name</th>
                     <th scope="col" class="text-left col-1">State</th>
-                    <th scope="col" class="text-left col-2">Protocol</th>
-                    <th scope="col" class="num">Generation</th>
-                    <th scope="col" class="text-left">Last Rebalancing</th>
+                    <th scope="col" class="text-left col-2 col-detail">Protocol</th>
+                    <th scope="col" class="num col-detail">Generation</th>
+                    <th scope="col" class="text-left col-last">Last Rebalancing</th>
                     <th scope="col" class="num">Members</th>
                     <th scope="col" class="num" v-if="topic">Lag</th>
                 </tr>
@@ -87,9 +87,9 @@ function lags(group: KafkaGroupInfo) {
                         </router-link>
                     </td>
                     <td>{{ group.state }}</td>
-                    <td v-html="group.protocol.replace(/([a-z])([A-Z])/g, '$1<wbr>$2')"></td>
-                    <td class="num">{{ group.generation }}</td>
-                    <td>{{ lastRebalancing(group) }}</td>
+                    <td class="col-detail" v-html="group.protocol.replace(/([a-z])([A-Z])/g, '$1<wbr>$2')"></td>
+                    <td class="num col-detail">{{ group.generation }}</td>
+                    <td class="col-last">{{ lastRebalancing(group) }}</td>
                     <number-cell :value="group.members" />
                     <td v-if="topic" class="num">{{ lags(group) }}</td>
                 </tr>

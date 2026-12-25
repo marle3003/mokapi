@@ -61,34 +61,33 @@ function switchTheme() {
 </script>
 
 <template>
-  <div class="card-group mail-body" id="mail-body" :data-theme="isDark ? 'dark' : 'light'">
-    <section class="card" aria-label="Mail Body">
-      <div class="card-body">
-        <div class="float-end tools">
-          <span class="bi bi-brightness-high-fill" @click="switchTheme" v-if="isDark"></span>
-          <span class="bi bi-moon-fill" @click="switchTheme" v-if="!isDark"></span>
-        </div>
-        <div class="row">
-          <div class="col">
-            <div ref="body" v-if="contentType.startsWith('text/html')" style="display: inline-block; width: 100%;" :style="isDark ? 'color: #fff;' : 'color: #000;'"></div>
-            <p v-else>{{ body }}</p>
-          </div>
-        </div>
+  <section class="mail-body" id="mail-body" aria-label="Mail Body" :data-theme="isDark ? 'dark' : 'light'">
+    <div class="float-end tools">
+      <span class="bi bi-brightness-high-fill" @click="switchTheme" v-if="isDark"></span>
+      <span class="bi bi-moon-fill" @click="switchTheme" v-if="!isDark"></span>
+    </div>
+    <div class="row">
+      <div class="col">
+        <div ref="body" v-if="contentType.startsWith('text/html')" style="display: inline-block; width: 100%;" :style="isDark ? 'color: #fff;' : 'color: #000;'"></div>
+        <p v-else>{{ body }}</p>
       </div>
-    </section>
-  </div>
+    </div>
+  </section>
 </template>
 
 <style scoped>
-  .bodyLabel {
-    position: absolute;
-    left: 50%;
+  /* the mail is a page of its own with the colors of its theme, so it keeps a surface and no card around it */
+  .mail-body {
+    padding: 0.8rem;
+    border: 1px solid var(--layout-border);
+    border-radius: 6px;
+    background-color: var(--color-background-soft);
+    font-size: 0.9rem;
   }
-  .dashboard .card-group .mail-body[data-theme="light"] > .card {
+  .mail-body[data-theme="light"] {
     background-color: white;
   }
-
-  .dashboard .card-group.mail-body p {
+  .mail-body p {
     padding: 0;
     margin: 0;
   }
@@ -96,4 +95,3 @@ function switchTheme() {
     cursor: pointer;
   }
 </style>
-

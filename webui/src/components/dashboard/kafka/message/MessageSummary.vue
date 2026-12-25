@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TypeBadge from '../../TypeBadge.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { messageKey } from '@/composables/kafka'
@@ -31,7 +32,7 @@ const { format } = usePrettyDates()
             </p>
         </div>
         <div class="col text-end">
-            <span class="badge bg-secondary" aria-label="Service Type">KAFKA</span>
+            <type-badge type="Kafka" />
         </div>
     </div>
     <div class="row mb-2">

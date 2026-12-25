@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import NumberCell from './NumberCell.vue'
 
 // a cell lives in a row of a table
-function mountCell(props: { value: number, failure?: boolean }) {
+function mountCell(props: { value: number, failure?: boolean, identifier?: boolean }) {
     return mount(NumberCell, { props, attachTo: document.createElement('tr') })
 }
 
@@ -19,6 +19,13 @@ describe('NumberCell', () => {
     it('mutes a zero', () => {
         expect(mountCell({ value: 0 }).classes()).toContain('num-muted')
         expect(mountCell({ value: 3 }).classes()).not.toContain('num-muted')
+    })
+
+    it('does not mute the zero of an identifier, a partition 0 is no empty count', () => {
+        const cell = mountCell({ value: 0, identifier: true })
+
+        expect(cell.classes()).toContain('num')
+        expect(cell.classes()).not.toContain('num-muted')
     })
 
     it('marks a number of failures in the error color', () => {

@@ -322,9 +322,8 @@ test.describe('Connection lost: stale data is dimmed', () => {
     })
 
     test('values of a detail card are dimmed, their labels are not', async ({ page }) => {
-        await openHttpRequests(page)
-        await selectFirstRequest(page)
-        await clickOnPausedClock(new HttpRequestLogModel(page).panel.fullDetails)
+        // the info card of a config is one of the cards that remain outside of the metrics
+        await openAndPauseClock(page, '/dashboard/config/b6fea8ac-56c7-4e73-a9c0-6887640bdca8')
         const label = page.locator('main .card .label').first()
         await expect(label).toBeVisible()
 
@@ -332,6 +331,18 @@ test.describe('Connection lost: stale data is dimmed', () => {
 
         await expectNotDimmed(label)
         await expectDimmed(page.locator('main .card .label ~ *').first())
+    })
+
+    test('the name and the values in the header of a detail view are dimmed, their labels and the badge are not', async ({ page }) => {
+        await openAndPauseClock(page, '/dashboard/kafka/service/Kafka%20World/groups/foo')
+        const info = page.getByRole('region', { name: 'Info' })
+        const state = info.getByLabel('State')
+        await expect(state).toHaveText('Stable')
+
+        await disconnect(page)
+
+        await expectDimmed(state, info.getByLabel('Group Name'))
+        await expectNotDimmed(info.getByText('State', { exact: true }), info.getByLabel('Type of API'))
     })
 
     test('values in a tab of a service are dimmed, their labels are not', async ({ page }) => {

@@ -83,7 +83,8 @@ services and "`<service>` requests" for one service.
 
 ### Request details
 
-Click a row to open the details of the request next to the table. The selected row is
+Click a row to open the details of the request in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is
 highlighted. While the panel is open beside the log, the **Service** and **Duration** columns are
 hidden. A failed request has a box with status and full reason at the top of the panel. Below it, the
 panel shows:
@@ -112,7 +113,8 @@ show neither field. The Event Handlers section only appears if a handler ran for
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row.
+on a row does the same without selecting the row. The full view has a header with the operation, the time, the status
+and the duration, followed by the sections **Request**, **Event Handlers** (if a handler ran) and **Response**.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the requests of
 the current page. The buttons are disabled at the first and last request of the page. Press
@@ -124,8 +126,8 @@ again, and you can copy the address to share the request with a colleague. Mokap
 a limited number of requests in memory. If Mokapi has dropped the request, the panel shows
 "LDAP Request not found".
 
-If there isn't room for the log and the panel side by side, the panel covers the log. Click
-**Requests** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+If the panel covers the view, the button back is called **Requests**, see
+[Detail panel](/docs/get-started/dashboard.md#detail-panel). In a
 narrow window, the log also hides the **Service** and then the **Duration** column, and on a phone
 the time moves below the request. A long status wraps between its words.
 

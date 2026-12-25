@@ -2,7 +2,9 @@
 import { getRouteName, useDashboard } from '@/composables/dashboard';
 import { useRoute } from '@/router';
 import { computed } from 'vue';
-import Message from '../../Message.vue';
+import DetailFact from '../DetailFact.vue';
+import DetailHeader from '../DetailHeader.vue';
+import DetailNotFound from '../DetailNotFound.vue';
 import WebsocketMessages from './WebsocketMessages.vue'
 import WebsocketEvents from './WebsocketEvents.vue'
 import { useWebsocket } from '@/composables/websocket';
@@ -39,49 +41,18 @@ const client = computed(() => {
 </script>
 
 <template>
- <div v-if="service.data && client">
-      <div class="card-group">
-        <section class="card" aria-label="Info">
-            <div class="card-body">
-                <div class="row">
-                    <div class="col-8 header mb-3">
-                        <p id="address" class="label">Client Address</p>
-                        <p aria-labelledby="address">
-                          {{ formatAddress(client.address) }}
-                        </p>
-                    </div>
-                    <div class="col">
-                        <p id="service" class="label">Service</p>
-                        <p>
-                          <router-link :to="{
-                              name: getRouteName('websocketService').value,
-                              params: {service: service.data?.name},
-                          }" aria-labelledby="service">
-                          {{ service.data?.name }}
-                        </router-link>
-                        </p>
-                    </div>
-                    <div class="col text-end">
-                        <span class="badge bg-secondary api" title="Type of API" aria-label="Type of API">Websocket</span>
-                    </div>
-                </div>
-                <div class="row">
-                  <div class="col-sm-2 col-4">
-                    <p id="server" class="label">Server</p>
-                    <p aria-labelledby="server">{{ formatAddress(client.serverAddress) }}</p>
-                  </div>
-                </div>
-            </div>
-          </section>
-      </div>
-      <div class="card-group">
-        <websocket-messages :service="service.data" :client-id="client.id" hide-when-empty />
-      </div>
-      <div class="card-group">
-        <websocket-events :service="service.data" :client-id="client.id" />
-      </div>
+  <div v-if="service.data && client">
+    <detail-header kind="Client Address" :name="formatAddress(client.address)" type="WebSocket">
+      <detail-fact label="Service">
+        <router-link :to="{ name: getRouteName('websocketService').value, params: { service: service.data.name } }">
+          {{ service.data.name }}
+        </router-link>
+      </detail-fact>
+      <detail-fact label="Server">{{ formatAddress(client.serverAddress) }}</detail-fact>
+    </detail-header>
+
+    <websocket-messages :service="service.data" :client-id="client.id" hide-when-empty />
+    <websocket-events :service="service.data" :client-id="client.id" />
   </div>
-  <div v-if="!service.isLoading && !client">
-    <Message :message="`Websocket client ${clientId} not found`"></Message>
-  </div>
+  <detail-not-found v-if="!service.isLoading && !client" :subject="`Websocket client &quot;${clientId}&quot;`" />
 </template>

@@ -74,13 +74,19 @@ If your topics have tags, the Topics sub tab has checkboxes to filter by tag and
 **By tag**, which groups the topics under their tags, see
 [Group by tag](/docs/get-started/dashboard.md#group-by-tag).
 
-A group view shows state, protocol, generation and last rebalancing, the members with their
-address, client software and last heartbeat (a star marks the group leader), and the committed
-offset and lag for each topic partition. A member has its own view.
+The views below a cluster share the layout of the other [detail views](/docs/get-started/dashboard.md#detail-views):
+a header with the facts, then sections.
 
-A client view shows the address, the broker it is connected to and the client software, the groups
-the client is a member of, the [messages](#message-log) it produced and its
-[requests](#client-request-log).
+| View   | Header                                                              | Sections                                                                             |
+|--------|---------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| Topic  | Name, title, summary and description from the specification        | The sub tabs listed above                                                            |
+| Group  | Cluster, State, Protocol, Generation and Last Rebalancing           | **Members** with address, client software and last heartbeat (a star marks the group leader), **Committed Offsets** with the committed offset and lag for each topic partition |
+| Member | Group, Client and Heartbeat                                         | **Partitions** with topic, partition, committed offset and lag                       |
+| Client | Address, Broker and Client Software                                 | **Groups**, then the [messages](#message-log) it produced and its [requests](#client-request-log) |
+| Server | Cluster, Protocol and Host                                          | **Bindings** and **Tags**, if the server has them                                    |
+
+A row of a table links to the view of its topic, group or member. If a group, member or client doesn't exist,
+the view says so, for example `Kafka group "orders-consumer" not found`.
 
 ## Message log
 
@@ -125,7 +131,8 @@ Selecting tags in the Topics sub tab filters the topic table, not the message lo
 
 ### Message details
 
-Click a row to open the details of the message next to the table. The selected row is highlighted. While
+Click a row to open the details of the message in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is highlighted. While
 the panel is open beside the log, the **Cluster** column is hidden. A failed message has a box with
 status and full reason at the top of the panel. The panel then shows the key, the topic (a link to
 the topic), the offset, the partition and the time. Below it, there are three sub tabs:
@@ -138,7 +145,9 @@ the topic), the offset, the partition and the time. Below it, there are three su
 
 Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row.
+on a row does the same without selecting the row. The full view has a header with the key, topic, offset,
+partition, time, key type, client and content type, a box with the reason of a failed message, and the
+sections **Event Handlers** (if a handler ran), **Value** and **Headers**.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
 the current page. The buttons are disabled at the first and last message of the page. Press
@@ -150,8 +159,8 @@ again, and you can copy the address to share the message with a colleague. Mokap
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
 "Kafka Message not found".
 
-If there isn't room for the log and the panel side by side, the panel covers the log. Click
-**Messages** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+If the panel covers the view, the button back is called **Messages**, see
+[Detail panel](/docs/get-started/dashboard.md#detail-panel). In a
 narrow window, the log also hides the **Cluster** column, and on a phone it hides the key and moves
 the time below the message.
 
@@ -226,22 +235,24 @@ button. Each row opens in a detail panel, in the same way as a message.
 
 ### Request details
 
-Click a row to open the details of the request next to the table. The top of the panel shows the
+Click a row to open the details of the request in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel). The top of the panel shows the
 API key with its number, the version and the time. Below it, the panel has the sub tabs
 **Request** (the default) and **Response**. The sub tab stays the same when you select the next
 request.
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click, Cmd+click or middle click on **Full details** opens a new one. Ctrl+click, Cmd+click or
-middle click on a row does the same without selecting the row. **Newer**, **Older**, the arrow keys
-and `Escape` work as in the [message details](#message-details). If the panel covers the log, the
+middle click on a row does the same without selecting the row. The full view has a header with the API key,
+version and time, followed by the sections **Request** and **Response**. **Newer**, **Older**, the arrow keys
+and `Escape` work as in the [message details](#message-details). If the panel covers the view, the
 button back to it is called **Requests**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
 panel shows "Kafka Request not found".
 
-A client view has one selection. Selecting a request closes the message panel and selecting a
+A client view has two logs but only one panel: selecting a request closes the message panel and selecting a
 message closes the request panel. **Pause** and **Resume** work as described in
 [Pause the log](#pause-the-log) and also apply to the request log.
 

@@ -28,7 +28,8 @@ export type Shot = {
   website?: boolean
 }
 
-// panels next to a log need more width than the default 1400 px
+// the detail panel is docked beside the view: below 860 px for list and panel it covers the view, so
+// a log with a panel needs more width than the default 1400 px
 const wide = { width: 1600, height: 900 }
 
 const dashboard = '/dashboard'
@@ -77,7 +78,7 @@ const getStarted: Shot[] = [
     name: 'http-endpoints-by-tag',
     file: 'get-started/dashboard-http-endpoints-by-tag.png',
     url: petstoreUrl,
-    viewport: { width: 1400, height: 1320 },
+    viewport: { width: 1400, height: 1100 },
     steps: async (page) => {
       await openTab(page, 'Paths')
       await page.getByRole('button', { name: 'By tag' }).click()
@@ -115,12 +116,12 @@ const getStarted: Shot[] = [
       await panel.getByText('Next Run').waitFor()
     },
     // the Tags table shows the path of the script on this machine
-    clip: async () => ({ x: 0, y: 0, width: 1400, height: 750 }),
+    clip: async () => ({ x: 0, y: 0, width: 1400, height: 722 }),
   },
   {
     name: 'endpoint-example-validate',
     file: 'get-started/dashboard-endpoint-example-validate.png',
-    url: `${petstoreUrl}/pet/post`,
+    url: `${petstoreUrl}/paths/pet/post`,
     viewport: { width: 1400, height: 1150 },
     steps: async (page) => {
       await selectJson(page)
@@ -129,7 +130,7 @@ const getStarted: Shot[] = [
   {
     name: 'validate-error',
     file: 'get-started/dashboard-validate-error.png',
-    url: `${petstoreUrl}/pet/post`,
+    url: `${petstoreUrl}/paths/pet/post`,
     steps: async (page) => {
       await selectJson(page)
       await page.getByRole('button', { name: 'Example & Validate' }).first().click()
@@ -148,7 +149,7 @@ const getStarted: Shot[] = [
     name: 'petstore-endpoints',
     file: 'get-started/petstore-endpoints.png',
     url: petstoreUrl,
-    viewport: { width: 1400, height: 1300 },
+    viewport: { width: 1400, height: 1020 },
     steps: async (page) => {
       await openTab(page, 'Paths')
       await page.getByRole('table', { name: 'Paths' }).locator('tbody tr').first().waitFor()
@@ -160,10 +161,20 @@ const getStarted: Shot[] = [
 
 const http: Shot[] = [
   {
+    name: 'http-path-view',
+    file: 'http/dashboard-path-view.png',
+    url: `${petstoreUrl}/paths/pet/post`,
+    viewport: { width: 1400, height: 1340 },
+    steps: async (page) => {
+      await selectJson(page)
+      await page.getByRole('region', { name: 'Parameters' }).waitFor()
+    },
+  },
+  {
     name: 'http-mock-rest-api',
     file: 'http/dashboard-mock-rest-api.png',
     url: petstoreUrl,
-    viewport: { width: 1400, height: 1300 },
+    viewport: { width: 1400, height: 1020 },
     steps: async (page) => {
       await page.getByRole('table').first().waitFor()
     },
@@ -181,6 +192,7 @@ const http: Shot[] = [
     name: 'http-request-log',
     file: 'http/dashboard-request-log.png',
     url: petstoreUrl,
+    viewport: { width: 1400, height: 1050 },
     steps: async (page) => {
       await openTab(page, 'Requests')
       await logOf(page, httpLog).rows.first().waitFor()
@@ -199,7 +211,7 @@ const http: Shot[] = [
     name: 'http-request-trace',
     file: 'http/dashboard-request-trace.png',
     url: `${dashboard}/http/log/${petstore}`,
-    viewport: { width: 1800, height: 1400 },
+    viewport: { width: 1800, height: 1000 },
     steps: async (page) => {
       // the Petstore script of the demo answers this request and writes logs
       const { panel } = await openRow(page, httpLog, (rows) => rows.filter({ hasText: '/user/bmiller' }), 3)
@@ -211,7 +223,7 @@ const http: Shot[] = [
     name: 'http-stream-events',
     file: 'http/dashboard-stream-events.png',
     url: `${dashboard}/http/log/${petstore}`,
-    viewport: { width: 1800, height: 1450 },
+    viewport: { width: 1800, height: 1300 },
     steps: async (page) => {
       const { panel } = await openRow(page, httpLog, (rows) => rows.filter({ hasText: '/store/order/2/events' }), 3)
       const events = panel.getByRole('table', { name: 'Events' })
@@ -252,46 +264,9 @@ const http: Shot[] = [
   {
     name: 'http-endpoint-pinned',
     file: 'http/dashboard-endpoint-pinned.png',
-    url: `${petstoreUrl}/pet/%7BpetId%7D/get`,
+    url: `${petstoreUrl}/paths/pet/%7BpetId%7D/get`,
     steps: async (page) => {
       await page.getByRole('navigation', { name: 'Tabs' }).getByRole('button', { name: /^Pin/ }).click()
-    },
-  },
-  {
-    name: 'http-operation-override',
-    file: 'http/dashboard-operation-override.png',
-    url: `${petstoreUrl}/pet/%7BpetId%7D/get`,
-    steps: async (page) => {
-      const card = page.getByTestId('override-card')
-      await card.getByLabel('Status', { exact: true }).selectOption('404')
-      await card.getByLabel('Delay').fill('1500')
-      await card.getByRole('button', { name: 'Apply' }).click()
-      await card.getByTestId('override-active').waitFor()
-    },
-  },
-  {
-    name: 'playground',
-    file: 'get-started/dashboard-playground.png',
-    url: `${dashboard}/playground`,
-    steps: async (page) => {
-      const playground = page.getByRole('region', { name: 'Playground' })
-      await playground.getByRole('button', { name: 'New' }).click()
-      await playground.getByRole('menuitem', { name: 'Template...' }).click()
-      const dialog = page.locator('#playground-template')
-      await dialog.getByLabel('Middleware with use()').check()
-      await dialog.getByLabel('HTTP API').selectOption('Swagger Petstore')
-      await dialog.getByRole('button', { name: 'Create' }).click()
-      await playground.getByLabel('Script editor').locator('.view-lines').waitFor()
-
-      await playground.getByRole('button', { name: 'Run', exact: true }).click()
-      await playground.getByRole('button', { name: 'Stop', exact: true }).waitFor()
-      // the script registers its handler a moment after the start, so request until it logged
-      const output = playground.getByRole('region', { name: 'Output' }).getByTestId('output-line').filter({ hasText: 'GET /v2/pet/' })
-      for (let i = 0; i < 20 && (await output.count()) === 0; i++) {
-        await fetch('http://localhost/v2/pet/10', { headers: { Accept: 'application/json', api_key: 'demo' } })
-        await page.waitForTimeout(500)
-      }
-      await output.first().waitFor()
     },
   },
 ]
@@ -409,7 +384,7 @@ const websocket: Shot[] = [
     name: 'websocket-message-validation',
     file: 'websocket/dashboard-message-validation.png',
     url: `${dashboard}/websocket/log/${websocketService}`,
-    viewport: wide,
+    viewport: { width: 1600, height: 1000 },
     steps: async (page) => {
       const { panel } = await openRow(page, messageLog, (rows) => rows.filter({ hasText: 'Invalid message:' }), 0)
       await panel.getByRole('tab', { name: 'Validation', exact: true }).click()
@@ -648,4 +623,53 @@ const landing: Shot[] = [
   },
 ]
 
-export const shots: Shot[] = [...getStarted, ...faker, ...http, ...kafka, ...mqtt, ...websocket, ...mail, ...ldap, ...landing]
+// The override and the middleware of the playground change what the demo answers and logs (404 after
+// the override, an extra request). They come last, so that no other image shows their traces.
+const changingTheDemo: Shot[] = [
+  {
+    name: 'http-operation-override',
+    file: 'http/dashboard-operation-override.png',
+    url: `${petstoreUrl}/paths/pet/%7BpetId%7D/get`,
+    viewport: { width: 1400, height: 1500 },
+    steps: async (page) => {
+      const card = page.getByTestId('override-card')
+      // the card is one line until an override is active
+      await card.getByRole('button', { name: 'Override', exact: true }).click()
+      await card.getByLabel('Status', { exact: true }).selectOption('404')
+      await card.getByLabel('Delay').fill('1500')
+      await card.getByRole('button', { name: 'Apply' }).click()
+      await card.getByTestId('override-active').waitFor()
+      // the clicks scrolled the view: back to its title
+      await card.evaluate((element) => {
+        for (let parent = element.parentElement; parent; parent = parent.parentElement) parent.scrollTop = 0
+      })
+    },
+  },
+  {
+    name: 'playground',
+    file: 'get-started/dashboard-playground.png',
+    url: `${dashboard}/playground`,
+    steps: async (page) => {
+      const playground = page.getByRole('region', { name: 'Playground' })
+      await playground.getByRole('button', { name: 'New' }).click()
+      await playground.getByRole('menuitem', { name: 'Template...' }).click()
+      const dialog = page.locator('#playground-template')
+      await dialog.getByLabel('Middleware with use()').check()
+      await dialog.getByLabel('HTTP API').selectOption('Swagger Petstore')
+      await dialog.getByRole('button', { name: 'Create' }).click()
+      await playground.getByLabel('Script editor').locator('.view-lines').waitFor()
+
+      await playground.getByRole('button', { name: 'Run', exact: true }).click()
+      await playground.getByRole('button', { name: 'Stop', exact: true }).waitFor()
+      // the script registers its handler a moment after the start, so request until it logged
+      const output = playground.getByRole('region', { name: 'Output' }).getByTestId('output-line').filter({ hasText: 'GET /v2/pet/' })
+      for (let i = 0; i < 20 && (await output.count()) === 0; i++) {
+        await fetch('http://localhost/v2/pet/10', { headers: { Accept: 'application/json', api_key: 'demo' } })
+        await page.waitForTimeout(500)
+      }
+      await output.first().waitFor()
+    },
+  },
+]
+
+export const shots: Shot[] = [...getStarted, ...faker, ...http, ...kafka, ...mqtt, ...websocket, ...mail, ...ldap, ...landing, ...changingTheDemo]

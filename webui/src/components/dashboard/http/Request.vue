@@ -6,7 +6,8 @@ import HttpBody from './HttpBody.vue'
 import HttpResponseBody from './HttpResponseBody.vue'
 import HttpHeader from './HttpEventHeader.vue'
 import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
+import DetailNotFound from '../DetailNotFound.vue'
+import DetailSection from '../DetailSection.vue'
 import { computed } from 'vue'
 import HttpTrace from './HttpTrace.vue'
 import { useHttpEvent } from '@/composables/http-event'
@@ -18,60 +19,38 @@ const { event, eventData, isLoading, operation, responseContentType } = useHttpE
 
 useBreadcrumb(() => event.value ? eventBreadcrumb('http', event.value.traits, route, 'Request') : [])
 
-// A stream's body has tabs, so it is a card of its own like the tabs of a service.
+// A stream's body has tabs, so it is a part of its own like the tabs of a service.
 const hasStreamBody = computed(() => !!eventData.value?.response && streamFormat(responseContentType.value) !== undefined)
+const hasRequestContent = computed(() => !!eventData.value?.request.parameters || !!eventData.value?.request.body)
 
 </script>
 
 <template>
     <div v-if="event && eventData">
-        <div class="card-group">
-            <request-info-card :event="event"></request-info-card>
-        </div>
-        <div class="card-group" v-if="eventData.trace">
-            <section class="card" aria-labelledby="trace">
-                <div class="card-body">
-                    <h2 id="trace" class="card-title text-center">Trace</h2>
-                    <http-trace :event="event" />
-                </div>
-            </section>
-        </div>
-        <div class="card-group">
-            <section class="card" aria-labelledby="request">
-                <div class="card-body">
-                    <h2 id="request" class="card-title text-center">Request</h2>
-                    <http-parameters :parameters="eventData.request.parameters!" v-if="eventData.request.parameters" :operation="operation"></http-parameters>
-                    <div  v-if="eventData.request.body">
-                        <p class="label mt-4">Body</p>
-                        <http-body :content-type="eventData.request.contentType" :body="eventData.request.body" ></http-body>
-                    </div>
-                </div>
-            </section>
-        </div>
-        <div class="card-group">
-            <section class="card" aria-labelledby="response">
-                <div class="card-body">
-                    <h2 id="response" class="card-title text-center">Response</h2>
-                    <template v-if="eventData.response">
-                        <http-header :headers="eventData.response.headers ?? {}"></http-header>
-                        <p v-if="!hasStreamBody" class="label">Body</p>
-                    </template>
-                    <http-response-body v-if="!hasStreamBody" :request-id="event.id" :content-type="responseContentType" :response="eventData.response"></http-response-body>
-                </div>
-            </section>
-        </div>
-        <div class="card-group" v-if="hasStreamBody">
-            <section class="card" aria-label="Body">
-                <div class="card-body">
-                    <http-response-body :request-id="event.id" :content-type="responseContentType" :response="eventData.response"></http-response-body>
-                </div>
-            </section>
-        </div>
+        <request-info-card :event="event"></request-info-card>
+        <detail-section v-if="eventData.trace" title="Trace">
+            <http-trace :event="event" />
+        </detail-section>
+        <detail-section title="Request" :empty="hasRequestContent ? undefined : 'This request has no parameters and no body.'">
+            <http-parameters :parameters="eventData.request.parameters!" v-if="eventData.request.parameters" :operation="operation"></http-parameters>
+            <div v-if="eventData.request.body">
+                <p class="label mt-3">Body</p>
+                <http-body :content-type="eventData.request.contentType" :body="eventData.request.body" ></http-body>
+            </div>
+        </detail-section>
+        <detail-section title="Response">
+            <template v-if="eventData.response">
+                <http-header :headers="eventData.response.headers ?? {}"></http-header>
+                <p v-if="!hasStreamBody" class="label mt-3">Body</p>
+            </template>
+            <http-response-body v-if="!hasStreamBody" :request-id="event.id" :content-type="responseContentType" :response="eventData.response"></http-response-body>
+        </detail-section>
+        <detail-section v-if="hasStreamBody" title="Body">
+            <http-response-body :request-id="event.id" :content-type="responseContentType" :response="eventData.response"></http-response-body>
+        </detail-section>
     </div>
     <loading v-if="!event && isLoading"></loading>
-    <div v-if="!event && !isLoading">
-        <message message="HTTP Request not found"></message>
-    </div>
+    <detail-not-found v-if="!event && !isLoading" subject="HTTP Request" event />
 </template>
 
 <style scoped>

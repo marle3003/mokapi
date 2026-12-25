@@ -2,9 +2,11 @@
 import { useRouter } from 'vue-router';
 import {  onUnmounted, type PropType } from 'vue';
 import { usePrettyDates } from "@/composables/usePrettyDate";
-import Message from "@/components/Message.vue";
+import DetailFact from '../DetailFact.vue';
+import DetailHeader from '../DetailHeader.vue';
+import DetailNotFound from '../DetailNotFound.vue';
+import DetailSection from '../DetailSection.vue';
 import { getRouteName, useDashboard } from "@/composables/dashboard";
-import { useMarkdown } from '@/composables/markdown';
 import { useBreadcrumb } from '@/composables/breadcrumb';
 
 const props = defineProps({
@@ -14,7 +16,7 @@ const props = defineProps({
 
 const { dashboard } = useDashboard()
 const { mailbox, isLoading } = dashboard.value.getMailbox(props.service.name, props.mailboxName)
-const { messages, close } = dashboard.value.getMailboxMessages(props.service.name, props.mailboxName)
+const { messages, isLoading: messagesLoading, close } = dashboard.value.getMailboxMessages(props.service.name, props.mailboxName)
 const router = useRouter();
 const { format } = usePrettyDates();
 
@@ -44,113 +46,76 @@ useBreadcrumb(() => {
 </script>
 
 <template>
-  <div v-if="!mailbox && !isLoading">
-        <message :message="`Mailbox ${mailboxName} not found`"></message>
-  </div>
+  <detail-not-found v-if="!mailbox && !isLoading" :subject="`Mailbox &quot;${mailboxName}&quot;`" />
   <div v-else>
-    <div class="card-group">
-      <section class="card" aria-label="Mailbox">
-        <div class="card-body" v-if="mailbox">
-          <div class="row">
-            <div class="col col-6 header mb-3">
-              <label id="mailbox-name" class="label">Mailbox Name</label>
-              <p aria-labelledby="mailbox-name">
-                {{ mailbox.name }}
-              </p>
-            </div>
-            <div class="col text-end">
-              <span class="badge bg-secondary" aria-label="Service Type">MAIL</span>
-            </div>
-          </div>
-          <div class="row mb-2">
-            <div class="col-2">
-              <p id="username" class="label">Username</p>
-              <p aria-labelledby="username">{{ mailbox.username }}</p>
-            </div>
-            <div class="col-4">
-              <p id="password" class="label">Password</p>
-              <p aria-labelledby="password">{{ mailbox.password }}</p>
-            </div>
-          </div>
-          <div class="row" v-if="mailbox.description">
-            <div class="col">
-              <p id="mailbox-description" class="label">Description</p>
-              <div v-html="useMarkdown(service.description).content" aria-labelledby="mailbox-description"></div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
+    <detail-header v-if="mailbox" label="Mailbox" kind="Mailbox Name" :name="mailbox.name" type="Mail" :description="mailbox.description">
+      <detail-fact label="Username">{{ mailbox.username }}</detail-fact>
+      <detail-fact label="Password">{{ mailbox.password }}</detail-fact>
+    </detail-header>
 
-    <div class="card-group">
-      <section class="card" aria-labelledby="folders-title">
-        <div class="card-body">
-          <h2 id="folders-title" class="card-title text-center">Folders</h2>
-          <table class="table dataTable" aria-labelledby="folders-title">
-            <thead>
-              <tr>
-                <th scope="col" class="text-left">Name</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="folder in mailbox?.folders" :key="folder">
-                <td>{{ folder }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
+    <detail-section title="Folders" :empty="mailbox && !mailbox.folders?.length ? 'This mailbox has no folders.' : undefined">
+      <div class="table-responsive-sm">
+        <table class="table dataTable" aria-label="Folders">
+          <thead>
+            <tr>
+              <th scope="col" class="text-left">Name</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="folder in mailbox?.folders" :key="folder">
+              <td>{{ folder }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </detail-section>
 
-    <div class="card-group">
-      <section class="card" aria-labelledby="mails-title">
-        <div class="card-body">
-          <h2 id="mails-title" class="card-title text-center">Mails</h2>
-          <table class="table dataTable selectable" aria-labelledby="mails-title">
-            <thead>
-              <tr>
-                <th scope="col" class="text-left col-4">Subject</th>
-                <th scope="col" class="text-left col-3">From</th>
-                <th scope="col" class="text-left col-3">To</th>
-                <th scope="col" class="text-center col-2">Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="message in messages"
-                :key="message.messageId"
-                @mouseup.left="goToMail(message)" @mousedown.middle="goToMail(message, true)"
-              >
-                <td>
-                  <router-link @click.stop class="row-link" :to="{ name: getRouteName('smtpMail').value, params: { id: message.messageId } }">
-                    {{ message.subject }}
-                  </router-link>
-                </td>
-                <td class="address-list">
-                  <ul class="list-unstyled">
-                    <li v-for="addr of message.from" :key="addr.address">
-                      <strong v-if="addr.name">{{ addr.name }}</strong>
-                      <span v-if="addr.name"> &lt;{{ addr.address }}&gt;</span>
-                      <span v-else>{{ addr.address }}</span>
-                    </li>
-                  </ul>
-                </td>
-                <td class="address-list">
-                  <ul class="list-unstyled">
-                    <li v-for="addr of message.to" :key="addr.address">
-                      <strong v-if="addr.name">{{ addr.name }}</strong>
-                      <span v-if="addr.name"> &lt;{{ addr.address }}&gt;</span>
-                      <span v-else>{{ addr.address }}</span>
-                    </li>
-                  </ul>
-                </td>
-                <td class="text-center">{{ format(message.date) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
+    <detail-section title="Mails" :empty="!messagesLoading && !messages?.length ? 'This mailbox has no mails yet.' : undefined">
+      <div class="table-responsive-sm">
+        <table class="table dataTable selectable" aria-label="Mails">
+          <thead>
+            <tr>
+              <th scope="col" class="text-left col-4">Subject</th>
+              <th scope="col" class="text-left col-3">From</th>
+              <th scope="col" class="text-left col-3 col-detail">To</th>
+              <th scope="col" class="num col-last">Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="message in messages"
+              :key="message.messageId"
+              @mouseup.left="goToMail(message)" @mousedown.middle="goToMail(message, true)"
+            >
+              <td>
+                <router-link @click.stop class="row-link" :to="{ name: getRouteName('smtpMail').value, params: { id: message.messageId } }">
+                  {{ message.subject }}
+                </router-link>
+              </td>
+              <td class="address-list">
+                <ul class="list-unstyled">
+                  <li v-for="addr of message.from" :key="addr.address">
+                    <strong v-if="addr.name">{{ addr.name }}</strong>
+                    <span v-if="addr.name"> &lt;{{ addr.address }}&gt;</span>
+                    <span v-else>{{ addr.address }}</span>
+                  </li>
+                </ul>
+              </td>
+              <td class="address-list col-detail">
+                <ul class="list-unstyled">
+                  <li v-for="addr of message.to" :key="addr.address">
+                    <strong v-if="addr.name">{{ addr.name }}</strong>
+                    <span v-if="addr.name"> &lt;{{ addr.address }}&gt;</span>
+                    <span v-else>{{ addr.address }}</span>
+                  </li>
+                </ul>
+              </td>
+              <td class="num col-last">{{ format(message.date) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </detail-section>
   </div>
 </template>
 

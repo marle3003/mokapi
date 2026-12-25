@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
+import DetailHeader from '../DetailHeader.vue'
+import DetailNotFound from '../DetailNotFound.vue'
+import DetailSection from '../DetailSection.vue'
 import { useRoute } from '@/router'
 import { computed } from 'vue'
 import { useRequestEvent } from '@/composables/request-event'
@@ -21,26 +23,15 @@ const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 
 <template>
     <div v-if="event && data">
-        <div class="card-group">
-            <div class="card">
-                <div class="card-body">
-                    <event-summary :event="event" :data="data" />
-                    <event-details :event="event" :data="data" :service="props.service" />
-                </div>
-            </div>
-        </div>
+        <detail-header>
+            <event-summary :event="event" :data="data" />
+            <event-details :event="event" :data="data" :service="props.service" />
+        </detail-header>
 
-        <div class="card-group" v-if="hasActions">
-            <section class="card" aria-labelledby="actions">
-                <div class="card-body">
-                    <h2 id="actions" class="card-title text-center">Event Handlers</h2>
-                    <actions :actions="data.actions" />
-                </div>
-            </section>
-        </div>
+        <detail-section v-if="hasActions" title="Event Handlers">
+            <actions :actions="data.actions" />
+        </detail-section>
     </div>
     <loading v-if="!event && isLoading"></loading>
-    <div v-if="!event && !isLoading">
-        <message message="WebSocket Event not found"></message>
-    </div>
+    <detail-not-found v-if="!event && !isLoading" subject="WebSocket Event" event />
 </template>

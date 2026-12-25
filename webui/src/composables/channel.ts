@@ -1,6 +1,5 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { useRoute } from 'vue-router'
-import { useRouter } from '@/router'
 
 export function useChannel<C extends BaseChannel, S extends BaseChannelService<C> | BaseTopicService<C>>(
   service: MaybeRefOrGetter<S | undefined>
@@ -46,12 +45,4 @@ export function splitTemplate(name: string) {
 
 export function instanceCount(channel: { instances?: ChannelInstance[] }) {
   return channel.instances?.length ?? 0
-}
-
-export function useHashTab(defaultTab: string) {
-  const route = useRoute()
-  const router = useRouter()
-  const activeTab = computed(() => route.hash ? route.hash.slice(1) : defaultTab)
-  const setTab = (tab: string) => router.replace({ hash: `#${tab}` })
-  return { activeTab, setTab }
 }

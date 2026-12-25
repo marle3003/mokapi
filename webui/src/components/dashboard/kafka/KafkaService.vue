@@ -71,9 +71,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
                         Open as tab
                     </router-link>
                 </div>
-                <div class="card-group">
-                    <kafka-messages :service="service" />
-                </div>
+                <kafka-messages :service="service" />
             </template>
             <template #groups>
                 <kafka-groups :service="service" />
@@ -89,9 +87,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
             </template>
         </service-tabs>
     </div>
-    <div class="card-group" v-if="$route.name == getRouteName('kafkaServiceLog').value && service != null">
-        <kafka-messages :service="service" />
-    </div>
+    <kafka-messages v-if="$route.name == getRouteName('kafkaServiceLog').value && service != null" :service="service" />
     <div v-if="service &&$route.matched.some(route => route.name === getRouteName('kafkaTopic').value)">
         <kafka-topic :service="service"></kafka-topic>
     </div>

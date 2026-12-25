@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDateTime } from '../../../../e2e/tests/helpers/format'
 import { loadKafkaDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { hasElementWithText, labelled, region, text } from '@/test-support/dom-queries'
+import { hasElementWithText, labelled, region, tableRows, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the Event Handlers heading comes from the full view, the list below it needs source view and ace
@@ -35,7 +35,7 @@ describe('Message', () => {
   function expectMeta(view: Element, label: (name: string) => string | undefined, message: typeof withoutProducer) {
     expect(label('Kafka Key')).toBe(message.key)
     expect(label('Kafka Topic')).toBe('mokapi.shop.products')
-    expect(label('Service Type')).toBe('KAFKA')
+    expect(label('Type of API')).toBe('Kafka')
     expect(label('Offset')).toBe(message.offset)
     expect(label('Partition')).toBe(message.partition)
     expect(text(labelled(region(view, 'Meta'), 'Content Type'))).toBe('application/json')
@@ -71,6 +71,19 @@ describe('Message', () => {
     expect(label('Partition')).toBe('0')
     expect(hasElementWithText(view, 'Offset')).toBe(false)
     expect(text(region(view, 'Value'))).toContain('"orderId":"b1b2c3d4"')
+  })
+
+  it('says that a message has no headers instead of showing an empty table', async () => {
+    const { view } = await mountMessage(rejected)
+
+    expect(text(region(view, 'Headers'))).toContain('This message has no headers.')
+    expect(region(view, 'Headers').querySelector('table')).toBeNull()
+  })
+
+  it('lists the headers of a message', async () => {
+    const { view } = await mountMessage(withoutProducer.id)
+
+    expect(tableRows(region(view, 'Headers').querySelector('table')!)).toEqual([['foo', 'bar'], ['bar', 'value as binary']])
   })
 
   // refused only when it was stored: it passed the validation of its topic, so it has a messageId

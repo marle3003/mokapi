@@ -53,9 +53,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
               Open as tab
             </router-link>
           </div>
-          <div class="card-group">
-            <mails :service="service" />
-          </div>
+          <mails :service="service" />
         </template>
         <template #servers>
           <servers :service="service" />
@@ -71,9 +69,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
         </template>
       </service-tabs>
   </div>
-  <div class="card-group" v-if="$route.name == getRouteName('mailServiceLog').value && service != null">
-    <mails :service="service" />
-  </div>
+  <mails v-if="$route.name == getRouteName('mailServiceLog').value && service != null" :service="service" />
   <Mailbox v-if="$route.name === getRouteName('smtpMailbox').value && service" :service="service" :mailbox-name="$route.params.name!.toString()" />
   
   <mail v-if="$route.name == getRouteName('smtpMail').value"></mail>

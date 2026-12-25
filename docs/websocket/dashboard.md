@@ -60,8 +60,8 @@ with [auto refresh](/docs/get-started/dashboard.md#auto-refresh).
 
 ## Channel view
 
-Click a channel in the **Channels** sub tab to open it. The view shows the title, summary and
-description of the channel, then two sub tabs: **Messages** with the log of this channel and
+Click a channel in the **Channels** sub tab to open it. The header of the view shows the path and, from the
+specification, the title, summary and description of the channel. Below it are two sub tabs: **Messages** with the log of this channel and
 **Config** with the message definition and its schema. For a channel with a template path such as
 `/chats/{roomId}`, the view of the template also lists the paths Mokapi has seen. Click a path to
 open it.
@@ -113,7 +113,8 @@ services and "`<service>` messages" for one service.
 
 ### Message details
 
-Click a row to open the details of the message next to the table. The selected row is
+Click a row to open the details of the message in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is
 highlighted. While the panel is open beside the log, the **Service** column is hidden. A failed
 message has a box with status and full reason at the top of the panel. Below it, the panel shows:
 
@@ -136,7 +137,9 @@ if a handler ran for the message.
 
 Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row.
+on a row does the same without selecting the row. The full view has a header with the path, the time,
+the client, the content type and the **Script** of a message that a script sent. Below it are the validation
+errors of an invalid message and the sections **Event Handlers** (if a handler ran) and **Value**.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
 the current page. The buttons are disabled at the first and last message of the page. Press
@@ -148,8 +151,8 @@ again, and you can copy the address to share the message with a colleague. Mokap
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
 "WebSocket Message not found".
 
-If there isn't room for the log and the panel side by side, the panel covers the log. Click
-**Messages** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+If the panel covers the view, the button back is called **Messages**, see
+[Detail panel](/docs/get-started/dashboard.md#detail-panel). In a
 narrow window, the log also hides the **Service** column, and on a phone it hides the client address
 and moves the time below the message.
 
@@ -196,8 +199,8 @@ and the selected message stays selected.
 
 ## Connection events
 
-Click a client in the **Clients** sub tab to open its view. The top card shows the client address,
-the service and the server address. Below, the view has two logs, **Messages** and
+Click a client in the **Clients** sub tab to open its view. Its header shows the client address and
+the facts Service and Server (the server address). Below, the view has two logs, **Messages** and
 **Connection events**. The view exists while the client is connected. After that it shows
 "Websocket client `<id>` not found".
 
@@ -210,7 +213,8 @@ opens in a detail panel, in the same way as a message.
 
 ### Request details
 
-Click a row to open the details of the event next to the table. A failed event has a box with status
+Click a row to open the details of the event in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel). A failed event has a box with status
 and reason at the top of the panel. Below it, the panel shows the type as a badge, for example
 `Connect`, and the time, followed by:
 
@@ -221,15 +225,17 @@ and reason at the top of the panel. Below it, the panel shows the type as a badg
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click, Cmd+click or middle click on **Full details** opens a new one. Ctrl+click, Cmd+click or
-middle click on a row does the same without selecting the row. **Newer**, **Older**, the arrow keys
-and `Escape` work as in the [message details](#message-details). If the panel covers the log, the
+middle click on a row does the same without selecting the row. The full view has a header with the type, the time, the
+channel, the client and, for a `Close` event, the reason and who closed the connection, followed by the section
+**Event Handlers** if a handler ran. **Newer**, **Older**, the arrow keys
+and `Escape` work as in the [message details](#message-details). If the panel covers the view, the
 button back to it is called **Events**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
 panel shows "WebSocket Event not found".
 
-A client view has one selection. Selecting a request closes the message panel and selecting a
+A client view has two logs but only one panel: selecting a request closes the message panel and selecting a
 message closes the request panel. **Pause** and **Resume** work as described in
 [Pause the log](#pause-the-log) and also apply to the request log.
 

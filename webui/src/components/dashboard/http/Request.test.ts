@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { VueWrapper } from '@vue/test-utils'
 import type { MockEvent } from '@/test-support/dashboard-api'
 
 // the response body is shown through SourceView, which pulls in ace
@@ -21,6 +22,11 @@ function httpEvent(traits: Record<string, string>): MockEvent {
       clientIP: '10.0.0.5',
     },
   } as MockEvent
+}
+
+// A part of the view by its title, like `getByRole('region', { name })`. An absent part is a wrapper that doesn't exist.
+function part(view: VueWrapper, title: string) {
+  return view.findAll('section').find(section => section.find(':scope > h2').exists() && section.get(':scope > h2').text() === title) ?? view.find('#no-such-part')
 }
 
 async function mountRequest(event: MockEvent, ...more: MockEvent[]) {
@@ -62,19 +68,19 @@ describe('http Request breadcrumb', () => {
     event.data = { request: { method: 'POST', url: 'http://127.0.0.1:18082/pets' }, duration: 1003, error: 'connection refused' }
     const view = await mountRequest(event)
 
-    const response = view.get('section[aria-labelledby="response"]')
+    const response = part(view, 'Response')
     expect(response.text()).toContain('No response was received.')
     expect(view.text()).toContain('connection refused')
     expect(view.text()).not.toContain('Client IP')
   })
 
-  it('shows no body card for a streamed request without a response', async () => {
+  it('shows no Body part for a streamed request without a response', async () => {
     const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'GET' })
     event.data = { request: { method: 'GET', url: 'http://localhost/pet' }, duration: 5, error: 'stream aborted' }
     const view = await mountRequest(event)
 
-    expect(view.get('section[aria-labelledby="response"]').text()).toContain('No response was received.')
-    expect(view.find('section[aria-label="Body"]').exists()).toBe(false)
+    expect(part(view, 'Response').text()).toContain('No response was received.')
+    expect(part(view, 'Body').exists()).toBe(false)
   })
 
   it('leaves out path and method of a request that matched no operation', async () => {
@@ -87,6 +93,26 @@ describe('http Request breadcrumb', () => {
     const view = await mountRequest(httpEvent({}))
 
     expect(tailTexts(view)).toEqual(['Request'])
+  })
+
+  it('has no card, the header and the parts lie on the page', async () => {
+    const view = await mountRequest(httpEvent({ name: 'Swagger Petstore', path: '/pet/{petId}', method: 'GET' }))
+
+    expect(view.find('.card').exists()).toBe(false)
+    expect(view.find('.detail-header').exists()).toBe(true)
+    expect(view.findAll('h2').map(h => h.text())).toEqual(['Request', 'Response'])
+  })
+
+  it('says that a request has no parameters and no body', async () => {
+    const view = await mountRequest(httpEvent({ name: 'Swagger Petstore', path: '/pet/{petId}', method: 'GET' }))
+
+    expect(part(view, 'Request').text()).toContain('This request has no parameters and no body.')
+  })
+
+  it('shows the not found state for a request that is gone', async () => {
+    const view = await mountForTail(Request, { name: 'httpRequest', params: { id: 'unknown' } })
+
+    expect(view.text()).toContain('HTTP Request not found')
   })
 
   it('is empty while the event is not loaded', async () => {
@@ -117,7 +143,7 @@ describe('http Request response body', () => {
     const { events } = await import('@/test-support/http-dashboard-api')
     const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
 
-    const body = view.get('section[aria-label="Body"]')
+    const body = part(view, 'Body')
     expect(body.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
     expect(body.findAll('table[aria-label="Events"] tbody tr')).toHaveLength(3)
     expect(body.text()).toContain('+102 ms')
@@ -137,41 +163,41 @@ describe('http Request response body', () => {
 
     expect(view.text()).toContain('open')
     expect(view.text()).not.toContain('[ms]')
-    expect(view.get('section[aria-label="Body"]').findAll('table[aria-label="Events"] tbody tr')).toHaveLength(1)
+    expect(part(view, 'Body').findAll('table[aria-label="Events"] tbody tr')).toHaveLength(1)
   })
 
-  it('shows the stream body in a card of its own with the tabs at the top', async () => {
+  it('shows the stream body in a part of its own with the tabs at the top', async () => {
     const { events } = await import('@/test-support/http-dashboard-api')
     const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
 
-    const body = view.find('section[aria-label="Body"]')
+    const body = part(view, 'Body')
     expect(body.exists()).toBe(true)
     expect(body.findAll('[role="tab"]').map(t => t.text())).toEqual(['Events', 'Raw'])
     expect(body.find('table[aria-label="Events"]').exists()).toBe(true)
-    expect(view.get('section[aria-labelledby="response"]').find('[role="tablist"]').exists()).toBe(false)
+    expect(part(view, 'Response').find('[role="tablist"]').exists()).toBe(false)
   })
 
   it('puts the content of the stream tabs into a tab-pane', async () => {
     const { events } = await import('@/test-support/http-dashboard-api')
     const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
 
-    expect(view.get('section[aria-label="Body"] [role="tabpanel"]').classes()).toContain('tab-pane')
+    expect(part(view, 'Body').get('[role="tabpanel"]').classes()).toContain('tab-pane')
   })
 
-  it('keeps the headers of a streamed response in the Response card', async () => {
+  it('keeps the headers of a streamed response in the Response', async () => {
     const { events } = await import('@/test-support/http-dashboard-api')
     const view = await mountRequest(events.find(e => e.id === chatStream) as MockEvent, ...messagesOf(events, chatStream))
 
-    expect(view.get('section[aria-labelledby="response"]').text()).toContain('text/event-stream')
+    expect(part(view, 'Response').text()).toContain('text/event-stream')
   })
 
-  it('has no separate body card for a response that is not a stream', async () => {
+  it('has no separate Body part for a response that is not a stream', async () => {
     const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'GET' })
     event.data = { ...event.data, response: { statusCode: 200, headers: { 'Content-Type': 'application/json' }, size: 9, body: '{"id":42}' } }
     const view = await mountRequest(event)
 
-    expect(view.find('section[aria-label="Body"]').exists()).toBe(false)
-    expect(view.get('section[aria-labelledby="response"]').find('pre').exists()).toBe(true)
+    expect(part(view, 'Body').exists()).toBe(false)
+    expect(part(view, 'Response').find('pre').exists()).toBe(true)
   })
 
   it('shows the body of a response without events as before', async () => {
@@ -179,7 +205,7 @@ describe('http Request response body', () => {
     event.data = { ...event.data, response: { statusCode: 200, headers: { 'Content-Type': 'application/json' }, size: 9, body: '{"id":42}' } }
     const view = await mountRequest(event)
 
-    const response = view.get('section[aria-labelledby="response"]')
+    const response = part(view, 'Response')
     expect(response.find('[role="tab"]').exists()).toBe(false)
     expect(response.get('pre').element.textContent).toBe('{\n  "id": 42\n}')
   })
@@ -202,26 +228,26 @@ describe('http Request trace', () => {
     return mountRequest(events.find(e => e.id === id) as MockEvent)
   }
 
-  it('shows the card Trace with the steps instead of the card Event Handlers', async () => {
+  it('shows the part Trace with the steps instead of the part Event Handlers', async () => {
     const view = await mountBooks(booksPost)
 
     expect(view.text()).not.toContain('Event Handlers')
-    const trace = view.get('section[aria-labelledby="trace"]')
+    const trace = part(view, 'Trace')
     expect(trace.get('h2').text()).toBe('Trace')
     expect(trace.findAll('ol > li')).toHaveLength(9)
   })
 
-  it('shows the Trace card before the Request card', async () => {
+  it('shows the Trace before the Request', async () => {
     const view = await mountBooks(booksPost)
 
-    const headings = view.findAll('section h2').map(h => h.text())
+    const headings = view.findAll('h2').map(h => h.text())
     expect(headings.indexOf('Trace')).toBeLessThan(headings.indexOf('Request'))
   })
 
-  it('shows no Trace card for a request without a trace', async () => {
+  it('shows no Trace for a request without a trace', async () => {
     const view = await mountBooks(booksGet)
 
-    expect(view.find('section[aria-labelledby="trace"]').exists()).toBe(false)
+    expect(part(view, 'Trace').exists()).toBe(false)
     expect(view.text()).not.toContain('Event Handlers')
   })
 

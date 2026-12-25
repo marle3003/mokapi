@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { Modal } from 'bootstrap'
+import NumberCell from '../../NumberCell.vue'
 
 const props = defineProps<{
     response: LdapSearchResponse
@@ -40,13 +41,13 @@ onBeforeUnmount(() => dialog?.dispose())
         <thead>
             <tr>
                 <th scope="col" class="text-left col">DN</th>
-                <th scope="col" class="text-center col-2">Attributes</th>
+                <th scope="col" class="num">Attributes</th>
             </tr>
         </thead>
         <tbody>
             <tr v-for="item of results" :key="item.dn" @click="showResult(item)">
                 <td>{{ item.dn }}</td>
-                <td class="text-center">{{ Object.keys(item.attributes).length }}</td>
+                <number-cell :value="Object.keys(item.attributes).length" />
             </tr>
         </tbody>
     </table>

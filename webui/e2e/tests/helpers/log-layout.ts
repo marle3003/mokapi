@@ -12,9 +12,15 @@ export async function expectNoHorizontalScrolling(page: Page) {
     expect(widths[0]).toBeLessThanOrEqual(widths[1]!)
 }
 
-// A log adapts to the width of its place rather than of the window, so a test sets that width.
+// A log adapts to the width of its place rather than of the window, and the panel covers the view below
+// 860 px for list and panel together, so a test sets the width of the body of the dashboard to that of the
+// view without its padding.
 export async function setLogWidth(page: Page, width: number) {
-    await page.addStyleTag({ content: `.event-log { flex: none !important; width: ${width}px !important; }` })
+    const padding = await dashboardView(page).evaluate(el => {
+        const style = getComputedStyle(el)
+        return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+    })
+    await page.addStyleTag({ content: `.dashboard-body { align-self: flex-start !important; width: ${width + padding}px !important; }` })
 }
 
 // How the status of a row is laid out. A status such as "EntryAlreadyExists" may wrap between its

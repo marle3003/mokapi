@@ -497,7 +497,7 @@ export const clusters = [
                         'mokapi.shop.products': filterMetrics('kafka_consumer_group_commit', { name: 'group', value: 'foo' }, { name: 'topic', value: 'mokapi.shop.products' }).map(m => {
                             const labels = parseLabels(m)
                             return {
-                                partition: labels.partition,
+                                partition: Number(labels.partition),
                                 consumer_group_lag: metrics.find(x => x.name === `kafka_consumer_group_lag{service="Kafka World",group="foo",topic="mokapi.shop.products",partition="${labels.partition}"}`)?.value || 0,
                                 consumer_group_commit: m.value
                             }
@@ -505,7 +505,7 @@ export const clusters = [
                         'mokapi.shop.userSignedUp': filterMetrics('kafka_consumer_group_commit', { name: 'group', value: 'foo' }, { name: 'topic', value: 'mokapi.shop.userSignedUp' }).map(m => {
                             const labels = parseLabels(m)
                             return {
-                                partition: labels.partition,
+                                partition: Number(labels.partition),
                                 consumer_group_lag: metrics.find(x => x.name === `kafka_consumer_group_lag{service="Kafka World",group="foo",topic="mokapi.shop.userSignedUp",partition="${labels.partition}"}`)?.value || 0,
                                 consumer_group_commit: m.value
                             }
@@ -543,7 +543,7 @@ export const clusters = [
                         'mokapi.shop.userSignedUp': filterMetrics('kafka_consumer_group_commit', { name: 'group', value: 'bar' }, { name: 'topic', value: 'mokapi.shop.userSignedUp' }).map(m => {
                             const labels = parseLabels(m)
                             return {
-                                partition: labels.partition,
+                                partition: Number(labels.partition),
                                 consumer_group_lag: metrics.find(x => x.name === `kafka_consumer_group_lag{service="Kafka World",group="foo",topic="mokapi.shop.userSignedUp",partition="${labels.partition}"}`)?.value || 0,
                                 consumer_group_commit: m.value
                             }

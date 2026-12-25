@@ -2,7 +2,9 @@
 import { useRoute } from "@/router";
 import SourceView from '../SourceView.vue'
 import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
+import DetailHeader from '../DetailHeader.vue'
+import DetailNotFound from '../DetailNotFound.vue'
+import DetailSection from '../DetailSection.vue'
 import Actions from '../Actions.vue'
 import WebsocketValidationErrors from "./WebsocketValidationErrors.vue";
 import MessageSummary from './message/MessageSummary.vue'
@@ -17,39 +19,23 @@ useBreadcrumb(() => event.value ? eventBreadcrumb('websocket', event.value.trait
 
 <template>
   <div v-if="event && data">
-    <div class="card-group">
-      <section class="card" aria-label="Meta">
-        <div class="card-body">
-          <message-summary :event="event" :data="data" />
-          <message-details :event="event" :data="data" :content-type="message?.contentTypeTitle"
-            :client-known="!!data.client && isClientAvailable(data.client.id)" />
-        </div>
-      </section>
-    </div>
+    <detail-header label="Meta">
+      <message-summary :event="event" :data="data" />
+      <message-details :event="event" :data="data" :content-type="message?.contentTypeTitle"
+        :client-known="!!data.client && isClientAvailable(data.client.id)" />
+    </detail-header>
 
     <websocket-validation-errors v-if="data.validationErrors" :validationErrors="data.validationErrors" :channel="channel" :value="data.message.value" />
 
-    <div class="card-group" v-if="hasActions">
-      <section class="card" aria-labelledby="actions">
-          <div class="card-body">
-              <h2 id="actions" class="card-title text-center">Event Handlers</h2>
-              <actions :actions="data.actions" />
-          </div>
-      </section>
-    </div>
+    <detail-section v-if="hasActions" title="Event Handlers">
+      <actions :actions="data.actions" />
+    </detail-section>
 
-    <div class="card-group" v-if="value">
-      <section class="card" aria-labelledby="value-title">
-        <div class="card-body">
-          <h2 id="value-title" class="card-title text-center">Value</h2>
-          <source-view :source="value.source" :content-type="value.contentType"
-            :content-type-title="value.contentTypeTitle" :hide-content-type="value.hideContentType" />
-        </div>
-      </section>
-    </div>
+    <detail-section v-if="value" title="Value">
+      <source-view :source="value.source" :content-type="value.contentType"
+        :content-type-title="value.contentTypeTitle" :hide-content-type="value.hideContentType" />
+    </detail-section>
   </div>
   <loading v-if="!event && isLoading"></loading>
-  <div v-else-if="!event && !isLoading">
-    <Message message="WebSocket Message not found"></Message>
-  </div>
+  <detail-not-found v-else-if="!event && !isLoading" subject="WebSocket Message" event />
 </template>

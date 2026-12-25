@@ -14,7 +14,7 @@ import Requests from './Requests.vue'
 import StreamRequests from './StreamRequests.vue'
 import Request from './Request.vue'
 import Servers from './Servers.vue'
-import Message from '@/components/Message.vue'
+import DetailNotFound from '../DetailNotFound.vue'
 import Configs from '../Configs.vue'
 import '@/assets/http.css'
 import { getRouteName } from '@/composables/dashboard';
@@ -44,10 +44,10 @@ const webhook = computed(() => {
     }
     const found = service.value.webhooks?.find(w => w.name === name)
     if (!found) {
-        return { error: `Webhook '${name}' not found` }
+        return { notFound: `Webhook '${name}'` }
     }
     if (!found.operations.some(o => o.method === method)) {
-        return { error: `Webhook '${String(method).toUpperCase()} ${name}' not found` }
+        return { notFound: `Webhook '${String(method).toUpperCase()} ${name}'` }
     }
     return { name: found.name, method: String(method) }
 })
@@ -124,9 +124,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
             </template>
             <template #webhooks>
                 <webhooks-card :service="service" />
-                <div class="card-group">
-                    <webhook-calls :service-name="service.name" />
-                </div>
+                <webhook-calls :service-name="service.name" />
             </template>
             <template #requests>
                 <div class="d-flex justify-content-end mb-2">
@@ -134,9 +132,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
                         Open as tab
                     </router-link>
                 </div>
-                <div class="card-group">
-                    <requests :service-name="service.name" />
-                </div>
+                <requests :service-name="service.name" />
             </template>
             <template #streaming>
                 <div class="d-flex justify-content-end mb-2">
@@ -144,9 +140,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
                         Open as tab
                     </router-link>
                 </div>
-                <div class="card-group">
-                    <stream-requests :service-name="service.name" />
-                </div>
+                <stream-requests :service-name="service.name" />
             </template>
             <template #servers>
                 <servers :servers="service.servers" />
@@ -157,20 +151,14 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
         </service-tabs>
         
     </div>
-    <div class="card-group" v-if="$route.name == getRouteName('httpServiceLog').value && service != null">
-        <requests :service-name="service.name" />
-    </div>
-    <div class="card-group" v-if="$route.name == getRouteName('httpServiceStreams').value && service != null">
-        <stream-requests :service-name="service.name" />
-    </div>
+    <requests v-if="$route.name == getRouteName('httpServiceLog').value && service != null" :service-name="service.name" />
+    <stream-requests v-if="$route.name == getRouteName('httpServiceStreams').value && service != null" :service-name="service.name" />
     <request v-if="$route.name == getRouteName('httpRequest').value"></request>
     <!-- keyed by path, because a URL that ends in a method name can be another path (see viewKey) -->
     <http-path v-if="service && endpoint && 'path' in endpoint" :key="endpoint.path.path" :service="service" :path="endpoint.path" :method="endpoint.method" />
-    <http-webhook-operation v-if="service && webhook && !webhook.error" :service="service" :webhook="webhook.name!" :method="webhook.method!" />
-    <message v-if="webhook?.error" :message="webhook.error"></message>
-    <div v-if="$route.name == getRouteName('httpEndpoint').value && endpoint && 'error' in endpoint">
-        <message :message="endpoint.error"></message>
-    </div>
+    <http-webhook-operation v-if="service && webhook && !webhook.notFound" :service="service" :webhook="webhook.name!" :method="webhook.method!" />
+    <detail-not-found v-if="webhook?.notFound" :subject="webhook.notFound" />
+    <detail-not-found v-if="$route.name == getRouteName('httpEndpoint').value && endpoint && 'notFound' in endpoint" :subject="endpoint.notFound" />
     <ExportOpenAPI v-if="service" :service-name="service.name" v-model:visible="exportOpenAPIDialogVisible" />
     <ExportBruno v-if="service" type="http" :service-name="service.name" v-model:visible="exportBrunoDialogVisible" />
 </template>

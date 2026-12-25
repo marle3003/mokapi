@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import TypeBadge from '../../TypeBadge.vue'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { formatType } from '@/composables/websocket'
 
 defineProps<{
     event: ServiceEvent
     data: WebsocketConnectionLog
-    // in the detail panel of the log: the full view has the Service Type
+    // in the detail panel of the log: the full view has the type badge
     inPanel?: boolean
 }>()
 
@@ -23,7 +24,7 @@ const { format } = usePrettyDates()
             <p aria-labelledby="event-time">{{ format(event.time) }}</p>
         </div>
         <div v-if="!inPanel" class="col text-end">
-            <span class="badge bg-secondary" aria-label="Service Type">Websocket</span>
+            <type-badge type="WebSocket" />
         </div>
     </div>
 </template>

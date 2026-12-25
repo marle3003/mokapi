@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import Loading from '@/components/Loading.vue';
-import Message from '@/components/Message.vue';
+import DetailNotFound from '../DetailNotFound.vue';
 import { useRoute } from '@/router';
 import { useRequestEvent } from '@/composables/request-event';
-import RequestCards from '../log/RequestCards.vue';
+import RequestLayout from '../RequestLayout.vue';
 import RequestHead from './requests/RequestHead.vue';
 import { mqttRequestTypes } from './requests/request-types';
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb';
@@ -17,7 +17,7 @@ const type = computed(() => data.value ? mqttRequestTypes[data.value.type] : und
 
 <template>
     <div v-if="event && data">
-        <request-cards>
+        <request-layout>
             <template #head>
                 <request-head :type="data.type" :time="event.time" />
             </template>
@@ -27,10 +27,8 @@ const type = computed(() => data.value ? mqttRequestTypes[data.value.type] : und
             <template v-if="type?.response" #response>
                 <component :is="type.response" :response="data.response" />
             </template>
-        </request-cards>
+        </request-layout>
     </div>
     <loading v-if="!event && isLoading"></loading>
-    <div v-if="!event && !isLoading">
-        <message message="MQTT Request not found"></message>
-    </div>
+    <detail-not-found v-if="!event && !isLoading" subject="MQTT Request" event />
 </template>

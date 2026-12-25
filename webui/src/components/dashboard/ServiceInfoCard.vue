@@ -4,6 +4,7 @@ import { useMarkdown } from '@/composables/markdown';
 import { useToolbarItems } from '@/composables/toolbar-items';
 import { useRoute } from '@/router';
 import { Dropdown } from 'bootstrap';
+import TypeBadge from './TypeBadge.vue';
 
 const props = defineProps<{
     service: Service,
@@ -30,7 +31,7 @@ watch(() => [route.query.demo, exportButton.value], async ([kind]) => {
 <template>
     <section class="service-header" data-testid="service-info" aria-label="Info">
         <div class="service-header-row">
-            <span class="badge bg-secondary api" title="Type of API" aria-label="Type of API" data-testid="service-type">{{ type ? type : service.type }}</span>
+            <type-badge :type="type ? type : service.type" data-testid="service-type" />
             <p class="service-name" aria-label="Name" data-testid="service-name">{{ service.name }}</p>
             <p v-if="service.version" class="service-meta" aria-label="Version" data-testid="service-version">{{ service.version }}</p>
             <ul v-if="service.contact" class="service-meta contact" aria-label="Contact" data-testid="service-contact">

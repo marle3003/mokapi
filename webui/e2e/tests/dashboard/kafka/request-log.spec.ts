@@ -177,7 +177,7 @@ test.describe('Kafka request log', () => {
         const expectAtTop = (button: Locator) =>
             expect.poll(async () => (await button.boundingBox())?.y).toBeLessThan(250)
 
-        test('the panel covers only its own log, is shown in view and moves to the other log', async ({ page }) => {
+        test('the panel covers the whole view and is shown in view, Back leads to the row, then the other log opens its panel', async ({ page }) => {
             const { log } = useRequestLog(page)
             await page.setViewportSize({ width: 1000, height: 500 })
             await page.goto(clientWithMessages)
@@ -188,6 +188,12 @@ test.describe('Kafka request log', () => {
             await expect(back(log.panel.element, 'Requests')).toBeFocused()
             await expectAtTop(back(log.panel.element, 'Requests'))
             await expect(log.table).toBeHidden()
+            await expect(messages(page).table).toBeHidden()
+
+            await back(log.panel.element, 'Requests').click()
+
+            await expect(log.panel.element).toHaveCount(0)
+            await expect(log.entry(log.row(consumer1Request))).toBeFocused()
             await expect(messages(page).table).toBeVisible()
 
             await messages(page).time(messages(page).row(consumer1Message)).click()
@@ -197,17 +203,7 @@ test.describe('Kafka request log', () => {
             await expect(back(panel, 'Messages')).toBeFocused()
             await expect(back(panel, 'Messages')).toBeInViewport()
             await expect(messages(page).table).toBeHidden()
-            await expect(log.table).toBeVisible()
-
-            await log.time(log.row(consumer1Request)).click()
-
-            await expect(messages(page).panel.element).toHaveCount(0)
-            await expect(back(log.panel.element, 'Requests')).toBeFocused()
-            await expectAtTop(back(log.panel.element, 'Requests'))
-
-            await back(log.panel.element, 'Requests').click()
-
-            await expect(log.entry(log.row(consumer1Request))).toBeFocused()
+            await expect(log.table).toBeHidden()
         })
     })
 

@@ -2,11 +2,13 @@
 import { computed, reactive, useId, useTemplateRef, type Ref } from 'vue'
 import type { LogState } from '@/composables/use-filtered-log'
 import { useCoveringPanel } from '@/composables/use-covering-panel'
+import DockedPanel from '../DockedPanel.vue'
 import Paging from '../Paging.vue'
 import LogPauseButton from './LogPauseButton.vue'
 import StateMessage from '../StateMessage.vue'
 
 // The frame of a log: toolbar, the list with the table or why there is none, paging and the detail panel.
+// The panel is shown at the right edge of the dashboard view (see TabbedLayout), without that place beside the list.
 // The log brings its filters, table, panel and the text of its empty state as slots.
 const props = defineProps<{
     // what the composable of the log returns, see `useFilteredLog` and `useLogSelection`
@@ -29,7 +31,7 @@ const props = defineProps<{
         clearFilter?: () => void
     }
     // what an entry of the log is called in its texts
-    noun: 'request' | 'message' | 'mail' | 'run' | 'event'
+    noun: 'request' | 'stream' | 'call' | 'message' | 'mail' | 'run' | 'event'
     // the heading and accessible name of the log, e.g. "Recent Requests"
     title: string
     // shows the heading, where two logs share a view
@@ -108,7 +110,9 @@ useCoveringPanel(useTemplateRef<HTMLElement>('root'), computed(() => log.selecte
                 </template>
             </section>
 
-            <slot name="panel" />
+            <docked-panel>
+                <slot name="panel" />
+            </docked-panel>
         </div>
     </div>
 </template>

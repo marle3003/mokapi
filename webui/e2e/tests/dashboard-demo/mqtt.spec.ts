@@ -97,7 +97,7 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
                 await expect(meta.getByLabel('Time')).not.toBeEmpty();
                 await expect(meta.getByLabel('Client')).toContainText('mqttjs');
                 await expect(meta.getByLabel('Content Type')).toHaveText('application/json');
-                await expect(meta.getByLabel('Service Type')).toHaveText('MQTT');
+                await expect(meta.getByLabel('Type of API')).toHaveText('MQTT');
 
                 const value = page.getByRole('region', { name: 'Value' });
                 await expect(value.getByLabel('Content Type')).toHaveText('application/json');

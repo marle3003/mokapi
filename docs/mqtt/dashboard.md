@@ -63,10 +63,13 @@ name, action and `mqtt` bindings of each operation. If the selected message has 
 **A-Z** / **By tag** groups the topics, see
 [Group by tag](/docs/get-started/dashboard.md#group-by-tag).
 
-Click a client in the **Clients** sub tab to open it. The client view shows the client id,
-cluster, address, broker address and protocol version, followed by the messages the client
-published and its [requests](#client-request-log). If the client is gone, the view shows
-"MQTT client `<id>` not found".
+Click a client in the **Clients** sub tab to open it. The header of the [client view](/docs/get-started/dashboard.md#detail-views)
+shows the client id and the facts Cluster, Address, Broker and Protocol Version. Below it are the
+messages the client published and its [requests](#client-request-log). If the client is gone, the view shows
+`MQTT client "<id>" not found`.
+
+A click on a server in the **Servers** sub tab opens the server view. Its header shows the cluster, the protocol
+and the host, followed by the sections **Bindings** and **Tags** if the server has them.
 
 ## Message log
 
@@ -111,7 +114,8 @@ message log.
 
 ### Message details
 
-Click a row to open the details of the message next to the table. The selected row is
+Click a row to open the details of the message in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is
 highlighted. While the panel is open beside the log, the **Cluster** column is hidden. A failed
 message has a box with status and full reason at the top of the panel. The panel then shows the topic
 (a link to the topic) and the time. Messages
@@ -134,7 +138,8 @@ to the script file instead.
 
 Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row.
+on a row does the same without selecting the row. The full view has a header with the topic, QoS, Retain, the time, the client and the content type, a box
+with the reason of a failed message, and the sections **Event Handlers** (if a handler ran) and **Value**.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
 the current page. The buttons are disabled at the first and last message of the page. Press
@@ -146,8 +151,8 @@ again, and you can copy the address to share the message with a colleague. Mokap
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
 "MQTT Message not found".
 
-If there isn't room for the log and the panel side by side, the panel covers the log. Click
-**Messages** at the top of the panel or press `Escape` to get back to where you were in the log. In a
+If the panel covers the view, the button back is called **Messages**, see
+[Detail panel](/docs/get-started/dashboard.md#detail-panel). In a
 narrow window, the log also hides the **Cluster** column, and on a phone the time moves below the
 message.
 
@@ -218,7 +223,8 @@ Mokapi closed show their reason on a second line, as in the message log. This lo
 
 ### Request details
 
-Click a row to open the details of the request next to the table. A failed request has a box with
+Click a row to open the details of the request in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel). A failed request has a box with
 status and reason at the top of the panel. Below it, the panel shows the type, for example `Connect`,
 and the time. Then the panel has the sub tabs **Request**
 (the default) and **Response**. A `Disconnect` request has no response, so the panel shows only
@@ -226,8 +232,10 @@ the Request sub tab. The sub tab stays the same when you select the next request
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
-on a row does the same without selecting the row. **Newer**, **Older**, the arrow keys and `Escape`
-work as in the [message details](#message-details). If the panel covers the log, the button back to
+on a row does the same without selecting the row. The full view has a header with the type and the time,
+followed by the sections **Request** and **Response**. A `Disconnect` has no **Response** section.
+**Newer**, **Older**, the arrow keys and `Escape`
+work as in the [message details](#message-details). If the panel covers the view, the button back to
 it is called **Requests**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
@@ -245,7 +253,7 @@ A rejected CONNECT creates no session. Unless Mokapi already has a session with 
 client view shows "MQTT client `<id>` not found". The
 [overview](/docs/get-started/dashboard.md#overview) still lists the rejected connect with its reason.
 
-A client view has one selection. Selecting a request closes the message panel and selecting a
+A client view has two logs but only one panel: selecting a request closes the message panel and selecting a
 message closes the request panel. **Pause** and **Resume** work as described in
 [Pause the log](#pause-the-log) and also apply to the request log.
 

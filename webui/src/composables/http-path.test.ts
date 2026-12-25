@@ -42,16 +42,16 @@ describe('resolveEndpoint', () => {
     })
 
     it('names a method that the path does not have', () => {
-        expect(resolveEndpoint(paths, ['pet', 'delete'])).toEqual({ error: "Endpoint 'DELETE /pet' not found" })
+        expect(resolveEndpoint(paths, ['pet', 'delete'])).toEqual({ notFound: "Endpoint 'DELETE /pet'" })
     })
 
     it('names a path that does not exist', () => {
-        expect(resolveEndpoint(paths, ['store', 'order'])).toEqual({ error: "Path 'store/order' not found" })
+        expect(resolveEndpoint(paths, ['store', 'order'])).toEqual({ notFound: "Path 'store/order'" })
     })
 
     it('shows nothing without a path in the URL or without paths', () => {
         expect(resolveEndpoint(paths, [])).toBeUndefined()
-        expect(resolveEndpoint(undefined, ['pet'])).toEqual({ error: "Path 'pet' not found" })
+        expect(resolveEndpoint(undefined, ['pet'])).toEqual({ notFound: "Path 'pet'" })
     })
 })
 

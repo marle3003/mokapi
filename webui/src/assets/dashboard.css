@@ -45,9 +45,6 @@ main {
 .dashboard .metric-grid .card {
   margin: 0;
 }
-.dashboard .modal .card-group:last-child{
-  margin-bottom: 0;
-}
 .dashboard .card .card-body {
   padding: 0.8rem;
   margin-bottom: 0;
@@ -57,10 +54,6 @@ main {
   font-size: 0.9rem;
   font-weight: 600;
   margin-top: 0;
-}
-.dashboard .card .card-body h6.card-title {
-  font-size: 0.9rem;
-  font-weight: 400;
 }
 .dashboard .card-text {
   font-size: 2.25rem;
@@ -263,8 +256,17 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
 }
 .dashboard-view {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
   padding: 1.5rem 2rem;
+}
+/* The view scrolls, the detail panel of a log stays beside it at the right edge. The body is no CSS
+   container (the rule to cover the view is `.panel-covers`, set from its width), because in some browsers a
+   container holds the dialogs inside the view within itself. */
+.dashboard-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
 
 .activity-bar {
@@ -703,8 +705,8 @@ a.search-result:focus-visible {
 }
 
 /* Flat surface: the content of a view lies on the plain background of the view. Rows are separated by
-   hairlines, the headers are small and muted. A card keeps its look until the views in it are redone
-   (parts 2 and 3 of dashboard-base-design), so a table in a card stays as it is. */
+   hairlines, the headers are small and muted. The views that keep their cards (overview, timeline, jobs, configs,
+   faker, search) keep the look of their tables, so a table in a card stays as it is. */
 .dashboard-view {
   background-color: var(--layout-content-background);
 }
@@ -745,6 +747,9 @@ a.search-result:focus-visible {
 .dashboard table.dataTable th.num {
   width: 1%;
 }
+.dashboard table.dataTable th.col-icon {
+  width: 1%;
+}
 .dashboard table.dataTable th.col-path {
   width: 55%;
 }
@@ -775,7 +780,8 @@ a.search-result:focus-visible {
 }
 @container view (max-width: 480px) {
   .col-last,
-  .col-operations {
+  .col-operations,
+  .col-detail {
     display: none;
   }
   .operations-below {
@@ -785,6 +791,10 @@ a.search-result:focus-visible {
   /* the cells in between sit closer together */
   .dashboard table.dataTable:not(.card *) :is(th, td):not(:first-child, :last-child) {
     padding-inline: 6px;
+  }
+  /* a long header (Committed Offset) takes two lines, so that the name beside it keeps its room */
+  .dashboard table.dataTable thead th.num {
+    white-space: normal;
   }
   /* the column before the one that is left out ends the row */
   .dashboard table.dataTable:not(.card *) :is(th, td):has(+ .col-last) {
@@ -855,10 +865,6 @@ a.search-result:focus-visible {
 .log-layout > :is(.card, .log-list) {
   flex: 1 1 0;
   min-width: 0;
-}
-/* the list lies on the background, so the panel brings its own distance */
-.log-layout.has-panel > .log-list {
-  margin-right: 1rem;
 }
 /* beside the panel the table has little room: its cells wrap instead of widening it */
 .log-layout.has-panel > :is(.card, .log-list) .table-responsive table.dataTable th,
@@ -983,24 +989,28 @@ a.search-result:focus-visible {
   font-size: 0.75rem;
 }
 
+/* The detail panel of a log is docked at the right edge of the view, at full height with its own scroll. It takes
+   no room while it is closed. */
+.dashboard-panel-slot {
+  display: flex;
+  flex: none;
+}
+.dashboard-panel-slot:not(:has(*)) {
+  display: none;
+}
 .log-detail-panel {
   flex: 0 0 var(--layout-panel-width);
+  align-self: stretch;
   width: var(--layout-panel-width);
   min-width: 0;
-  align-self: flex-start;
-  position: sticky;
-  top: 0;
-  /* the panel scrolls inside, so the table stays in view */
-  max-height: calc(100vh - var(--header-height) - 8rem);
   overflow-y: auto;
-  margin: 7px 0;
-  padding: 0.8rem;
-  border: 1px solid var(--layout-border);
-  border-radius: 6px;
-  /* the same background as the cards beside it, in both themes */
-  background-color: var(--color-background-soft);
+  padding: 1rem;
+  border-left: 1px solid var(--layout-border);
+  background-color: var(--layout-sidebar-background);
   color: var(--layout-text);
   font-size: 0.9rem;
+  /* its own width decides how the content wraps, whether docked or covering the view */
+  container: log-detail / inline-size;
 }
 .log-detail-actions {
   display: flex;
@@ -1053,22 +1063,6 @@ a.search-result:focus-visible {
 }
 .log-detail-not-found p {
   margin: 0;
-}
-
-@media only screen and (max-width: 767.98px) {
-  /* below the table instead of beside it */
-  .log-layout {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .log-detail-panel {
-    flex: none;
-    align-self: stretch;
-    width: auto;
-    position: static;
-    max-height: none;
-    margin: 0 0 7px;
-  }
 }
 
 /* A log: toolbar above the card, the detail panel beside it. It adapts to the width of its place
@@ -1280,23 +1274,6 @@ a.search-result:focus-visible {
   text-align: center;
   color: var(--color-text-light);
 }
-/* beside the panel the table has little room */
-.event-log.has-panel .request-table :is(.request-api, .request-status-text),
-.event-log.has-panel .log-table :is(.log-service, .log-duration) {
-  display: none;
-}
-/* without the duration another column ends the row, at the edge like the last column of any table */
-.dashboard .event-log.has-panel table.dataTable.log-table :is(.log-main, .log-status) {
-  padding-right: 0;
-}
-
-/* A status of several words wraps here too, see the wbr rule below. The header keeps room for
-   "NOT_AVAILABLE", so that it needs two lines at most, as many as an entry has. */
-.event-log.has-panel .log-table:has(.log-status wbr) th.log-status::after {
-  content: "";
-  display: block;
-  width: 7.5rem;
-}
 
 /* The head of the panel of a request: status line and, without a failure, how the response came about */
 /* URLs and path templates have no spaces: without this the whole value moves below the method badge */
@@ -1329,45 +1306,60 @@ a.search-result:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* too little room beside each other: the panel covers the log, "Requests" leads back */
-@container event-log (max-width: 859.98px) {
-  .event-log .log-layout {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .event-log .log-layout > .log-list {
-    flex: none;
-  }
-  .event-log.has-panel .log-toolbar,
-  .event-log.has-panel .log-layout > .log-list {
-    display: none;
-  }
-  /* room to scroll the panel to the top, also for a short one of a log below other content */
-  .event-log .log-layout.has-panel {
-    min-height: calc(100vh - var(--header-height));
-  }
-  .event-log .log-detail-panel {
-    flex: none;
-    align-self: stretch;
-    width: auto;
-    position: static;
-    max-height: none;
-    margin: 7px 7px 7px 0;
-  }
-  .event-log .log-detail-actions .log-detail-back {
-    display: inline-block;
-  }
-  .event-log .log-detail-actions .btn-close {
-    display: none;
-  }
+/* Too little room beside each other: the panel covers the whole view, "Requests" leads back. */
+.dashboard-body.panel-covers:has(.dashboard-panel-slot .log-detail-panel) > .dashboard-view {
+  display: none;
 }
+.dashboard-body.panel-covers .dashboard-panel-slot {
+  flex: 1;
+  min-width: 0;
+}
+.dashboard-body.panel-covers .dashboard-panel-slot .log-detail-panel {
+  flex: 1;
+  width: auto;
+  border-left: 0;
+}
+.dashboard-body.panel-covers .log-detail-actions .log-detail-back {
+  display: inline-block;
+}
+.dashboard-body.panel-covers .log-detail-actions .btn-close {
+  display: none;
+}
+/* beside the panel the table has little room, whatever the width of the log says (at 1400 px it is exactly 560 px) */
+.event-log.has-panel .request-table :is(.request-api, .request-status-text),
+.event-log.has-panel .log-table :is(.log-service, .log-duration) {
+  display: none;
+}
+/* without the duration another column ends the row, at the edge like the last column of any table */
+.dashboard .event-log.has-panel table.dataTable.log-table :is(.log-main, .log-status) {
+  padding-right: 0;
+}
+
+/* A status of several words wraps here too, see the wbr rule below. The header keeps room for
+   "NOT_AVAILABLE", so that it needs two lines at most, as many as an entry has. */
+.event-log.has-panel .log-table:has(.log-status wbr) th.log-status::after {
+  content: "";
+  display: block;
+  width: 7.5rem;
+}
+
 /* little room for the path: the text of the status is left to its tooltip, and the log of all APIs
    keeps the API instead of the duration */
 @container event-log (max-width: 759.98px) {
   .request-table .request-status-text,
   .request-table:has(.request-api) .log-duration,
-  .log-table .log-service {
+  .log-table .log-service,
+  .plain-log-table .plain-optional {
     display: none;
+  }
+  /* The plain table of a log (streams, webhook calls) has no two lines per entry: its cells wrap, and the columns
+     that tell least go first. What failed (the status) and the time stay. */
+  .dashboard table.dataTable.plain-log-table :is(th, td) {
+    white-space: normal;
+  }
+  /* the date stays in one line, the clock wraps below it */
+  .dashboard table.dataTable.plain-log-table th.plain-time {
+    width: 7.5rem;
   }
 }
 /* Chrome breaks at a <wbr> also in a cell that doesn't wrap, so a status gets these places only where
@@ -1379,7 +1371,8 @@ a.search-result:focus-visible {
 }
 @container event-log (max-width: 559.98px) {
   .request-table .request-api,
-  .log-table .log-duration {
+  .log-table .log-duration,
+  .plain-log-table .plain-optional-narrow {
     display: none;
   }
   /* a long status wraps between its words instead of taking the room of the entry */
@@ -1418,23 +1411,27 @@ a.search-result:focus-visible {
   .dashboard table.dataTable.log-table :is(th, td) {
     padding-inline: 6px;
   }
+}
+/* The content of the panel adapts to the width of the panel (docked 440 px), not to that of the log: the
+   panel can also cover the view of a phone. */
+@container log-detail (max-width: 399.98px) {
   /* the header of a body wraps between its facts, the buttons stay side by side */
-  .event-log .log-detail-panel .source-view .header .controls {
+  .source-view .header .controls {
     flex: none;
     align-self: center;
   }
-  .event-log .log-detail-panel .source-view .header .info {
+  .source-view .header .info {
     display: flex;
     flex-wrap: wrap;
     min-width: 0;
     margin-right: 0.5rem;
   }
   /* keeps the spaces of the separator between the facts */
-  .event-log .log-detail-panel .source-view .header .info span {
+  .source-view .header .info span {
     white-space: pre;
   }
   /* the four tabs of the panel stay in one line */
-  .event-log .log-detail-panel .card-tabs button {
+  .card-tabs button {
     padding-inline: 0.35rem;
   }
 }
@@ -1680,10 +1677,7 @@ a.search-result:focus-visible {
   text-align: left;
 }
 
-/* the cards end at the edge of the heading and the tiles, only the panel beside the table needs a gap */
-.log-layout.overview-layout {
-  column-gap: var(--card-gap);
-}
+/* the card ends at the edge of the heading and the tiles */
 .dashboard .overview-layout > .card {
   margin-right: 0;
 }
@@ -1784,15 +1778,6 @@ a.search-result:focus-visible {
   text-decoration: underline;
 }
 
-/* the panel is as high as its content, the wrapper stretches to the table so it can stick */
-.overview-panel {
-  display: flex;
-  flex: none;
-  align-self: stretch;
-}
-.overview-panel .log-detail-panel {
-  margin-left: 0;
-}
 .dashboard .log-detail-panel .problem-heading {
   margin: 0 0 0.7rem;
   font-size: 1rem;
@@ -1891,26 +1876,6 @@ a.search-result:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* beside the panel the table would be too narrow: the panel goes below it */
-@media only screen and (max-width: 1200px) {
-  .log-layout.overview-layout {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .overview-layout > .card {
-    flex: none;
-  }
-  .overview-panel {
-    display: block;
-  }
-  .overview-panel .log-detail-panel {
-    width: auto;
-    position: static;
-    max-height: none;
-    margin: 0 0 7px;
-  }
-}
-
 @media only screen and (max-width: 767.98px) {
   .overview-runtime {
     flex-basis: 100%;
@@ -1966,7 +1931,7 @@ a.search-result:focus-visible {
    Opacity compounds, so only leaf values are dimmed: the value after a label is skipped when it
    holds a table, source view, code or buttons, those are dimmed (or left alone) by their own selector. */
 /* The detail panel is not dimmed: it shows one recorded event, which doesn't change. */
-main.connection-lost :is(table, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header :is(.service-name, .service-meta, .service-description)):not(.log-detail-panel *) {
+main.connection-lost :is(table, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane, .detail-header, .detail-section) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header :is(.service-name, .service-meta, .service-description), .detail-description):not(.log-detail-panel *) {
   opacity: 0.5;
 }
 /* The dialogs of a parameter and of a header are in the body (the path view is a container, which would hold a
@@ -2255,4 +2220,207 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   .io-block table.dataTable :is(th, td):not(:nth-child(2)) {
     overflow-wrap: anywhere;
   }
+}
+
+/* The sub tabs of a schema (Key, Value, Bindings) in the Config tab of a topic or channel look like the tabs of a
+   service: one thin line below them, the accent marks the selected one. Bootstrap switches them (`data-bs-toggle`),
+   so they keep their markup, only the pill look goes. Dialogs outside of a tab pane keep theirs. */
+.service-tab-pane .nav-pills.tab-sm {
+  /* inside a `.row` of the tab: as wide as the content, not as the row with its negative margins */
+  width: calc(100% - var(--bs-gutter-x));
+  margin-left: calc(var(--bs-gutter-x) * 0.5);
+  gap: 0.375rem;
+  box-shadow: inset 0 -1px 0 var(--layout-border);
+}
+.service-tab-pane .nav-pills.tab-sm .nav-link {
+  padding: 4px 0.5rem 8px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--layout-text-muted);
+  font-size: 0.9rem;
+  line-height: 20px;
+  cursor: pointer;
+}
+.service-tab-pane .nav-pills.tab-sm li + li::before {
+  content: none;
+}
+.service-tab-pane .nav-pills.tab-sm .nav-link:hover {
+  color: var(--layout-text);
+}
+.service-tab-pane .nav-pills.tab-sm .nav-link.active {
+  background: none;
+  border-bottom-color: var(--layout-accent);
+  color: var(--layout-text);
+  font-weight: 600;
+}
+.service-tab-pane .nav-pills.tab-sm .nav-link.disabled {
+  color: var(--layout-text-subtle);
+  cursor: default;
+}
+
+/* Detail views: the views below a service (topic, group, client, message, request, ...). The header lies on the
+   background, its facts are in one row that wraps, the parts below have a left-aligned title (`DetailHeader`,
+   `DetailSection`). The facts are `.col` with `p.label`, like in the detail panel, which shares most of them with
+   the full view, so the rules here reshape that markup: the rows of the header become one row, the badge of the
+   protocol sits at the end of the first line. A part below the header keeps its rows and wraps the columns by
+   their content, not by the grid of twelve. */
+.detail-header {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin-bottom: 1.25rem;
+}
+.detail-header > :not(.row) {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.detail-header .row {
+  display: contents;
+}
+.detail-header .row > [class*="col"] {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0;
+  overflow-wrap: anywhere;
+  text-align: left !important;
+}
+.detail-header .row > .header {
+  flex: 1 0 100%;
+}
+/* The badge sits at the end of the line of the label, which leaves room for it, so a long name below
+   has the whole width. */
+.detail-header .row > .text-end:has(> .badge) {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.detail-header:has(.text-end > .badge) .header .label {
+  min-height: 1.5rem;
+  padding-right: 5rem;
+}
+:is(.detail-header .row, .detail-section) .label {
+  display: block;
+  margin: 0 0 0.25rem;
+  font-size: 0.7rem;
+  color: var(--layout-text-muted);
+}
+:is(.detail-header, .detail-section) .row p:not(.label) {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.detail-header .row .header p:not(.label),
+.detail-header .detail-name {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.detail-header .detail-name {
+  overflow-wrap: break-word;
+}
+.detail-header .badge.api {
+  font-size: 0.8rem;
+}
+/* The description has a line of its own below the facts: a flex item with a maximum width would else share the
+   line with them, so the width limit is the one of its text. */
+.detail-description {
+  color: var(--layout-text-muted);
+  font-size: 0.9rem;
+}
+.detail-description > * {
+  max-width: 80ch;
+}
+.detail-description p {
+  margin: 0 0 0.25rem;
+}
+.detail-description .detail-title {
+  color: var(--layout-text);
+  font-weight: 600;
+}
+.detail-description :last-child {
+  margin-bottom: 0;
+}
+.detail-section {
+  margin-top: 1.5rem;
+}
+/* the tables of a part answer to their own width, like the tables of a tab (`view`, see above). A table holds
+   no dialog, which containment would trap. */
+.detail-section .table-responsive-sm {
+  container: view / inline-size;
+}
+.detail-section:first-child {
+  margin-top: 0;
+}
+/* the space between two parts is the margin of the part, not also the one of the table above it */
+.detail-section .table {
+  margin-bottom: 0;
+}
+/* the logs of a view have a heading of their own, with the space above it that a section has */
+:is(.detail-header, .detail-section, .event-log) + .event-log {
+  margin-top: 0.75rem;
+}
+.detail-section-title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.detail-section .row:not([role="row"]) {
+  --bs-gutter-x: 0;
+  --bs-gutter-y: 0;
+  gap: 0.5rem 1.5rem;
+}
+.detail-section .row:not([role="row"]) > [class*="col"] {
+  flex: 1 1 12rem;
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+/* a link or a plain value after its label (not in a `p`) has the size of the other values */
+:is(.detail-header, .detail-section) .row .label ~ :is(a, span) {
+  font-size: 0.9rem;
+}
+/* the tabs of a part (Events and Raw of a streamed body) look like the tabs of a service, in the room of the part */
+.detail-section .card-tabs {
+  gap: 0.375rem;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--layout-border);
+}
+.detail-section .card-tabs button {
+  margin-bottom: 0;
+  padding: 4px 0.5rem 8px;
+  border-bottom: 2px solid transparent;
+  color: var(--layout-text-muted);
+  line-height: 20px;
+}
+.detail-section .card-tabs button:hover {
+  border-bottom-color: transparent;
+  color: var(--layout-text);
+}
+.detail-section .card-tabs button.active {
+  border-bottom-color: var(--layout-accent);
+  color: var(--layout-text);
+  font-weight: 600;
+}
+.detail-section .tab-pane {
+  padding: 0.75rem 0 0;
+}
+/* the address lists of a mail head have no space below them, the header has its gap */
+.detail-header .address-list {
+  margin-bottom: 0;
+}
+/* the body of a mail and its attachments follow the header and each other, they are no sections */
+.mail-body + .mail-attachments {
+  margin-top: 1rem;
+}
+.detail-empty {
+  margin: 0;
+  color: var(--layout-text-muted);
+  font-size: 0.9rem;
 }

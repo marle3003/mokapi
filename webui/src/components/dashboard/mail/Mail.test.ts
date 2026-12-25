@@ -47,6 +47,13 @@ describe('Mail', () => {
     expect(text(labelled(footer, 'Message-ID'))).toBe(testMail.messageId)
   })
 
+  it('has no card, the header, body, attachments and footer lie on the page', async () => {
+    const { mail } = await mountMail(testMail.messageId)
+
+    expect(mail.find('.card').exists()).toBe(false)
+    expect(mail.find('.detail-header').exists()).toBe(true)
+  })
+
   it('shows Cc and Bcc in Info', async () => {
     const { mail } = await mountMail(reportMail.messageId)
 

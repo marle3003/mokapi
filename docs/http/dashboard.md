@@ -80,6 +80,8 @@ buttons then belongs to it. The address changes too, for example `.../paths/pet/
 button, a reload and a copied link return to the same method. The address of the path without a
 method (`.../paths/pet`) shows the first method.
 
+<img src="/docs/http/dashboard-path-view.png" width="700" alt="The path view of /pet with the method buttons POST and PUT, the Parameters and Security sections, and the request body next to the response of POST" />
+
 A method button shows `invalid` if the specification has errors for that method, the number of failed
 requests (for example `2 failed`) and an `override` badge if the method has an
 [override](#override-an-operation). A deprecated method has a warning triangle. Below the buttons, a
@@ -112,7 +114,7 @@ The **Override** section of the path view changes the response of the selected m
 touching your spec or your scripts. Use it to see how your client reacts to a `503` or to a slow
 response while the app is running.
 
-<img src="/docs/http/dashboard-operation-override.png" width="700" alt="The Override card of an operation with a status of 404, a delay of 1500 ms and the active override" />
+<img src="/docs/http/dashboard-operation-override.png" width="700" alt="The Override section of an operation with a status of 404, a delay of 1500 ms and the active override" />
 
 | Field  | Description                                                                              |
 |--------|------------------------------------------------------------------------------------------|
@@ -173,10 +175,12 @@ a webhook view shows one operation. Below, **Recent Webhook Calls** shows only t
 of this webhook and operation. The breadcrumb reads **Webhooks**, the name of the webhook and the
 method.
 
-Click a call to open its details next to the table, or **Full details** to show them in the full
-view. They work like the [request details](#request-details), with these differences:
+Click a call to open its details in the [detail panel](/docs/get-started/dashboard.md#detail-panel), or
+**Full details** to show them in the full view. They work like the [request details](#request-details), with
+these differences:
 
-- The panel links the **Webhook** instead of an operation and the API.
+- The panel links the **Webhook** instead of an operation and the API. If it covers the view, the button
+  back is called **Calls**.
 - **Script** links the configuration file of the script that sent the webhook.
 - A failed call shows a box with status and reason. This also happens if the receiver answered
   with a status code the webhook doesn't define or with a body that doesn't match the specification.
@@ -241,7 +245,8 @@ always in the **Pinned** section of the sidebar. The tab shows "Requests" for th
 
 ### Request details
 
-Click a row to open the details of the request next to the table. The selected row is
+Click a row to open the details of the request in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is
 highlighted. While the panel is open beside the log, the API and duration columns are hidden and the
 status shows only its code.
 
@@ -277,7 +282,11 @@ Click **Full details** to show the request in the full view. A click replaces th
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row.
 
-The full view shows a **Trace** card instead of the sub tab, see [Trace](#trace).
+The full view is one page without sub tabs. Its header shows the URL and the time, the matched operation
+and the API (or the webhook and its script), the status, size, duration and client IP, and an **Override**,
+**Error** or deprecation field if there is one. Below it, the sections **Trace** (only if Mokapi recorded a trace), **Request** and
+**Response** follow one below the other, see [Trace](#trace). A streamed response has a **Body** section for its events
+below the **Response** section.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the requests of
 the current page. The buttons are disabled at the first and last request of the page. Press
@@ -289,10 +298,10 @@ again, and you can copy the address to share the request with a colleague. Mokap
 a limited number of requests in memory (see the [event store size](/docs/configuration/static/cli-flags#event-store-default-size)).
 If Mokapi has dropped the request, the panel shows "HTTP request not found".
 
-If there isn't room for the log and the panel side by side, the panel covers the log. Click
-**Requests** at the top of the panel or press `Escape` to get back to where you were in the log. The
-[Streaming](#streaming) and [Webhooks](#webhooks) logs show the panel below the table in windows
-narrower than 768 px instead.
+If the log and the panel don't fit side by side, the panel covers the view, see
+[Detail panel](/docs/get-started/dashboard.md#detail-panel). The button back is called **Requests**. The
+[Streaming](#streaming) and [Webhooks](#webhooks) logs work the same way, their button is called **Streams**
+and **Calls**.
 
 <img src="/docs/http/dashboard-request-log-panel.png" width="700" alt="The request log with the detail panel of a failed request open, with status and reason above the sub tabs" />
 
@@ -336,7 +345,7 @@ and header changes. It collapses all changes of `body` and `data` into one line 
 example `data: 8 changes`, `data replaced`, `body changed` or `body set`. That keeps a handler step short,
 even if the handler changed a large object.
 
-The Trace card of the full view shows a handler with changes as a diff. It compares the response before
+The Trace section of the full view shows a handler with changes as a diff. It compares the response before
 and after the handler and highlights the changed lines. "Before" is the response after the previous
 handler. For the first handler, it is the response Mokapi built before any handler ran. Runs of four or
 more unchanged lines are collapsed.
@@ -473,7 +482,10 @@ A select above the table switches between **Newest first** (default) and **Oldes
 choice like the page size, and switching goes back to page 1.
 
 Filters, **Pause** and paging work like in the [request log](#request-log). Click a row to open the
-[request details](#request-details), which list the events of the stream.
+[request details](#request-details), which list the events of the stream. If the table has little room,
+for example beside the panel, **Size** and **Duration** go first, then **Format** and **Events**.
+**URL** and **Time** stay. Until the first stream arrives, the log shows **No streams yet**, and
+the webhook calls show **No calls yet**. If a log can't be loaded, it shows the reason and **Try again**.
 
 Click **Open as tab** to open the streams of this API in their own dashboard tab. The tab is
 labelled "`<service>` streams" and the breadcrumb reads **HTTP**, the name of the API and

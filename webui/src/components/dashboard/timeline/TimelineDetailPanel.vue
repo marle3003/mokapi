@@ -16,7 +16,11 @@ import JobDetailPanel from '../job/log/JobDetailPanel.vue'
 
 // The detail panel of the protocol the selected row belongs to. The event is missing when the row is
 // not among the loaded events (a link to an event that is older than the window).
-const props = defineProps<{ event?: ServiceEvent }>()
+const props = defineProps<{
+    event?: ServiceEvent
+    // the text of the button that leads back to the timeline, shown where the panel covers the view
+    back?: string
+}>()
 defineEmits<{ close: [] }>()
 
 const kind = computed(() => props.event ? panelKind(props.event) : undefined)
@@ -41,15 +45,15 @@ const service = computed(() => websocketService.value?.service.value as Websocke
 </script>
 
 <template>
-    <log-detail-panel v-if="!event" label="Event details" not-found="Event" @close="$emit('close')" />
-    <request-detail-panel v-else-if="kind === 'http'" :request-id="event.id" @close="$emit('close')" />
-    <kafka-message-detail-panel v-else-if="kind === 'kafka-message'" :message-id="event.id" @close="$emit('close')" />
-    <kafka-request-detail-panel v-else-if="kind === 'kafka-request'" :service="event.traits.name" :request-id="event.id" @close="$emit('close')" />
-    <mqtt-message-detail-panel v-else-if="kind === 'mqtt-message'" :message-id="event.id" @close="$emit('close')" />
-    <mqtt-request-detail-panel v-else-if="kind === 'mqtt-request'" :service="event.traits.name" :request-id="event.id" @close="$emit('close')" />
-    <websocket-message-detail-panel v-else-if="kind === 'websocket-message'" :message-id="event.id" @close="$emit('close')" />
-    <websocket-event-detail-panel v-else-if="kind === 'websocket-event' && service" :service="service" :event-id="event.id" @close="$emit('close')" />
-    <ldap-request-detail-panel v-else-if="kind === 'ldap'" :request-id="event.id" @close="$emit('close')" />
-    <mail-detail-panel v-else-if="kind === 'mail'" :event-id="event.id" @close="$emit('close')" />
-    <job-detail-panel v-else-if="kind === 'job'" :event-id="event.id" @close="$emit('close')" />
+    <log-detail-panel v-if="!event" label="Event details" not-found="Event" :back="back" @close="$emit('close')" />
+    <request-detail-panel v-else-if="kind === 'http'" :request-id="event.id" :back="back" @close="$emit('close')" />
+    <kafka-message-detail-panel v-else-if="kind === 'kafka-message'" :message-id="event.id" :back="back" @close="$emit('close')" />
+    <kafka-request-detail-panel v-else-if="kind === 'kafka-request'" :service="event.traits.name" :request-id="event.id" :back="back" @close="$emit('close')" />
+    <mqtt-message-detail-panel v-else-if="kind === 'mqtt-message'" :message-id="event.id" :back="back" @close="$emit('close')" />
+    <mqtt-request-detail-panel v-else-if="kind === 'mqtt-request'" :service="event.traits.name" :request-id="event.id" :back="back" @close="$emit('close')" />
+    <websocket-message-detail-panel v-else-if="kind === 'websocket-message'" :message-id="event.id" :back="back" @close="$emit('close')" />
+    <websocket-event-detail-panel v-else-if="kind === 'websocket-event' && service" :service="service" :event-id="event.id" :back="back" @close="$emit('close')" />
+    <ldap-request-detail-panel v-else-if="kind === 'ldap'" :request-id="event.id" :back="back" @close="$emit('close')" />
+    <mail-detail-panel v-else-if="kind === 'mail'" :event-id="event.id" :back="back" @close="$emit('close')" />
+    <job-detail-panel v-else-if="kind === 'job'" :event-id="event.id" :back="back" @close="$emit('close')" />
 </template>

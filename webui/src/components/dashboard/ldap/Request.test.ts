@@ -25,7 +25,7 @@ async function mountRequest(id: string) {
   const { wrapper } = await api.mountAt(Request, {}, { name: 'ldapRequest', params: { id } })
   // Request has more than one root node: the wrapper's element is their parent
   const view = wrapper.element
-  return { view, head: view.querySelector('.card-group')!, request: labelled(view, 'Request') }
+  return { view, head: view.querySelector('.detail-header')!, request: labelled(view, 'Request') }
 }
 
 describe('Request', () => {
@@ -115,6 +115,12 @@ describe('Request', () => {
         const headings = [...view.querySelectorAll('h1, h2, h3, h4, h5, h6')].map(h => text(h))
         expect(headings).not.toContain('Actions')
       })
+  })
+
+  it('has no card, the head and the parts lie on the page', async () => {
+    const { view } = await mountRequest(search.id)
+
+    expect(view.querySelector('.card')).toBeNull()
   })
 
   it('shows a message for an unknown request', async () => {

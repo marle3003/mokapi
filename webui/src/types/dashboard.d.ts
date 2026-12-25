@@ -97,6 +97,18 @@ export interface KafkaTopicResult {
     close(): void
 }
 
+export interface KafkaGroupResult {
+    group: Ref<KafkaGroup | null>
+    isLoading: Ref<boolean>
+    close(): void
+}
+
+export interface KafkaClientResult {
+    client: Ref<KafkaClient | null>
+    isLoading: Ref<boolean>
+    close(): void
+}
+
 export interface EventsResult {
     // false until the events have arrived once, so an empty list is not taken for a failed request
     hasData: Ref<boolean>

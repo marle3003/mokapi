@@ -22,6 +22,20 @@ async function mountCalls(props: Record<string, unknown> = {}, query = '') {
   return { wrapper, router, table, headers, rows }
 }
 
+// The log in a layout that has a place for the panel at the right edge of the view
+async function mountDocked(query: string) {
+  const { defineComponent, h, provide } = await import('vue')
+  const { panelSlotId, panelSlotKey } = await import('@/composables/panel-slot')
+  const slot = document.createElement('div')
+  slot.id = panelSlotId
+  document.body.append(slot)
+  const Layout = defineComponent({
+    setup: () => { provide(panelSlotKey, `#${panelSlotId}`); return () => h(WebhookCalls, { serviceName: 'Swagger Petstore' }) },
+  })
+  const { wrapper } = await api.mountAt(Layout, {}, `/http/services/Swagger Petstore${query}`)
+  return { wrapper, slot }
+}
+
 describe('WebhookCalls', () => {
   beforeEach(async () => {
     api = await loadHttpDashboard()
@@ -30,7 +44,10 @@ describe('WebhookCalls', () => {
     WebhookCalls = (await import('./WebhookCalls.vue')).default
   })
 
-  afterEach(resetDashboard)
+  afterEach(() => {
+    document.getElementById('dashboard-panel-slot')?.remove()
+    resetDashboard()
+  })
 
   it('lies flat on the background, with a heading that names the table where the view has more than the calls', async () => {
     const { wrapper, table } = await mountCalls()
@@ -40,6 +57,26 @@ describe('WebhookCalls', () => {
     expect(heading.text()).toBe('Recent Webhook Calls')
     expect(heading.classes()).toContain('log-heading')
     expect(table.getAttribute('aria-labelledby')).toBe(heading.attributes('id'))
+  })
+
+  it('says there is no call yet instead of showing an empty table', async () => {
+    const { wrapper } = await api.mountAt(WebhookCalls, { serviceName: 'Books API' }, '/http/services/Books API')
+
+    expect(wrapper.find('table').exists()).toBe(false)
+    expect(wrapper.get('.state-message').text()).toContain('No calls yet')
+  })
+
+  it('shows the details of a selected call in the panel slot of the layout, not in the list', async () => {
+    const { wrapper, slot } = await mountDocked(`?request=${unreachable}`)
+
+    expect(slot.querySelector('[aria-label="Request details"]')).not.toBeNull()
+    expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(false)
+  })
+
+  it('leads back to the calls where the panel covers the view', async () => {
+    const { slot } = await mountDocked(`?request=${unreachable}`)
+
+    expect(text(slot.querySelector('.log-detail-back')!)).toBe('Calls')
   })
 
   it('lists the webhook calls of an API, newest first, and no incoming requests', async () => {
