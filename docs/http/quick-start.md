@@ -75,14 +75,15 @@ types at random.
 
 1. Open the dashboard, by default at http://localhost:8080.
 2. Click **HTTP** in the sidebar and then **Swagger Petstore - OpenAPI 3.0**.
-3. The **Paths** sub tab lists all endpoints with their number of requests and errors.
+3. The **Paths** sub tab lists all paths with their methods, their number of requests and errors.
 4. Open the **Requests** sub tab and click your request to see its headers, the response and
    the duration next to the table.
 
 <img src="/docs/get-started/petstore-endpoints.png" width="700" alt="The paths of the mocked Petstore API with the number of requests and errors" title="" />
 
-See [Analyze your mocked HTTP API in Dashboard](/docs/http/dashboard.md) for filters and the
-endpoint view.
+Click `/pet/{petId}` and then the **GET** button to see the parameters, the response and the
+requests of that operation. See [Analyze your mocked HTTP API in Dashboard](/docs/http/dashboard.md)
+for filters and the [path view](/docs/http/dashboard.md#path-view).
 
 ## Return Your Own Data
 

@@ -16,6 +16,8 @@ const props = defineProps<{
     serviceName?: string
     path?: string
     method?: string
+    // shows this visible heading instead of the hidden "Recent Requests"
+    heading?: string
 }>()
 
 const table = useTemplateRef<HTMLElement>('table')
@@ -50,7 +52,7 @@ const rows = computed(() => events.value.map(event => {
 </script>
 
 <template>
-    <event-log :log="log" noun="request" title="Recent Requests">
+    <event-log :log="log" noun="request" :title="heading ?? 'Recent Requests'" :heading="!!heading">
         <template #filters>
             <request-log-filters v-model="filter" v-model:editing="editingFilter" :service-name="serviceName" :service-names="serviceNames" />
         </template>

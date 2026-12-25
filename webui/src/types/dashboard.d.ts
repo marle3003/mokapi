@@ -75,8 +75,11 @@ export interface ServiceResult {
 }
 
 export interface HttpOperationsResult {
+    // stays after a failed reload
     operations: Ref<HttpOperation[] | null>
     isLoading: Ref<boolean>
+    // why the latest request failed, null again once one succeeds
+    error: Ref<string | null>
     // loads the operations again, e.g. after an override was set (nothing to do in the demo)
     refresh(): void
     close(): void

@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import type { Page, Route } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
-import { HttpRequestLogModel } from '../../models/http'
+import { HttpPathModel, HttpRequestLogModel } from '../../models/http'
 
 // POST of the long path of the Swagger Petstore (e2e/mocks/http.ts): responses 200, 400 and default,
 // and the only override of the mock, 503 after 2000 ms, set at 10:30 on 2023-02-14. The mock
@@ -9,6 +9,13 @@ import { HttpRequestLogModel } from '../../models/http'
 const path = '/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'
 const operationUrl = `/dashboard/http/services/Swagger%20Petstore/paths${path}/post`
 const activeSince = dayjs('2023-02-14T10:30:00+01:00').format('HH:mm')
+
+// Without an active override the card is one line, its heading opens the form.
+async function openOverride(page: Page) {
+    const card = page.getByRole('region', { name: 'Override' })
+    await card.getByRole('button', { name: 'Override', exact: true }).click()
+    return card
+}
 
 type Override = { statusCode?: number, delay?: number, since: string } | undefined
 
@@ -28,6 +35,46 @@ async function answerOperations(page: Page, state: { override: Override, respons
 
 test.describe('Override of an HTTP operation', () => {
     test.describe('Override card', () => {
+        test('is one line with its heading while no override is active and opens with it', async ({ page }) => {
+            await answerOperations(page, { override: undefined })
+            await page.goto(operationUrl)
+            const card = page.getByRole('region', { name: 'Override' })
+            const heading = card.getByRole('button', { name: 'Override', exact: true })
+
+            await expect(heading).toHaveAttribute('aria-expanded', 'false')
+            await expect(card.getByLabel('Delay')).toHaveCount(0)
+            expect((await card.boundingBox())!.height).toBeLessThan(60)
+
+            await heading.click()
+            await expect(heading).toHaveAttribute('aria-expanded', 'true')
+            await expect(card.getByLabel('Delay')).toBeVisible()
+
+            await heading.click()
+            await expect(card.getByLabel('Delay')).toHaveCount(0)
+        })
+
+        test('is open while an override is active', async ({ page }) => {
+            await page.goto(operationUrl)
+
+            const card = page.getByRole('region', { name: 'Override' })
+            await expect(card.getByRole('button', { name: 'Override', exact: true })).toHaveAttribute('aria-expanded', 'true')
+            await expect(card.getByLabel('Delay')).toBeVisible()
+        })
+
+        test('an open form stays open and keeps what is typed when the operation is loaded again', async ({ page }) => {
+            const state: { override: Override, responses: object[] } = { override: undefined, responses: [] }
+            await answerOperations(page, state)
+            await page.goto(`${operationUrl}?refresh=1`)
+            const card = await openOverride(page)
+            await card.getByLabel('Delay').fill('42')
+
+            state.responses = [{ statusCode: '4XX' }]
+
+            // the new response in the list shows that the operation was loaded again
+            await expect(card.getByLabel('Status', { exact: true }).getByRole('option', { name: '4XX' })).toBeAttached()
+            await expect(card.getByLabel('Delay')).toHaveValue('42')
+        })
+
         test('shows the active override of the operation and fills the form with it', async ({ page }) => {
             await page.goto(operationUrl)
 
@@ -50,6 +97,7 @@ test.describe('Override of an HTTP operation', () => {
             await answerOperations(page, { override: undefined, responses: [{ statusCode: '4XX' }] })
             await page.goto(operationUrl)
             const card = page.getByRole('region', { name: 'Override' })
+            await openOverride(page)
             const code = card.getByRole('textbox', { name: 'Status code' })
             const apply = card.getByRole('button', { name: 'Apply' })
 
@@ -75,6 +123,7 @@ test.describe('Override of an HTTP operation', () => {
             await answerOperations(page, state)
             await page.goto(operationUrl)
             const card = page.getByRole('region', { name: 'Override' })
+            await openOverride(page)
             await expect(card.getByText('Active since')).toHaveCount(0)
             await expect(card.getByRole('button', { name: 'Remove' })).toBeDisabled()
 
@@ -96,6 +145,7 @@ test.describe('Override of an HTTP operation', () => {
             await answerOperations(page, { override: undefined })
             await page.goto(operationUrl)
             const card = page.getByRole('region', { name: 'Override' })
+            await openOverride(page)
 
             await card.getByLabel('Delay').fill('1500')
             const request = page.waitForRequest(r => r.method() === 'PUT' && r.url().includes('/override'))
@@ -109,6 +159,7 @@ test.describe('Override of an HTTP operation', () => {
             await answerOperations(page, { override: undefined })
             await page.goto(operationUrl)
             const card = page.getByRole('region', { name: 'Override' })
+            await openOverride(page)
 
             await card.getByLabel('Status', { exact: true }).selectOption('400')
             await card.getByRole('button', { name: 'Apply' }).click()
@@ -140,7 +191,7 @@ test.describe('Override of an HTTP operation', () => {
         test('shows the script of the form values before Apply', async ({ page }) => {
             await answerOperations(page, { override: undefined })
             await page.goto(operationUrl)
-            const card = page.getByRole('region', { name: 'Override' })
+            const card = await openOverride(page)
             await card.getByLabel('Status', { exact: true }).selectOption('200')
             await card.getByLabel('Delay').fill('750')
 
@@ -190,10 +241,15 @@ test.describe('Override of an HTTP operation', () => {
             await expect(rows.filter({ hasText: '/pet/findByStatus' }).getByRole('link', { name: /override/ })).toHaveCount(0)
         })
 
-        test('marks the method in the Methods table', async ({ page }) => {
+        test('marks the button of the method', async ({ page }) => {
             await page.goto(`/dashboard/http/services/Swagger%20Petstore/paths${path}`)
 
-            await expect(page.getByRole('table', { name: 'Methods' }).getByRole('row').nth(1).getByText('override')).toBeVisible()
+            const button = new HttpPathModel(page.getByTestId('http-path')).methods.first()
+            await expect(button.getByText('override')).toBeVisible()
+            // both badges are as high as each other, the override badge is no section of the form
+            const [method, override] = await Promise.all([button.locator('.badge.post').boundingBox(), button.locator('.badge.override').boundingBox()])
+            expect(override!.height).toBeCloseTo(method!.height, 0)
+            expect(override!.y).toBeCloseTo(method!.y, 0)
         })
 
         test('marks the header of the operation', async ({ page }) => {
@@ -205,7 +261,7 @@ test.describe('Override of an HTTP operation', () => {
         test('marks the requests an override changed, not those where it was skipped', async ({ page }) => {
             await page.goto(operationUrl)
 
-            const { rows } = new HttpRequestLogModel(page)
+            const { rows } = new HttpRequestLogModel(page, 'Requests for POST')
             await expect(rows).toHaveCount(2)
             await expect(rows.nth(0).getByText('override')).toBeVisible()
             await expect(rows.nth(1).getByText('override')).toHaveCount(0)
@@ -213,7 +269,7 @@ test.describe('Override of an HTTP operation', () => {
 
         test('the request shows what the override did, or that it was not applied', async ({ page }) => {
             await page.goto(operationUrl)
-            const log = new HttpRequestLogModel(page)
+            const log = new HttpRequestLogModel(page, 'Requests for POST')
 
             await log.cell(log.rows.nth(0), 'Time').click()
             await expect(log.panel.element.getByTestId('override')).toHaveText('503 after 2000 ms')
@@ -228,7 +284,7 @@ test.describe('Override of an HTTP operation', () => {
 
         test('the Trace tab shows the Override between Handler and Response with its changes', async ({ page }) => {
             await page.goto(operationUrl)
-            const log = new HttpRequestLogModel(page)
+            const log = new HttpRequestLogModel(page, 'Requests for POST')
 
             await log.cell(log.rows.nth(0), 'Time').click()
             await log.panel.tab('Trace').click()

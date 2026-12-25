@@ -51,10 +51,25 @@ function hashOf(fullPath: string): string | undefined {
 
 // Identifies the rendered view: a new key mounts the view again. The selected row is state of
 // the view, so selecting it must keep the view (and the log with its pause and filters, the Faker
-// tree with its filter) mounted.
+// tree with its filter) mounted. The same goes for the method of an HTTP path: its operations are
+// one view with the path, so a switch keeps the view and its scroll position.
 export function viewKey(fullPath: string): string {
     const [pathAndQuery, hash] = splitAt(fullPath, '#')
-    return withoutParameters(pathAndQuery, selectionParameters) + (hash === undefined ? '' : `#${hash}`)
+    const [path, query] = splitAt(withoutParameters(pathAndQuery, selectionParameters), '?')
+    return withoutOperationMethod(path) + (query === undefined ? '' : `?${query}`) + (hash === undefined ? '' : `#${hash}`)
+}
+
+const httpPathView = /^\/dashboard(?:-demo)?\/http\/services\/[^/]+\/paths\/.+\/[^/]+$/
+
+// The URL of an operation is the URL of its path and the method. Whether a last segment that is a
+// method name is a path or an operation only the specification knows, so `/paths/pet/post` has the
+// key of `/paths/pet`, and the view tells the paths apart itself.
+function withoutOperationMethod(path: string): string {
+    if (!httpPathView.test(path)) {
+        return path
+    }
+    const index = path.lastIndexOf('/')
+    return httpMethods.includes(path.slice(index + 1)) ? path.slice(0, index) : path
 }
 
 function withoutParameters(pathAndQuery: string, names: string[]): string {

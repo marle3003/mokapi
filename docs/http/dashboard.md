@@ -70,25 +70,45 @@ example "2 minutes ago") with the absolute time below it, or `-` if there was no
 The values cover all HTTP APIs, and a value that doesn't exist yet shows `0`. They update with
 [auto refresh](/docs/get-started/dashboard.md#auto-refresh).
 
-## Endpoint view
+## Path view
 
-Click a path in the **Paths** sub tab to open it, or one of its method badges to open the
-operation directly. The path view shows the summary and description of the path and lists its
-operations. The operation view shows:
+Click a path in the **Paths** sub tab to open it, or one of its method badges to open that method.
+The path view shows one path with all its operations. The title is the path, followed by its summary
+and description. A button for each method sits below, in the order GET, POST, PUT, PATCH, DELETE,
+HEAD, OPTIONS, TRACE and other methods. Click a button to switch to that method. Everything below the
+buttons then belongs to it. The address changes too, for example `.../paths/pet/post`, so the back
+button, a reload and a copied link return to the same method. The address of the path without a
+method (`.../paths/pet`) shows the first method.
 
-- **Request** lists the parameters, the request body with its content types and the security
-  schemes that apply to the operation (its own `security`, otherwise the global one).
-- **Response** lists the status codes with their body and headers.
-- Below, the log shows only the requests for this operation.
+A method button shows `invalid` if the specification has errors for that method, the number of failed
+requests (for example `2 failed`) and an `override` badge if the method has an
+[override](#override-an-operation). A deprecated method has a warning triangle. Below the buttons, a
+line shows the requests, the failed requests and the last request of the selected method.
 
-Request and response bodies have an **Example & Validate** button. It generates an example from
-the schema and validates your own data, see
+For the selected method the view shows, from top to bottom:
+
+- The summary, description and `operationId` of the method and a `deprecated` mark.
+- **Parameters**, the table of path, query, header and cookie parameters. Without parameters it reads
+  "This method has no parameters."
+- **Security**, only if the method has security requirements: its own `security`, otherwise the
+  global one. A method with `security: []` has no section.
+- **Request body** and **Response** side by side, each with the schema and, below it, the content
+  type, **Expand** and **Example & Validate**. A method without a body says "This method has no
+  request body." The status codes of the responses are buttons in the row of the **Response** title.
+  If the response defines headers, **Headers** lists them below its schema.
+- **Override**, see [Override an operation](#override-an-operation).
+- **Requests for GET** (or the selected method), the log of this method only. Switching the method
+  closes the detail panel of a request.
+
+**Example & Validate** generates an example from the schema and validates your own data, see
 [Generate sample data](/docs/get-started/dashboard.md#generate-sample-data-from-the-specification).
-A deprecated operation shows a warning.
+The specification can have errors for the path or a method. They are listed below the title. If all
+methods of the path are deprecated, the title shows `deprecated`. A path without operations says
+"This path has no operations."
 
 ## Override an operation
 
-The **Override** card of the operation view changes the response of this operation without
+The **Override** section of the path view changes the response of the selected method without
 touching your spec or your scripts. Use it to see how your client reacts to a `503` or to a slow
 response while the app is running.
 
@@ -99,8 +119,9 @@ response while the app is running.
 | Status | A response defined for the operation, or `no change`. For `default` and ranges such as `4XX`, a second field takes the concrete code. |
 | Delay  | Milliseconds Mokapi waits before it sends the response. Empty or `0` is no delay.        |
 
-Choose a status, a delay or both and click **Apply**. **Remove** deletes the override. The card
-shows "Active since" with the time you set it. The status list contains only the responses of the
+The section is one line with the heading **Override**. Click it to open the form. It is open
+while an override is active. Choose a status, a delay or both and click **Apply**. **Remove**
+deletes the override. The form shows "Active since" with the time you set it. The status list contains only the responses of the
 specification, so you can't pick a code that the operation doesn't define.
 
 An override applies after all [Mokapi Scripts](/docs/http/scripting.md), also after a handler
@@ -120,17 +141,17 @@ The override lives in memory and is gone when Mokapi restarts. It survives a rel
 of the scripts as long as the operation and the status still exist. Otherwise Mokapi removes it and
 writes a message to the log.
 
-Operations with an override show an `override` badge in the lists of operations and in the header of the
-operation view. In the request log, a request that the override changed has an `override` label
+Methods with an override show an `override` badge on their button and in the description of the path
+view. In the request log, a request that the override changed has an `override` label
 after its path.
 
 **Show as script** opens a Mokapi Script that behaves almost like the override. Save it in your
 project to keep the override across restarts. The script runs after the other handlers through
 `priority: -100`, but unlike the dashboard override a handler that calls `stopPropagation()` stops
-it. The comment in the script says so. The card is disabled in the
+it. The comment in the script says so. The form is disabled in the
 [demo dashboard](/dashboard-demo), which can't write overrides.
 
-The card uses the [REST API](/docs/configuration/dashboard-api.md#override-an-operation), so you can
+The form uses the [REST API](/docs/configuration/dashboard-api.md#override-an-operation), so you can
 set overrides from a test or a script too.
 
 ## Webhooks
@@ -145,9 +166,10 @@ error.
 
 <img src="/docs/http/dashboard-webhooks.png" width="700" alt="The Webhooks sub tab of the Petstore API with the webhook newUser and two calls, one successful and one failed" />
 
-Click a webhook or one of its method badges to open the webhook view. Like the endpoint view, it
-shows the parameters, the request body and the responses of the operation, with the
-**Example & Validate** button for the bodies. Below, **Recent Webhook Calls** shows only the calls
+Click a webhook or one of its method badges to open the webhook view. It describes the operation
+like the [path view](#path-view): summary, description, parameters, security, request body and
+responses, with the **Example & Validate** button for the bodies. It has no method buttons, because
+a webhook view shows one operation. Below, **Recent Webhook Calls** shows only the calls
 of this webhook and operation. The breadcrumb reads **Webhooks**, the name of the webhook and the
 method.
 
@@ -207,7 +229,7 @@ You find the log in these places:
 - `/dashboard/http/log/:service`, the log of one API, for example `/dashboard/http/log/Petstore`
 - `/dashboard/http/log`, the log of all HTTP APIs, which is also part of the HTTP page
 
-The log of an endpoint or of a path shows only the requests for it.
+The log in the path view shows only the requests of the selected method.
 
 In the Requests sub tab, click **Open as tab** to open the log of this API in its own dashboard
 tab. A click replaces the active tab or activates the tab if it's already open. Ctrl+click,
@@ -232,7 +254,7 @@ response size, time and client IP. Below it you see why the response looks the w
   `Data generated from the schema, then changed by petstore.ts.` Without a trace there's no sentence.
 
 Then follow links to the matched operation (method and path template, for example
-`GET /pet/{petId}`, linking to the endpoint page) and the API. A request that matches no operation
+`GET /pet/{petId}`, linking to the path view of that method) and the API. A request that matches no operation
 says so and links to all paths of the API. If an [override](#override-an-operation) changed the
 request, an **Override** field shows the status code and the delay, for example `503 after 500 ms`.
 If the override wasn't applied because a handler started a stream, the field reads
@@ -287,7 +309,7 @@ The steps appear in the order Mokapi runs them:
 
 | Step         | Content                                                                           |
 |--------------|-----------------------------------------------------------------------------------|
-| Operation    | Method and path of the matched operation, with its `operationId` if set. A link opens the endpoint page. |
+| Operation    | Method and path of the matched operation, with its `operationId` if set. A link opens the path view. |
 | Request      | `valid` with a summary of the request (the values of path and query parameters, the number of header and cookie parameters, and the content type of the body), or `invalid:` with the validation error |
 | Status       | The status code and why Mokapi chose it: the first 2xx response in the specification, or `default` if there is none |
 | Content type | The chosen type and why: the `Accept` header and the entry it matched, no `Accept` header, or a random type for a wildcard entry |

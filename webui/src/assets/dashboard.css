@@ -1969,7 +1969,290 @@ a.search-result:focus-visible {
 main.connection-lost :is(table, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header :is(.service-name, .service-meta, .service-description)):not(.log-detail-panel *) {
   opacity: 0.5;
 }
+/* The dialogs of a parameter and of a header are in the body (the path view is a container, which would hold a
+   dialog inside of it), so they are dimmed from the body: the same values and source views as in a card. */
+body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .card .label ~ :not(table, .source-view, :has(table, .source-view, pre, button))) {
+  opacity: 0.5;
+}
 .faker-playground ::placeholder {
   color: var(--layout-text-subtle);
   opacity: 0.6;
+}
+
+/* The view of an HTTP path: its title, a button per method and the description of the shown method */
+.http-path {
+  min-width: 0;
+}
+.path-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 4px;
+}
+.path-title {
+  min-width: 0;
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.path-deprecated {
+  font-size: 0.85rem;
+  color: var(--layout-text-muted);
+}
+.method-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 8px;
+}
+/* No frame: the badge is the button. The selected one has the accent line of the service tabs, a single
+   method has nothing to select and no line. */
+.method-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0 0.35rem;
+  border-bottom: 2px solid transparent;
+  color: inherit;
+  text-decoration: none;
+}
+.method-button:not(:only-child):hover {
+  border-bottom-color: var(--layout-input-border);
+}
+.method-button[aria-pressed="true"]:not(:only-child) {
+  border-bottom-color: var(--layout-accent);
+}
+.method-button:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: 1px;
+}
+.method-numbers {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--layout-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.method-numbers .num-muted {
+  color: var(--layout-text-subtle);
+}
+.method-numbers .num-failure {
+  color: var(--layout-status-error);
+  font-weight: 600;
+}
+.path-empty {
+  color: var(--layout-text-muted);
+}
+.operation-summary {
+  margin: 0.5rem 0;
+}
+.operation-description {
+  margin-bottom: 0.5rem;
+  color: var(--layout-text-muted);
+}
+.operation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+  color: var(--layout-text-muted);
+}
+
+/* Parameters and security of an operation, full width above the request body and the response */
+.io-block {
+  margin-top: 1.25rem;
+}
+.io-heading {
+  margin: 0 0 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.io-block table.dataTable {
+  margin-bottom: 0;
+}
+
+/* Request body and response side by side. Both sections are subgrids of the same rows (title,
+   description, schema, controls, extra), so the schemas start at the same height whatever the
+   description, the required mark or the status buttons need. */
+.io-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto auto;
+  gap: 0 24px;
+  margin-top: 1.25rem;
+}
+.io-section {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.io-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 30px;
+}
+.io-title h2 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.io-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.io-buttons .badge.status-code {
+  border: 0;
+  font-size: 0.75rem;
+}
+.io-info {
+  min-width: 0;
+  margin: 2px 0 8px;
+  font-size: 0.9rem;
+}
+.io-info p {
+  margin: 0;
+}
+.io-meta,
+.io-note,
+.io-type {
+  color: var(--layout-text-muted);
+}
+.io-schema {
+  min-width: 0;
+}
+.io-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.io-controls select {
+  width: auto;
+}
+.io-extra {
+  min-width: 0;
+  margin-top: 1rem;
+}
+.io-subtitle {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.io-extra table.dataTable {
+  margin-bottom: 0;
+}
+/* The view answers to its own width, not to the window: it is a container (the name is the one of the
+   service views). Below 760 px the request body and the response are below each other. */
+.operation-view {
+  container: view / inline-size;
+}
+@container view (max-width: 760px) {
+  .io-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .io-section {
+    grid-row: auto;
+    grid-template-rows: none;
+  }
+  .io-section + .io-section {
+    margin-top: 1.25rem;
+  }
+}
+.method-button .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.method-button .method-failed {
+  margin-left: 0.4rem;
+  font-size: 0.8rem;
+}
+.method-button .num-failure {
+  color: var(--layout-status-error);
+  font-weight: 600;
+}
+.io-block > .io-note {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* The override of an operation: one line with its heading, the form opens below it */
+.operation-override {
+  margin-top: 1.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--layout-border);
+}
+.override-heading {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.override-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.override-toggle:hover {
+  color: var(--layout-accent);
+}
+.override-toggle:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.override-body {
+  max-width: 44rem;
+  padding: 0.5rem 0 0.75rem;
+}
+/* the rows of the form don't reach beyond the view with their negative margins */
+.override-body .row {
+  margin-inline: 0;
+}
+.override-body .row > :first-child {
+  padding-left: 0;
+}
+.io-controls .io-type {
+  font-size: 0.9rem;
+}
+
+.http-path .service-errors {
+  margin-top: 0.5rem;
+}
+/* in a narrow view the fields of the override form take the whole width, one below the other */
+@container view (max-width: 480px) {
+  .override-body .row > * {
+    width: 100%;
+    padding-inline: 0;
+  }
+}
+
+/* A narrow view leaves out Type and Required of the parameters (the dialog of a parameter has them) and
+   lets a long name or description wrap, so the table fits as the tables of the services do. */
+@container view (max-width: 480px) {
+  .io-block .col-type,
+  .io-block .col-required {
+    display: none;
+  }
+  /* the location is one short word, a name and a description take the rest and wrap */
+  .io-block table.dataTable :is(th, td):nth-child(2) {
+    white-space: nowrap;
+  }
+  .io-block table.dataTable :is(th, td):not(:nth-child(2)) {
+    overflow-wrap: anywhere;
+  }
 }

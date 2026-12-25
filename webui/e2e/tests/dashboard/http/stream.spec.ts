@@ -178,7 +178,7 @@ test.describe('HTTP request log: stream label', () => {
     test('the log of an endpoint marks its streams', async ({ page }) => {
         await page.goto('/dashboard/http/services/Chat%20API/paths/chat')
 
-        const log = new HttpRequestLogModel(page)
+        const log = new HttpRequestLogModel(page, 'Requests for GET')
         await expect(log.rows).toHaveCount(1)
         await expect(log.cell(log.rows.first(), 'Request').locator('.request-flag')).toHaveText('stream')
     })

@@ -81,8 +81,8 @@ function showWarningColumn(){
             <tr>
                 <th scope="col" class="text-left col-3">Name</th>
                 <th scope="col" class="text-left col-1">Location</th>
-                <th scope="col" class="text-left col-1">Type</th>
-                <th scope="col" class="text-left col-1">Required</th>
+                <th scope="col" class="text-left col-1 col-type">Type</th>
+                <th scope="col" class="text-left col-1 col-required">Required</th>
                 <th scope="col" class="text-left col-1" v-if="showWarningColumn()">Warning</th>
                 <th scope="col" class="text-left col">Description</th>
             </tr>
@@ -95,8 +95,8 @@ function showWarningColumn(){
                     </span>
                 </td>
                 <td>{{ parameter.type }}</td>
-                <td>{{ printType(parameter.schema) }}</td>
-                <td>{{ parameter.required }}</td>
+                <td class="col-type">{{ printType(parameter.schema) }}</td>
+                <td class="col-required">{{ parameter.required }}</td>
                 <td v-if="showWarningColumn()">
                     <span v-if="parameter.deprecated"><span class="bi bi-exclamation-triangle-fill yellow"></span> deprecated</span>
                 </td>
@@ -104,8 +104,10 @@ function showWarningColumn(){
             </tr>
         </tbody>
     </table>
+    <!-- in the body: the view is a container, which would hold a dialog inside of it -->
+    <teleport to="body">
     <div v-for="(parameter, index) in sortedParameters" :key="'parameter-'+index">
-        <div class="modal fade" :id="'modal-parameter-'+index" tabindex="-1" aria-hidden="true" :aria-labelledby="'modal-parameter-'+index+'title'">
+        <div class="modal fade spec-details" :id="'modal-parameter-'+index" tabindex="-1" aria-hidden="true" :aria-labelledby="'modal-parameter-'+index+'title'">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
@@ -174,6 +176,7 @@ function showWarningColumn(){
             </div>
         </div>
     </div>
+    </teleport>
 </template>
 
 <style scoped>

@@ -1,4 +1,5 @@
 import dayjs from 'dayjs'
+import { ref, watch } from 'vue'
 import { useConnection } from './connection'
 import { usePrettyHttp } from './http'
 import { transformPath } from './site-base'
@@ -302,4 +303,17 @@ export async function removeOverride(api: string, method: string, path: string):
     if (!res.ok) {
         throw await requestFailure(res)
     }
+}
+
+// Whether the form of the override is open: open while an override is active, and opened when one
+// becomes active. Nothing but the user closes it, so a live update can't take the form away
+// from under them.
+export function useOverrideDisclosure(active: () => boolean) {
+    const open = ref(active())
+    watch(active, isActive => {
+        if (isActive) {
+            open.value = true
+        }
+    })
+    return { open, toggle: () => { open.value = !open.value } }
 }

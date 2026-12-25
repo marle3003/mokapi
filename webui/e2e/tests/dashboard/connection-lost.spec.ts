@@ -82,6 +82,19 @@ const expectNotDimmed = (...elements: Locator[]) => Promise.all(elements.map(e =
 
 test.describe('Connection lost', () => {
 
+    test('the operations of a path stay visible and say nothing about a failed load while disconnected', async ({ page, dashboard }) => {
+        await openAndPauseClock(page, '/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D?refresh=1')
+        const summary = page.getByTestId('http-operation').getByTestId('summary')
+        await expect(summary).toHaveText('Returns a single pet')
+
+        await page.route(/\/api\/services\/http\/Swagger%20Petstore\/operations\?/, connectionRefused)
+        await page.clock.runFor(1000)
+
+        await expect(dashboard.connectionLostBanner).toBeVisible()
+        await expect(summary).toHaveText('Returns a single pet')
+        await expect(page.getByRole('alert').filter({ hasText: 'could not be loaded' })).toHaveCount(0)
+    })
+
     test('data stays visible while disconnected', async ({ page, dashboard }) => {
         await openAndPauseClock(page, '/dashboard/http?refresh=1')
         await expect(requestRows(page)).toHaveCount(httpRequestCount)
@@ -335,7 +348,6 @@ test.describe('Connection lost: stale data is dimmed', () => {
 
     test('a source view after a label is dimmed once and keeps its controls', async ({ page }) => {
         await openAndPauseClock(page, '/dashboard/http/services/Swagger%20Petstore/paths/pet/findByStatus/get')
-        await page.getByRole('tab', { name: /Headers/ }).click()
         await page.getByRole('row', { name: /^Expires-After / }).click()
         const dialog = page.getByRole('dialog')
         const source = dialog.getByRole('region', { name: 'Source' })

@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 const recording = {
+  'service_Petstore_operations': [
+    { method: 'get', path: '/pet/{petId}', operationId: 'getPetById' },
+    { method: 'post', path: '/pet/{petId}', operationId: 'updatePet' },
+    { method: 'get', path: '/store', operationId: 'getStore' },
+  ],
   'service_Petstore_webhook_newPet': [
     { method: 'post', operationId: 'newPetPost' },
     { method: 'put', operationId: 'newPetPut' },
@@ -166,5 +171,34 @@ describe('demo dashboard getService', () => {
 
     await vi.waitFor(() => expect(result.service.value?.name).toBe('Petstore'))
     expect(result.error.value).toBeNull()
+  })
+})
+
+describe('demo dashboard getHttpOperations', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(recording), { headers: { 'Content-Type': 'application/json' } })))
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function operations(path: string) {
+    const { useDemoDashboard } = await import('./dashboard.demo')
+    const result = useDemoDashboard().getHttpOperations('Petstore', path)
+    await vi.waitFor(() => expect(result.isLoading.value).toBe(false))
+    await nextTick()
+    return result
+  }
+
+  it('returns the recorded operations of the path, loaded without a failure', async () => {
+    const result = await operations('/pet/{petId}')
+
+    expect(result.operations.value?.map(o => o.operationId)).toEqual(['getPetById', 'updatePet'])
+    expect(result.error.value).toBeNull()
+  })
+
+  it('is empty for a path that was not recorded, so the view says so', async () => {
+    expect((await operations('/unknown')).operations.value).toEqual([])
   })
 })

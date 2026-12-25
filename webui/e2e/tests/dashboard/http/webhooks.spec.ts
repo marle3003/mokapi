@@ -155,15 +155,24 @@ test.describe('HTTP webhooks: detail view', () => {
         await expect(operation.summary).toHaveText('Notify about the new pet')
 
         await test.step('parameters and request body', async () => {
-            await expect(operation.request.element.getByText('Information about the new pet')).toBeVisible()
-            await operation.request.element.getByRole('tab', { name: 'Parameters' }).click()
-            await expect(operation.request.element.getByRole('cell', { name: 'X-Signature' })).toBeVisible()
+            await expect(operation.request.getByText('Information about the new pet')).toBeVisible()
+            await expect(operation.parameters.getByRole('cell', { name: 'X-Signature' })).toBeVisible()
         })
 
         await test.step('responses', async () => {
-            await expect(operation.response.element.getByRole('tab', { name: '200 OK' })).toBeVisible()
-            await expect(operation.response.element.getByLabel('Response body description')).toHaveText('The receiver accepted the notification')
+            await expect(operation.response.getByRole('button', { name: '200 OK' })).toHaveAttribute('aria-pressed', 'true')
+            await expect(operation.response.getByLabel('Response body description')).toHaveText('The receiver accepted the notification')
         })
+    })
+
+    test('has the flat header of a path: the webhook as title with its method, no card around the view', async ({ page }) => {
+        await page.goto(petstore + '/webhooks/newPet/post')
+
+        const view = page.getByTestId('http-operation')
+        await expect(view.getByRole('heading', { level: 1 })).toHaveText('newPet')
+        await expect(view.getByTestId('operation')).toHaveText('POST')
+        await expect(view.locator('.card:not(.modal *)')).toHaveCount(0)
+        await expect(view.getByTestId('summary')).toHaveText('Notify about the new pet')
     })
 
     test('shows the operation of the method in the address', async ({ page }) => {

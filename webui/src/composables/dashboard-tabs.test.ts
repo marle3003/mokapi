@@ -641,6 +641,59 @@ describe('dashboard tabs', () => {
     it('keeps a parameter that only starts with request', () => {
       expect(viewKey('/dashboard/search?requests=1&messages=2')).toBe('/dashboard/search?requests=1&messages=2')
     })
+
+    describe('HTTP path and operations', () => {
+      const path = '/dashboard/http/services/Petstore/paths'
+
+      it('is the same for a path and each of its operations, so the view stays mounted and keeps its scroll position', () => {
+        expect(viewKey(`${path}/pet`)).toBe(viewKey(`${path}/pet/post`))
+        expect(viewKey(`${path}/pet`)).toBe(viewKey(`${path}/pet/get`))
+        expect(viewKey(`${path}/pet/%7BpetId%7D/delete`)).toBe(viewKey(`${path}/pet/%7BpetId%7D`))
+      })
+
+      it('knows every method of the dashboard', () => {
+        for (const method of ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace', 'query']) {
+          expect(viewKey(`${path}/pet/${method}`)).toBe(`${path}/pet`)
+        }
+      })
+
+      it('differs for another path', () => {
+        expect(viewKey(`${path}/pet`)).not.toBe(viewKey(`${path}/store`))
+        expect(viewKey(`${path}/pet/post`)).not.toBe(viewKey(`${path}/store/post`))
+        expect(viewKey(`${path}/pet`)).not.toBe(viewKey(`${path}/pet/%7BpetId%7D`))
+      })
+
+      it('differs for another service', () => {
+        expect(viewKey(`${path}/pet/get`)).not.toBe(viewKey('/dashboard/http/services/Books/paths/pet/get'))
+      })
+
+      it('differs for a webhook with the same name and for each method of a webhook', () => {
+        const webhook = '/dashboard/http/services/Petstore/webhooks'
+        expect(viewKey(`${webhook}/pet/post`)).not.toBe(viewKey(`${path}/pet`))
+        expect(viewKey(`${webhook}/newPet/post`)).not.toBe(viewKey(`${webhook}/newPet/get`))
+      })
+
+      it('removes only the last segment, so a path that has a method name inside stays apart', () => {
+        expect(viewKey(`${path}/pet/post/get`)).toBe(`${path}/pet/post`)
+        expect(viewKey(`${path}/pet/post/get`)).not.toBe(viewKey(`${path}/pet`))
+      })
+
+      it('keeps the method of other routes that happen to end in a method name', () => {
+        expect(viewKey(`${path}/get`)).toBe(`${path}/get`)
+        expect(viewKey('/dashboard/http/services/Petstore/paths')).toBe('/dashboard/http/services/Petstore/paths')
+        expect(viewKey('/dashboard/kafka/services/Orders/topics/get')).toBe('/dashboard/kafka/services/Orders/topics/get')
+        expect(viewKey('/dashboard/http/services/get')).toBe('/dashboard/http/services/get')
+      })
+
+      it('still follows the refresh interval and ignores the selected request', () => {
+        expect(viewKey(`${path}/pet/post?refresh=5&request=abc`)).toBe(`${path}/pet?refresh=5`)
+        expect(viewKey(`${path}/pet/post#L3`)).toBe(`${path}/pet#L3`)
+      })
+
+      it('is the same in the demo dashboard', () => {
+        expect(viewKey('/dashboard-demo/http/services/Petstore/paths/pet/post')).toBe('/dashboard-demo/http/services/Petstore/paths/pet')
+      })
+    })
   })
 
   describe('tabTitle', () => {

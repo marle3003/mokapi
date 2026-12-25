@@ -1,30 +1,39 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { ServiceLoadState } from '@/composables/service'
 import StateMessage from './StateMessage.vue'
 
 // What a service view says while its service is not there (yet), or when the latest request failed.
 // Not when the connection to Mokapi is lost: the banner of the dashboard explains that, the old data stays.
-defineProps<{
+const props = defineProps<{
     state: ServiceLoadState
     serviceName?: string
     // a failed reload keeps the old service on screen, the notice then sits above it
     hasService?: boolean
+    // what else is loaded than the service itself, e.g. `the operations of "/pet"`
+    subject?: string
 }>()
 
 defineEmits<{ retry: [] }>()
+
+const loading = computed(() => `Loading ${props.subject ?? 'service'}...`)
+const failedTitle = computed(() => props.subject
+    ? `${props.subject.charAt(0).toUpperCase()}${props.subject.slice(1)} could not be loaded`
+    : `Service "${props.serviceName}" could not be loaded`)
+const oldData = computed(() => props.subject ? 'What is shown below is the data of the last successful load.' : 'The service below shows the data of the last successful load.')
 </script>
 
 <template>
-    <p v-if="state.status === 'loading'" class="service-loading" role="status">Loading service...</p>
+    <p v-if="state.status === 'loading'" class="service-loading" role="status">{{ loading }}</p>
 
     <state-message v-else-if="state.status === 'notFound'" :title="`Service &quot;${serviceName}&quot; not found`">
         <p>Mokapi has no service with this name. It may have been removed or renamed.</p>
     </state-message>
 
-    <state-message v-else-if="state.status === 'failed'" :title="`Service &quot;${serviceName}&quot; could not be loaded`"
+    <state-message v-else-if="state.status === 'failed'" :title="failedTitle"
         role="alert" class="service-failed" :class="{ 'with-service': hasService }">
         <p>{{ state.reason }}</p>
-        <p v-if="hasService">The service below shows the data of the last successful load.</p>
+        <p v-if="hasService">{{ oldData }}</p>
         <button type="button" class="btn btn-outline-secondary btn-compact" @click="$emit('retry')">Try again</button>
     </state-message>
 </template>

@@ -9,7 +9,7 @@ export class HttpModel {
     readonly endpoints: Locator
     readonly requests: Locator
 
-    constructor(private element: Locator){
+    constructor(element: Locator){
         this.serviceList = element.getByTestId('http-service-list')
         this.serviceInfo = new ServiceInfoModel(element.getByTestId('service-info'))
         this.servers = element.getByTestId('servers')
@@ -20,106 +20,40 @@ export class HttpModel {
     async clickService(name: string) {
         await this.serviceList.getByText(name).click()
     }
-
-    async clickPath(name: string) {
-        await this.endpoints.getByText(name, {exact: true}).click()
-    }
-
-    getPathModel(): HttpPathModel {
-        return new HttpPathModel(this.element.getByTestId('http-path'))
-    }
-
-    getOperationModel(): HttpOperationModel {
-        return new HttpOperationModel(this.element.getByTestId('http-operation'))
-    }
 }
 
 export class HttpPathModel {
     readonly path: Locator
-    readonly service: Locator
-    readonly type: Locator
+    // one button per method, the shown one has aria-pressed
     readonly methods: Locator
-    readonly requests: Locator
 
-    constructor(readonly element: Locator) {
+    constructor(element: Locator) {
         this.path = element.getByTestId('path')
-        this.service = element.getByTestId('service')
-        this.type = element.getByTestId('type')
-        this.methods = element.getByTestId('methods')
-        this.requests = element.getByTestId('requests')
+        this.methods = element.getByRole('group', { name: 'Method' }).getByRole('button')
     }
 
-    async clickOperation(operation: string) {
-        await this.methods.getByText(operation, {exact: true}).click()
+    async clickMethod(method: string) {
+        await this.methods.filter({ hasText: new RegExp(`^${method}`) }).click()
     }
 }
 
 export class HttpOperationModel {
     readonly operation: Locator
-    readonly path: Locator
     readonly operationId: Locator
-    readonly service: Locator
-    readonly type: Locator
     readonly summary: Locator
     readonly description: Locator
+    readonly parameters: Locator
+    readonly request: Locator
+    readonly response: Locator
 
-    readonly request: HttpOperationRequestModel
-    readonly response: HttpOperationResponseModel
-
-    constructor(readonly element: Locator) {
+    constructor(element: Locator) {
         this.operation = element.getByTestId('operation')
-        this.path = element.getByTestId('path')
-        this.operationId = element.getByLabel('Operation ID')
-        this.service = element.getByLabel('Service', { exact: true }).getByRole('link')
-        this.type = element.getByTestId('type')
-        this.summary = element.getByLabel('Summary')
+        this.operationId = element.getByTestId('operation-id')
+        this.summary = element.getByTestId('summary')
         this.description = element.getByTestId('description')
-        this.request = new HttpOperationRequestModel(element.getByLabel('Request'))
-        this.response = new HttpOperationResponseModel(element.getByLabel('Response'))
-    }
-}
-
-export class HttpOperationRequestModel {
-    readonly tabs: Locator
-    readonly body: Locator
-    readonly expand: ExpandModel
-    readonly example: ExampleModel
-
-    constructor(readonly element: Locator) {
-        this.tabs = element.getByTestId('tabs')
-        this.body = element.getByRole('region', { name: 'Content' })
-        this.expand = new ExpandModel(element.getByTestId('expand'))
-        this.example = new ExampleModel(element)
-    }
-}
-
-export class HttpOperationResponseModel {
-    readonly description: Locator
-
-    constructor(readonly element: Locator) {
-        this.description = element.getByTestId('response-description')
-    }
-}
-
-export class ExpandModel {
-    readonly button: Locator
-    readonly code: Locator
-
-    constructor(element: Locator) {
-        this.button = element.getByRole('button', { name: 'Expand' })
-        this.code = element.getByRole('region', { name: 'Content' })
-    }
-}
-
-export class ExampleModel {
-    readonly button: Locator
-    readonly code: Locator
-    readonly example: Locator
-
-    constructor(element: Locator) {
-        this.button = element.getByRole('button', { name: 'Example & Validate' })
-        this.code = element.getByRole('dialog', { name: 'Data Validator' }).getByRole('region', { name: 'Source' }).getByRole('region', { name: 'Content' })
-        this.example = element.getByRole('dialog', { name: 'Data Validator' }).getByRole('button', { name: 'Example' })
+        this.parameters = element.getByRole('region', { name: 'Parameters' })
+        this.request = element.getByRole('region', { name: 'Request body' })
+        this.response = element.getByRole('region', { name: 'Response', exact: true })
     }
 }
 
@@ -135,8 +69,9 @@ const requestColumns = {
 
 // The request log of the HTTP dashboard: toolbar above region "Recent Requests", panel "Request details".
 export class HttpRequestLogModel extends EventLogModel<'API Name' | 'Method' | 'URL' | 'Request Header' | 'Status Code' | 'Response Header' | 'Client IP'> {
-    constructor(page: Page) {
-        super(page, { log: 'Recent Requests', panel: 'Request details' })
+    // `log` is the name of the log: the one of the method view is "Requests for <METHOD>".
+    constructor(page: Page, log = 'Recent Requests') {
+        super(page, { log, panel: 'Request details' })
     }
 
     // The row of a request, found by the link to its full view.

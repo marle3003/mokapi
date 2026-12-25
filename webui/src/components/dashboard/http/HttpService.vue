@@ -7,7 +7,6 @@ import ServiceStatus from '../ServiceStatus.vue'
 import ServiceLoadNotice from '../ServiceLoadNotice.vue'
 import EndpointsCard from './EndpointsCard.vue'
 import HttpPath from './HttpPath.vue'
-import HttpOperation from './HttpOperation.vue'
 import HttpWebhookOperation from './HttpWebhookOperation.vue'
 import WebhooksCard from './WebhooksCard.vue'
 import WebhookCalls from './WebhookCalls.vue'
@@ -27,6 +26,7 @@ import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.t
 import { useService } from '@/composables/service.ts'
 import type { ServiceTab } from '@/composables/service-tabs'
 import { hasStreamingOperations } from '@/composables/http-stream-events'
+import { resolveEndpoint } from '@/composables/http-path'
 
 const route = useRoute()
 const { service, serviceName, loadState, retry, onServicePage } = useService<HttpService>('http')
@@ -34,33 +34,8 @@ const { service, serviceName, loadState, retry, onServicePage } = useService<Htt
 const exportOpenAPIDialogVisible = ref(false)
 const exportBrunoDialogVisible = ref(false)
 
-const endpoint = computed(() => {
-    const endpoint = getEndpoint()
-    if (!service.value || !endpoint){
-        return null
-    }
-
-    for (const p of service.value.paths ?? []){
-        if (p.path.substring(1) == endpoint){
-            return {path: p}
-        }
-    }
-
-    const segments = endpoint.split('/')
-    const method = segments.pop()
-    const path = segments.join('/')
-    for (const p of service.value.paths ?? []){
-        if (p.path.substring(1) === path){
-            const operation = p.operations?.find((op) => op.method === method)
-            if (!operation) {
-                return { path: p, error: `Endpoint '${method?.toUpperCase()} ${p.path}' not found`}
-            }
-            return {path: p, operation: operation}
-        }
-    }
-
-    return { error: `Path '${endpoint}' not found`}
-})
+// The path or operation of the URL, which is one view (HttpPath) with a button per method
+const endpoint = computed(() => resolveEndpoint(service.value?.paths, endpointSegments()))
 
 const webhook = computed(() => {
     const { webhook: name, method } = route.params
@@ -88,24 +63,14 @@ const tabs = computed<ServiceTab[]>(() => [
     { id: 'configs', label: 'Configs' },
 ])
 
-function getEndpoint() {
+function endpointSegments(): string[] {
     const param = route.params.endpoint
     if (!param) {
-        return undefined
+        return []
     }
-    if (typeof param === 'string'){
-        return param.toString()
-    } else {
-        return param.join('/')
-    }
+    return typeof param === 'string' ? param.split('/') : param
 }
 
-function endpointNotFoundMessage(msg: string | undefined) {
-    if (msg) {
-        return msg
-    }
-    return "not found"
-}
 // the errors of the specification: of its paths and of their operations
 const errors = computed(() => {
     const errors: Error[] = []
@@ -199,12 +164,12 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
         <stream-requests :service-name="service.name" />
     </div>
     <request v-if="$route.name == getRouteName('httpRequest').value"></request>
-    <http-path v-if="service && endpoint && endpoint.path && !endpoint.operation && !endpoint.error" :service="service" :path="endpoint.path" />
-    <http-operation v-if="service && endpoint && endpoint.operation" :service="service" :path="endpoint.path" :method="endpoint.operation.method" />
+    <!-- keyed by path, because a URL that ends in a method name can be another path (see viewKey) -->
+    <http-path v-if="service && endpoint && 'path' in endpoint" :key="endpoint.path.path" :service="service" :path="endpoint.path" :method="endpoint.method" />
     <http-webhook-operation v-if="service && webhook && !webhook.error" :service="service" :webhook="webhook.name!" :method="webhook.method!" />
     <message v-if="webhook?.error" :message="webhook.error"></message>
-    <div v-if="$route.name == getRouteName('httpEndpoint').value && endpoint && endpoint.error">
-        <message :message="endpointNotFoundMessage(endpoint?.error)"></message>
+    <div v-if="$route.name == getRouteName('httpEndpoint').value && endpoint && 'error' in endpoint">
+        <message :message="endpoint.error"></message>
     </div>
     <ExportOpenAPI v-if="service" :service-name="service.name" v-model:visible="exportOpenAPIDialogVisible" />
     <ExportBruno v-if="service" type="http" :service-name="service.name" v-model:visible="exportBrunoDialogVisible" />

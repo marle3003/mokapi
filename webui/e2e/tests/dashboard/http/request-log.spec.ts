@@ -13,8 +13,8 @@ const serviceLog = '/dashboard/http/log/Books%20API'
 const allServicesLog = '/dashboard/http/log'
 const newTab = { modifiers: ['ControlOrMeta' as const] }
 
-function useRequestLog(page: Page) {
-    return { ...layoutLocators(page), log: new HttpRequestLogModel(page) }
+function useRequestLog(page: Page, name?: string) {
+    return { ...layoutLocators(page), log: new HttpRequestLogModel(page, name) }
 }
 
 // More than one page: 10 rows per page, the Books API log has 12 requests.
@@ -229,13 +229,13 @@ test.describe('HTTP request log: paging', () => {
 
 test.describe('HTTP request log: embedded logs keep the panel', () => {
     const views = {
-        'endpoint view': '/dashboard/http/services/Books%20API/paths/books/get',
-        'path view': '/dashboard/http/services/Books%20API/paths/books',
-        'HTTP page': '/dashboard/http',
+        'operation view': { path: '/dashboard/http/services/Books%20API/paths/books/get', log: 'Requests for GET' },
+        'path view': { path: '/dashboard/http/services/Books%20API/paths/books', log: 'Requests for GET' },
+        'HTTP page': { path: '/dashboard/http', log: undefined },
     }
-    for (const [name, path] of Object.entries(views)) {
+    for (const [name, { path, log: logName }] of Object.entries(views)) {
         test(`${name} shows the log with the detail panel`, async ({ page }) => {
-            const { log } = useRequestLog(page)
+            const { log } = useRequestLog(page, logName)
             await page.goto(path)
             await expect(log.rows.first()).toBeVisible()
 
@@ -1380,7 +1380,7 @@ test.describe('HTTP request log: layout', () => {
     })
 
     test('the panel of a log below other content is shown from its top, Requests leads back', async ({ page }) => {
-        const { log } = useRequestLog(page)
+        const { log } = useRequestLog(page, 'Requests for GET')
         await page.setViewportSize({ width: 1024, height: 420 })
         await page.goto('/dashboard/http/services/Books%20API/paths/books/get')
         await expect(log.rows.first()).toBeVisible()

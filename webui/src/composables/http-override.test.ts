@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick, ref } from 'vue'
 import {
     applyOverride,
     describeEventOverride,
@@ -9,6 +10,7 @@ import {
     overrideScript,
     removeOverride,
     statusOptions,
+    useOverrideDisclosure,
     validateOverrideForm,
     type OverrideScriptInput
 } from './http-override'
@@ -276,5 +278,66 @@ describe('applyOverride and removeOverride', () => {
         stubFetch(new Response('{"message":"operation GET /dogs not found"}', { status: 404, headers: { 'Content-Type': 'application/json' } }))
 
         await expect(removeOverride('Petstore', 'get', '/dogs')).rejects.toThrow('operation GET /dogs not found')
+    })
+})
+
+describe('useOverrideDisclosure', () => {
+    it('is closed without an override', () => {
+        expect(useOverrideDisclosure(() => false).open.value).toBe(false)
+    })
+
+    it('is open while an override is active', () => {
+        expect(useOverrideDisclosure(() => true).open.value).toBe(true)
+    })
+
+    it('opens and closes with toggle', () => {
+        const { open, toggle } = useOverrideDisclosure(() => false)
+
+        toggle()
+        expect(open.value).toBe(true)
+        toggle()
+        expect(open.value).toBe(false)
+    })
+
+    it('opens when an override becomes active', async () => {
+        const active = ref(false)
+        const { open } = useOverrideDisclosure(() => active.value)
+
+        active.value = true
+        await nextTick()
+
+        expect(open.value).toBe(true)
+    })
+
+    it('stays open when the override goes, a form is not closed under the user', async () => {
+        const active = ref(true)
+        const { open } = useOverrideDisclosure(() => active.value)
+
+        active.value = false
+        await nextTick()
+
+        expect(open.value).toBe(true)
+    })
+
+    it('does not close an open form with a live update that changes nothing', async () => {
+        const active = ref(false)
+        const { open, toggle } = useOverrideDisclosure(() => active.value)
+        toggle()
+
+        active.value = false
+        await nextTick()
+
+        expect(open.value).toBe(true)
+    })
+
+    it('stays closed when the user closed it and the override stays active', async () => {
+        const active = ref(true)
+        const { open, toggle } = useOverrideDisclosure(() => active.value)
+        toggle()
+
+        active.value = true
+        await nextTick()
+
+        expect(open.value).toBe(false)
     })
 })

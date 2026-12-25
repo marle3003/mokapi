@@ -27,7 +27,11 @@ const props = withDefaults(defineProps<{
   readonly?: boolean
   size?: number
   truncated?: boolean
-}>(), { readonly: true })
+  // A line number selects a line and writes it into the URL (`#L3`), which every source view of the
+  // page reads. A page with several source views side by side turns this off: each marks its own
+  // lines, and the URL stays as it is.
+  lineLinks?: boolean
+}>(), { readonly: true, lineLinks: true })
 
 const preview = ref<HTMLElement>()
 const binary = ref<HTMLElement>()
@@ -166,6 +170,29 @@ function updateGutterMarker(startRow: number) {
 }
 
 const startRow = ref<number | undefined>()
+let marked: { from: number, to: number } | null = null
+
+// Without line links the selection belongs to this editor only: marking the same line again removes it.
+function toggleSelection(from: number, to: number) {
+  if (marked && marked.from === from && marked.to === to) {
+    clearSelection()
+    return
+  }
+  marked = { from, to }
+  updateSelectionDirect(from, to)
+}
+
+function clearSelection() {
+  if (!editor.value) return
+  const session = editor.value.session
+  if (lineSelectionMarker !== null) {
+    session.removeMarker(lineSelectionMarker)
+    lineSelectionMarker = null
+  }
+  session.clearAnnotations()
+  marked = null
+  startRow.value = undefined
+}
 
 const onEditorInit = (e: typeof VAceEditor) => {
   editor.value = e
@@ -188,6 +215,14 @@ const onEditorInit = (e: typeof VAceEditor) => {
       to = row
     }
 
+    if (!props.lineLinks) {
+      if (!e.domEvent.shiftKey) {
+        startRow.value = row
+      }
+      toggleSelection(from, to)
+      return
+    }
+
     // Update URL hash without triggering remount issues
     let hash = from === to ? `#L${from + 1}` : `#L${from + 1}:L${to + 1}`
     if (route.hash === hash) {
@@ -204,7 +239,7 @@ const onEditorInit = (e: typeof VAceEditor) => {
 
 // Parse route.hash and update marker
 function applyHashSelection() {
-  if (!editor.value) return
+  if (!props.lineLinks || !editor.value) return
   const m = route.hash.match(/L([0-9]+)(:L([0-9]+))?/)
   if (!m) {
     return

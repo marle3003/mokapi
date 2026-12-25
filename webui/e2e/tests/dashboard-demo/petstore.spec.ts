@@ -1,7 +1,7 @@
 import { test, expect } from '../models/fixture-website'
 import { DashboardModel } from '../models/dashboard'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
-import { HttpRequestLogModel, HttpStreamLogModel, HttpWebhooksModel } from '../models/http'
+import { HttpOperationModel, HttpPathModel, HttpRequestLogModel, HttpStreamLogModel, HttpWebhooksModel } from '../models/http'
 import { badgeLineCount, getCellByColumnName } from '../helpers/table'
 
 test.use({ colorScheme: 'light' })
@@ -145,54 +145,50 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await page.getByRole('tab', { name: 'Paths' }).click();
         await page.getByText('/pet/{petId}', { exact: true }).click()
 
-        await expect(page.getByLabel('Path', { exact: true })).toHaveText('/pet/{petId}')
+        const path = new HttpPathModel(page.getByTestId('http-path'));
+        const operation = new HttpOperationModel(page.getByTestId('http-operation'));
+        await expect(path.path).toHaveText('/pet/{petId}')
 
-        const region = page.getByRole('region', { name: 'Methods' });
-        await expect(region).toBeVisible();
+        await test.step('Verify the methods, the first one is shown', async () => {
+            await expect(path.methods).toHaveText(['GET', 'POST', 'DELETE']);
+            await expect(path.methods.nth(0)).toHaveAttribute('aria-pressed', 'true');
+            await expect(operation.operationId).toHaveText('getPetById');
+            await expect(operation.summary).toHaveText('Find pet by ID');
+            const lastRequest = page.getByTestId('method-last');
+            await expect(lastRequest).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+            await expect(lastRequest).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+            await expect(page.getByTestId('method-requests')).toHaveText('2');
+            await expect(page.getByTestId('method-failed')).toHaveText('0');
+        });
 
-        const table = page.getByRole('table', { name: 'Methods' });
-        const rows = table.locator('tbody tr');
-        await expect(rows).toHaveCount(3);
-        await expect(await getCellByColumnName(table, 'Method', rows.nth(0))).toHaveText('DELETE');
-        await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(0))).toHaveText('deletePet');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Deletes a pet');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).toHaveText('-');
-        await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(0))).toHaveText('0 / 0');
+        await test.step('Verify the requests of the method', async () => {
+            const requests = page.getByRole('table', { name: 'Requests for GET' });
+            await expect(requests.locator('tbody tr')).toHaveCount(2);
+        });
 
-        await expect(await getCellByColumnName(table, 'Method', rows.nth(1))).toHaveText('GET');
-        await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(1))).toHaveText('getPetById');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('Find pet by ID');
-        const lastRequest = await getCellByColumnName(table, 'Last', rows.nth(1));
-        await expect(lastRequest).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
-        await expect(lastRequest).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-        await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(1))).toHaveText('2 / 0');
+        await test.step('Verify POST', async () => {
+            await path.clickMethod('POST');
 
-        await expect(await getCellByColumnName(table, 'Method', rows.nth(2))).toHaveText('POST');
-        await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(2))).toHaveText('updatePetWithForm');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(2))).toHaveText('Updates a pet in the store with form data');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(2))).toHaveText('-');
-        await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(2))).toHaveText('0 / 0');
-
-        const requests = page.getByRole('table', { name: 'Recent Requests' });
-        await expect(requests.locator('tbody tr')).toHaveCount(2);
+            await expect(operation.operationId).toHaveText('updatePetWithForm');
+            await expect(operation.summary).toHaveText('Updates a pet in the store with form data');
+            await expect(page.getByTestId('method-requests')).toHaveText('0');
+            await expect(page.getByTestId('method-last')).toHaveText('never');
+        });
     });
 
     await test.step('Verify DELETE /pet/{petId}', async () => {
-        await page.getByText('DELETE', { exact: true }).click()
+        await new HttpPathModel(page.getByTestId('http-path')).clickMethod('DELETE');
 
-        await expect(page.getByLabel('Operation', { exact: true })).toHaveText('DELETE /pet/{petId}');
-        await expect(page.getByLabel('Operation ID')).toHaveText('deletePet');
-        await expect(page.getByLabel('Summary')).toHaveText('Deletes a pet');
+        await expect(page).toHaveURL(/\/http\/services\/Swagger%20Petstore\/paths\/pet\/%7BpetId%7D\/delete$/);
+        const operation = new HttpOperationModel(page.getByTestId('http-operation'));
+        await expect(operation.operationId).toHaveText('deletePet');
+        await expect(operation.summary).toHaveText('Deletes a pet');
 
         await test.step('Verify request', async () => {
 
-            const request = page.getByRole('region', { name: 'Request' });
-            await expect(request.getByRole('tab', { name: 'Body' })).toBeDisabled();
-            await expect(request.getByRole('tab', { name: 'Parameters' })).not.toBeDisabled();
-            await expect(request.getByRole('tab', { name: 'Security' })).not.toBeDisabled();
-            await expect(request.getByRole('tabpanel', { name: 'Parameters' })).toBeVisible();
-            
-            const parameters = request.getByRole('table', { name: 'Parameters' });
+            await expect(operation.request.getByText('This method has no request body.')).toBeVisible();
+
+            const parameters = operation.parameters.getByRole('table', { name: 'Parameters' });
             const rows = parameters.locator('tbody tr');
             await expect(rows).toHaveCount(2)
 
@@ -217,34 +213,32 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
 
             });
 
-            await request.getByRole('tab', { name: 'Security' }).click();
-            const security = request.getByRole('tabpanel', { name: 'Security' });
-            await expect(security).toBeVisible();
-            await expect(security.getByLabel('Name')).toHaveText('petstore_auth');
-            await expect(security.getByLabel('Type')).toHaveText('oauth2');
-            await expect(security.getByLabel('Scopes')).toHaveText('write:pets, read:pets');
-            const flows = security.getByRole('table', { name: 'Flows' });
-            await expect(flows.locator('tbody tr')).toHaveCount(1);
-            await expect(await getCellByColumnName(flows, 'Type')).toHaveText('implicit');
-            await expect(await getCellByColumnName(flows, 'Scopes')).toHaveText('read:petswrite:pets');
-            await expect(await getCellByColumnName(flows, 'Authorization URL')).toHaveText('http://petstore.swagger.io/oauth/dialog');
+            await test.step('Verify security', async () => {
 
+                const security = page.getByRole('region', { name: 'Security' });
+                await expect(security).toBeVisible();
+                await expect(security.getByLabel('Name')).toHaveText('petstore_auth');
+                await expect(security.getByLabel('Type')).toHaveText('oauth2');
+                await expect(security.getByLabel('Scopes')).toHaveText('write:pets, read:pets');
+                const flows = security.getByRole('table', { name: 'Flows' });
+                await expect(flows.locator('tbody tr')).toHaveCount(1);
+                await expect(await getCellByColumnName(flows, 'Type')).toHaveText('implicit');
+                await expect(await getCellByColumnName(flows, 'Scopes')).toHaveText('read:petswrite:pets');
+                await expect(await getCellByColumnName(flows, 'Authorization URL')).toHaveText('http://petstore.swagger.io/oauth/dialog');
+
+            });
         });
 
         await test.step('Verify response', async () => {
-            
-            const response = page.getByRole('region', { name: 'Response' });
-            await expect(response.getByRole('tab', { name: '400 Bad Request' })).toBeVisible();
-            await expect(response.getByRole('tab', { name: '404 Not Found' })).toBeVisible();
-            
-            const tab400 = response.getByRole('tabpanel', { name: '400 Bad Request' });
-            await expect(tab400).toBeVisible();
-            await expect(tab400.getByLabel('Description')).toHaveText('Invalid ID supplied');
 
-            await response.getByRole('tab', { name: '404 Not Found' }).click();
-            const tab404 = response.getByRole('tabpanel', { name: '404 Not Found' });
-            await expect(tab404).toBeVisible();
-            await expect(tab404.getByLabel('Description')).toHaveText('Pet not found');
+            const response = operation.response;
+            await expect(response.getByRole('button', { name: '400 Bad Request' })).toHaveAttribute('aria-pressed', 'true');
+            await expect(response.getByRole('button', { name: '404 Not Found' })).toHaveAttribute('aria-pressed', 'false');
+            await expect(response.getByLabel('Response body description')).toHaveText('Invalid ID supplied');
+
+            await response.getByRole('button', { name: '404 Not Found' }).click();
+            await expect(response.getByRole('button', { name: '404 Not Found' })).toHaveAttribute('aria-pressed', 'true');
+            await expect(response.getByLabel('Response body description')).toHaveText('Pet not found');
 
         });
     });
@@ -331,7 +325,7 @@ test('Override card of the Petstore demo is disabled', async ({ page, baseURL })
     await page.goto(`${demoDashboardPath(baseURL)}/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get`)
 
     const card = page.getByRole('region', { name: 'Override' })
-    await expect(card).toBeVisible()
+    await card.getByRole('button', { name: 'Override', exact: true }).click()
     await expect(card).toContainText('Overrides are not available in the demo.')
     await expect(card.getByLabel('Status', { exact: true })).toBeDisabled()
     await expect(card.getByLabel('Delay')).toBeDisabled()

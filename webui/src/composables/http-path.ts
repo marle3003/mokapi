@@ -1,0 +1,76 @@
+import { computed, ref, watch } from 'vue'
+import { operationOrderValue } from '@/composables/http'
+
+// The methods of a path in the order of its buttons and of the table of the service: reading
+// methods first, other methods last in the order of the specification.
+export function orderedMethods(operations: { method: string }[] | undefined): string[] {
+    return [...operations ?? []]
+        .sort((o1, o2) => operationOrderValue(o1) - operationOrderValue(o2))
+        .map(o => o.method)
+}
+
+export type EndpointResolution =
+    | { path: HttpPath, method?: string }
+    | { error: string }
+
+// What the segments of the URL below `paths/` point to: a path, or a method of a path. A path wins
+// when the specification has one that ends in a method name (`/pet/post`).
+export function resolveEndpoint(paths: HttpPath[] | undefined, segments: string[]): EndpointResolution | undefined {
+    if (segments.length === 0) {
+        return undefined
+    }
+
+    const endpoint = segments.join('/')
+    const whole = paths?.find(p => p.path.substring(1) === endpoint)
+    if (whole) {
+        return { path: whole }
+    }
+
+    const method = segments[segments.length - 1]!
+    const parent = segments.slice(0, -1).join('/')
+    const path = paths?.find(p => p.path.substring(1) === parent)
+    if (!path) {
+        return { error: `Path '${endpoint}' not found` }
+    }
+    if (!path.operations?.some(o => o.method === method)) {
+        return { error: `Endpoint '${method.toUpperCase()} ${path.path}' not found` }
+    }
+    return { path, method }
+}
+
+// The method a path view shows: the one of the URL, else the first one. The first one is
+// remembered, so that a reload of the specification that adds an earlier method doesn't switch the
+// user away from what they look at (and back in the browser returns to it). It is replaced only
+// when its method is gone. A method of the URL that the path doesn't have selects nothing.
+export function useSelectedMethod(operations: () => { method: string }[] | undefined, requested: () => string | undefined) {
+    const methods = computed(() => orderedMethods(operations()))
+
+    const first = ref<string>()
+    watch(methods, current => {
+        if (!first.value || !current.includes(first.value)) {
+            first.value = current[0]
+        }
+    }, { immediate: true })
+
+    const selected = computed(() => {
+        const wanted = requested()
+        if (wanted === undefined) {
+            return first.value
+        }
+        return methods.value.includes(wanted) ? wanted : undefined
+    })
+    return { methods, selected }
+}
+
+// The class of the badge of a method: its color, or the error outline for an invalid operation.
+export function operationBadgeClass(operation: { method: string, status: string }): string {
+    return operation.status === 'valid' ? operation.method : 'border border-danger text-danger bg-transparent'
+}
+
+// What the badge of a method tells on hover: why it is invalid, otherwise its summary.
+export function operationTitle(operation: { summary: string, errors?: { message: string }[] }): string {
+    if (operation.errors && operation.errors.length > 0) {
+        return operation.errors.map(x => x.message).join(' ')
+    }
+    return operation.summary
+}

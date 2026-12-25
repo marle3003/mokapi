@@ -10,6 +10,7 @@ import {
     overrideScript,
     removeOverride,
     statusOptions,
+    useOverrideDisclosure,
     validateOverrideForm,
 } from '@/composables/http-override'
 import HttpOverrideScriptDialog from './HttpOverrideScriptDialog.vue'
@@ -24,6 +25,9 @@ const emit = defineEmits<{ (e: 'changed'): void }>()
 
 // the live override is written through the REST API, which the recorded demo doesn't have
 const isDemo = useDashboard().getMode() === 'demo'
+
+// one line until an override is active or the user opens it
+const { open, toggle } = useOverrideDisclosure(() => !!props.operation.override)
 
 const options = computed(() => statusOptions(props.operation.responses))
 const form = reactive(formFromOverride(props.operation.override, props.operation.responses))
@@ -67,12 +71,12 @@ const scriptFileName = computed(() => overrideFileName({ ...props.operation, pat
 </script>
 
 <template>
-    <section class="card" aria-labelledby="override-title" data-testid="override-card">
-        <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h2 id="override-title" class="card-title mb-0">Override</h2>
-                <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="isDemo" @click="scriptVisible = true">Show as script</button>
-            </div>
+    <section class="operation-override" aria-labelledby="override-title" data-testid="override-card">
+        <h2 id="override-title" class="override-heading">
+            <button type="button" class="override-toggle" :aria-expanded="open" aria-controls="override-form" @click="toggle()">
+                <span class="bi" :class="open ? 'bi-chevron-down' : 'bi-chevron-right'" aria-hidden="true"></span>Override</button>
+        </h2>
+        <div v-if="open" id="override-form" class="override-body">
             <p v-if="isDemo" class="text-body-secondary small" data-testid="override-demo">Overrides are not available in the demo.</p>
             <form @submit.prevent="apply" novalidate>
                 <fieldset :disabled="isDemo || busy">
@@ -103,6 +107,7 @@ const scriptFileName = computed(() => overrideFileName({ ...props.operation, pat
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn btn-sm btn-primary" :disabled="!isValid">Apply</button>
                         <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="!operation.override" @click="remove">Remove</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" :disabled="isDemo" @click="scriptVisible = true">Show as script</button>
                     </div>
                 </fieldset>
             </form>

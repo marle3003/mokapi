@@ -1,5 +1,6 @@
 import { badgeLineCount, getCellByColumnName } from '../../helpers/table'
 import { test, expect } from '../../models/fixture-dashboard'
+import { HttpOperationModel, HttpPathModel } from '../../models/http'
 
 test.describe('Visit Books API', () => {
     test.use({ colorScheme: 'dark' })
@@ -111,39 +112,33 @@ test.describe('Visit Books API', () => {
                 await page.getByRole('link', { name: '/books', exact: true }).click();
                 await expect(page).toHaveURL(/Books%20API\/paths\/books/)
 
-                await expect(page.getByLabel('Path', { exact: true })).toHaveText('/books');
-                await expect(page.getByLabel('Type of API')).toHaveText('HTTP')
+                const path = new HttpPathModel(page.getByTestId('http-path'));
+                const operation = new HttpOperationModel(page.getByTestId('http-operation'));
+                await expect(path.path).toHaveText('/books');
 
                 await test.step('Verify methods', async () => {
 
-                    const table = page.getByRole('table', { name: 'Methods' });
-                    const rows = table.locator('tbody tr');
-                    await expect(rows).toHaveCount(2);
-                    await expect(await getCellByColumnName(table, 'Method', rows.nth(0))).toHaveText('GET');
-                    await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(0))).toHaveText('listBooks');
-                    await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Get books from the store');
-                    await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).toHaveText('-');
-                    await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(0))).toHaveText('0 / 0');
-
-                    await expect(await getCellByColumnName(table, 'Method', rows.nth(1))).toHaveText('POST');
-                    await expect(await getCellByColumnName(table, 'Operation ID', rows.nth(1))).toHaveText('	addBook');
-                    await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('Add a new book');
-                    await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).toHaveText('-');
-                    await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(1))).toHaveText('0 / 0');
+                    await expect(path.methods).toHaveText(['GET', 'POST']);
+                    await expect(path.methods.nth(0)).toHaveAttribute('aria-pressed', 'true');
+                    await expect(path.methods.nth(1)).toHaveAttribute('aria-pressed', 'false');
+                    await expect(operation.operationId).toHaveText('listBooks');
+                    await expect(operation.summary).toHaveText('Get books from the store');
+                    await expect(page.getByTestId('method-requests')).toHaveText('0');
+                    await expect(page.getByTestId('method-failed')).toHaveText('0');
+                    await expect(page.getByTestId('method-last')).toHaveText('never');
 
                     await test.step('Verify method post', async () => {
 
-                        await page.getByRole('link', { name: 'POST', exact: true }).click();
+                        await path.clickMethod('POST');
 
-                        await expect(page.getByLabel('Operation', { exact: true })).toHaveText('POST /books');
-                        await expect(page.getByLabel('Operation ID')).toHaveText('addBook');
-                        await expect(page.getByLabel('Type of API')).toHaveText('HTTP');
-                        await expect(page.getByLabel('Summary')).toHaveText('Add a new book');
-                        await expect(page.getByLabel('Description', { exact: true })).not.toBeVisible();
+                        await expect(page).toHaveURL(/Books%20API\/paths\/books\/post$/);
+                        await expect(operation.operationId).toHaveText('addBook');
+                        await expect(operation.summary).toHaveText('Add a new book');
+                        await expect(operation.description).not.toBeVisible();
 
                         await test.step("Verify HTTP request", async () => {
 
-                            const request = page.getByRole('region', { name: 'Request' });
+                            const request = page.getByRole('region', { name: 'Request body' });
                             await expect(request.getByLabel('Request content type')).toHaveText('application/json');
                             await expect(request.getByLabel('Required')).toHaveText('true');
 
@@ -179,12 +174,11 @@ test.describe('Visit Books API', () => {
 
                         await test.step("Verify response", async () => {
 
-                            const response = page.getByRole('region', { name: 'Response' });
-                            await expect(response.getByRole('tab', {name: '201 Created'})).toBeVisible();
-                            await expect(response.getByLabel('Description')).toHaveText('The created book');
-
-                            await expect(response.getByRole('tab', {name: 'Body'})).not.toContainClass('disabled');
-                            await expect(response.getByRole('tab', {name: 'Headers'})).toContainClass('disabled');
+                            const response = page.getByRole('region', { name: 'Response', exact: true });
+                            await expect(response.getByRole('button', {name: '201 Created'})).toHaveAttribute('aria-pressed', 'true');
+                            await expect(response.getByLabel('Response body description')).toHaveText('The created book');
+                            await expect(response.getByLabel('Response content type')).toHaveText('application/json');
+                            await expect(response.getByRole('heading', {name: 'Headers'})).toHaveCount(0);
 
                         })
 
@@ -196,5 +190,28 @@ test.describe('Visit Books API', () => {
             });
 
         });
+    })
+})
+
+test.describe('Schemas of an operation', () => {
+    test('a click on a line number marks the line only in its own editor and leaves the URL alone', async ({ page }) => {
+        const url = '/dashboard/http/services/Books%20API/paths/books/post'
+        await page.goto(url)
+        const request = page.getByRole('region', { name: 'Request body' }).locator('.source-view')
+        const response = page.getByRole('region', { name: 'Response', exact: true }).locator('.source-view')
+        await expect(request.locator('.ace_gutter-cell').nth(2)).toBeVisible()
+        await page.evaluate(() => { (document.querySelector('[data-testid="http-operation"]') as unknown as { mounted: boolean }).mounted = true })
+
+        await request.locator('.ace_gutter-cell').nth(2).click()
+
+        await expect(request.locator('.marker')).toHaveCount(1)
+        await expect(response.locator('.marker')).toHaveCount(0)
+        await expect(page).toHaveURL(new RegExp(`${url}$`))
+        const sameView = await page.evaluate(() => (document.querySelector('[data-testid="http-operation"]') as unknown as { mounted?: boolean }).mounted)
+        expect(sameView).toBe(true)
+
+        await request.locator('.ace_gutter-cell').nth(2).click()
+
+        await expect(request.locator('.marker')).toHaveCount(0)
     })
 })

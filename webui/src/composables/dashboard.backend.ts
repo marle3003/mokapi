@@ -13,6 +13,24 @@ import {usePrettyLanguage} from "./usePrettyLanguage";
 
 const { formatLanguage } = usePrettyLanguage();
 
+// The operations of an answer. A failed reload empties the response, the operations that are shown stay.
+function operationsResult(response: ReturnType<typeof useFetch>) {
+    const operations = ref<HttpOperation[] | null>(null)
+    const isLoading = ref<boolean>(true)
+    const error = ref<string | null>(null)
+
+    watchEffect(() => {
+        isLoading.value = response.isLoading
+        if (response.data) {
+            operations.value = response.data
+            error.value = null
+        } else if (response.error) {
+            error.value = response.error
+        }
+    })
+    return { operations, isLoading, error, refresh: response.refresh, close: response.close }
+}
+
 export const dashboard: Dashboard = {
 
     getAppInfo() {
@@ -70,14 +88,7 @@ export const dashboard: Dashboard = {
             url += `${separator}path=${path}`
         }
         const response = useFetch(url)
-        const operations = ref<HttpOperation[] | null>(null)
-        const isLoading = ref<boolean>(true)
-
-        watchEffect(() => {
-            operations.value = response.data ? response.data : null
-            isLoading.value = response.isLoading
-        })
-        return {operations, isLoading, refresh: response.refresh, close: response.close}
+        return operationsResult(response)
     },
 
     getHttpWebhooks(serviceName: string, name: string, method?: string) {
@@ -86,14 +97,7 @@ export const dashboard: Dashboard = {
             params.append('method', method)
         }
         const response = useFetch(`/api/services/http/${serviceName}/webhooks?${params}`)
-        const operations = ref<HttpOperation[] | null>(null)
-        const isLoading = ref<boolean>(true)
-
-        watchEffect(() => {
-            operations.value = response.data ? response.data : null
-            isLoading.value = response.isLoading
-        })
-        return {operations, isLoading, refresh: response.refresh, close: response.close}
+        return operationsResult(response)
     },
 
     getKafkaChannel(serviceName: string, channelName: string) {

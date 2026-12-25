@@ -4,7 +4,8 @@ import { badgeLineCount, isSingleLine } from '../../helpers/table'
 import { formatTimestamp } from '../../helpers/format'
 import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
-import { HttpRequestLogModel } from '../../models/http'
+import { layoutLocators } from '../../models/layout'
+import { HttpOperationModel, HttpPathModel, HttpRequestLogModel } from '../../models/http'
 
 // Mock timestamp of the only Petstore request, POST /pet (e2e/mocks/metrics.ts)
 const lastPetRequest = 1652235690
@@ -50,13 +51,13 @@ test.describe('Visit Swagger Petstore', () => {
         await test.step('Verify methods and parameters of /pet/{petId}', async () => {
             await page.getByRole('link', { name: '/pet/{petId}' }).click()
 
-            const methods = useTable(page.getByRole('table', { name: 'Methods' }), ['Method'])
-            await expect(methods.getRow(1).getCellByName('Method')).toHaveText('DELETE')
-            await expect(methods.getRow(2).getCellByName('Method')).toHaveText('GET')
-            await expect(methods.getRow(3).getCellByName('Method')).toHaveText('POST')
+            const methods = new HttpPathModel(page.getByTestId('http-path')).methods
+            await expect(methods).toHaveText(['GET', 'POST', 'DELETE'])
+            await expect(methods.nth(0)).toHaveAttribute('aria-pressed', 'true')
 
-            await page.getByRole('link', { name: 'POST', exact: true }).click()
+            await methods.nth(1).click()
 
+            await expect(methods.nth(1)).toHaveAttribute('aria-pressed', 'true')
             const parameters = useTable(page.getByRole('table', { name: 'Parameters' }), ['Name', 'Location'])
             await expect(parameters.getRow(1).getCellByName('Name')).toHaveText('petId')
             await expect(parameters.getRow(1).getCellByName('Location')).toHaveText('path')
@@ -70,16 +71,153 @@ test.describe('Visit Swagger Petstore', () => {
             await page.goBack()
             await page.goBack()
             await page.getByRole('link', { name: '/Zorem/ipsum', exact: false }).click()
-            await page.getByRole('link', { name: 'POST', exact: true }).click()
 
-            const response = page.getByRole('region', { name: 'Response' })
-            const codes = response.getByRole('tab').filter({ hasText: /^(200|400|default)/ })
+            const response = page.getByRole('region', { name: 'Response', exact: true })
+            const codes = response.getByRole('group', { name: 'Response status' }).getByRole('button')
             await expect(codes).toHaveCount(3)
             await expect(codes.nth(0)).toContainText('200')
             await expect(codes.nth(1)).toContainText('400')
             await expect(codes.nth(2)).toContainText('default')
-            await expect(response.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true')
-            await expect(response.getByRole('tabpanel', { name: 'OK' }).getByLabel('Response body description')).toHaveText('Successful operation')
+            await expect(codes.first()).toHaveAttribute('aria-pressed', 'true')
+            await expect(response.getByLabel('Response body description')).toHaveText('Successful operation')
+        })
+    })
+
+    test.describe('Path view', () => {
+        const pet = '/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D'
+
+        test('a click on a method shows its description, its URL and its requests, back returns to the method before', async ({ page }) => {
+            await page.goto(pet)
+            const view = new HttpPathModel(page.getByTestId('http-path'))
+            const operation = new HttpOperationModel(page.getByTestId('http-operation'))
+            await expect(operation.summary).toHaveText('Returns a single pet')
+            await expect(page.getByRole('region', { name: 'Requests for GET' })).toBeVisible()
+
+            await view.clickMethod('DELETE')
+
+            await expect(page).toHaveURL(`${pet}/delete`)
+            await expect(view.methods.filter({ hasText: 'DELETE' })).toHaveAttribute('aria-pressed', 'true')
+            await expect(view.methods.filter({ hasText: 'GET' })).toHaveAttribute('aria-pressed', 'false')
+            await expect(operation.summary).toHaveText('Deletes a pet')
+            await expect(page.getByRole('region', { name: 'Requests for DELETE' })).toBeVisible()
+            await expect(page.getByRole('region', { name: 'Requests for GET' })).toHaveCount(0)
+
+            await page.goBack()
+
+            await expect(page).toHaveURL(pet)
+            await expect(view.methods.filter({ hasText: 'GET' })).toHaveAttribute('aria-pressed', 'true')
+            await expect(operation.summary).toHaveText('Returns a single pet')
+        })
+
+        test('a reload shows the same method', async ({ page }) => {
+            await page.goto(pet)
+            const view = new HttpPathModel(page.getByTestId('http-path'))
+            await view.clickMethod('POST')
+            await expect(page).toHaveURL(`${pet}/post`)
+
+            await page.reload()
+
+            await expect(view.methods.filter({ hasText: 'POST' })).toHaveAttribute('aria-pressed', 'true')
+            await expect(new HttpOperationModel(page.getByTestId('http-operation')).summary).toHaveText('Updates a pet in the store with form data')
+        })
+
+        test('a switch replaces the active tab, which then shows the method', async ({ page }) => {
+            await page.goto(pet)
+            const { tabs, activeTab } = layoutLocators(page)
+            await expect(activeTab.locator('.badge')).toHaveCount(0)
+
+            await new HttpPathModel(page.getByTestId('http-path')).clickMethod('POST')
+
+            await expect(tabs).toHaveCount(1)
+            await expect(activeTab.locator('.badge')).toHaveText('POST')
+        })
+
+        test('a click on the shown method does not add a history entry', async ({ page }) => {
+            await page.goto('/dashboard/http/services/Swagger%20Petstore')
+            await page.getByRole('tab', { name: 'Paths' }).click()
+            await page.getByRole('link', { name: '/pet/{petId}', exact: true }).click()
+            const view = new HttpPathModel(page.getByTestId('http-path'))
+            await expect(page).toHaveURL(pet)
+
+            await view.clickMethod('GET')
+            await expect(page).toHaveURL(pet)
+            await page.goBack()
+
+            await expect(page).toHaveURL(/Swagger%20Petstore(#tab-paths)?$/)
+        })
+
+        test('a method opens in a new tab with Ctrl/Cmd+click', async ({ page }) => {
+            await page.goto(pet)
+            const view = new HttpPathModel(page.getByTestId('http-path'))
+
+            await view.methods.filter({ hasText: 'DELETE' }).click({ modifiers: ['ControlOrMeta'] })
+
+            const { tabs, activeTab } = layoutLocators(page)
+            await expect(tabs).toHaveCount(2)
+            await expect(activeTab.locator('.badge')).toHaveText('DELETE')
+            await expect(page).toHaveURL(`${pet}/delete`)
+        })
+
+        test('the button of a method with failures shows their number, the others show nothing', async ({ page }) => {
+            // POST /pet has two requests and one failure, the methods of /pet/{petId} none
+            await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet')
+            const failed = new HttpPathModel(page.getByTestId('http-path')).methods.first().getByTestId('button-failed')
+            await expect(failed).toHaveText('1 failed')
+            await expect(failed).toHaveCSS('color', 'rgb(255, 122, 140)')
+
+            await page.goto(pet)
+            await expect(page.getByTestId('button-failed')).toHaveCount(0)
+        })
+
+        test('a line marks the selected method, a single method has none', async ({ page }) => {
+            const { methods } = new HttpPathModel(page.getByTestId('http-path'))
+            const transparent = 'rgba(0, 0, 0, 0)'
+
+            await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D')
+            await expect(methods).toHaveText(['GET', 'POST', 'DELETE'])
+            await expect(methods.nth(0)).not.toHaveCSS('border-bottom-color', transparent)
+            await expect(methods.nth(1)).toHaveCSS('border-bottom-color', transparent)
+
+            await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet')
+            await expect(methods).toHaveCount(1)
+            await expect(methods).toHaveCSS('border-bottom-color', transparent)
+        })
+
+        test('says what could not be loaded and why when the operations fail, and loads them again with Try again', async ({ page }) => {
+            let failing = true
+            await page.route(/\/api\/services\/http\/Swagger%20Petstore\/operations\?/, route => failing
+                ? route.fulfill({ status: 500, contentType: 'text/plain', body: 'the operations are broken' })
+                : route.fallback())
+            await page.goto(pet)
+
+            const alert = page.getByRole('alert')
+            await expect(alert.getByRole('heading', { name: 'The operations of "/pet/{petId}" could not be loaded' })).toBeVisible()
+            await expect(alert).toContainText('the operations are broken')
+            // the path and its buttons are there, only what depends on the operations is missing
+            await expect(new HttpPathModel(page.getByTestId('http-path')).methods).toHaveText(['GET', 'POST', 'DELETE'])
+            await expect(page.getByTestId('http-operation')).toHaveCount(0)
+
+            failing = false
+            await alert.getByRole('button', { name: 'Try again' }).click()
+
+            await expect(alert).toHaveCount(0)
+            await expect(new HttpOperationModel(page.getByTestId('http-operation')).summary).toHaveText('Returns a single pet')
+        })
+
+        test('says so with Try again when the answer has no operation for the method', async ({ page }) => {
+            await page.route(/\/api\/services\/http\/Swagger%20Petstore\/operations\?/, route => route.fulfill({ json: [] }))
+            await page.goto(pet)
+
+            const alert = page.getByRole('alert')
+            await expect(alert.getByRole('heading', { name: 'GET /pet/{petId} could not be shown' })).toBeVisible()
+            await expect(alert.getByRole('button', { name: 'Try again' })).toBeVisible()
+            await expect(page.getByTestId('http-operation')).toHaveCount(0)
+        })
+
+        test('a method that the path does not have shows a message', async ({ page }) => {
+            await page.goto(`${pet}/put`)
+
+            await expect(page.getByText("Endpoint 'PUT /pet/{petId}' not found")).toBeVisible()
         })
     })
 
@@ -131,15 +269,15 @@ test.describe('Visit Swagger Petstore', () => {
             expect(await isSingleLine(row.getCellByName('Last'), row.getCellByName('Requests'))).toBe(true)
         })
 
-        test('the Methods table shows the short format as well', async ({ page }) => {
+        test('the numbers of a method show the short format as well', async ({ page }) => {
             await page.clock.setFixedTime(dayjs.unix(lastPetRequest).endOf('day').toDate())
             await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet')
 
-            const methods = useTable(page.getByRole('table', { name: 'Methods' }), ['Method', 'Operation ID', 'Summary', 'Last'])
-            await expect(methods.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request')
-            const cell = methods.getRow(1).getCellByName('Last')
-            await expect(cell).toHaveText(dayjs.unix(lastPetRequest).format('HH:mm:ss'))
-            await expect(cell).toHaveAttribute('title', formatTimestamp(lastPetRequest))
+            const last = page.getByTestId('method-last')
+            await expect(last).toHaveText(dayjs.unix(lastPetRequest).format('HH:mm:ss'))
+            await expect(last).toHaveAttribute('title', formatTimestamp(lastPetRequest))
+            await expect(page.getByTestId('method-requests')).toHaveText('2')
+            await expect(page.getByTestId('method-failed')).toHaveText('1')
         })
     })
 
@@ -148,7 +286,7 @@ test.describe('Visit Swagger Petstore', () => {
             await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D')
 
             await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/%7BpetId%7D$/)
-            await expect(page.getByRole('table', { name: 'Methods' })).toBeVisible()
+            await expect(new HttpPathModel(page.getByTestId('http-path')).methods).toHaveText(['GET', 'POST', 'DELETE'])
         })
 
         test('an operation redirects to /paths/', async ({ page }) => {

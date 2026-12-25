@@ -27,6 +27,26 @@ function answerWebhooks(url: URL) {
   return json(operations)
 }
 
+// Same answer as the operation `httpOperations` of e2e/mocks/http.ts (that handler isn't exported):
+// the operations of an API, filtered by `path` and `method`, each with its path. Keep the two in line.
+function answerOperations(url: URL) {
+  const serviceName = url.pathname.match(/^\/api\/services\/http\/([^/]+)\/operations$/)?.[1]
+  if (!serviceName) {
+    return undefined
+  }
+  const service = apps.find(a => a.name === decodeURIComponent(serviceName))
+  if (!service) {
+    return notFound()
+  }
+  const path = url.searchParams.get('path')
+  const method = url.searchParams.get('method')
+  const operations = service.paths
+    .filter(p => !path || p.path === path)
+    .flatMap(p => p.operations.map(o => ({ ...o, path: p.path })))
+    .filter(o => !method || o.method.toLowerCase() === method.toLowerCase())
+  return json(operations)
+}
+
 // The script of a webhook call is shown by the file name of its config (`getConfig`)
 function answerConfig(url: URL) {
   const id = url.pathname.match(/^\/api\/configs\/([^/]+)$/)?.[1]
@@ -38,7 +58,7 @@ function answerConfig(url: URL) {
 }
 
 export function stubDashboardFetch(data: MockEvent[] = events as MockEvent[]) {
-  stubFetch(data, url => answerWebhooks(url) ?? answerConfig(url))
+  stubFetch(data, url => answerWebhooks(url) ?? answerOperations(url) ?? answerConfig(url))
 }
 
 // The routes the HTTP views link to, as in src/router/index.ts.

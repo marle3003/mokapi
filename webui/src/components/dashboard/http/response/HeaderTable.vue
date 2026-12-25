@@ -34,8 +34,10 @@ const { formatSchema } = usePrettyLanguage()
             </tr>
         </tbody>
     </table>
+    <!-- in the body: the view is a container, which would hold a dialog inside of it -->
+    <teleport to="body">
     <div v-for="header in headers!" :key="header.name">
-        <div class="modal fade" :id="'modal-'+header.name" tabindex="-1" aria-hidden="true">
+        <div class="modal fade spec-details" :id="'modal-'+header.name" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-body">
@@ -57,4 +59,5 @@ const { formatSchema } = usePrettyLanguage()
             </div>
         </div>
     </div>
+    </teleport>
 </template>

@@ -243,9 +243,9 @@ status and set `response.data`.
 
 ## Security in the dashboard
 
-The **Security** tab of an operation in the [dashboard](/docs/http/dashboard.md) lists the
-security requirement that applies to that operation: the operation's own `security` if it defines
-one, otherwise the global one. For an operation with `security: []` the tab shows no scheme.
+The **Security** section of a method in the [path view](/docs/http/dashboard.md#path-view) of the
+dashboard lists the security requirement that applies to it: the operation's own `security` if it
+defines one, otherwise the global one. For an operation with `security: []` the section is not shown.
 
 The request log shows the credentials Mokapi read, such as the `Authorization` header or the API
 key, as parameters of the request.
