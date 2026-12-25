@@ -425,12 +425,16 @@ test.describe('Playground editor tooltip', () => {
                 const playground = usePlayground(page)
                 await playground.open()
                 // the squiggle lies in a layer below the text, so force skips the check that it receives
-                // the pointer; the mouse still moves to the middle of the marked character
-                const marker = playground.editor.locator('.squiggly-error')
+                // the pointer; the mouse still moves to the middle of the marked character. TypeScript adds
+                // a marker of its own behind the one of Mokapi as soon as its worker is ready.
+                const marker = playground.editor.locator('.squiggly-error').first()
                 await expect(marker).toBeVisible()
-                await marker.hover({ force: true })
                 const hover = page.locator('.monaco-hover:not(.hidden)')
-                await expect(hover).toContainText('SyntaxError: Unexpected token =')
+                // Monaco can lose a single mouse move while the language features are still starting
+                await expect(async () => {
+                    await marker.hover({ force: true })
+                    await expect(hover).toContainText('SyntaxError: Unexpected token =', { timeout: 1000 })
+                }).toPass({ timeout: 10000 })
 
                 const parts = await measureHover(page)
                 const report = JSON.stringify(parts, null, 1)

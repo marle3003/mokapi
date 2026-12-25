@@ -3,6 +3,7 @@ import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { HttpRequestLogModel, HttpStreamLogModel } from '../../models/http'
 import { pauseClock } from '../../helpers/clock'
+import { formatDateTime } from '../../helpers/format'
 
 // A Chat API request answered with an SSE stream (e2e/mocks/http.ts). Its messages are events of
 // their own, found by the id of the request.
@@ -295,7 +296,7 @@ test.describe('HTTP Streaming tab', () => {
         await page.goto(`${chat}?request=${sse}#tab-streaming`)
 
         await expect(streams.table.getByRole('columnheader')).toHaveText(['Method', 'URL', 'Format', 'Events', 'Time'])
-        await expect(streams.row(sse).getByRole('cell').last()).toHaveText('2023-02-14 12:01:00')
+        await expect(streams.row(sse).getByRole('cell').last()).toHaveText(formatDateTime('2023-02-14T12:01:00+01:00'))
     })
 
     test('the data of a message in the panel stays on one line, the log beside it wraps', async ({ page }) => {
