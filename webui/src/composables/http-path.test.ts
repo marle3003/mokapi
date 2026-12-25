@@ -135,6 +135,10 @@ describe('operationBadgeClass', () => {
         expect(operationBadgeClass({ method: 'post', status: 'valid' })).toBe('post')
     })
 
+    it('is the method for an operation that has no status, like the one of a webhook', () => {
+        expect(operationBadgeClass({ method: 'put' })).toBe('put')
+    })
+
     it('is an outline in the error color for an invalid operation', () => {
         expect(operationBadgeClass({ method: 'post', status: 'invalid' })).toBe('border border-danger text-danger bg-transparent')
     })
@@ -152,5 +156,6 @@ describe('operationTitle', () => {
 
     it('is empty without errors and summary', () => {
         expect(operationTitle({ summary: '' })).toBe('')
+        expect(operationTitle({})).toBe('')
     })
 })

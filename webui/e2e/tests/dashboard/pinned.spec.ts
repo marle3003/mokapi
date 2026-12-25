@@ -63,10 +63,10 @@ test.describe('Dashboard pinned: star in a tab', () => {
     })
 
     test('an endpoint with a method shows the method badge', async ({ page }) => {
-        const { entries } = usePinned(page)
+        const { entries, tabs } = usePinned(page)
         await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get')
 
-        await page.getByRole('button', { name: 'Pin /pet/{petId}' }).click()
+        await tabs.first().getByRole('button', { name: 'Pin /pet/{petId}' }).click()
 
         await expect(entries).toHaveCount(1)
         await expect(entries.locator('.badge')).toHaveText('GET')
@@ -83,17 +83,16 @@ test.describe('Dashboard pinned: star in a tab', () => {
     })
 })
 
-test.describe('Dashboard pinned: star in a list row', () => {
+test.describe('Dashboard pinned: star beside the title', () => {
+    // the lists of the service have no star, it is beside the title of the path, topic or channel
     test('HTTP endpoint', async ({ page }) => {
         const { entries } = usePinned(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore')
-        // /pet is fully deprecated: its link name ends with the visually hidden word
-        const row = page.getByTestId('endpoints').getByRole('row').filter({ has: page.getByRole('link', { name: '/pet deprecated', exact: true }) })
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet')
 
-        const star = row.getByRole('button', { name: 'Pin /pet' })
+        const star = page.getByTestId('http-path').getByRole('button', { name: 'Pin /pet' })
         await star.click()
 
-        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore$/)
+        await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet$/)
         await expect(star).toHaveAttribute('aria-pressed', 'true')
         await expect(entries).toHaveText(['/pet'])
         await expect(entries.getByRole('link')).toHaveAttribute('title', 'HTTP Endpoint – Swagger Petstore/pet')
@@ -105,48 +104,49 @@ test.describe('Dashboard pinned: star in a list row', () => {
 
     test('Kafka topic', async ({ page }) => {
         const { entries } = usePinned(page)
-        await page.goto('/dashboard/kafka/service/Kafka%20World')
+        await page.goto('/dashboard/kafka/service/Kafka%20World/topics/mokapi.shop.products')
 
-        const star = page.getByRole('button', { name: 'Pin mokapi.shop.products' })
+        const star = page.locator('.detail-side').getByRole('button', { name: 'Pin mokapi.shop.products' })
         await star.click()
 
-        await expect(page).toHaveURL(/\/dashboard\/kafka\/service\/Kafka%20World$/)
+        await expect(page).toHaveURL(/\/dashboard\/kafka\/service\/Kafka%20World\/topics\/mokapi\.shop\.products$/)
         await expect(star).toHaveAttribute('aria-pressed', 'true')
         await expect(entries).toHaveText(['mokapi.shop.products'])
     })
 
     test('MQTT topic', async ({ page }) => {
         const { entries } = usePinned(page)
-        await page.goto('/dashboard/mqtt/service/MQTT%20Temperature%20Sensor%20API')
+        await page.goto('/dashboard/mqtt/service/MQTT%20Temperature%20Sensor%20API/topics/home%2Flivingroom%2Ftemperature')
 
-        const star = page.getByRole('button', { name: 'Pin home/livingroom/temperature' })
+        const star = page.locator('.detail-side').getByRole('button', { name: 'Pin home/livingroom/temperature' })
         await star.click()
 
-        await expect(page).toHaveURL(/\/dashboard\/mqtt\/service\/MQTT%20Temperature%20Sensor%20API$/)
+        await expect(page).toHaveURL(/\/topics\/home%2Flivingroom%2Ftemperature$/)
         await expect(star).toHaveAttribute('aria-pressed', 'true')
         await expect(entries).toHaveText(['home/livingroom/temperature'])
     })
 
     test('Websocket channel', async ({ page }) => {
         const { entries } = usePinned(page)
-        await page.goto('/dashboard/websocket/service/WebSocket%20Chat%20API')
+        await page.goto('/dashboard/websocket/service/WebSocket%20Chat%20API/channels/%2Fchat')
 
-        const star = page.getByRole('button', { name: 'Pin /chat', exact: true })
+        const star = page.locator('.detail-side').getByRole('button', { name: 'Pin /chat', exact: true })
         await star.click()
 
-        await expect(page).toHaveURL(/\/dashboard\/websocket\/service\/WebSocket%20Chat%20API$/)
+        await expect(page).toHaveURL(/\/channels\/%2Fchat$/)
         await expect(star).toHaveAttribute('aria-pressed', 'true')
         await expect(entries).toHaveText(['/chat'])
     })
 
-    test('the star of a row and the star of its tab show the same state', async ({ page }) => {
+    test('the star beside the title and the star of its tab show the same state', async ({ page }) => {
         const { tabs } = usePinned(page)
-        await page.goto('/dashboard/kafka/service/Kafka%20World')
-        await page.getByRole('button', { name: 'Pin mokapi.shop.products' }).click()
+        await page.goto('/dashboard/kafka/service/Kafka%20World/topics/mokapi.shop.products')
+        const tabStar = tabs.first().getByRole('button', { name: 'Pin mokapi.shop.products' })
+        await expect(tabStar).toHaveAttribute('aria-pressed', 'false')
 
-        await page.getByRole('link', { name: 'mokapi.shop.products' }).first().click()
+        await page.locator('.detail-side').getByRole('button', { name: 'Pin mokapi.shop.products' }).click()
 
-        await expect(tabs.first().getByRole('button', { name: 'Pin mokapi.shop.products' })).toHaveAttribute('aria-pressed', 'true')
+        await expect(tabStar).toHaveAttribute('aria-pressed', 'true')
     })
 })
 

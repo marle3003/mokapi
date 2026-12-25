@@ -53,9 +53,7 @@ function targetPathOf(target: Element): string | undefined {
     if (target.closest(interactive)) {
         return undefined
     }
-    // a row whose first link is not its target (the HTTP paths start with the operation badges) marks the target
-    const row = target.closest('tbody tr')
-    const rowLink = row?.querySelector<HTMLAnchorElement>('a[data-row-target]') ?? row?.querySelector('a')
+    const rowLink = target.closest('tbody tr')?.querySelector('a')
     return rowLink ? dashboardPathOf(rowLink) : undefined
 }
 
@@ -84,7 +82,7 @@ function openInNewTabInstead(e: MouseEvent) {
             <tab-bar />
             <div ref="body" class="dashboard-body" :class="{ 'panel-covers': covers }">
                 <div class="dashboard-view">
-                    <dashboard-views :key="viewKey($route.fullPath)" :app-info="appInfo" />
+                    <dashboard-views :key="viewKey($route)" :app-info="appInfo" />
                 </div>
                 <div :id="panelSlotId" class="dashboard-panel-slot"></div>
             </div>

@@ -13,9 +13,8 @@ let MqttTopic: typeof import('./MqttTopic.vue').default
 // The topics of the MQTT mock (e2e/mocks/mqtt.ts): home/livingroom/temperature has two operations,
 // sensors/{sensorId}/data is a template.
 async function mountTopic(topic: string, hash = '') {
-  const { withBreadcrumb } = await import('@/test-support/breadcrumb-host')
   const service = { name: api.clusters[0].name, topics: api.clusters[0].topics }
-  const { wrapper } = await api.mountAt(withBreadcrumb(MqttTopic), { service }, { name: 'mqttTopic', params: { service: service.name, topic }, hash })
+  const { wrapper } = await api.mountAt(MqttTopic, { service }, { name: 'mqttTopic', params: { service: service.name, topic }, hash })
   return wrapper
 }
 
@@ -31,6 +30,16 @@ describe('MqttTopic', () => {
     const wrapper = await mountTopic('home/livingroom/temperature')
 
     expect(wrapper.find('.card').exists()).toBe(false)
+  })
+
+  it('has the star that pins the topic, the instance of a template pins its own page', async () => {
+    const star = (await mountTopic('home/livingroom/temperature')).get('button[aria-label="Pin home/livingroom/temperature"]')
+    expect(star.attributes('aria-pressed')).toBe('false')
+
+    await star.trigger('click')
+
+    expect(star.attributes('aria-pressed')).toBe('true')
+    expect((await mountTopic('sensors/123/data')).find('button[aria-label="Pin sensors/123/data"]').exists()).toBe(true)
   })
 
   it('names the topic with the badge of the protocol, and has the tabs Messages and Config', async () => {

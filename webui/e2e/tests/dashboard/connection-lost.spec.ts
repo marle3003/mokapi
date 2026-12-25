@@ -1,5 +1,6 @@
 import type { Locator, Page, Route } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
+import { EntryListModel, ServiceSidesModel } from '../models/entry-list'
 import { HttpRequestLogModel } from '../models/http'
 import { layoutLocators } from '../models/layout'
 import { MailLogModel } from '../models/mail'
@@ -311,14 +312,42 @@ test.describe('Connection lost: stale data is dimmed', () => {
         await expectNotDimmed(count.title, second.title)
     })
 
-    test('sort switch and breadcrumb are not dimmed', async ({ page }) => {
+    // The data of a list may be stale (its names and numbers), what the user controls with it is not
+    test('the entries of a list are dimmed, the tabs, the filter, the switch and the group titles are not', async ({ page }) => {
         await openAndPauseClock(page, '/dashboard/http/services/Swagger%20Petstore')
+        const list = new EntryListModel(page)
+        await clickOnPausedClock(page.getByRole('button', { name: 'By tag' }))
+        await expect(list.links.first()).toBeVisible()
+
         await disconnect(page)
 
+        await expectDimmed(...await list.links.all())
         await expectNotDimmed(
+            list.filter,
             page.getByRole('group', { name: 'Group rows' }),
-            page.getByRole('navigation', { name: 'Breadcrumb' }),
+            page.getByRole('button', { name: 'Tags' }),
+            page.getByRole('tab').first(),
+            list.region.getByRole('heading', { level: 3 }).first(),
         )
+    })
+
+    test('the overview of a service is dimmed, its title and its labels are not', async ({ page }) => {
+        await openAndPauseClock(page, '/dashboard/http/services/Swagger%20Petstore')
+        const overview = new ServiceSidesModel(page, 'Swagger Petstore').right
+        const failures = overview.getByRole('list', { name: 'Failed last' })
+        await expect(failures.getByRole('listitem').first()).toBeVisible()
+
+        await disconnect(page)
+
+        await expectDimmed(overview.getByLabel('Description'), overview.getByTestId('service-version'), failures)
+        await expectNotDimmed(overview.getByRole('heading', { name: 'Failed last' }), overview.getByText('Version', { exact: true }))
+    })
+
+    test('the breadcrumb is not dimmed', async ({ page }) => {
+        await openAndPauseClock(page, '/dashboard/http/requests/a5348a42-b69d-409f-8698-044d2ba845a3')
+        await disconnect(page)
+
+        await expectNotDimmed(page.getByRole('navigation', { name: 'Breadcrumb' }))
     })
 
     test('values of a detail card are dimmed, their labels are not', async ({ page }) => {

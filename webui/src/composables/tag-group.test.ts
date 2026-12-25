@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupRows, selectedTags, tagNames, toggleTag } from './tag-group'
+import { groupRows, selectedTags, toggleTag } from './tag-group'
 
 interface Row {
     name: string
@@ -143,16 +143,6 @@ describe('selectedTags', () => {
     it('is the selection otherwise', () => {
         expect(selectedTags(['pet'])).toEqual(['pet'])
         expect(selectedTags([])).toEqual([])
-    })
-})
-
-describe('tagNames', () => {
-    it('returns the names of the tags of a row', () => {
-        expect(tagNames({ tags: [{ name: 'a' }, { name: 'b' }] })).toEqual(['a', 'b'])
-    })
-
-    it('returns none for a row without tags', () => {
-        expect(tagNames({})).toEqual([])
     })
 })
 

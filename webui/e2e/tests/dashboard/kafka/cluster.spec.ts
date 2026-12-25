@@ -3,6 +3,7 @@ import { useDashboard } from '../../components/dashboard'
 import { useKafkaTopics, useKafkaGroups, useKafkaMessages } from '../../components/kafka'
 import { test, expect } from '../../models/fixture-dashboard'
 import { useTable } from '../../components/table'
+import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
 import { formatDateTime } from '../../helpers/format'
 import { useSourceView } from '../../components/source'
 
@@ -16,14 +17,15 @@ test('Visit Kafka cluster "Kafka World"', async ({ page }) => {
     })
 
     await test.step('Check info section', async () => {
-        const info = page.getByRole('region', { name: "Info" })
-        await expect(info.getByLabel('Name')).toHaveText(cluster.name)
-        await expect(info.getByLabel('Version')).toHaveText(cluster.version)
-        const mailto = info.getByLabel('Contact').getByTitle('info@mokapi.io')
+        // the header is on the left, what the specification says about the service is the overview on the right
+        const { left, right } = new ServiceSidesModel(page, cluster.name)
+        await expect(left.getByTestId('service-name')).toHaveText(cluster.name)
+        await expect(left.getByTestId('service-type')).toHaveText('Kafka')
+        await expect(right.getByTestId('service-version')).toHaveText(cluster.version)
+        const mailto = right.getByLabel('Contact').getByTitle('info@mokapi.io')
         await expect(mailto).toBeVisible()
         await expect(mailto).toHaveAttribute("href", /^mailto:/)
-        await expect(info.getByLabel('Type of API')).toHaveText('Kafka')
-        await expect(info.getByLabel('Description')).toHaveText(cluster.description)
+        await expect(right.getByLabel('Description')).toHaveText(cluster.description)
     })
 
     await test.step('Check broker section', async () => {
@@ -40,12 +42,11 @@ test('Visit Kafka cluster "Kafka World"', async ({ page }) => {
     await test.step('Check topic section', async () => {
         await page.getByRole('tab', { name: 'Topics' }).click();
 
-        const table = page.getByRole('table', { name: 'Topics' })
-        await expect(table).toBeVisible()
-        const topics = useKafkaTopics(table)
-        await topics.testLastHeader()
-        await topics.testTopic(1, cluster.topics[0])
-        await topics.testTopic(2, cluster.topics[1])
+        const list = new EntryListModel(page, 'topics')
+        await expect(list.region).toBeVisible()
+        const topics = useKafkaTopics(list)
+        await topics.testTopic(cluster.topics[0])
+        await topics.testTopic(cluster.topics[1])
     })
 
     await page.getByRole('tab', { name: 'Messages', exact: true }).click()

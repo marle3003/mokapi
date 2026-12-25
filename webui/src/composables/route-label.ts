@@ -1,4 +1,4 @@
-import { endpointMethod } from '@/composables/dashboard-tabs'
+import { endpointMethod } from '@/composables/service-sides'
 
 type Params = Record<string, unknown>
 

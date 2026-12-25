@@ -45,6 +45,8 @@ function eventData(event: ServiceEvent): HttpEventData {
     return <HttpEventData>event.data
 }
 
+const statusOf = (event: ServiceEvent) => formatStatusCode(eventData(event).response!.statusCode.toString())
+
 const selection = useLogSelection('request', {
     ids: () => events.value.map(x => x.id),
     onMoved: () => scrollSelectedRowIntoView(table.value),
@@ -68,7 +70,7 @@ const log = { ...filteredLog, ...selection }
                             <th scope="col" class="text-left col-1">Method</th>
                             <th scope="col" class="text-left col">URL</th>
                             <th scope="col" class="text-center col-1">Status Code</th>
-                            <th scope="col" class="text-center col-2 plain-time">Time</th>
+                            <th scope="col" class="text-center col-2 plain-time plain-time-below">Time</th>
                             <th scope="col" class="text-center col-1 plain-optional">Duration</th>
                         </tr>
                     </thead>
@@ -81,16 +83,17 @@ const log = { ...filteredLog, ...selection }
                                     {{ event.traits.method }}
                                 </span>
                             </td>
-                            <td>
+                            <td class="plain-url" :data-time="format(event.time)">
                                 <router-link custom :to="{ name: getRouteName('httpRequest').value, params: { id: event.id } }" v-slot="{ href }">
-                                    <a class="row-link url" :href="href" @click="onLinkClick">{{ eventData(event).request.url }}</a>
+                                    <a class="row-link url" :href="href" :title="eventData(event).request.url" @click="onLinkClick">{{ eventData(event).request.url }}</a>
                                 </router-link>
                             </td>
                             <td class="text-center">
-                                <span v-if="eventData(event).response">{{ formatStatusCode(eventData(event).response!.statusCode.toString()) }}</span>
+                                <!-- with little room the text of the status is left to its tooltip, like in the request log -->
+                                <span v-if="eventData(event).response" :title="statusOf(event)">{{ eventData(event).response!.statusCode }}<span class="request-status-text">{{ statusOf(event).slice(String(eventData(event).response!.statusCode).length) }}</span></span>
                                 <span v-else class="text-danger" :title="eventData(event).error">failed</span>
                             </td>
-                            <td class="text-center">{{ format(event.time) }}</td>
+                            <td class="text-center plain-time-below">{{ format(event.time) }}</td>
                             <td class="text-center plain-optional">{{ duration(eventData(event).duration) }}</td>
                         </tr>
                     </tbody>

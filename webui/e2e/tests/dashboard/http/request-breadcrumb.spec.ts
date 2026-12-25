@@ -42,7 +42,9 @@ test.describe('HTTP request breadcrumb: navigation', () => {
         await breadcrumb.getByRole('link', { name: '/pet/findByStatus' }).click()
 
         await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/findByStatus$/)
-        await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Swagger Petstore', '/pet/findByStatus'])
+        // the service is beside the path, so the path view has no breadcrumb
+        await expect(page.getByTestId('http-path')).toBeVisible()
+        await expect(breadcrumb).toHaveCount(0)
     })
 
     test('a click on the service opens the service view', async ({ page }) => {

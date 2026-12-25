@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import ServiceInfoCard from '../ServiceInfoCard.vue'
-import ServiceTabs from '../ServiceTabs.vue'
-import ServiceStatus from '../ServiceStatus.vue'
 import ServiceLoadNotice from '../ServiceLoadNotice.vue'
-import EndpointsCard from './EndpointsCard.vue'
+import EntryList from '../service/EntryList.vue'
+import ServiceOverview from '../service/ServiceOverview.vue'
+import ServiceSides from '../service/ServiceSides.vue'
 import HttpPath from './HttpPath.vue'
 import HttpWebhookOperation from './HttpWebhookOperation.vue'
-import WebhooksCard from './WebhooksCard.vue'
 import WebhookCalls from './WebhookCalls.vue'
 import Requests from './Requests.vue'
 import StreamRequests from './StreamRequests.vue'
@@ -22,11 +20,13 @@ import { useToolbarItem } from '@/composables/toolbar-items'
 import ExportOpenAPI from './export/OpenAPI.vue'
 import ExportBruno from '../export/Bruno.vue'
 import Breadcrumb from '../Breadcrumb.vue'
-import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
+import { httpPathRoute, httpWebhookRoute, provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import { useService } from '@/composables/service.ts'
 import type { ServiceTab } from '@/composables/service-tabs'
 import { hasStreamingOperations } from '@/composables/http-stream-events'
-import { resolveEndpoint } from '@/composables/http-path'
+import { orderedMethods, resolveEndpoint } from '@/composables/http-path'
+import { httpTags, pathEntries, useEntryList, webhookEntries, type ListEntry } from '@/composables/entry-list'
+import { sidesOf } from '@/composables/service-sides'
 
 const route = useRoute()
 const { service, serviceName, loadState, retry, onServicePage } = useService<HttpService>('http')
@@ -36,6 +36,20 @@ const exportBrunoDialogVisible = ref(false)
 
 // The path or operation of the URL, which is one view (HttpPath) with a button per method
 const endpoint = computed(() => resolveEndpoint(service.value?.paths, endpointSegments()))
+
+// where the list of the frame is: the filter, tags and grouping stay while the service is open, also in another tab
+const pathList = useEntryList(() => service.value && pathEntries(service.value), entry => entry, `http-${serviceName.value}`,
+    () => service.value ? httpTags(service.value) : [])
+
+const pathTo = (entry: ListEntry) => httpPathRoute(serviceName.value!, entry.name)
+
+const webhookList = useEntryList(() => service.value && webhookEntries(service.value), entry => entry, `http-${serviceName.value}-webhooks`)
+
+// a click on a webhook shows its first method, like a click on a path
+function webhookTo(entry: ListEntry) {
+    const operations = service.value?.webhooks?.find(w => w.name === entry.name)?.operations
+    return httpWebhookRoute(serviceName.value!, entry.name, orderedMethods(operations)[0]!)
+}
 
 const webhook = computed(() => {
     const { webhook: name, method } = route.params
@@ -50,6 +64,17 @@ const webhook = computed(() => {
         return { notFound: `Webhook '${String(method).toUpperCase()} ${name}'` }
     }
     return { name: found.name, method: String(method) }
+})
+
+const sides = computed(() => sidesOf(route))
+const framed = computed(() => sides.value !== undefined)
+
+// what the right side shows: a view for another path or webhook is mounted again
+const entryKey = computed(() => {
+    if (endpoint.value && 'path' in endpoint.value) {
+        return endpoint.value.path.path
+    }
+    return sides.value?.entry
 })
 
 const hasStreaming = computed(() => hasStreamingOperations(service.value))
@@ -110,55 +135,62 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
 </script>
 
 <template>
-    <Breadcrumb :items="breadcrumb" />
+    <!-- the frame has no breadcrumb: the service is beside the entry -->
+    <Breadcrumb v-if="!framed" :items="breadcrumb" />
 
-    <service-load-notice v-if="onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
+    <service-load-notice v-if="!framed && onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
 
-    <div v-if="$route.name == getRouteName('httpService').value && service != null">
-        <service-info-card :service="service" type="HTTP" />
-        <service-status :errors="errors" />
+    <service-sides v-if="framed" type-label="HTTP" :service-name="serviceName" :service="service" :load-state="loadState" :tabs="tabs"
+        selection-key="request" :side-tabs="['paths', 'webhooks']" :idle-labels="{ webhooks: 'Calls' }" :entry-key="entryKey" @retry="retry">
+        <template #paths="{ position }">
+            <entry-list v-model:scroll-top="position.scrollTop" v-model:focused="position.focused" :list="pathList" kind="paths"
+                :current="endpoint && 'path' in endpoint ? endpoint.path.path : undefined" :to="pathTo" />
+        </template>
+        <template #webhooks="{ position }">
+            <entry-list v-model:scroll-top="position.scrollTop" v-model:focused="position.focused" :list="webhookList" kind="webhooks"
+                :current="webhook && !webhook.notFound ? webhook.name : undefined" :to="webhookTo" />
+        </template>
+        <template #requests>
+            <div class="d-flex justify-content-end mb-2">
+                <router-link :to="{ name: getRouteName('httpServiceLog').value, params: { service: service!.name }, query: { refresh: route.query.refresh } }">
+                    Open as tab
+                </router-link>
+            </div>
+            <requests :service-name="service!.name" />
+        </template>
+        <template #streaming>
+            <div class="d-flex justify-content-end mb-2">
+                <router-link :to="{ name: getRouteName('httpServiceStreams').value, params: { service: service!.name }, query: { refresh: route.query.refresh } }">
+                    Open as tab
+                </router-link>
+            </div>
+            <stream-requests :service-name="service!.name" />
+        </template>
+        <template #servers>
+            <servers :servers="service!.servers" />
+        </template>
+        <template #configs>
+            <configs :configs="service!.configs" />
+        </template>
 
-        <service-tabs :tabs="tabs" selection-key="request">
-            <template #paths>
-                <endpoints-card :service="service" />
-            </template>
-            <template #webhooks>
-                <webhooks-card :service="service" />
-                <webhook-calls :service-name="service.name" />
-            </template>
-            <template #requests>
-                <div class="d-flex justify-content-end mb-2">
-                    <router-link :to="{ name: getRouteName('httpServiceLog').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
-                        Open as tab
-                    </router-link>
-                </div>
-                <requests :service-name="service.name" />
-            </template>
-            <template #streaming>
-                <div class="d-flex justify-content-end mb-2">
-                    <router-link :to="{ name: getRouteName('httpServiceStreams').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
-                        Open as tab
-                    </router-link>
-                </div>
-                <stream-requests :service-name="service.name" />
-            </template>
-            <template #servers>
-                <servers :servers="service.servers" />
-            </template>
-            <template #configs>
-                <configs :configs="service.configs" />
-            </template>
-        </service-tabs>
-        
-    </div>
+        <template #entry>
+            <http-path v-if="service && endpoint && 'path' in endpoint" :service="service" :path="endpoint.path" :method="endpoint.method" />
+            <http-webhook-operation v-if="service && webhook && !webhook.notFound" :service="service" :webhook="webhook.name!" :method="webhook.method!" />
+            <detail-not-found v-if="endpoint && 'notFound' in endpoint" :subject="endpoint.notFound" />
+            <detail-not-found v-if="webhook?.notFound" :subject="webhook.notFound" />
+        </template>
+        <!-- without a selection the Webhooks tab shows what happened to them, the name of the service shows the overview -->
+        <template #idle>
+            <webhook-calls :service-name="service!.name" />
+        </template>
+        <template #overview>
+            <service-overview type="http" :service="service!" :errors="errors" />
+        </template>
+    </service-sides>
+
     <requests v-if="$route.name == getRouteName('httpServiceLog').value && service != null" :service-name="service.name" />
     <stream-requests v-if="$route.name == getRouteName('httpServiceStreams').value && service != null" :service-name="service.name" />
     <request v-if="$route.name == getRouteName('httpRequest').value"></request>
-    <!-- keyed by path, because a URL that ends in a method name can be another path (see viewKey) -->
-    <http-path v-if="service && endpoint && 'path' in endpoint" :key="endpoint.path.path" :service="service" :path="endpoint.path" :method="endpoint.method" />
-    <http-webhook-operation v-if="service && webhook && !webhook.notFound" :service="service" :webhook="webhook.name!" :method="webhook.method!" />
-    <detail-not-found v-if="webhook?.notFound" :subject="webhook.notFound" />
-    <detail-not-found v-if="$route.name == getRouteName('httpEndpoint').value && endpoint && 'notFound' in endpoint" :subject="endpoint.notFound" />
     <ExportOpenAPI v-if="service" :service-name="service.name" v-model:visible="exportOpenAPIDialogVisible" />
     <ExportBruno v-if="service" type="http" :service-name="service.name" v-model:visible="exportBrunoDialogVisible" />
 </template>

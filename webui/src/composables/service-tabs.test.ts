@@ -1,9 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref, type Ref } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, type RouteLocationNamedRaw } from 'vue-router'
 import { viewlessRoutes } from '@/test-support/dashboard-api'
-import { activeTabId, focusPendingTab, isTabKey, tabElementId, tabForKey, tabHash, useServiceTabs, type ServiceTab } from './service-tabs'
+import { activeTabId, cutEdges, keptSubTab, isTabKey, panelElementId, scrollTowards, scrollToReveal, tabElementId, tabForKey, tabHash, useServiceTabs, type ServiceTab } from './service-tabs'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 
@@ -31,6 +31,113 @@ describe('activeTabId', () => {
 
   it('is none without tabs', () => {
     expect(activeTabId('#tab-paths', [])).toBeUndefined()
+  })
+
+  // an entry of the list (its address has the hash of its own sub tabs) names the tab of its list
+  it('is the tab the view asks for, whatever the hash says', () => {
+    expect(activeTabId('#tab-servers', tabs, 'requests')).toBe('requests')
+  })
+
+  it.each(['unknown', undefined])('follows the hash when the view asks for %s', (requested) => {
+    expect(activeTabId('#tab-servers', tabs, requested)).toBe('servers')
+    expect(activeTabId('', tabs, requested)).toBe('paths')
+  })
+})
+
+describe('keptSubTab', () => {
+  const entryTabs = [{ id: 'messages' }, { id: 'partitions' }, { id: 'configs' }]
+
+  // the next topic of the list shows the sub tab that the open one has, so the hash goes along
+  it('is the hash of the sub tab that the next entry has too', () => {
+    expect(keptSubTab('#tab-partitions', entryTabs)).toBe('#tab-partitions')
+  })
+
+  it('is none when the next entry has no such tab, it shows its first one', () => {
+    expect(keptSubTab('#tab-partitions', [{ id: 'messages' }, { id: 'configs' }])).toBeUndefined()
+  })
+
+  it.each(['', '#', '#partitions', '#tab-unknown'])('is none for the hash "%s", which names no sub tab', (hash) => {
+    expect(keptSubTab(hash, entryTabs)).toBeUndefined()
+  })
+})
+
+describe('tabElementId and panelElementId', () => {
+  it('differ between two rows that have a tab of the same name, like the service and its topic', () => {
+    expect(tabElementId('service', 'messages')).not.toBe(tabElementId('topic', 'messages'))
+    expect(panelElementId('service', 'messages')).not.toBe(panelElementId('topic', 'messages'))
+  })
+
+  it('differ between the tab and its panel and are free of the hash, so selecting a tab doesn\'t scroll to it', () => {
+    expect(tabElementId('row', 'paths')).not.toBe(panelElementId('row', 'paths'))
+    expect(tabElementId('row', 'paths')).not.toContain('#')
+    expect(tabElementId('row', 'paths')).not.toBe(tabHash('paths').slice(1))
+  })
+})
+
+describe('scrollToReveal', () => {
+  // a row of 300 px, scrolled by 100 px: it shows 100 to 400, the fade is 20 px at each cut edge
+  const row = { scrollLeft: 100, clientWidth: 300 }
+
+  it('keeps the scroll position of a tab that is in view', () => {
+    expect(scrollToReveal(row, { offsetLeft: 150, offsetWidth: 100 }, 20)).toBe(100)
+  })
+
+  it('scrolls to a tab beyond the right edge and leaves room for the fade', () => {
+    expect(scrollToReveal(row, { offsetLeft: 450, offsetWidth: 80 }, 20)).toBe(450 + 80 + 20 - 300)
+  })
+
+  it('scrolls to a tab beyond the left edge and leaves room for the fade', () => {
+    expect(scrollToReveal(row, { offsetLeft: 40, offsetWidth: 80 }, 20)).toBe(20)
+  })
+
+  it('scrolls a tab that touches the fade out of it', () => {
+    expect(scrollToReveal(row, { offsetLeft: 110, offsetWidth: 80 }, 20)).toBe(90)
+  })
+
+  it('shows the start of the row for the first tab, where nothing is cut off', () => {
+    expect(scrollToReveal(row, { offsetLeft: 0, offsetWidth: 80 }, 20)).toBe(0)
+  })
+
+  it('shows as much as fits when the tab is wider than the row', () => {
+    expect(scrollToReveal(row, { offsetLeft: 150, offsetWidth: 500 }, 20)).toBe(130)
+  })
+})
+
+describe('scrollTowards', () => {
+  // a row of 300 px with 800 px of tabs, scrolled by 100 px
+  const row = { scrollLeft: 100, clientWidth: 300, scrollWidth: 800 }
+
+  it('moves by three quarters of the row, so the tab at the edge stays in view as a landmark', () => {
+    expect(scrollTowards(row, 'end')).toBe(325)
+    expect(scrollTowards({ ...row, scrollLeft: 400 }, 'start')).toBe(175)
+  })
+
+  it('stops at the ends of the row', () => {
+    expect(scrollTowards({ ...row, scrollLeft: 400 }, 'end')).toBe(500)
+    expect(scrollTowards(row, 'start')).toBe(0)
+  })
+})
+
+describe('cutEdges', () => {
+  it('cuts nothing off when the row fits', () => {
+    expect(cutEdges({ scrollLeft: 0, clientWidth: 400, scrollWidth: 400 })).toEqual({ start: false, end: false })
+  })
+
+  it('cuts off the end of a row that is not scrolled', () => {
+    expect(cutEdges({ scrollLeft: 0, clientWidth: 300, scrollWidth: 450 })).toEqual({ start: false, end: true })
+  })
+
+  it('cuts off both edges in the middle', () => {
+    expect(cutEdges({ scrollLeft: 100, clientWidth: 300, scrollWidth: 450 })).toEqual({ start: true, end: true })
+  })
+
+  it('cuts off the start of a row scrolled to its end', () => {
+    expect(cutEdges({ scrollLeft: 150, clientWidth: 300, scrollWidth: 450 })).toEqual({ start: true, end: false })
+  })
+
+  // the browser measures in fractions of a pixel
+  it('ignores less than a pixel', () => {
+    expect(cutEdges({ scrollLeft: 0.4, clientWidth: 300, scrollWidth: 300.6 })).toEqual({ start: false, end: false })
   })
 })
 
@@ -63,16 +170,16 @@ describe('isTabKey', () => {
 })
 
 describe('useServiceTabs', () => {
-  async function mountTabs(location: string, tabList: Ref<ServiceTab[]> = ref(tabs)) {
+  async function mountTabs(location: string, tabList: Ref<ServiceTab[]> = ref(tabs), entry?: { requested: string, serviceRoute: RouteLocationNamedRaw }) {
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: viewlessRoutes([{ path: '/service', name: 'service' }]),
+      routes: viewlessRoutes([{ path: '/service', name: 'service' }, { path: '/service/entry/:entry', name: 'entry' }]),
     })
     await router.push(location)
     let result!: ReturnType<typeof useServiceTabs>
     mount(defineComponent({
       setup() {
-        result = useServiceTabs(() => tabList.value, 'request')
+        result = useServiceTabs(() => tabList.value, 'request', entry?.requested, entry?.serviceRoute)
         return () => null
       },
     }), { global: { plugins: [router] } })
@@ -113,6 +220,36 @@ describe('useServiceTabs', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
+  // the hash of an entry belongs to its own sub tabs, so a tab of the service has to lead out of the entry
+  describe('on the address of an entry', () => {
+    const entry = { requested: 'paths', serviceRoute: { name: 'service' } }
+
+    it('shows the tab of its list, whatever the hash says', async () => {
+      const { tabs: result } = await mountTabs('/service/entry/pet#tab-servers', ref(tabs), entry)
+
+      expect(result.activeId.value).toBe('paths')
+    })
+
+    it('leads to the service with the tab, as a step in the history so that back returns to the entry', async () => {
+      const { tabs: result, router } = await mountTabs('/service/entry/pet#tab-servers', ref(tabs), entry)
+
+      await result.select('servers')
+
+      expect(router.currentRoute.value.fullPath).toBe('/service#tab-servers')
+      await router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/service/entry/pet#tab-servers')
+    })
+
+    it('leads there with a key as well', async () => {
+      const { tabs: result, router } = await mountTabs('/service/entry/pet', ref(tabs), entry)
+
+      expect(await result.selectByKey('ArrowRight')).toBe('requests')
+
+      expect(router.currentRoute.value.fullPath).toBe('/service#tab-requests')
+    })
+  })
+
   it('drops the selected row of the log and keeps the other parameters', async () => {
     const { tabs: result, router } = await mountTabs('/service?request=abc&refresh=5#tab-requests')
 
@@ -138,67 +275,5 @@ describe('useServiceTabs', () => {
 
     expect(await result.selectByKey('End')).toBeUndefined()
     expect(router.currentRoute.value.hash).toBe('')
-  })
-
-  describe('focus after a key', () => {
-    function addTab(id: string) {
-      const tab = document.createElement('button')
-      tab.id = tabElementId(id)
-      document.body.append(tab)
-      return tab
-    }
-
-    beforeEach(() => {
-      vi.useFakeTimers()
-    })
-
-    afterEach(() => {
-      vi.useRealTimers()
-      document.body.innerHTML = ''
-    })
-
-    it('moves to the tab when it is there after the change', async () => {
-      const { tabs: result } = await mountTabs('/service#tab-paths')
-      const servers = addTab('servers')
-
-      await result.selectByKey('End')
-
-      expect(document.activeElement).toBe(servers)
-    })
-
-    // the dashboard mounts the view again for a new hash and shows the tabs once the service is loaded
-    it('waits until the tab is there', async () => {
-      const { tabs: result } = await mountTabs('/service#tab-paths')
-      await result.selectByKey('End')
-
-      const servers = addTab('servers')
-      focusPendingTab()
-
-      expect(document.activeElement).toBe(servers)
-    })
-
-    it('moves the focus only once', async () => {
-      const { tabs: result } = await mountTabs('/service#tab-paths')
-      const servers = addTab('servers')
-      await result.selectByKey('End')
-      const other = addTab('other')
-      other.focus()
-
-      focusPendingTab()
-
-      expect(document.activeElement).toBe(other)
-      expect(servers).not.toBe(other)
-    })
-
-    it('gives up when the tabs don\'t come back, a later view is not touched', async () => {
-      const { tabs: result } = await mountTabs('/service#tab-paths')
-      await result.selectByKey('End')
-
-      vi.advanceTimersByTime(6000)
-      const servers = addTab('servers')
-      focusPendingTab()
-
-      expect(document.activeElement).not.toBe(servers)
-    })
   })
 })

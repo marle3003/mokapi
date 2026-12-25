@@ -1,15 +1,14 @@
 import dayjs from 'dayjs'
 import { useTable } from '../../components/table'
-import { badgeLineCount, isSingleLine } from '../../helpers/table'
 import { formatTimestamp } from '../../helpers/format'
 import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
+import { EntryListModel } from '../../models/entry-list'
 import { HttpOperationModel, HttpPathModel, HttpRequestLogModel } from '../../models/http'
 
 // Mock timestamp of the only Petstore request, POST /pet (e2e/mocks/metrics.ts)
 const lastPetRequest = 1652235690
-const paths = ['Path', 'Operations', 'Summary', 'Requests', 'Failed', 'Last']
 
 test.describe('Visit Swagger Petstore', () => {
     test.use({ colorScheme: 'dark' })
@@ -19,37 +18,25 @@ test.describe('Visit Swagger Petstore', () => {
         await page.getByRole('link', { name: 'Swagger Petstore' }).click()
         await page.getByRole('tab', { name: 'Paths' }).click()
 
+        const list = new EntryListModel(page)
+
         await test.step('Verify paths are sorted', async () => {
-            const table = useTable(page.getByRole('table', { name: 'Paths' }), paths)
-            await expect(table.getRow(1).getCellByName('Path')).toHaveText('/pet deprecated', { useInnerText: true })
-            await expect(table.getRow(2).getCellByName('Path')).toHaveText('/pet/{petId}', { useInnerText: true })
-            await expect(table.getRow(3).getCellByName('Path')).toHaveText('/pet/findByStatus', { useInnerText: true })
-            await expect(table.getRow(4).getCellByName('Path')).toContainText('/Zorem/ipsum')
+            await expect(list.links).toHaveText([/^\/pet\s+deprecated/, /^\/pet\/\{petId\}/, /^\/pet\/findByStatus/, /^\/Zorem\/ipsum/], { useInnerText: true })
         })
 
-        await test.step('Verify there is no Warning column', async () => {
-            await expect(page.getByRole('table', { name: 'Paths' }).getByRole('columnheader')).toHaveText(paths)
-        })
-
-        await test.step('Verify three methods of /pet/{petId} are on one line', async () => {
-            // at the default viewport the cell is too narrow for GET POST DELETE beside the sidebar
-            await page.setViewportSize({ width: 1920, height: 900 })
-            const table = useTable(page.getByRole('table', { name: 'Paths' }), paths)
-            const operations = table.getRow(2).getCellByName('Operations')
-            await expect(operations).toHaveText('GET POST DELETE')
-            expect(await badgeLineCount(operations)).toBe(1)
+        await test.step('Verify the list has no method badges, the methods are in the view of the path', async () => {
+            await expect(list.region.locator('.badge')).toHaveCount(0)
         })
 
         await test.step('Verify only the deprecated path is struck through', async () => {
-            const table = page.getByRole('table', { name: 'Paths' })
-            const deprecated = table.getByRole('link', { name: '/pet deprecated', exact: true })
-            await expect(deprecated).toHaveCSS('text-decoration-line', 'line-through')
-            await expect(deprecated).toHaveAttribute('title', 'deprecated')
-            await expect(table.getByRole('link', { name: '/pet/{petId}', exact: true })).toHaveCSS('text-decoration-line', 'none')
+            const deprecated = list.entry('/pet')
+            await expect(deprecated).toHaveAccessibleName(/^\/pet deprecated/)
+            await expect(deprecated.locator('.entry-name')).toHaveCSS('text-decoration-line', 'line-through')
+            await expect(list.entry('/pet/{petId}').locator('.entry-name')).toHaveCSS('text-decoration-line', 'none')
         })
 
         await test.step('Verify methods and parameters of /pet/{petId}', async () => {
-            await page.getByRole('link', { name: '/pet/{petId}' }).click()
+            await list.entry('/pet/{petId}').click()
 
             const methods = new HttpPathModel(page.getByTestId('http-path')).methods
             await expect(methods).toHaveText(['GET', 'POST', 'DELETE'])
@@ -70,7 +57,7 @@ test.describe('Visit Swagger Petstore', () => {
         await test.step('Verify responses of a long path, default last', async () => {
             await page.goBack()
             await page.goBack()
-            await page.getByRole('link', { name: '/Zorem/ipsum', exact: false }).click()
+            await list.entry('/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod').click()
 
             const response = page.getByRole('region', { name: 'Response', exact: true })
             const codes = response.getByRole('group', { name: 'Response status' }).getByRole('button')
@@ -135,7 +122,7 @@ test.describe('Visit Swagger Petstore', () => {
         test('a click on the shown method does not add a history entry', async ({ page }) => {
             await page.goto('/dashboard/http/services/Swagger%20Petstore')
             await page.getByRole('tab', { name: 'Paths' }).click()
-            await page.getByRole('link', { name: '/pet/{petId}', exact: true }).click()
+            await new EntryListModel(page).entry('/pet/{petId}').click()
             const view = new HttpPathModel(page.getByTestId('http-path'))
             await expect(page).toHaveURL(pet)
 
@@ -221,63 +208,41 @@ test.describe('Visit Swagger Petstore', () => {
         })
     })
 
+    // The time of the last request is in the numbers of a method (the list of the paths has no column for it)
     test.describe('Last', () => {
-        test('explains the header with a tooltip', async ({ page }) => {
-            const table = await openPaths(page, new Date(2022, 5, 1, 12, 0, 0))
-
-            await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request')
-        })
-
-        async function openPaths(page: Page, now: Date) {
+        async function openPet(page: Page, now: Date) {
             await page.clock.setFixedTime(now)
-            await page.goto('/dashboard/http/services/Swagger%20Petstore')
-            await page.getByRole('tab', { name: 'Paths' }).click()
-            return useTable(page.getByRole('table', { name: 'Paths' }), paths)
+            await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet')
+            return page.getByTestId('method-last')
         }
 
         test('shows only the time for a request today, the full timestamp as tooltip', async ({ page }) => {
-            const table = await openPaths(page, dayjs.unix(lastPetRequest).endOf('day').toDate())
+            const last = await openPet(page, dayjs.unix(lastPetRequest).endOf('day').toDate())
 
-            const cell = table.getRow(1).getCellByName('Last')
-            await expect(cell).toHaveText(dayjs.unix(lastPetRequest).format('HH:mm:ss'))
-            await expect(cell).toHaveAttribute('title', formatTimestamp(lastPetRequest))
-            await expect(table.getRow(2).getCellByName('Last')).toHaveText('never')
-            await expect(table.getRow(2).getCellByName('Last')).not.toHaveAttribute('title', /.+/)
-        })
-
-        test('shows month, day and time without seconds for an earlier day of this year', async ({ page }) => {
-            const table = await openPaths(page, new Date(2022, 5, 1, 12, 0, 0))
-
-            const cell = table.getRow(1).getCellByName('Last')
-            await expect(cell).toHaveText(dayjs.unix(lastPetRequest).format('MM-DD HH:mm'))
-            await expect(cell).toHaveAttribute('title', formatTimestamp(lastPetRequest))
-        })
-
-        test('shows only the date for an earlier year', async ({ page }) => {
-            const table = await openPaths(page, new Date(2023, 5, 1, 12, 0, 0))
-
-            await expect(table.getRow(1).getCellByName('Last')).toHaveText(dayjs.unix(lastPetRequest).format('YYYY-MM-DD'))
-        })
-
-        test('does not wrap at a narrow viewport', async ({ page }) => {
-            await page.setViewportSize({ width: 900, height: 900 })
-            await openPaths(page, new Date(2022, 5, 1, 12, 0, 0))
-
-            // the view is below 760 px wide, so the table has no column Summary
-            const table = useTable(page.getByRole('table', { name: 'Paths' }), paths.filter(column => column !== 'Summary'))
-            const row = table.getRow(1)
-            expect(await isSingleLine(row.getCellByName('Last'), row.getCellByName('Requests'))).toBe(true)
-        })
-
-        test('the numbers of a method show the short format as well', async ({ page }) => {
-            await page.clock.setFixedTime(dayjs.unix(lastPetRequest).endOf('day').toDate())
-            await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet')
-
-            const last = page.getByTestId('method-last')
             await expect(last).toHaveText(dayjs.unix(lastPetRequest).format('HH:mm:ss'))
             await expect(last).toHaveAttribute('title', formatTimestamp(lastPetRequest))
             await expect(page.getByTestId('method-requests')).toHaveText('2')
             await expect(page.getByTestId('method-failed')).toHaveText('1')
+        })
+
+        test('shows month, day and time without seconds for an earlier day of this year', async ({ page }) => {
+            const last = await openPet(page, new Date(2022, 5, 1, 12, 0, 0))
+
+            await expect(last).toHaveText(dayjs.unix(lastPetRequest).format('MM-DD HH:mm'))
+            await expect(last).toHaveAttribute('title', formatTimestamp(lastPetRequest))
+        })
+
+        test('shows only the date for an earlier year', async ({ page }) => {
+            const last = await openPet(page, new Date(2023, 5, 1, 12, 0, 0))
+
+            await expect(last).toHaveText(dayjs.unix(lastPetRequest).format('YYYY-MM-DD'))
+        })
+
+        test('says never for a method without requests', async ({ page }) => {
+            await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D')
+
+            await expect(page.getByTestId('method-last')).toHaveText('never')
+            await expect(page.getByTestId('method-last')).not.toHaveAttribute('title', /.+/)
         })
     })
 
@@ -331,24 +296,24 @@ test.describe('Visit Swagger Petstore', () => {
             const state = await serveManyPaths(page)
             await page.setViewportSize({ width: 1400, height: 500 })
             await page.goto(`${petstore}#tab-paths`)
-            const filter = page.getByRole('searchbox', { name: 'Filter paths' })
-            const rows = page.getByRole('table', { name: 'Paths' }).locator('tbody tr')
+            const list = new EntryListModel(page)
+            const filter = list.filter
+            const rows = list.links
             await filter.fill('extra')
             await expect(rows).toHaveCount(manyPaths)
-            const view = page.locator('.dashboard-view')
-            await view.evaluate(el => { el.scrollTop = 400 })
-            const scrolled = await view.evaluate(el => el.scrollTop)
+            await list.scrollTo(400)
+            const scrolled = await list.scrollTop()
             expect(scrolled).toBeGreaterThan(0)
 
             state.requestsOfFirst = 7
 
-            // the first row is out of the window, the update has arrived when its number changed
-            await expect(rows.first().getByRole('cell').nth(3)).toHaveText('7')
+            // the first entry is out of the window, the update has arrived when its number changed
+            await expect(rows.first().locator('.entry-count')).toHaveText('7')
             await expect(page.getByRole('tab', { selected: true })).toHaveText(/^Paths/)
             await expect(page).toHaveURL(/#tab-paths$/)
             await expect(filter).toHaveValue('extra')
             await expect(rows).toHaveCount(manyPaths)
-            expect(await view.evaluate(el => el.scrollTop)).toBe(scrolled)
+            expect(await list.scrollTop()).toBe(scrolled)
         })
 
         test('keeps another tab selected', async ({ page }) => {
@@ -361,7 +326,7 @@ test.describe('Visit Swagger Petstore', () => {
             // the number in the tab of the paths shows that the update has arrived
             await expect(page.getByRole('tab', { name: `Paths ${4 + manyPaths + 1}` })).toBeVisible()
             await expect(page.getByRole('tab', { selected: true })).toHaveText('Webhooks')
-            await expect(page.getByRole('table', { name: 'Webhooks' })).toBeVisible()
+            await expect(page.getByRole('region', { name: 'Webhooks', exact: true })).toBeVisible()
         })
     })
 

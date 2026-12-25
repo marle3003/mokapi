@@ -3,10 +3,11 @@ import { useDashboard } from '../../components/dashboard'
 import { useKafkaGroups, useKafkaPartitions } from '../../components/kafka'
 import { test, expect } from '../../models/fixture-dashboard'
 import { useSourceView } from '../../components/source'
+import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
 
 test('Visit Kafka topic mokapi.shop.userSignedUp', async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
-    const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+    const sides = new ServiceSidesModel(page, cluster.name)
 
     const topic = cluster.topics[1]
     await test.step('Browse to topic "mokapi.shop.userSignedUp"', async () => {
@@ -15,13 +16,13 @@ test('Visit Kafka topic mokapi.shop.userSignedUp', async ({ page, context }) => 
         await tabs.kafka.click()
 
         await page.getByRole('table', { name: 'Kafka Clusters' }).getByText(cluster.name).click()
-        await expect(page.getByRole('region', { name: "Info" })).toBeVisible()
+        await expect(page.getByRole('region', { name: 'Service header' })).toBeVisible()
 
-        await page.getByRole('table', { name: 'Topics' }).getByText(topic.name).click()
+        await new EntryListModel(page, 'topics').entry(topic.name).click()
     })
 
     await test.step('Check info section"', async () => {
-        const info = page.getByRole('region', { name: "Info" })
+        const info = sides.right.getByRole('region', { name: "Info" })
         await expect(info).toBeVisible()
         await expect(info.getByLabel('Topic')).toHaveText(topic.name)
         await expect(info.getByLabel('Type of API')).toHaveText('Kafka')
@@ -142,9 +143,10 @@ test('Visit Kafka topic mokapi.shop.userSignedUp', async ({ page, context }) => 
         })
 
         await test.step('Go back to cluster view', async () => {
-            await breadcrumb.getByRole('link', { name: 'Kafka World' }).click()
-            const region = page.getByRole('region', { name: 'Info' });
-            await expect(region.getByLabel('name')).toHaveText(cluster.name)
+            await sides.left.getByTestId('service-name').click()
+
+            await expect(sides.right).toHaveAccessibleName('Overview')
+            await expect(sides.left.getByTestId('service-name')).toHaveText(cluster.name)
         })
     })
 })
@@ -157,7 +159,7 @@ test('the source view follows the theme switch', async ({ page }) => {
     await open()
     await tabs.kafka.click()
     await page.getByRole('table', { name: 'Kafka Clusters' }).getByText(cluster.name).click()
-    await page.getByRole('table', { name: 'Topics' }).getByText(cluster.topics[1].name).click()
+    await new EntryListModel(page, 'topics').entry(cluster.topics[1].name).click()
     await page.getByRole('region', { name: 'Topic Data' }).getByRole('tab', { name: 'Configs' }).click()
     const editor = page.getByRole('tabpanel', { name: 'Configs' }).locator('.ace_editor').first()
     await expect(editor).toHaveClass(/ace-mokapi-dark/)

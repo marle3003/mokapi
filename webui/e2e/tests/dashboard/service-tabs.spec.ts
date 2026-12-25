@@ -80,4 +80,67 @@ test.describe('Service tabs', () => {
 
         expect(line).toMatchObject({ width: '2px', color: line.accent, listBorder: '0px', below: 0, scrolls: false })
     })
+
+    // Mail and LDAP have no Export button, whose height the row of the header takes otherwise. LDAP shows its facts
+    // between the header and the tabs, so only its header is compared.
+    test('the header and the tab row have the same height and place in every service', async ({ page }) => {
+        // a name that wraps in a narrow list makes its header taller, which isn't what is compared here
+        await page.setViewportSize({ width: 1920, height: 1000 })
+        const services = [
+            booksApi, '/dashboard/kafka/service/Kafka%20World', '/dashboard/mqtt/service/MQTT%20Temperature%20Sensor%20API',
+            '/dashboard/websocket/service/WebSocket%20Chat%20API', '/dashboard/mail/service/Mail%20Testserver',
+        ]
+        const boxes: Record<string, { header: number, tabsTop: number, tabsHeight: number }> = {}
+
+        for (const service of services) {
+            await page.goto(service)
+            const header = (await page.getByRole('region', { name: 'Service header' }).boundingBox())!
+            const tabs = (await page.getByRole('tablist').first().boundingBox())!
+            boxes[service] = { header: header.height, tabsTop: tabs.y - header.y, tabsHeight: tabs.height }
+        }
+
+        for (const service of services) {
+            expect(boxes[service], service).toEqual(boxes[booksApi])
+        }
+
+        await page.goto('/dashboard/ldap/service/LDAP%20Testserver')
+        expect((await page.getByRole('region', { name: 'Service header' }).boundingBox())!.height).toBe(boxes[booksApi]!.header)
+    })
+
+    // At 1400 px the left side of a Kafka service has about 356 px: its last tab is out of view. A fade alone doesn't tell,
+    // because the tab before it can end just in front of the edge.
+    test('a row that is too narrow has an arrow at its cut edge that scrolls to the tabs out of view', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 900 })
+        await page.goto('/dashboard/kafka/service/Kafka%20World')
+        const more = page.getByRole('button', { name: 'Show more tabs' })
+        const earlier = page.getByRole('button', { name: 'Show earlier tabs' })
+        const configs = page.getByRole('tab', { name: 'Configs' })
+        const inView = () => configs.evaluate(tab => {
+            const row = tab.parentElement!.getBoundingClientRect()
+            const box = tab.getBoundingClientRect()
+            return box.left >= row.left && box.right <= row.right
+        })
+        await expect(more).toBeVisible()
+        await expect(earlier).toHaveCount(0)
+        expect(await inView()).toBe(false)
+
+        await more.click()
+
+        await expect.poll(inView).toBe(true)
+        await expect(more).toHaveCount(0)
+        await expect(earlier).toBeVisible()
+
+        await earlier.click()
+
+        await expect(page.getByRole('tab', { name: /^Topics/ })).toBeInViewport({ ratio: 1 })
+        await expect(earlier).toHaveCount(0)
+    })
+
+    test('a row that fits has no arrows', async ({ page }) => {
+        await page.setViewportSize({ width: 1920, height: 1000 })
+        await page.goto('/dashboard/kafka/service/Kafka%20World')
+
+        await expect(page.getByRole('tab', { name: 'Configs' })).toBeVisible()
+        await expect(page.getByRole('button', { name: /Show (more|earlier) tabs/ })).toHaveCount(0)
+    })
 })

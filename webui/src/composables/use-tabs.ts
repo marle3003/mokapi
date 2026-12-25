@@ -6,7 +6,7 @@ import { routeTitle } from '@/composables/route-title'
 import { routeLabel, routeMethod } from '@/composables/route-label'
 import { useLocalStorage } from '@/composables/local-storage'
 import {
-    activateTab, closeTab, emptyTabs, maxTabs, openTab, restoreTabs, showPath, tabIdentity, tabTarget, tabTitle, type Tab, type TabsState,
+    activateTab, closeTab, dashboardTabOf, emptyTabs, maxTabs, openTab, restoreTabs, showPath, tabIdentity, tabTarget, tabTitle, type Tab, type TabsState,
 } from '@/composables/dashboard-tabs'
 import { maxTabsThatFit } from '@/composables/tabs-fit'
 
@@ -51,7 +51,8 @@ function createTabs() {
         if (failure || !isDashboardRoute(to)) {
             return
         }
-        state.value = showPath(state.value, to.fullPath)
+        // the history entry of a click in a list names the tab of the list, also for Back and Forward
+        state.value = showPath(state.value, to.fullPath, dashboardTabOf(router.options.history.state))
     })
 
     function isDashboardRoute(route: Pick<RouteLocationNormalized, 'matched'>): boolean {

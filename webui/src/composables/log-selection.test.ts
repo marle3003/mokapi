@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isOnlySelectionChange, adjacentId, isShadowedSelection, logKeyAction, neighbourId, selectedLogId, selectionKeys, withSelection } from './log-selection'
 
 function keyEvent(key: string, init: KeyboardEventInit = {}, target?: Element): KeyboardEvent {
-  const event = new KeyboardEvent('keydown', { key, bubbles: true, ...init })
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
   if (target) {
     // the target of a dispatched event is set by the browser, a plain object is enough here
     Object.defineProperty(event, 'target', { value: target })
@@ -204,6 +204,13 @@ describe('log selection', () => {
 
     it('closes an open popover while the panel is closed', () => {
       expect(logKeyAction(keyEvent('Escape'), { panelOpen: false, popoverOpen: true })).toBe('close-popover')
+    })
+
+    it('ignores a key that a list already handled', () => {
+      const event = keyEvent('ArrowDown')
+      event.preventDefault()
+
+      expect(logKeyAction(event, open)).toBeUndefined()
     })
 
     it('ignores other keys', () => {

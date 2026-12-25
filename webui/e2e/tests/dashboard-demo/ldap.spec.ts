@@ -19,12 +19,14 @@ test('Visit LDAP Testserver', async ({ page, baseURL }) => {
 
     await test.step('Verify service info', async () => {
 
-        const info = page.getByRole('region', { name: 'Info' })
-        await expect(info.getByLabel('Name')).toHaveText('HR Employee Directory');
-        await expect(info.getByLabel('Version')).toHaveText('1.0.0');
-        await expect(info.getByLabel('Contact')).not.toBeVisible();
-        await expect(info.getByLabel('Type of API')).toHaveText('LDAP');
-        await expect(info.getByLabel('Description')).toHaveText('LDAP server for internal employee contact information.');
+        const header = page.getByRole('region', { name: 'Service header' });
+        await expect(header.getByTestId('service-name')).toHaveText('HR Employee Directory');
+        await expect(header.getByTestId('service-type')).toHaveText('LDAP');
+
+        const facts = page.getByRole('region', { name: 'Facts' });
+        await expect(facts.getByLabel('Version')).toHaveText('1.0.0');
+        await expect(facts.getByLabel('Contact')).not.toBeVisible();
+        await expect(facts.getByLabel('Description')).toHaveText('LDAP server for internal employee contact information.');
 
     });
 

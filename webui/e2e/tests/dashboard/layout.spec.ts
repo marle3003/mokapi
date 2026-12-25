@@ -102,7 +102,7 @@ test.describe('Dashboard layout: sidebar', () => {
         await sidebar.getByRole('link', { name: /Books API/ }).click()
 
         await expect(page).toHaveURL(/\/dashboard\/http\/services\/Books%20API/)
-        await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText('Books API')
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText('Books API')
     })
 
     test('opens the protocol page with a click on the group heading', async ({ page }) => {
@@ -193,14 +193,35 @@ test.describe('Dashboard layout: narrow window', () => {
 })
 
 const newTab = { modifiers: ['ControlOrMeta' as const] }
+// the full view of a request of the Books API: its breadcrumb leads to the service
+const booksRequest = '/dashboard/http/requests/dd000012-0000-4000-8000-000000000012'
 
 test.describe('Dashboard layout: breadcrumb', () => {
-    test('is visible above the service view', async ({ page }) => {
+    test('is gone on the Kafka, MQTT, WebSocket, Mail and LDAP services and their entries', async ({ page }) => {
         const { breadcrumb } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Books%20API')
 
-        await expect(page.getByRole('region', { name: 'Info' })).toBeVisible()
-        await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Books API'])
+        for (const path of [
+            '/dashboard/kafka/service/Kafka%20World', '/dashboard/kafka/service/Kafka%20World/topics/mokapi.shop.products',
+            '/dashboard/mqtt/service/MQTT%20Temperature%20Sensor%20API', '/dashboard/mqtt/service/MQTT%20Temperature%20Sensor%20API/topics/home%2Flivingroom%2Ftemperature',
+            '/dashboard/websocket/service/WebSocket%20Chat%20API', '/dashboard/websocket/service/WebSocket%20Chat%20API/channels/%2Fchat',
+            '/dashboard/mail/service/Mail%20Testserver', '/dashboard/mail/service/Mail%20Testserver/maiboxes/bob@mokapi.io',
+            '/dashboard/ldap/service/LDAP%20Testserver',
+        ]) {
+            await page.goto(path)
+            await expect(page.getByTestId('service-name')).toBeVisible()
+            await expect(breadcrumb).toHaveCount(0)
+        }
+    })
+
+    // the service is beside the path, so the HTTP service and its paths have none
+    test('is gone on the HTTP service and its paths', async ({ page }) => {
+        const { breadcrumb } = layoutLocators(page)
+
+        for (const path of ['/dashboard/http/services/Books%20API', '/dashboard/http/services/Books%20API/paths/books']) {
+            await page.goto(path)
+            await expect(page.getByTestId('service-name')).toBeVisible()
+            await expect(breadcrumb).toHaveCount(0)
+        }
     })
 
     for (const path of ['/dashboard', '/dashboard/http', '/dashboard/kafka', '/dashboard/jobs', '/dashboard/configs', '/dashboard/faker', '/dashboard/search']) {
@@ -215,7 +236,7 @@ test.describe('Dashboard layout: breadcrumb', () => {
 
     test('a click on a link replaces the active tab', async ({ page }) => {
         const { breadcrumb, tabs } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Books%20API/paths/books')
+        await page.goto(booksRequest)
         await expect(tabs).toHaveCount(1)
 
         await breadcrumb.getByRole('link', { name: 'Books API' }).click()
@@ -225,11 +246,13 @@ test.describe('Dashboard layout: breadcrumb', () => {
     })
 
     test('a click on a link activates the tab of a target that is already open', async ({ page }) => {
-        const { breadcrumb, tabs, activeTab } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Books%20API')
-        await page.getByRole('link', { name: '/books' }).first().click(newTab)
+        const { breadcrumb, tabs, activeTab, sidebar } = layoutLocators(page)
+        await page.goto(booksRequest)
+        await sidebar.getByRole('link', { name: /Books API/ }).click(newTab)
         await expect(tabs).toHaveCount(2)
-        await expect(page).toHaveURL(/\/books$/)
+        await expect(activeTab).toHaveText('Books API')
+        await tabs.first().getByRole('link').click()
+        await expect(page).toHaveURL(/\/requests\//)
 
         await breadcrumb.getByRole('link', { name: 'Books API' }).click()
 
@@ -240,7 +263,7 @@ test.describe('Dashboard layout: breadcrumb', () => {
 
     test('Ctrl/Cmd+click on a link opens a new tab', async ({ page }) => {
         const { breadcrumb, tabs, activeTab } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Books%20API/paths/books')
+        await page.goto(booksRequest)
 
         await breadcrumb.getByRole('link', { name: 'Books API' }).click(newTab)
 
@@ -251,7 +274,7 @@ test.describe('Dashboard layout: breadcrumb', () => {
 
     test('a middle click on a link opens a new tab', async ({ page }) => {
         const { breadcrumb, tabs, activeTab } = layoutLocators(page)
-        await page.goto('/dashboard/http/services/Books%20API/paths/books')
+        await page.goto(booksRequest)
 
         await breadcrumb.getByRole('link', { name: 'Books API' }).click({ button: 'middle' })
 

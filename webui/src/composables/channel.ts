@@ -1,5 +1,6 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { useRoute } from 'vue-router'
+import type { ServiceTab } from '@/composables/service-tabs'
 
 export function useChannel<C extends BaseChannel, S extends BaseChannelService<C> | BaseTopicService<C>>(
   service: MaybeRefOrGetter<S | undefined>
@@ -43,6 +44,17 @@ export function splitTemplate(name: string) {
     .map(text => ({ text, param: text.startsWith('{') }))
 }
 
-export function instanceCount(channel: { instances?: ChannelInstance[] }) {
-  return channel.instances?.length ?? 0
+// The sub tabs of the page of a topic or channel. They come from the service and not from what the page loads
+// later, so that a link with `#tab-partitions` shows Partitions at once, and the list can tell whether the next
+// topic has the tab that the open one shows.
+export const channelTabs: ServiceTab[] = [{ id: 'messages', label: 'Messages' }, { id: 'config', label: 'Config' }]
+
+// A Kafka topic has partitions and groups, a template of topics has neither. An instance is a topic.
+export function kafkaTopicTabs(found: { channel: { name: string, parameters?: unknown[] }, instance?: unknown } | null): ServiceTab[] {
+  const isTopic = !!found && (!!found.instance || !found.channel.parameters?.length)
+  return [
+    { id: 'messages', label: 'Messages' },
+    ...(isTopic ? [{ id: 'partitions', label: 'Partitions' }, { id: 'groups', label: 'Groups' }] : []),
+    { id: 'configs', label: 'Configs' },
+  ]
 }

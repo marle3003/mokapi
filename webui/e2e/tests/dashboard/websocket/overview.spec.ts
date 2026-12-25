@@ -2,10 +2,10 @@ import dayjs from 'dayjs'
 import { test, expect } from '../../models/fixture-dashboard'
 import { getCellByColumnName, getCellByName } from '../../helpers/table'
 import { useWebsocketMessages } from '../../components/websocket'
-import { formatTimestamp } from '../../helpers/format'
+import { formatDateTime, formatTimestamp } from '../../helpers/format'
+import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
 
-// Mock timestamps (e2e/mocks/metrics.ts), all from February 2026
-const lastChatMessage = 1770972720
+// Mock timestamp (e2e/mocks/metrics.ts) from February 2026
 const lastChatTemplateMessage = 1770972730
 
 test('Visit Websocket overview', async ({ page }) => {
@@ -31,33 +31,25 @@ test('Visit Websocket overview', async ({ page }) => {
 
         await page.getByRole('table', { name: 'Websocket Services' }).getByRole('link', { name: 'WebSocket Chat API' }).click();
 
-        const region = page.getByRole('region', { name: 'Info' });
-        await expect(region.getByLabel('Name')).toHaveText('WebSocket Chat API')
-        await expect(region.getByLabel('Description')).toHaveText('A simple chat app mocked over WebSocket. Clients open a single connection to /chat and exchange text frames in real time.')
+        // the header is on the left, what the specification says about the service is the overview on the right
+        const sides = new ServiceSidesModel(page, 'WebSocket Chat API')
+        await expect(sides.left.getByTestId('service-name')).toHaveText('WebSocket Chat API')
+        await expect(sides.left.getByTestId('service-type')).toHaveText('WebSocket')
+        await expect(sides.right.getByLabel('Description')).toHaveText('A simple chat app mocked over WebSocket. Clients open a single connection to /chat and exchange text frames in real time.')
 
-        const table = page.getByRole('table', { name: 'Channels' });
-        const rows = table.locator('tbody tr');
-        await expect(rows).toHaveCount(2);
-        await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('/chat');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Single WS endpoint carrying all chat messages');
-        await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('never');
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('5');
-        await expect(await getCellByColumnName(table, 'Failed', rows.nth(0))).toHaveText('2');
-
-        await expect(await getCellByColumnName(table, 'Path', rows.nth(1))).toHaveText('Template /chats/{chatId}, 2 paths');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('never');
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('7');
-        await expect(await getCellByColumnName(table, 'Failed', rows.nth(1))).toHaveText('1');
+        const list = new EntryListModel(page, 'channels')
+        await expect(list.links).toHaveCount(2);
+        await expect(list.links.nth(0)).toHaveText(/^\/chat\s+2 failed\s+5$/);
+        await expect(list.entry('/chat').locator('xpath=..')).toHaveAttribute('title', 'Single WS endpoint carrying all chat messages');
+        await expect(list.links.nth(1)).toHaveText(/^\/chats\/\{chatId\}\s+1 failed\s+7$/);
+        await expect(list.entry('/chats/{chatId}').locator('xpath=..')).not.toHaveAttribute('title', /.+/);
 
         await test.step('Visit /chat', async () => {
-            const topics = page.getByRole('table', { name: 'Channels' });
-            await topics.getByText('/chat', { exact: true }).click();
+            await list.entry('/chat').click();
 
             await expect(page.getByLabel('Path', { exact: true })).toHaveText('/chat');
             await expect(page.getByLabel('Summary')).toHaveText('Single WS endpoint carrying all chat messages');
-            await expect(page.getByLabel('Type of API')).toHaveText('WebSocket');
+            await expect(sides.right.getByLabel('Type of API')).toHaveText('WebSocket');
 
             const messages = page.getByRole('table', { name: 'Messages' });
             const rows = messages.locator('tbody tr');
@@ -108,22 +100,22 @@ test('Visit Websocket overview', async ({ page }) => {
                 })
 
                 await page.getByRole('region', { name: 'Meta' }).getByLabel('Path').click();
-                await breadcrumb.getByRole('link', { name: 'WebSocket Chat API' }).click()
+                await sides.left.getByTestId('service-name').click()
             })
 
         })
 
         await test.step('Visit chats/{chatId}', async () => {
-            const topics = page.getByRole('table', { name: 'Channels' });
-            await topics.getByText('/chats/{chatId}').click();
+            await list.entry('/chats/{chatId}').click();
 
             await expect(page.getByLabel('Path Template', { exact: true })).toHaveText('/chats/{chatId}');
             await expect(page.getByLabel('Title')).not.toBeVisible();
             await expect(page.getByLabel('Summary')).not.toBeVisible();
             await expect(page.getByLabel('Description')).not.toBeVisible();
-            await expect(page.getByLabel('Type of API')).toHaveText('WebSocket');
+            await expect(sides.right.getByLabel('Type of API')).toHaveText('WebSocket');
 
-            const instances = page.getByRole('table', { name: 'Paths' })
+            const instances = sides.right.getByRole('table', { name: 'Paths' })
+            await expect(instances.locator('tbody tr')).toHaveCount(2)
             const instance = instances.locator('tbody tr').nth(0);
             await expect(await getCellByColumnName(instances, 'Path', instance)).toContainText('/chats/1234')
             await expect(instances.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message')
@@ -142,11 +134,12 @@ test('Visit Websocket overview', async ({ page }) => {
             await test.step('Visit instance', async() => {
                 await instance.click()
 
-                const meta = page.getByRole('region', { name: 'Info' })
+                const meta = sides.right.getByRole('region', { name: 'Info' })
                 await expect(meta.getByLabel('Path')).toHaveText('/chats/1234');
 
-                await expect(breadcrumb).toContainText('/chats/{chatId}')
-                await expect(breadcrumb).toContainText('/chats/1234')
+                // no breadcrumb: the template is marked in the list, which leads back to it
+                await expect(breadcrumb).toHaveCount(0)
+                await expect(list.entry('/chats/{chatId}')).toHaveAttribute('aria-current', 'page')
             })
 
             await test.step('Visit message', async () => {
@@ -229,7 +222,7 @@ test('Visit Websocket overview', async ({ page }) => {
                 await meta.getByLabel('Path').click();
             })
             
-            await breadcrumb.getByRole('link', { name: 'WebSocket Chat API' }).click()
+            await sides.left.getByTestId('service-name').click()
 
         })
 
@@ -267,21 +260,18 @@ test.describe('Websocket Last column', () => {
         await expect(cell).toHaveAttribute('title', formatTimestamp(lastChatTemplateMessage))
     })
 
-    test('shows the short format and the full timestamp as tooltip in the paths table', async ({ page }) => {
-        await page.goto('/dashboard/websocket')
-        await page.getByRole('table', { name: 'Websocket Services' }).getByRole('link', { name: 'WebSocket Chat API' }).click()
+    // the list of the channels has no column Last: the log of a channel starts with a message and its time
+    test('shows the time of the first message in the log of a channel, and in the table of the paths of a template', async ({ page }) => {
+        await page.goto('/dashboard/websocket/service/WebSocket%20Chat%20API')
+        const list = new EntryListModel(page, 'channels')
 
-        const table = page.getByRole('table', { name: 'Channels' })
-        const rows = table.locator('tbody tr')
-        const chat = await getCellByColumnName(table, 'Last', rows.nth(0))
-        await expect(chat).toHaveText(dayjs.unix(lastChatMessage).format('MM-DD HH:mm'))
-        await expect(chat).toHaveAttribute('title', formatTimestamp(lastChatMessage))
-        const template = await getCellByColumnName(table, 'Last', rows.nth(1))
-        await expect(template).toHaveText(dayjs.unix(lastChatTemplateMessage).format('MM-DD HH:mm'))
-        await expect(template).toHaveAttribute('title', formatTimestamp(lastChatTemplateMessage))
+        await list.entry('/chat').click()
+
+        const first = page.getByRole('table', { name: 'Messages' }).locator('tbody tr').first()
+        await expect(first.locator('.log-time')).toHaveAttribute('title', formatDateTime('2026-02-13T09:49:25.482366+01:00'))
 
         await test.step('instances of a path template', async () => {
-            await table.getByText('/chats/{chatId}').click()
+            await list.entry('/chats/{chatId}').click()
             await expect(page.getByLabel('Path Template', { exact: true })).toHaveText('/chats/{chatId}')
 
             const instances = page.getByRole('table', { name: 'Paths' })

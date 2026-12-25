@@ -62,15 +62,27 @@ export function useSelectedMethod(operations: () => { method: string }[] | undef
     return { methods, selected }
 }
 
-// The class of the badge of a method: its color, or the error outline for an invalid operation.
-export function operationBadgeClass(operation: { method: string, status: string }): string {
-    return operation.status === 'valid' ? operation.method : 'border border-danger text-danger bg-transparent'
+// What a button of a method shows. A path has all of it, a webhook only its method, summary and deprecated mark.
+export interface MethodOperation {
+    method: string
+    summary?: string
+    deprecated: boolean
+    status?: string
+    errors?: { message: string }[]
+    override?: unknown
+    metrics?: { requests_errors_total: number }
+}
+
+// The class of the badge of a method: its color, or the error outline for an invalid operation. A webhook
+// operation has no status, the specification has no errors for it to show.
+export function operationBadgeClass(operation: { method: string, status?: string }): string {
+    return operation.status === undefined || operation.status === 'valid' ? operation.method : 'border border-danger text-danger bg-transparent'
 }
 
 // What the badge of a method tells on hover: why it is invalid, otherwise its summary.
-export function operationTitle(operation: { summary: string, errors?: { message: string }[] }): string {
+export function operationTitle(operation: { summary?: string, errors?: { message: string }[] }): string {
     if (operation.errors && operation.errors.length > 0) {
         return operation.errors.map(x => x.message).join(' ')
     }
-    return operation.summary
+    return operation.summary ?? ''
 }

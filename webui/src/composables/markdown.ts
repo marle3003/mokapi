@@ -68,6 +68,14 @@ export function useMarkdown(content: string | undefined, linkify = false, option
     }
 }
 
+// What the Markdown says as text on one line, for a tooltip. The HTML is parsed by DOMParser, which doesn't run
+// anything in it.
+export function markdownText(content: string | undefined): string {
+    const html = useMarkdown(content).content
+    const text = html ? new DOMParser().parseFromString(html, 'text/html').body.textContent : ''
+    return (text ?? '').replace(/\s+/g, ' ').trim()
+}
+
 function replaceImageUrls(data: string) {
     const regex = /<img([^>]*)src="(?:[^"\/]*)([^"]+)"/gi
     let m

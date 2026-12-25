@@ -12,9 +12,8 @@ let WebsocketChannel: typeof import('./WebsocketChannel.vue').default
 
 // The channels of the WebSocket mock (e2e/mocks/websocket.ts): /chat, and the template /chats/{chatId}.
 async function mountChannel(channel: string) {
-  const { withBreadcrumb } = await import('@/test-support/breadcrumb-host')
   const service = { name: api.services[0].name, channels: api.services[0].channels }
-  const { wrapper } = await api.mountAt(withBreadcrumb(WebsocketChannel), { service }, { name: 'websocketChannel', params: { service: service.name, channel } })
+  const { wrapper } = await api.mountAt(WebsocketChannel, { service }, { name: 'websocketChannel', params: { service: service.name, channel } })
   return wrapper
 }
 
@@ -40,6 +39,16 @@ describe('WebsocketChannel', () => {
     expect(text(labelled(info, 'Type of API'))).toBe('WebSocket')
     expect(tabNames(wrapper)).toEqual(['Messages', 'Config'])
     expect(selectedTab(wrapper)).toEqual(['Messages'])
+  })
+
+  it('has the star that pins the channel, the instance of a template pins its own page', async () => {
+    const star = (await mountChannel('/chat')).get('button[aria-label="Pin /chat"]')
+    expect(star.attributes('aria-pressed')).toBe('false')
+
+    await star.trigger('click')
+
+    expect(star.attributes('aria-pressed')).toBe('true')
+    expect((await mountChannel('/chats/1234')).find('button[aria-label="Pin /chats/1234"]').exists()).toBe(true)
   })
 
   it('names a template as a path template and lists its instances', async () => {

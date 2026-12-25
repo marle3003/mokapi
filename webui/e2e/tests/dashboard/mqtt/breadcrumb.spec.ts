@@ -1,5 +1,6 @@
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
+import { EntryListModel } from '../../models/entry-list'
 
 // Mock data of e2e/mocks/mqtt.ts
 const service = '/dashboard/mqtt/service/MQTT%20Temperature%20Sensor%20API'
@@ -18,12 +19,13 @@ test.describe('MQTT breadcrumb', () => {
         await expect(breadcrumb.getByRole('link', { name: 'Message' })).toHaveCount(0)
     })
 
-    test('a topic of a template links to the template topic', async ({ page }) => {
+    // the topic is beside its service: the template is marked in the list, which leads back to it
+    test('a topic of a template has no breadcrumb, the list marks the template', async ({ page }) => {
         const { breadcrumb } = layoutLocators(page)
         await page.goto(`${service}/topics/sensors%2F123%2Fdata`)
 
-        await expect(breadcrumb.getByRole('listitem')).toHaveText(['MQTT', 'MQTT Temperature Sensor API', 'sensors/{sensorId}/data', 'sensors/123/data'])
-        await expect(breadcrumb.getByRole('link', { name: 'sensors/{sensorId}/data' })).toHaveAttribute('href', new RegExp(`${service}/topics/sensors%2F%7BsensorId%7D%2Fdata$`))
+        await expect(breadcrumb).toHaveCount(0)
+        await expect(new EntryListModel(page, 'topics').entry('sensors/{sensorId}/data')).toHaveAttribute('aria-current', 'page')
     })
 
     test('a request shows the service once and Request', async ({ page }) => {

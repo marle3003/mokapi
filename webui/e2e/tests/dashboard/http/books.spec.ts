@@ -1,5 +1,6 @@
-import { badgeLineCount, getCellByColumnName } from '../../helpers/table'
+import { getCellByColumnName } from '../../helpers/table'
 import { test, expect } from '../../models/fixture-dashboard'
+import { EntryListModel } from '../../models/entry-list'
 import { HttpOperationModel, HttpPathModel } from '../../models/http'
 
 test.describe('Visit Books API', () => {
@@ -15,11 +16,12 @@ test.describe('Visit Books API', () => {
 
         await test.step('Verify service info', async () => {
 
-            const region = page.getByRole('region', { name: 'Info' });
-            await expect(region.getByLabel('Name')).toHaveText('Books API');
-            await expect(region.getByLabel('Version')).toHaveText('1.0.0');
-            await expect(region.getByLabel('Contact')).not.toBeVisible();
-            await expect(region.getByLabel('Description')).toHaveText('A simple API to manage books in a library');
+            // the name is in the header, the rest in the overview on the right
+            await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText('Books API');
+            const facts = page.getByRole('region', { name: 'Facts' });
+            await expect(facts.getByLabel('Version')).toHaveText('1.0.0');
+            await expect(facts.getByLabel('Contact')).not.toBeVisible();
+            await expect(facts.getByLabel('Description')).toHaveText('A simple API to manage books in a library');
 
         });
 
@@ -58,58 +60,36 @@ test.describe('Visit Books API', () => {
 
             await page.getByRole('tab', { name: 'Paths' }).click();
 
-            const table = page.getByRole('table', { name: 'Paths' });
-            const rows = table.locator('tbody tr');
-            await expect(table.getByRole('columnheader')).toHaveText(['Path', 'Operations', 'Summary', 'Requests', 'Failed', 'Last']);
-            await expect(rows).toHaveCount(3);
-            await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request');
-            // the cell of the path also holds the methods that a narrow view shows below it
-            await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('/books', { useInnerText: true });
-            await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('');
-            await expect(await getCellByColumnName(table, 'Operations', rows.nth(0))).toHaveText('GET POST');
-            await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).toHaveText('never');
-            await expect(await getCellByColumnName(table, 'Requests', rows.nth(0))).toHaveText('0');
-            await expect(await getCellByColumnName(table, 'Failed', rows.nth(0))).toHaveText('0');
-
-            await expect(await getCellByColumnName(table, 'Path', rows.nth(1))).toHaveText('/books/{id}', { useInnerText: true });
-            await expect(await getCellByColumnName(table, 'Operations', rows.nth(1))).toHaveText('GET PUT PATCH DELETE HEAD OPTIONS');
-
-            await expect(await getCellByColumnName(table, 'Path', rows.nth(2))).toHaveText('/users', { useInnerText: true });
-            await expect(await getCellByColumnName(table, 'Summary', rows.nth(2))).toHaveText('Get users from the store');
-            await expect(await getCellByColumnName(table, 'Operations', rows.nth(2))).toHaveText('GET');
-            const operations = await getCellByColumnName(table, 'Operations', rows.nth(2))
-            await expect(operations.getByTitle('An example error message for this operation')).toHaveCSS('border-color', 'rgb(220, 53, 69)');
-            await expect(await getCellByColumnName(table, 'Last', rows.nth(2))).toHaveText('never');
-            await expect(await getCellByColumnName(table, 'Requests', rows.nth(2))).toHaveText('0');
-            await expect(await getCellByColumnName(table, 'Failed', rows.nth(2))).toHaveText('0');
-
-            await test.step('Verify the Operations column is narrower than the Path column', async () => {
-                const operationsWidth = (await table.getByRole('columnheader', { name: 'Operations', exact: true }).boundingBox())!.width;
-                const pathWidth = (await table.getByRole('columnheader', { name: 'Path', exact: true }).boundingBox())!.width;
-                expect(operationsWidth).toBeLessThan(pathWidth);
-            });
-
-            await test.step('Verify badges stay compact', async () => {
-                expect(await badgeLineCount(await getCellByColumnName(table, 'Operations', rows.nth(0)))).toBe(1);
-
-                await page.setViewportSize({ width: 1920, height: 900 });
-                const sixMethods = await getCellByColumnName(table, 'Operations', rows.nth(1));
-                expect(await badgeLineCount(sixMethods)).toBeLessThanOrEqual(2);
-            });
+            const list = new EntryListModel(page);
+            await expect(list.links).toHaveCount(3);
+            await expect(list.links).toHaveText(['/books 0', '/books/{id} 0', '/users 0'], { useInnerText: true });
+            // the methods are in the view of the path, not in the list
+            await expect(list.region.locator('.badge')).toHaveCount(0);
+            await expect(list.region.locator('.entry-failed')).toHaveCount(0);
+            // the summary is the tooltip of the entry
+            await expect(list.entry('/users').locator('xpath=..')).toHaveAttribute('title', 'Get users from the store');
 
             await test.step('Verify all paths start at the same position', async () => {
-                const pathLinks = table.locator('tbody tr').getByRole('link', { name: /^\// })
                 const positions: (number | undefined)[] = []
-                for (const link of await pathLinks.all()) {
-                    positions.push((await link.boundingBox())?.x)
+                for (const link of await list.links.all()) {
+                    positions.push((await link.locator('.entry-name').boundingBox())?.x)
                 }
                 expect(positions).toHaveLength(3)
                 expect(new Set(positions).size, `x positions of the path links: ${positions}`).toBe(1)
             })
 
+            await test.step('Verify an invalid method is marked on its button', async () => {
+                await list.entry('/users').click();
+                const button = new HttpPathModel(page.getByTestId('http-path')).methods.first();
+                await expect(button).toHaveText(/GET/);
+                await expect(button).toHaveAttribute('title', 'An example error message for this operation');
+                await expect(button.getByTestId('button-invalid')).toBeVisible();
+                await expect(button.locator('.badge')).toHaveCSS('border-color', 'rgb(220, 53, 69)');
+            });
+
             await test.step('Verify path', async () => {
 
-                await page.getByRole('link', { name: '/books', exact: true }).click();
+                await new EntryListModel(page).entry('/books').click();
                 await expect(page).toHaveURL(/Books%20API\/paths\/books/)
 
                 const path = new HttpPathModel(page.getByTestId('http-path'));

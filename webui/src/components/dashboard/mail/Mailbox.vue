@@ -7,7 +7,6 @@ import DetailHeader from '../DetailHeader.vue';
 import DetailNotFound from '../DetailNotFound.vue';
 import DetailSection from '../DetailSection.vue';
 import { getRouteName, useDashboard } from "@/composables/dashboard";
-import { useBreadcrumb } from '@/composables/breadcrumb';
 
 const props = defineProps({
   service: { type: Object as PropType<MailService>, required: true },
@@ -38,11 +37,6 @@ function goToMail(msg: MessageInfo, openInNewTab = false) {
     router.push(to)
   }
 }
-
-useBreadcrumb(() => {
-  if (!props.mailboxName) return []
-  return [ { text: props.mailboxName } ]
-})
 </script>
 
 <template>

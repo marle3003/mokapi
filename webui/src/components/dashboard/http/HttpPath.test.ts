@@ -15,7 +15,6 @@ vi.mock('./Requests.vue', () => ({
 }))
 
 let api: typeof import('@/test-support/http-dashboard-api')
-let host: typeof import('@/test-support/breadcrumb-host')
 let HttpPath: typeof import('./HttpPath.vue').default
 
 const petById = '/pet/{petId}'
@@ -35,7 +34,7 @@ function pathOf(path: string, requests: Record<string, [number, number, number]>
 async function mountPath(path: HttpPath, method?: string, app = 'Swagger Petstore') {
   const service = api.apps.find(a => a.name === app) as unknown as HttpService
   const url = `/http/services/${app}/paths${path.path}${method ? `/${method}` : ''}`
-  const { wrapper, router } = await api.mountAt(host.withBreadcrumb(HttpPath), { service, path, method }, url)
+  const { wrapper, router } = await api.mountAt(HttpPath, { service, path, method }, url)
   await flushPromises()
   return { view: wrapper, router }
 }
@@ -59,18 +58,37 @@ const answersNothing = () => Promise.resolve(new Response('[]', { headers: { 'co
 describe('HttpPath', () => {
   beforeEach(async () => {
     api = await loadHttpDashboard()
-    host = await import('@/test-support/breadcrumb-host')
     HttpPath = (await import('./HttpPath.vue')).default
   })
 
   afterEach(resetDashboard)
 
-  it('shows the path as title, the buttons of its methods and breadcrumb', async () => {
+  it('shows the path as title and the buttons of its methods', async () => {
     const { view } = await mountPath(pathOf(petById))
 
     expect(view.get('h1').text()).toBe(petById)
     expect(view.get('[role="group"]').attributes('aria-label')).toBe('Method')
-    expect(host.tailTexts(view)).toEqual([petById])
+  })
+
+  // Chrome breaks after a slash nowhere, so a long path would break inside a word of the title
+  it('lets a long title break after a slash, so no word of the path is split', async () => {
+    const long = '/organizations/{organizationId}/projects/{projectId}/rollbacks'
+    const { view } = await mountPath({ ...pathOf(petById), path: long })
+
+    const title = view.get('h1')
+    expect(title.text()).toBe(long)
+    expect(title.html()).toContain('organizations/<wbr>')
+    expect(title.html()).toContain('{projectId}')
+    expect(title.html()).not.toMatch(/\{project<wbr>/)
+    expect(title.html()).not.toMatch(/rollbacks<wbr>/)
+  })
+
+  it('has the star that pins the path beside the title', async () => {
+    const { view } = await mountPath(pathOf(petById))
+
+    const star = view.get('.path-header .pin-button')
+    expect(star.attributes('aria-label')).toBe(`Pin ${petById}`)
+    expect(star.attributes('aria-pressed')).toBe('false')
   })
 
   it('lists the methods in the order of the table and marks the first one for the path', async () => {

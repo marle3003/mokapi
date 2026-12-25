@@ -38,10 +38,6 @@ export function toggleTag(selected: string[], name: string, allNames: string[]):
     return toggled.filter(t => t !== '__all')
 }
 
-export function tagNames(row: { tags?: { name: string }[] }): string[] {
-    return row.tags?.map(t => t.name) ?? []
-}
-
 function compareText(a: string, b: string) {
     return a.toLowerCase().localeCompare(b.toLowerCase())
 }

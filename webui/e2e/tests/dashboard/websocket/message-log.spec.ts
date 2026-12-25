@@ -85,7 +85,7 @@ test.describe('WebSocket message log: Messages sub tab', () => {
     test('shows the log of the service and a link to open it as a tab', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(`/dashboard/websocket/service/${servicePath}`)
-        await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText(service)
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText(service)
 
         await page.getByRole('tab', { name: 'Messages', exact: true }).click()
 
@@ -99,14 +99,15 @@ test.describe('WebSocket message log: embedded logs keep the panel', () => {
     // wide enough for the panel beside a log that is inside a card of its view
     test.use({ viewport: { width: 1400, height: 900 } })
 
-    const views: [string, string, number][] = [
-        ['channel view', channelPath('/chat'), 5],
-        ['template path view', channelPath(template), 7],
-        ['path instance view', channelPath('/chats/1234'), 4],
-        ['client view', clientPath(client0), 6],
-        ['WebSocket page', '/dashboard/websocket', 12],
+    // the log of a channel is in the right side of the service, where the panel covers the channel and has its button back
+    const views: [string, string, number, boolean][] = [
+        ['channel view', channelPath('/chat'), 5, true],
+        ['template path view', channelPath(template), 7, true],
+        ['path instance view', channelPath('/chats/1234'), 4, true],
+        ['client view', clientPath(client0), 6, false],
+        ['WebSocket page', '/dashboard/websocket', 12, false],
     ]
-    for (const [name, path, count] of views) {
+    for (const [name, path, count, covers] of views) {
         test(`${name} shows the log with the detail panel`, async ({ page }) => {
             const { log } = useMessageLog(page)
             await page.goto(path)
@@ -116,7 +117,12 @@ test.describe('WebSocket message log: embedded logs keep the panel', () => {
 
             await expect(log.panel.element).toBeVisible()
             await expect(page).toHaveURL(/message=/)
-            await expect(log.selectedRow).toHaveCount(1)
+            if (covers) {
+                await expect(page.locator('.detail-scroll')).toBeHidden()
+                await expect(page.locator('.detail-side .log-detail-back')).toBeVisible()
+            } else {
+                await expect(log.selectedRow).toHaveCount(1)
+            }
         })
     }
 

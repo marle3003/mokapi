@@ -31,7 +31,8 @@ async function serveLongPathWithAllMethods(page: Page) {
 
 test.describe('The path view answers to its own width', () => {
     test('has request body and response side by side in a wide view and below each other in a narrow one', async ({ page }) => {
-        await page.setViewportSize({ width: 1400, height: 900 })
+        // the path view has 700 px at a window of 1550 px, beside the list of the paths and the open sidebar
+        await page.setViewportSize({ width: 1550, height: 900 })
         await page.goto(`${petstore}/paths/pet/post`)
         await expect(response(page).locator('.source-view')).toBeVisible()
         const side = async () => {
@@ -40,16 +41,16 @@ test.describe('The path view answers to its own width', () => {
         }
         expect(await side()).toBe(true)
 
-        await page.setViewportSize({ width: 1000, height: 900 })
+        await page.setViewportSize({ width: 1400, height: 900 })
 
-        // the sidebar takes room: the view is below 760 px
-        expect(await side()).toBe(false)
+        // the list and the sidebar take room: the view is below 700 px
+        await expect.poll(side).toBe(false)
         const [a, b] = [(await request(page).boundingBox())!, (await response(page).boundingBox())!]
         expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1)
     })
 
     test('does not depend on the page around it: the same window with the sidebar closed is wide enough', async ({ page }) => {
-        await page.setViewportSize({ width: 1000, height: 900 })
+        await page.setViewportSize({ width: 1500, height: 900 })
         await page.goto(`${petstore}/paths/pet/post`)
         await expect(response(page).locator('.source-view')).toBeVisible()
         const top = async (locator: ReturnType<typeof request>) => (await locator.boundingBox())!.y
@@ -195,7 +196,8 @@ test.describe('A live update of the path view', () => {
         const filter = page.getByRole('button', { name: /^Only failed/ })
         await filter.click()
         await expect(filter).toHaveAttribute('aria-pressed', 'true')
-        const view = dashboardView(page)
+        // the right side of the service scrolls
+        const view = page.locator('.detail-scroll')
         await view.evaluate(el => { el.scrollTop = 150 })
         const scrolled = await view.evaluate(el => el.scrollTop)
         expect(scrolled).toBeGreaterThan(0)

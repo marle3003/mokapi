@@ -1,18 +1,18 @@
 import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
+import { EntryListModel, type Noun } from '../models/entry-list'
 
 // Each list of a service with tags (HTTP paths, Kafka and MQTT topics, Websocket channels) can show
-// its rows A-Z or grouped by tag. The choice is saved per service as `<protocol>-<service>-group`.
+// its entries A-Z or grouped by tag. The choice is saved per service as `<protocol>-<service>-group`.
 
 interface List {
     protocol: string
     service: string
     path: string
-    table: string
-    // the cell with the link of the row
-    rowLink: string
+    noun: Noun
     az: string[]
-    groups: { heading: string, rows: string[] }[]
+    // the title of a group is its tag, the description is its tooltip
+    groups: { heading: string, description?: string, rows: string[] }[]
 }
 
 const lists: List[] = [
@@ -20,12 +20,10 @@ const lists: List[] = [
         protocol: 'http',
         service: 'Books API',
         path: '/dashboard/http/services/Books%20API',
-        table: 'Paths',
-        // the cell also lists the methods, which a narrow view shows below the path
-        rowLink: 'td:first-child a.row-link:not(.operation-link)',
+        noun: 'paths',
         az: ['/books', '/books/{id}', '/users'],
         groups: [
-            { heading: 'books Manage the books of the library', rows: ['/books'] },
+            { heading: 'books', description: 'Manage the books of the library', rows: ['/books'] },
             { heading: 'Untagged', rows: ['/books/{id}', '/users'] },
         ],
     },
@@ -33,12 +31,11 @@ const lists: List[] = [
         protocol: 'kafka',
         service: 'Kafka World',
         path: '/dashboard/kafka/service/Kafka%20World',
-        table: 'Topics',
-        rowLink: 'td:first-child a.row-link',
+        noun: 'topics',
         az: ['mokapi.shop.avro', 'mokapi.shop.products', 'mokapi.shop.userSignedUp', 'orders.{region}.{eventType}'],
         groups: [
-            { heading: 'shop Events of the web shop', rows: ['mokapi.shop.products', 'mokapi.shop.userSignedUp'] },
-            { heading: 'users Everything about user accounts', rows: ['mokapi.shop.userSignedUp'] },
+            { heading: 'shop', description: 'Events of the web shop', rows: ['mokapi.shop.products', 'mokapi.shop.userSignedUp'] },
+            { heading: 'users', description: 'Everything about user accounts', rows: ['mokapi.shop.userSignedUp'] },
             { heading: 'Untagged', rows: ['mokapi.shop.avro', 'orders.{region}.{eventType}'] },
         ],
     },
@@ -46,61 +43,54 @@ const lists: List[] = [
         protocol: 'mqtt',
         service: 'MQTT Temperature Sensor API',
         path: '/dashboard/mqtt/service/MQTT%20Temperature%20Sensor%20API',
-        table: 'Topics',
-        rowLink: 'td:first-child a.row-link',
+        noun: 'topics',
         az: ['home/livingroom/temperature', 'sensors/{sensorId}/data'],
         groups: [
-            { heading: 'home Rooms of the house', rows: ['home/livingroom/temperature'] },
-            { heading: 'sensors Measurements of the temperature sensors', rows: ['home/livingroom/temperature', 'sensors/{sensorId}/data'] },
+            { heading: 'home', description: 'Rooms of the house', rows: ['home/livingroom/temperature'] },
+            { heading: 'sensors', description: 'Measurements of the temperature sensors', rows: ['home/livingroom/temperature', 'sensors/{sensorId}/data'] },
         ],
     },
     {
         protocol: 'websocket',
         service: 'WebSocket Chat API',
         path: '/dashboard/websocket/service/WebSocket%20Chat%20API',
-        table: 'Channels',
-        rowLink: 'td:first-child a.row-link',
+        noun: 'channels',
         az: ['/chat', '/chats/{chatId}'],
         groups: [
-            { heading: 'broadcast Messages for every connected client', rows: ['/chat'] },
-            { heading: 'chat Chat messages between users', rows: ['/chat', '/chats/{chatId}'] },
+            { heading: 'broadcast', description: 'Messages for every connected client', rows: ['/chat'] },
+            { heading: 'chat', description: 'Chat messages between users', rows: ['/chat', '/chats/{chatId}'] },
         ],
     },
 ]
 
-function useList(page: Page, list: List) {
-    const table = page.getByRole('table', { name: list.table })
+function useList(page: Page, list: Pick<List, 'noun'> & Partial<List>) {
+    const entries = new EntryListModel(page, list.noun)
     const switchGroup = page.getByRole('group', { name: 'Group rows' })
     return {
-        table,
+        entries,
         az: switchGroup.getByRole('button', { name: 'A-Z' }),
         byTag: switchGroup.getByRole('button', { name: 'By tag' }),
-        headings: table.getByRole('rowheader'),
-        rows: table.locator('tbody').locator(list.rowLink),
-        groupRows: (i: number) => table.locator('tbody').nth(i).locator(list.rowLink),
+        headings: entries.region.getByRole('heading', { level: 3 }),
+        names: entries.region.locator('.entry-name'),
+        groupNames: (i: number) => entries.region.locator('ul.entry-rows').nth(i).locator('.entry-name'),
         storageKey: `${list.protocol}-${list.service}-group`,
     }
 }
 
-// a parameterized channel shows "Template <name>, <n> topics" in its link
-function rowNames(names: string[]) {
-    return names.map(n => new RegExp(`^(Template )?${n.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(, .*)?$`))
-}
-
 for (const list of lists) {
     test.describe(`Dashboard A-Z / By tag: ${list.protocol} ${list.service}`, () => {
-        test('shows the rows A-Z by default', async ({ page }) => {
-            const { az, byTag, headings, rows } = useList(page, list)
+        test('shows the entries A-Z by default', async ({ page }) => {
+            const { az, byTag, headings, names } = useList(page, list)
             await page.goto(list.path)
 
             await expect(az).toHaveAttribute('aria-pressed', 'true')
             await expect(byTag).toHaveAttribute('aria-pressed', 'false')
             await expect(headings).toHaveCount(0)
-            await expect(rows).toHaveText(rowNames(list.az))
+            await expect(names).toHaveText(list.az)
         })
 
-        test('By tag shows a heading with the description per tag and the rows below', async ({ page }) => {
-            const { az, byTag, headings, groupRows } = useList(page, list)
+        test('By tag shows a heading per tag, its description is the tooltip, and the entries below', async ({ page }) => {
+            const { az, byTag, headings, groupNames } = useList(page, list)
             await page.goto(list.path)
 
             await byTag.click()
@@ -109,19 +99,24 @@ for (const list of lists) {
             await expect(az).toHaveAttribute('aria-pressed', 'false')
             await expect(headings).toHaveText(list.groups.map(g => g.heading))
             for (const [i, group] of list.groups.entries()) {
-                await expect(groupRows(i)).toHaveText(rowNames(group.rows))
+                if (group.description) {
+                    await expect(headings.nth(i)).toHaveAttribute('title', group.description)
+                } else {
+                    await expect(headings.nth(i)).not.toHaveAttribute('title')
+                }
+                await expect(groupNames(i)).toHaveText(group.rows)
             }
         })
 
         test('A-Z shows the single list again', async ({ page }) => {
-            const { az, byTag, headings, rows } = useList(page, list)
+            const { az, byTag, headings, names } = useList(page, list)
             await page.goto(list.path)
             await byTag.click()
 
             await az.click()
 
             await expect(headings).toHaveCount(0)
-            await expect(rows).toHaveText(rowNames(list.az))
+            await expect(names).toHaveText(list.az)
         })
 
         test('saves the choice for this service and restores it after a reload', async ({ page }) => {
@@ -141,52 +136,37 @@ for (const list of lists) {
 test.describe('Dashboard A-Z / By tag: HTTP', () => {
     test('a path with operations of several tags appears in each group, sorted', async ({ page }) => {
         await page.goto('/dashboard/http/services/Swagger%20Petstore')
-        const table = page.getByRole('table', { name: 'Paths' })
+        const { byTag, headings, groupNames } = useList(page, { noun: 'paths' })
 
-        await page.getByRole('button', { name: 'By tag' }).click()
+        await byTag.click()
 
-        await expect(table.getByRole('rowheader')).toHaveText([
-            'custom Access to Petstore orders',
-            'pet Everything about your Pets',
-            'post',
-        ])
-        // the first column holds the operation badges, which are links too: pick the links that start with a slash
-        const rows = (i: number) => table.locator('tbody').nth(i).locator('a.row-link', { hasText: /^\s*\// })
-        await expect(rows(0)).toHaveText(['/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'])
-        await expect(rows(1)).toHaveText(['/pet deprecated', '/pet/{petId}', '/pet/findByStatus'])
-        await expect(rows(2)).toHaveText(['/pet deprecated', '/pet/{petId}', '/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'])
+        await expect(headings).toHaveText(['custom', 'pet', 'post'])
+        await expect(groupNames(0)).toHaveText(['/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'])
+        await expect(groupNames(1)).toHaveText(['/pet deprecated', '/pet/{petId}', '/pet/findByStatus'])
+        await expect(groupNames(2)).toHaveText(['/pet deprecated', '/pet/{petId}', '/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'])
     })
-})
 
-test.describe('Dashboard A-Z / By tag: HTTP group heading width', () => {
-    // a fully deprecated path (Petstore) doesn't add a column: the heading always spans the 6 columns
-    const services = [
-        { name: 'Books API', path: '/dashboard/http/services/Books%20API', colspan: '6' },
-        { name: 'Swagger Petstore (with a deprecated path)', path: '/dashboard/http/services/Swagger%20Petstore', colspan: '6' },
-    ]
-    for (const { name, path, colspan } of services) {
-        test(`${name}: the group heading spans ${colspan} columns`, async ({ page }) => {
-            await page.goto(path)
-            const table = page.getByRole('table', { name: 'Paths' })
+    test('the selected path is marked in each group that holds it', async ({ page }) => {
+        await page.goto('/dashboard/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D')
+        const { byTag, entries } = useList(page, { noun: 'paths' })
 
-            await page.getByRole('button', { name: 'By tag' }).click()
+        await byTag.click()
 
-            await expect(table.getByRole('rowheader').first()).toHaveAttribute('colspan', colspan)
-            await expect(table.getByRole('columnheader')).toHaveCount(Number(colspan))
-        })
-    }
+        await expect(entries.links.filter({ hasText: '/pet/{petId}' })).toHaveCount(2)
+        await expect(entries.region.locator('a[aria-current="page"]')).toHaveCount(2)
+    })
 })
 
 test.describe('Dashboard A-Z / By tag: saved per service', () => {
     test('another service keeps its own setting', async ({ page }) => {
-        const kafka = lists[1]
-        const mqtt = lists[2]
+        const kafka = lists[1]!
+        const mqtt = lists[2]!
         await page.goto(kafka.path)
         await page.getByRole('button', { name: 'By tag' }).click()
 
         await page.goto(mqtt.path)
         await expect(page.getByRole('button', { name: 'A-Z' })).toHaveAttribute('aria-pressed', 'true')
-        await expect(page.getByRole('table', { name: mqtt.table }).getByRole('rowheader')).toHaveCount(0)
+        await expect(useList(page, mqtt).headings).toHaveCount(0)
 
         await page.goto(kafka.path)
         await expect(page.getByRole('button', { name: 'By tag' })).toHaveAttribute('aria-pressed', 'true')
@@ -194,53 +174,88 @@ test.describe('Dashboard A-Z / By tag: saved per service', () => {
     })
 })
 
-test.describe('Dashboard A-Z / By tag: tag chips', () => {
-    const kafka = lists[1]
+// The tag filter is a button Tags that opens the boxes. The selected tags are a chip below the row.
+test.describe('Dashboard A-Z / By tag: tag filter', () => {
+    const kafka = lists[1]!
+    const tags = (page: Page) => page.getByRole('button', { name: 'Tags' })
+    const chip = (page: Page) => page.locator('.tag-chip')
 
-    test('chips filter the rows in A-Z as before', async ({ page }) => {
-        const { rows } = useList(page, kafka)
+    test('the boxes filter the entries in A-Z as before', async ({ page }) => {
+        const { names } = useList(page, kafka)
         await page.goto(kafka.path)
+        await tags(page).click()
 
         await page.getByRole('checkbox', { name: 'users' }).uncheck()
-        await expect(rows).toHaveText(rowNames(['mokapi.shop.products', 'mokapi.shop.userSignedUp']))
+        await expect(names).toHaveText(['mokapi.shop.products', 'mokapi.shop.userSignedUp'])
 
         await page.getByRole('checkbox', { name: 'shop' }).uncheck()
-        await expect(rows).toHaveCount(0)
+        await expect(names).toHaveCount(0)
 
         await page.getByRole('checkbox', { name: 'All' }).check()
-        await expect(rows).toHaveText(rowNames(kafka.az))
+        await expect(names).toHaveText(kafka.az)
+    })
+
+    test('says what the selection leaves, and Clear filter brings the entries back', async ({ page }) => {
+        const { entries } = useList(page, kafka)
+        await page.goto(kafka.path)
+        await tags(page).click()
+
+        await page.getByRole('checkbox', { name: 'users' }).uncheck()
+        await expect(chip(page)).toHaveText('Tags: shop')
+
+        await page.getByRole('checkbox', { name: 'shop' }).uncheck()
+        await expect(chip(page)).toHaveText('Tags: none')
+        await expect(entries.region.getByText('No match for the selected tags')).toBeVisible()
+
+        await entries.region.getByRole('button', { name: 'Clear filter' }).click()
+
+        await expect(entries.links).toHaveCount(4)
+        await expect(chip(page)).toHaveCount(0)
+    })
+
+    test('the chip removes the filter with its ×', async ({ page }) => {
+        const { entries } = useList(page, kafka)
+        await page.goto(kafka.path)
+        await tags(page).click()
+        await page.getByRole('checkbox', { name: 'users' }).uncheck()
+        await expect(entries.links).toHaveCount(2)
+
+        await page.getByRole('button', { name: 'Remove the tag filter' }).click()
+
+        await expect(entries.links).toHaveCount(4)
+        await expect(chip(page)).toHaveCount(0)
     })
 
     test('By tag shows only the groups of the selected tags', async ({ page }) => {
-        const { headings, groupRows } = useList(page, kafka)
+        const { headings, groupNames } = useList(page, kafka)
         await page.goto(kafka.path)
         await page.getByRole('button', { name: 'By tag' }).click()
+        await tags(page).click()
 
         await page.getByRole('checkbox', { name: 'shop' }).uncheck()
 
-        await expect(headings).toHaveText(['users Everything about user accounts'])
-        await expect(groupRows(0)).toHaveText(rowNames(['mokapi.shop.userSignedUp']))
+        await expect(headings).toHaveText(['users'])
+        await expect(groupNames(0)).toHaveText(['mokapi.shop.userSignedUp'])
 
         await page.getByRole('checkbox', { name: 'All' }).check()
         await expect(headings).toHaveCount(3)
     })
 
-    test('a row stays selectable and the Pinned star works in a group', async ({ page }) => {
-        const { table } = useList(page, kafka)
+    test('a click on an entry in a group opens it on the right and marks it in each group', async ({ page }) => {
+        const { entries } = useList(page, kafka)
         await page.goto(kafka.path)
         await page.getByRole('button', { name: 'By tag' }).click()
 
-        await table.getByRole('button', { name: 'Pin mokapi.shop.products' }).click()
+        await entries.links.filter({ hasText: 'mokapi.shop.userSignedUp' }).first().click()
 
-        await expect(page.getByRole('list', { name: 'Pinned' }).getByRole('listitem')).toHaveText(/mokapi\.shop\.products/)
-        await table.getByRole('link', { name: 'mokapi.shop.products' }).click()
-        await expect(page).toHaveURL(/\/dashboard\/kafka\/service\/Kafka%20World\/topics\/mokapi\.shop\.products/)
+        await expect(page).toHaveURL(/\/dashboard\/kafka\/service\/Kafka%20World\/topics\/mokapi\.shop\.userSignedUp/)
+        await expect(entries.region.locator('a[aria-current="page"]')).toHaveCount(2)
     })
 })
 
-// The tag filter and the A-Z / By tag switch share one row above the table: filter left, switch right.
+// The text filter, Tags and the A-Z / By tag switch share one row above the list: filter left, switch right.
 test.describe('Dashboard A-Z / By tag: toolbar', () => {
-    const kafka = lists[1]
+    const kafka = lists[1]!
     const petstore = '/dashboard/http/services/Swagger%20Petstore'
 
     async function box(locator: Locator) {
@@ -249,102 +264,91 @@ test.describe('Dashboard A-Z / By tag: toolbar', () => {
         return b!
     }
 
-    // the table scrolls inside its wrapper when it is wider than the viewport: the wrapper is the right edge
-    function tableArea(table: Locator) {
-        return table.locator('xpath=..')
-    }
-
-    function useToolbar(page: Page, noun: string) {
+    function useToolbar(page: Page, noun: Noun) {
+        const entries = new EntryListModel(page, noun)
         return {
-            filter: page.getByRole('group', { name: `Filter ${noun} by tags` }),
+            entries,
+            filter: entries.filter,
+            tags: entries.region.getByRole('button', { name: 'Tags' }),
             switchGroup: page.getByRole('group', { name: 'Group rows' }),
             help: page.locator('#tag-help'),
         }
     }
 
-    async function expectFilterLeftOfSwitchInOneRow(page: Page, table: Locator) {
-        const { filter, switchGroup } = useToolbar(page, 'topics')
+    async function expectOneRowInTheList(page: Page, noun: Noun) {
+        const { entries, filter, tags, switchGroup } = useToolbar(page, noun)
         await expect(filter).toBeVisible()
+        await expect(tags).toBeVisible()
         await expect(switchGroup).toBeVisible()
 
-        const f = await box(filter)
-        const s = await box(switchGroup)
-        const t = await box(tableArea(table))
+        const [f, t, s, area] = [await box(filter), await box(tags), await box(switchGroup), await box(entries.region)]
 
         expect(s.y, 'switch starts above the end of the filter').toBeLessThan(f.y + f.height)
         expect(f.y, 'filter starts above the end of the switch').toBeLessThan(s.y + s.height)
-        expect(f.x + f.width, 'filter is left of the switch').toBeLessThanOrEqual(s.x)
-        expect(Math.abs(s.x + s.width - (t.x + t.width)), 'switch ends at the right edge of the table').toBeLessThanOrEqual(2)
+        expect(f.x + f.width, 'filter is left of Tags').toBeLessThanOrEqual(t.x)
+        expect(t.x + t.width, 'Tags is left of the switch').toBeLessThanOrEqual(s.x)
+        expect(Math.abs(s.x + s.width - (area.x + area.width)), 'switch ends at the right edge of the list').toBeLessThanOrEqual(2)
     }
 
-    test('filter and switch are in one row, the switch on the right', async ({ page }) => {
-        const { table } = useList(page, kafka)
+    test('filter, Tags and switch are in one row, the switch on the right', async ({ page }) => {
         await page.goto(kafka.path)
 
-        await expectFilterLeftOfSwitchInOneRow(page, table)
+        await expectOneRowInTheList(page, 'topics')
     })
 
-    test('the switch wraps below the filter on a narrow width, still on the right', async ({ page }) => {
+    // the row doesn't wrap, the filter gives way
+    test('stay in one row on a narrow width, the switch still on the right', async ({ page }) => {
         await page.setViewportSize({ width: 360, height: 800 })
         await page.goto(petstore)
-        const table = page.getByRole('table', { name: 'Paths' })
-        const { filter, switchGroup } = useToolbar(page, 'paths')
-        await expect(filter).toBeVisible()
 
-        const f = await box(filter)
-        const s = await box(switchGroup)
-        const t = await box(tableArea(table))
-
-        expect(s.y, 'switch is below the filter').toBeGreaterThanOrEqual(f.y + f.height)
-        expect(Math.abs(s.x + s.width - (t.x + t.width)), 'switch ends at the right edge of the table').toBeLessThanOrEqual(2)
+        await expectOneRowInTheList(page, 'paths')
     })
 
-    test('with one tag only the switch is shown, on the right', async ({ page }) => {
-        const list = lists[0]
-        const { table } = useList(page, list)
+    test('with one tag there is no button Tags, the filter and the switch are shown, the switch on the right', async ({ page }) => {
+        const list = lists[0]!
         await page.goto(list.path)
-        const { filter, switchGroup } = useToolbar(page, 'paths')
+        const { entries, filter, tags, switchGroup } = useToolbar(page, list.noun)
 
         await expect(switchGroup).toBeVisible()
-        await expect(filter).toHaveCount(0)
-        const s = await box(switchGroup)
-        const t = await box(tableArea(table))
-        expect(Math.abs(s.x + s.width - (t.x + t.width)), 'switch ends at the right edge of the table').toBeLessThanOrEqual(2)
+        await expect(filter).toBeVisible()
+        await expect(tags).toHaveCount(0)
+        const [s, area] = [await box(switchGroup), await box(entries.region)]
+        expect(Math.abs(s.x + s.width - (area.x + area.width)), 'switch ends at the right edge of the list').toBeLessThanOrEqual(2)
     })
 
     // the toolbar looks like the other small controls of the dashboard: a compact switch, one centered
-    // line, directly above its table (the table has no title, the tab names it)
+    // line, directly above its list
     const proportions = [
-        { name: 'several tags', path: petstore, title: 'paths', table: 'Paths', allCheckbox: true },
-        { name: 'one tag', path: lists[0].path, title: 'paths', table: 'Paths', allCheckbox: false },
+        { name: 'several tags', path: petstore, noun: 'paths' as const, withTags: true },
+        { name: 'one tag', path: lists[0]!.path, noun: 'paths' as const, withTags: false },
     ]
-    for (const { name, path, title, table, allCheckbox } of proportions) {
+    for (const { name, path, noun, withTags } of proportions) {
         test(`${name}: compact switch, centered, balanced spacing`, async ({ page }) => {
             await page.goto(path)
-            const { switchGroup } = useToolbar(page, title)
+            const { entries, tags, switchGroup } = useToolbar(page, noun)
             await expect(switchGroup).toBeVisible()
 
             const s = await box(switchGroup)
-            const toolbar = await box(switchGroup.locator('xpath=..'))
-            const t = await box(page.getByRole('table', { name: table }))
+            const toolbar = await box(switchGroup.locator('xpath=../..'))
+            const list = await box(entries.scroller)
             const buttonFontSize = await switchGroup.getByRole('button', { name: 'A-Z' })
                 .evaluate(el => parseFloat(getComputedStyle(el).fontSize))
 
             expect.soft(s.height, 'switch is as small as the other small controls').toBeLessThanOrEqual(26)
             expect.soft(buttonFontSize, 'switch uses the small dashboard font').toBeLessThanOrEqual(12)
 
-            if (allCheckbox) {
-                const c = await box(page.getByRole('checkbox', { name: 'All' }))
-                expect.soft(Math.abs((c.y + c.height / 2) - (s.y + s.height / 2)),
-                    'checkboxes and switch are centered on one line').toBeLessThanOrEqual(2)
+            if (withTags) {
+                const t = await box(tags)
+                expect.soft(Math.abs((t.y + t.height / 2) - (s.y + s.height / 2)),
+                    'Tags and switch are centered on one line').toBeLessThanOrEqual(2)
             }
 
-            const below = t.y - (toolbar.y + toolbar.height)
-            expect.soft(below, `space toolbar to table (${below}) is small`).toBeLessThanOrEqual(16)
+            const below = list.y - (toolbar.y + toolbar.height)
+            expect.soft(below, `space toolbar to list (${below}) is small`).toBeLessThanOrEqual(16)
         })
     }
 
-    test('without tags neither filter nor switch is shown', async ({ page }) => {
+    test('without tags neither Tags nor the switch is shown, the filter stays', async ({ page }) => {
         // the mock has no service without tags: remove them from the topics of Kafka World
         await page.route(/\/api\/services\/kafka\/Kafka%20World$/, async route => {
             const response = await route.fetch()
@@ -355,24 +359,28 @@ test.describe('Dashboard A-Z / By tag: toolbar', () => {
             await route.fulfill({ response, json: service })
         })
         await page.goto(kafka.path)
+        const { entries, tags, switchGroup } = useToolbar(page, 'topics')
 
-        await expect(page.getByRole('table', { name: 'Topics' })).toBeVisible()
-        await expect(page.getByRole('group', { name: 'Group rows' })).toHaveCount(0)
-        await expect(page.getByRole('group', { name: /^Filter .* by tags$/ })).toHaveCount(0)
+        await expect(entries.links).toHaveCount(4)
+        await expect(entries.filter).toBeVisible()
+        await expect(switchGroup).toHaveCount(0)
+        await expect(tags).toHaveCount(0)
     })
 
     const texts = [
-        { name: 'HTTP', path: petstore, noun: 'paths' },
-        { name: 'Kafka', path: kafka.path, noun: 'topics' },
-        { name: 'MQTT', path: lists[2].path, noun: 'topics' },
-        { name: 'Websocket', path: lists[3].path, noun: 'channels' },
+        { name: 'HTTP', path: petstore, noun: 'paths' as const },
+        { name: 'Kafka', path: kafka.path, noun: 'topics' as const },
+        { name: 'MQTT', path: lists[2]!.path, noun: 'topics' as const },
+        { name: 'Websocket', path: lists[3]!.path, noun: 'channels' as const },
     ]
     for (const { name, path, noun } of texts) {
         test(`${name}: legend and help text name the ${noun}, "All" has straight quotes`, async ({ page }) => {
             await page.goto(path)
-            const { filter, help } = useToolbar(page, noun)
+            const { tags, help } = useToolbar(page, noun)
 
-            await expect(filter).toHaveCount(1)
+            await tags.click()
+
+            await expect(page.getByRole('group', { name: `Filter ${noun} by tags` })).toHaveCount(1)
             await expect(help).toHaveText(`Select one or more tags to filter the ${noun}. Selecting "All" enables all tags.`)
         })
     }

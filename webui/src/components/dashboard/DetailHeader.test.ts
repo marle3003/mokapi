@@ -6,7 +6,7 @@ import { labelled, text } from '@/test-support/dom-queries'
 // the Markdown of a description resolves relative links with the current route
 vi.mock('@/router', () => ({
     useRoute: () => ({ query: {} }),
-    useRouter: () => ({ currentRoute: { value: { path: '/dashboard' } } }),
+    useRouter: () => ({ currentRoute: { value: { path: '/dashboard' } }, resolve: (to: string) => ({ fullPath: to }) }),
 }))
 
 import DetailHeader from './DetailHeader.vue'
@@ -31,6 +31,21 @@ describe('DetailHeader', () => {
         expect(header.getAttribute('aria-label')).toBe('Info')
         expect(text(labelled(header, 'Topic'))).toBe('orders')
         expect(text(labelled(header, 'Type of API'))).toBe('Kafka')
+    })
+
+    // the list of the service has no star, the topic has one beside its title
+    it('has the star that pins the view beside the badge of the protocol', () => {
+        const header = mountHeader({ type: 'Kafka', pin: { to: '/dashboard/kafka/service/Orders/topics/orders', label: 'orders' } })
+
+        const star = header.querySelector('button[aria-label="Pin orders"]')!
+        expect(star.parentElement?.contains(header.querySelector('.badge'))).toBe(true)
+        expect(star.getAttribute('aria-pressed')).toBe('false')
+    })
+
+    it('has no star unless the view says what to pin', () => {
+        const header = mountHeader({ type: 'Kafka' })
+
+        expect(header.querySelector('.pin-button')).toBeNull()
     })
 
     it('names the region as the view asks, e.g. Meta for a message', () => {

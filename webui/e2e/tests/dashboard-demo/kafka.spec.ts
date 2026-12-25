@@ -1,6 +1,7 @@
 import { test, expect } from '../models/fixture-website'
 import { DashboardModel } from '../models/dashboard'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
+import { EntryListModel } from '../models/entry-list'
 import { KafkaMessageLogModel } from '../models/kafka'
 import { getCellByColumnName } from '../helpers/table'
 
@@ -23,10 +24,14 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
     await test.step('Verify service info', async () => {
 
-        const region = page.getByRole('region', { name: 'Info' });
-        await expect(region.getByLabel('Name')).toHaveText('Kafka Order Service API');
-        await expect(region.getByLabel('Version')).toHaveText('1.0.0');
-        await expect(region.getByLabel('Description')).toHaveText('An API to process customer orders and notify about order status updates using Kafka.')
+        const header = page.getByRole('region', { name: 'Service header' });
+        await expect(header.getByTestId('service-name')).toHaveText('Kafka Order Service API');
+        await expect(header.getByTestId('service-type')).toHaveText('Kafka');
+
+        // without a selection the right side shows the overview of the service
+        const facts = page.getByRole('region', { name: 'Facts' });
+        await expect(facts.getByLabel('Version')).toHaveText('1.0.0');
+        await expect(facts.getByLabel('Description')).toHaveText('An API to process customer orders and notify about order status updates using Kafka.')
 
     });
 
@@ -42,33 +47,22 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
     });
 
-     await test.step('Verify Topics', async () => {
+    await test.step('Verify Topics', async () => {
 
         await page.getByRole('tab', { name: 'Topics' }).click();
-        const table = page.getByRole('table', { name: 'Topics' });
-        const rows = table.locator('tbody tr');
-        await expect(rows).toHaveCount(3);
-        await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('order-topic');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('The Kafka topic for order events.');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('never');
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('3');
-
-        await expect(await getCellByColumnName(table, 'Name', rows.nth(1))).toHaveText('Template shipments.{region}.updates, 2 topics');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('Regional topics with shipment tracking events.');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('never');
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('3');
-
-        await expect(await getCellByColumnName(table, 'Name', rows.nth(2))).toHaveText('user-events');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(2))).toHaveText('The Kafka topic for user events.');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(2))).toHaveText('never');
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(2))).toHaveText('0');
+        const list = new EntryListModel(page, 'topics');
+        // name and number of messages, the time of the last message is the first row of the log of the topic
+        await expect(list.links).toHaveText([/^order-topic\s+3$/, /^shipments\.\{region\}\.updates\s+3$/, /^user-events\s+0$/]);
+        await expect(list.entry('order-topic').locator('..')).toHaveAttribute('title', 'The Kafka topic for order events.');
+        await expect(list.entry('shipments.{region}.updates').locator('..')).toHaveAttribute('title', 'Regional topics with shipment tracking events.');
+        await expect(list.entry('user-events').locator('..')).toHaveAttribute('title', 'The Kafka topic for user events.');
 
         await test.step('Verify filtering by tags', async () => {
 
-            const tags = page.getByRole('group', { name: 'Filter topics by tags' });
-            await expect(tags.getByRole('checkbox', { name: 'All' })).toBeChecked();
-            await tags.getByRole('checkbox', { name: 'user' }).click();
-            await expect(rows).toHaveCount(2);
+            await page.getByRole('button', { name: 'Tags' }).click();
+            await expect(page.getByRole('checkbox', { name: 'All' })).toBeChecked();
+            await page.getByRole('checkbox', { name: 'user' }).click();
+            await expect(list.links).toHaveCount(2);
 
         });
 
@@ -172,7 +166,7 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
     await test.step('Visit Kafka Topic', async () => {
 
         await page.getByRole('tab', { name: 'Topics' }).click();
-        await page.getByRole('table', { name: 'Topics' }).getByText('order-topic').click();
+        await new EntryListModel(page, 'topics').entry('order-topic').click();
         const info = page.getByRole('region', { name: 'Info' });
         await expect(info.getByLabel('Topic', { exact: true })).toHaveText('order-topic');
         await expect(info.getByLabel('Summary')).toHaveText('The Kafka topic for order events.');
@@ -214,9 +208,9 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
         await test.step('Verify Message 2', async () => {
 
-            // the panel of the first message is still open, docked beside the view
+            // the panel of the first message is still open and covers the topic, its button back leads to the messages
             const panel = page.getByRole('region', { name: 'Message details' });
-            await panel.getByRole('button', { name: 'Close' }).click();
+            await panel.getByRole('button', { name: 'Messages' }).click();
             await expect(panel).toHaveCount(0);
 
             await page.getByRole('table', { name: 'Recent Messages' }).locator('tbody tr').getByRole('link', { name: 'random-message-1' }).click();
@@ -243,9 +237,14 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
         });
 
+        // the tabs of the topic. The service beside it has tabs of the same names (Groups, Configs)
+        const topicTabs = page.getByRole('region', { name: 'Topic Data' });
+
         await test.step('Verify Partitions', async () => {
 
-            await page.getByRole('tab', { name: 'Partitions' }).click();
+            // the panel of the second message covers the topic, its button back leads to the topic
+            await page.getByRole('region', { name: 'Message details' }).getByRole('button', { name: 'Messages' }).click();
+            await topicTabs.getByRole('tab', { name: 'Partitions' }).click();
             const table = page.getByRole('table', { name: 'Partitions' });
 
             const rows = table.locator('tbody tr');
@@ -259,7 +258,7 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
         await test.step('Verify Groups', async () => {
 
-            await page.getByRole('tab', { name: 'Groups' }).click();
+            await topicTabs.getByRole('tab', { name: 'Groups' }).click();
             const table = page.getByRole('table', { name: 'Groups' });
 
             const rows = table.locator('tbody tr');
@@ -276,7 +275,7 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
         await test.step('Verify Configs', async () => {
 
-            await page.getByRole('tab', { name: 'Configs' }).click();
+            await topicTabs.getByRole('tab', { name: 'Configs' }).click();
             const configs = page.getByRole('tabpanel', { name: 'Configs' });
             await expect(configs.getByLabel('Name')).toHaveText('OrderCreatedEvent');
             await expect(configs.getByLabel('Title')).toHaveText('Order Created Event');

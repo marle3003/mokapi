@@ -1,10 +1,11 @@
 import { nodeKey } from '@/composables/faker-tree'
 import { selectionKeys } from '@/composables/log-selection'
+import { sidesOf } from '@/composables/service-sides'
+import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from 'vue-router'
 
 export const maxTabs = 10
 
 const titlePrefix = 'Dashboard - '
-const httpMethods = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace', 'query']
 
 export interface Tab {
     // several tabs can show the same path, so a tab is identified by its own id
@@ -49,27 +50,20 @@ function hashOf(fullPath: string): string | undefined {
     return hash ? `#${hash}` : undefined
 }
 
-// Identifies the rendered view: a new key mounts the view again. The selected row is state of
-// the view, so selecting it must keep the view (and the log with its pause and filters, the Faker
-// tree with its filter) mounted. The same goes for the method of an HTTP path: its operations are
-// one view with the path, so a switch keeps the view and its scroll position.
-export function viewKey(fullPath: string): string {
-    const [pathAndQuery, hash] = splitAt(fullPath, '#')
-    const [path, query] = splitAt(withoutParameters(pathAndQuery, selectionParameters), '?')
-    return withoutOperationMethod(path) + (query === undefined ? '' : `?${query}`) + (hash === undefined ? '' : `#${hash}`)
+// Identifies the rendered view: a new key mounts the view again. The routes of a service frame
+// (its overview, tabs and entries) share one key, so that the frame with its list stays mounted
+// while the user moves inside the service. Other routes follow the URL. The selected row is state
+// of the view, so selecting it must keep the view (and the log with its pause and filters, the Faker
+// tree with its filter) mounted.
+export function viewKey(route: Pick<RouteLocationNormalizedLoaded, 'name' | 'params' | 'hash' | 'fullPath'>): string {
+    const sides = sidesOf(route)
+    return sides ? `${sides.type}/${sides.service}` : keyOfUrl(route.fullPath)
 }
 
-const httpPathView = /^\/dashboard(?:-demo)?\/http\/services\/[^/]+\/paths\/.+\/[^/]+$/
-
-// The URL of an operation is the URL of its path and the method. Whether a last segment that is a
-// method name is a path or an operation only the specification knows, so `/paths/pet/post` has the
-// key of `/paths/pet`, and the view tells the paths apart itself.
-function withoutOperationMethod(path: string): string {
-    if (!httpPathView.test(path)) {
-        return path
-    }
-    const index = path.lastIndexOf('/')
-    return httpMethods.includes(path.slice(index + 1)) ? path.slice(0, index) : path
+function keyOfUrl(fullPath: string): string {
+    const [pathAndQuery, hash] = splitAt(fullPath, '#')
+    const [path, query] = splitAt(withoutParameters(pathAndQuery, selectionParameters), '?')
+    return path + (query === undefined ? '' : `?${query}`) + (hash === undefined ? '' : `#${hash}`)
 }
 
 function withoutParameters(pathAndQuery: string, names: string[]): string {
@@ -99,20 +93,44 @@ export function activateTab(state: TabsState, id: number): TabsState {
 }
 
 // The router shows the path (a click, back/forward, a deep link): a tab that shows it is activated,
-// otherwise the path takes the place of the active tab.
-export function showPath(state: TabsState, fullPath: string): TabsState {
+// otherwise the path takes the place of the active tab. A click in the list of a service names its
+// tab (`stayInTab`), then the path is shown there, also if another tab shows it: browsing the entries
+// of a service must not jump to another tab. A tab that is closed counts as no tab.
+export function showPath(state: TabsState, fullPath: string, listTab?: number): TabsState {
+    if (state.tabs.some(t => t.id === listTab)) {
+        return showIn(state, listTab!, fullPath)
+    }
+
     const open = findTabShowing(state, fullPath)
     if (open) {
         const shown = open.id === state.active ? state : activateTab(state, open.id)
         return withHash(shown, open, hashOf(fullPath))
     }
 
-    const index = state.tabs.findIndex(t => t.id === state.active)
-    if (index < 0) {
-        return openTab(state, fullPath)
+    return state.tabs.some(t => t.id === state.active) ? showIn(state, state.active!, fullPath) : openTab(state, fullPath)
+}
+
+// The tab shows the path in place of what it showed, and is the active one.
+function showIn(state: TabsState, id: number, fullPath: string): TabsState {
+    const tabs = state.tabs.map(t => t.id === id ? { ...t, path: tabIdentity(fullPath), hash: hashOf(fullPath), lastActive: nextActivity(state) } : t)
+    return { tabs, active: id }
+}
+
+// The history state of a click in a list: the tab in which the click happened. Back and Forward bring it
+// back, because the state belongs to the history entry. Other links carry none.
+const dashboardTabKey = 'dashboardTab'
+
+export function stayInTab(location: RouteLocationRaw, tab: number | null): RouteLocationRaw {
+    if (tab === null) {
+        return location
     }
-    const tabs = state.tabs.map((t, i) => i === index ? { ...t, path: tabIdentity(fullPath), hash: hashOf(fullPath), lastActive: nextActivity(state) } : t)
-    return { tabs, active: state.active }
+    const { state, ...rest } = typeof location === 'string' ? { path: location, state: undefined } : location
+    return { ...rest, state: { ...state, [dashboardTabKey]: tab } }
+}
+
+export function dashboardTabOf(historyState: unknown): number | undefined {
+    const tab = (historyState as Record<string, unknown> | null | undefined)?.[dashboardTabKey]
+    return typeof tab === 'number' ? tab : undefined
 }
 
 // Another sub tab of the view is selected: the tab leads back to it.
@@ -158,15 +176,6 @@ export function tabTitle(routeTitle: string): string {
         return 'Overview'
     }
     return routeTitle.startsWith(titlePrefix) ? routeTitle.slice(titlePrefix.length) : routeTitle
-}
-
-// The endpoint of an HTTP route is the path split into segments, an operation adds its method.
-export function endpointMethod(endpoint: string[] | undefined): string | undefined {
-    if (!endpoint || endpoint.length < 2) {
-        return undefined
-    }
-    const last = endpoint[endpoint.length - 1]
-    return httpMethods.includes(last) ? last : undefined
 }
 
 // The active tab if it shows the path, otherwise the most recently active tab that does.

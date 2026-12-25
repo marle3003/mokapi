@@ -135,7 +135,10 @@ How a click opens a view depends on how you click:
 | Middle click on a tab or click on x       | Closes the tab                                                          |
 
 This applies to the sidebar, the activity bar, pinned entries and to links and table rows
-inside a view. The rows of the [problems list](#problems), the HTTP request log, the streams and webhook calls of an HTTP API,
+inside a view. The entries in the list of a service are an exception: a click on a path, topic or
+mailbox shows it in the current tab, also if another tab shows the same entry, so you can go
+through the entries without the tab changing. Ctrl+click, Cmd+click and middle click on an
+entry still open a new tab, see [Service view](#service-view). The rows of the [problems list](#problems), the HTTP request log, the streams and webhook calls of an HTTP API,
 the LDAP request log, the mail log, the jobs log and the Kafka, MQTT and WebSocket logs are an exception: a click
 selects the row and shows its details in the [detail panel](#detail-panel), see
 [Request log](/docs/http/dashboard.md#request-log),
@@ -160,12 +163,13 @@ or activates its tab if it's already open. The browser's back and forward button
 Because a click replaces the active tab, back shows the previous view in the active tab.
 
 Switching to a tab loads its view again, so data is fetched again and the scroll position starts
-at the top.
+at the top. If both tabs show the same service, the service view stays as it is, with the filter,
+the scroll position and the focus of its list, and only the selected entry loads again.
 
 ### Pinned
 
-Pin the views you need often. Click the star in a tab to pin or unpin it. In the service views,
-the rows of endpoints, topics and channels have a star as a shortcut.
+Pin the views you need often. Click the star in a tab to pin or unpin it. The view of a path, a
+topic or a channel has a star beside its title as a shortcut.
 
 Pinned views appear in the **Pinned** section of the sidebar and behave like any other sidebar
 entry, including Ctrl/Cmd+click and middle click. If the target no longer exists, for example
@@ -180,17 +184,97 @@ In windows narrower than 768 px, the sidebar starts collapsed. Click the Service
 it as an overlay on top of the view. Clicking an entry opens it and closes the overlay. Mokapi
 remembers whether the sidebar and each protocol group is collapsed or expanded.
 
+### Service view
+
+A service opens in two sides. The left side has the header with the type, the name and **Export**, the
+sub tabs and the list of the selected sub tab. The right side shows the selected entry, or the
+[overview](#overview-of-a-service) while nothing is selected.
+
+| Service            | List on the left | On the right        |
+|--------------------|------------------|---------------------|
+| HTTP               | Paths            | The path with its methods |
+| HTTP               | Webhooks         | The webhook, or the calls of all webhooks |
+| Kafka, MQTT        | Topics           | The topic           |
+| WebSocket          | Channels         | The channel         |
+| Mail               | Mailboxes        | The mailbox         |
+
+The other sub tabs (the logs, **Groups**, **Clients**, **Servers**, **Rules**, **Settings**, **Configs**)
+show their content in the full width below the header and the sub tabs. The logs show their
+[detail panel](#detail-panel) beside the log as before. LDAP has no list. Its view shows the header, the
+description, the version and the contact above the sub tabs.
+
+Above the list, a text filter, the tag filter and the grouping help you find an entry, see
+[Filter a list](#filter-a-list) and [Group by tag](#group-by-tag).
+
+Click an entry to show it on the right. The list doesn't move: its text filter, its scroll position
+and its focus stay. Each entry you open is a step in the browser history, so Back and Forward go
+through the entries you looked at. A direct link, for example from a bookmark or a pinned view, opens
+the service with the entry marked in the list and scrolled into view. If the entry doesn't exist
+(any more), the right side says so and the list keeps working.
+
+Each entry is one line with its name, `2 failed` in red if it has failed requests or messages, and the
+number of requests, messages or mails. A paths list shows no method badges, because the path on the
+right shows its methods. A path whose operations are all deprecated is muted and struck through. A long
+name breaks after `/` or `.` and isn't cut off. Hover over an entry to see its summary. A webhook has
+only its name, because Mokapi counts no calls per webhook.
+
+| List      | Shows                                              |
+|-----------|----------------------------------------------------|
+| Paths     | Name, failed requests, requests                    |
+| Webhooks  | Name                                               |
+| Topics    | Name, messages                                     |
+| Channels  | Name, failed messages, messages                    |
+| Mailboxes | Name, mails                                        |
+
+The sub tab row scrolls sideways if the left side is too narrow, and fades at the edge where it is cut
+off. The active sub tab scrolls into view. The selected sub tab is part of the address (`#tab-<id>`).
+Click one, or move between them with the arrow keys left and right. **Home** selects the first and
+**End** the last sub tab. The first sub tab of HTTP, Kafka, MQTT, WebSocket and Mail shows the number of
+its entries.
+
+The topic and the channel view have sub tabs of their own, for example **Messages** and **Partitions**.
+If you open the next topic, it shows the same sub tab if it has it, otherwise its first one.
+
+#### Keyboard
+
+Press `Tab` to move into the list. The focus stops at the selected entry, or at the first one. While
+the focus is in the list, the arrow keys up and down move it to the entry above or below, and `Enter`
+opens the entry. Anywhere else the arrow keys don't act on the list, so they don't collide with the
+keys of a log.
+
+#### Overview of a service
+
+The right side shows the overview while nothing is selected. Click the name of the service in the
+header to show it again. It has no address of its own and adds no step to the history. It contains:
+
+- the description, the version and the contact from the specification
+- the errors of the specification, if there are any (HTTP)
+- **Failed last**, the last 5 failed requests, messages or mails with time, what was requested, the
+  reason and the status
+
+A click on a failure opens it in the log sub tab, with its details in the [detail panel](#detail-panel).
+For HTTP, **Failed last** lists failed requests and leaves out webhook calls. Without a failure it says
+`Nothing failed.`, and `No requests yet.` (`No messages yet.`, `No mails yet.`) if the service has had
+no traffic. The list reloads like the logs, see [Auto refresh](#auto-refresh).
+
+#### Little room
+
+Where the area right of the sidebar is narrower than 760 px (a window below about 1100 px with the
+sidebar open), the service shows one side at a time. The list is shown first. A click on an entry shows
+it in the full width, with a button above its title that is named like the sub tab, for example
+**Paths**. It leads back to the list with its filter and scroll position. The link **Overview** above
+the list shows the overview in the full width. In the **Webhooks** sub tab, the link **Calls** does
+the same for the calls of all webhooks. From 760 px both sides are shown. The left side takes 38 %
+of the room, at least 320 px and at most 520 px.
+
 ### Sub tabs and tables
 
-A service view has sub tabs, for example **Topics** and **Messages**. Click one, or move between them
-with the arrow keys left and right. **Home** selects the first and **End** the last sub tab. The first
-sub tab of HTTP, Kafka, MQTT, WebSocket and Mail shows the number of its entries. The selected sub tab
-is part of the address (`#tab-<id>`).
+A service view has sub tabs, for example **Topics** and **Messages**, see [Service view](#service-view).
 
-The tables of a service show `never` in the **Last** column if there was no request or message yet.
-The width of the view decides which columns it shows, not the width of the window. If the
-[detail panel](#detail-panel) takes room beside a table, the same columns go as in a narrow window: first **Summary**, then **Last**
-and, in the HTTP paths, **Operations**, whose methods then move below the path.
+The tables on the protocol pages show `never` in the **Last** column if there was no request or message
+yet. The width of the view decides which columns a table shows, not the width of the window. Below
+480 px the **Last** column goes. If the [detail panel](#detail-panel) takes room beside a log, the log
+hides columns the same way.
 
 ### Detail panel
 
@@ -216,6 +300,11 @@ If there are less than 860 px for the list and the panel together, for example i
 covers the whole view. The close button then becomes a button named like the list, for example **Requests**,
 **Messages** or **Runs**. Click it or press `Escape` to get back to the log, at the scroll position and
 the row where you left it. The tab bar and the sidebar stay as they are.
+
+A log inside the view of a path, topic or channel, and the calls of the webhooks, show their
+panel over the right side of the [service view](#service-view), whatever the room is. The list stays on the
+left, and the button back, named like the log, leads back to the entry at the scroll position where you
+left it.
 
 Only one panel is open per view. If a view has two logs, for example a Kafka client with its messages and
 its requests, selecting a row in one log closes the panel of the other. The panel belongs to its view: if you
@@ -291,23 +380,30 @@ restores them after a reload. After a reload the sidebar shows Services.
 
 ### Filter a list
 
-The lists of HTTP endpoints, Kafka topics, MQTT topics and WebSocket channels have a text field above
-the table. It matches the name or path and the summary, ignores case and works together with the tag
-filter. If no row matches, the table shows **No match** and a **Clear filter** button that empties the
-field. Mokapi doesn't save the text, so a reload starts without a filter.
+The lists of the [service view](#service-view) (paths, webhooks, topics, channels and mailboxes) have a
+text field above them. It matches the name or path and the summary, ignores case and works together
+with the tag filter. If no entry matches, the list shows `No match for "<text>"` and a **Clear filter**
+button that empties the field, while the right side stays as it is. The text stays while you have the
+service open, also if you look at another sub tab of it. Mokapi doesn't save it, so a reload starts
+without a filter.
 
 ### Group by tag
 
-The lists of HTTP endpoints, Kafka topics, MQTT topics and WebSocket channels have a switch with
+The lists of HTTP paths, Kafka topics, MQTT topics and WebSocket channels with tags have a switch with
 two options:
 
 - **A-Z** shows one list sorted alphabetically. This is the default.
-- **By tag** groups the rows under a heading per tag, with the tag's description from your
-  OpenAPI or AsyncAPI specification. Rows without a tag are listed last under "Untagged".
+- **By tag** groups the entries under a heading per tag. Hover over a heading to read the tag's
+  description from your OpenAPI or AsyncAPI specification. An entry with several tags is listed in
+  each of its groups, and marked in each of them while it's selected. Entries without a tag are
+  listed last under "Untagged".
 
-Mokapi remembers your choice for each service.
+If the specification has more than one tag, **Tags** opens a checkbox per tag to show only those. The
+chosen tags appear as a chip below the filter. Click the x of the chip to show all tags again. If
+the chosen tags leave nothing, the list says `No match for the selected tags` with a **Clear filter**
+button. Mokapi remembers the tags and the grouping for each service.
 
-<img src="/docs/get-started/dashboard-http-endpoints-by-tag.png" width="700" alt="The paths of an HTTP API grouped by tag" />
+<img src="/docs/get-started/dashboard-http-endpoints-by-tag.png" width="700" alt="The Paths list of an HTTP API grouped by tag, with the overview of the API on the right" />
 
 ## Live data
 

@@ -21,8 +21,6 @@ export const cluster = {
             title: '',
             summary: 'Though literature second anywhere fortnightly am this either so me.',
             description: '',
-            lastMessage: formatDate(1652135690),
-            lastMessageTitle: formatTimestamp(1652135690),
             messages: '10',
             partitions: [
                 {
@@ -63,7 +61,6 @@ export const cluster = {
             title: '',
             summary: 'This channel contains a message per each user who signs up in our application.',
             description: '',
-            lastMessage: 'never',
             messages: '0',
             partitions: [
                 {

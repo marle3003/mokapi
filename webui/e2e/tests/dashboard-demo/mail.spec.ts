@@ -1,5 +1,6 @@
 import { test, expect } from '../models/fixture-website'
 import { DashboardModel } from '../models/dashboard'
+import { EntryListModel } from '../models/entry-list'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { getCellByColumnName } from '../helpers/table'
 
@@ -21,15 +22,18 @@ test('Visit Mail Server', async ({ page, baseURL }) => {
 
     await test.step('Verify service info', async () => {
 
-        const region = page.getByRole('region', { name: 'Info' });
-        await expect(region.getByLabel('Name')).toHaveText('Mail Server');
-        await expect(region.getByLabel('Version')).toHaveText('1.0.0');
-        await expect(region.getByLabel('Contact').getByRole('link').nth(0)).toHaveText('Support Team');
-        await expect(region.getByLabel('Contact').getByRole('link').nth(0)).toHaveAttribute('href', 'https://support.example.com');
-        await expect(region.getByLabel('Contact').getByRole('link').nth(1)).toHaveAttribute('title', 'support@example.com');
-        await expect(region.getByLabel('Contact').getByRole('link').nth(1)).toHaveAttribute('href', 'mailto:support@example.com');
-        await expect(region.getByLabel('Type of API')).toHaveText('Mail');
-        await expect(region.getByLabel('Description')).toHaveText('Configuration for the internal mail server.');
+        const header = page.getByRole('region', { name: 'Service header' });
+        await expect(header.getByTestId('service-name')).toHaveText('Mail Server');
+        await expect(header.getByTestId('service-type')).toHaveText('Mail');
+
+        // without a selection the right side shows the overview of the service
+        const facts = page.getByRole('region', { name: 'Facts' });
+        await expect(facts.getByLabel('Version')).toHaveText('1.0.0');
+        await expect(facts.getByLabel('Contact').getByRole('link').nth(0)).toHaveText('Support Team');
+        await expect(facts.getByLabel('Contact').getByRole('link').nth(0)).toHaveAttribute('href', 'https://support.example.com');
+        await expect(facts.getByLabel('Contact').getByRole('link').nth(1)).toHaveAttribute('title', 'support@example.com');
+        await expect(facts.getByLabel('Contact').getByRole('link').nth(1)).toHaveAttribute('href', 'mailto:support@example.com');
+        await expect(facts.getByLabel('Description')).toHaveText('Configuration for the internal mail server.');
 
     });
 
@@ -58,26 +62,18 @@ test('Visit Mail Server', async ({ page, baseURL }) => {
 
         await page.getByRole('tab', { name: 'Mailboxes' }).click();
 
-        const region = page.getByRole('tabpanel', { name: 'Mailboxes' });
-        const table = region.getByRole('table', { name: 'Mailboxes' });
-        const rows = table.locator('tbody tr');
-        await expect(rows).toHaveCount(3 /*TODO 2*/);
-
-        await expect(await getCellByColumnName(table, 'Mailbox', rows.nth(0))).toHaveText('alice.johnson@example.com');
-        await expect(await getCellByColumnName(table, 'Username', rows.nth(0))).toHaveText('alice.johnson');
-        await expect(await getCellByColumnName(table, 'Password', rows.nth(0))).toHaveText('anothersecretpassword456');
-        await expect(await getCellByColumnName(table, 'Description', rows.nth(0))).toHaveText('Configuration for Alice Johnson\'s.');
-        await expect(await getCellByColumnName(table, 'Mails', rows.nth(0))).toHaveText('1');
-
-        await expect(await getCellByColumnName(table, 'Mailbox', rows.nth(1))).toHaveText('bob.miller@example.com');
-        await expect(await getCellByColumnName(table, 'Username', rows.nth(1))).toHaveText('bob.miller');
-        await expect(await getCellByColumnName(table, 'Password', rows.nth(1))).toHaveText('mysecretpassword123');
-        await expect(await getCellByColumnName(table, 'Description', rows.nth(1))).toHaveText('Configuration for Bob Miller\'s.');
-        await expect(await getCellByColumnName(table, 'Mails', rows.nth(1))).toHaveText('1');
+        // name and number of mails, the rest is in the view of the mailbox
+        const list = new EntryListModel(page, 'mailboxes');
+        await expect(list.links).toHaveCount(3 /*TODO 2*/);
+        await expect(list.links.nth(0)).toHaveText(/^alice\.johnson@example\.com\s+1$/);
+        await expect(list.links.nth(1)).toHaveText(/^bob\.miller@example\.com\s+1$/);
 
         await test.step('Verify Mailbox bob.miller@example.com', async () => {
 
-            await rows.nth(1).click();
+            // the description is the tooltip of the entry in the list
+            await expect(list.entry('bob.miller@example.com').locator('..')).toHaveAttribute('title', 'Configuration for Bob Miller\'s.');
+            await expect(list.entry('alice.johnson@example.com').locator('..')).toHaveAttribute('title', 'Configuration for Alice Johnson\'s.');
+            await list.entry('bob.miller@example.com').click();
             await expect(page.getByLabel('Mailbox Name')).toHaveText('bob.miller@example.com');
             await expect(page.getByLabel('Username')).toHaveText('bob.miller');
             await expect(page.getByLabel('Password')).toHaveText('mysecretpassword123');
@@ -117,7 +113,7 @@ test('Visit Mail Server', async ({ page, baseURL }) => {
 
             await sidebar.getByRole('link', { name: 'Mail Server' }).click();
             await page.getByRole('tab', { name: 'Mailboxes' }).click();
-            await page.getByRole('table', { name: 'Mailboxes' }).getByText('alice.johnson@example.com').click();
+            await new EntryListModel(page, 'mailboxes').entry('alice.johnson@example.com').click();
 
             await expect(page.getByLabel('Mailbox Name')).toHaveText('alice.johnson@example.com');
             await expect(page.getByLabel('Username')).toHaveText('alice.johnson');

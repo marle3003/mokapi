@@ -2,9 +2,10 @@ import { useDashboard } from '../../components/dashboard'
 import { useTable } from '../../components/table'
 import { test, expect } from '../../models/fixture-dashboard'
 import { formatDateTime } from "../../helpers/format"
+import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
 
 test('Visit Mail Testserver', async ({ page }) => {
-    const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+    const sides = new ServiceSidesModel(page, 'Mail Testserver')
 
     await test.step('Browse to Mail Testserver', async () => {
         const { tabs, open } = useDashboard(page)
@@ -12,16 +13,16 @@ test('Visit Mail Testserver', async ({ page }) => {
         await tabs.mail.click()
 
         await page.getByRole('table', { name: 'Mail Servers' }).getByText('Mail Testserver').click()
-        await expect(page.getByRole('region', { name: 'Info' })).toBeVisible()
+        await expect(page.getByRole('region', { name: 'Service header' })).toBeVisible()
 
     })
 
     await test.step('Check info section', async () => {
-        const info = page.getByRole('region', { name: 'Info' })
-        await expect(info).toBeVisible()
-        await expect(info.getByLabel('Name')).toHaveText('Mail Testserver')
-        await expect(info.getByLabel('Version')).toHaveText('1.0')
-        await expect(info.getByLabel('Description')).toHaveText('This is a sample smtp server')
+        // the header is on the left, what the specification says about the service is the overview on the right
+        await expect(sides.left.getByTestId('service-name')).toHaveText('Mail Testserver')
+        await expect(sides.left.getByTestId('service-type')).toHaveText('Mail')
+        await expect(sides.right.getByTestId('service-version')).toHaveText('1.0')
+        await expect(sides.right.getByLabel('Description')).toHaveText('This is a sample smtp server')
     })
 
     await test.step('Check servers', async () => {
@@ -48,40 +49,35 @@ test('Visit Mail Testserver', async ({ page }) => {
     await test.step('Check mailboxes', async () => {
         await page.getByRole('tab', { name: 'Mailboxes' }).click()
 
-        const table = page.getByRole('table', { name: 'Mailboxes' })
-        await expect(table).toBeVisible()
-    
-        const mailboxes = useTable(table, ['Mailbox', 'Username', 'Password', 'Description', 'Received Messages'])
-        let row = mailboxes.getRow(1)
-        await expect(row.getCellByName('Mailbox')).toHaveText('alice@mokapi.io')
-        await expect(row.getCellByName('Username')).toHaveText('alice')
-        await expect(row.getCellByName('Password')).toHaveText('foo')
-        await expect(row.getCellByName('Description')).toHaveText('a description using markdown')
-        await expect(row.getCellByName('Received Messages')).toHaveText('0')
-        
-        row = mailboxes.getRow(2)
-        await expect(row.getCellByName('Mailbox')).toHaveText('bob@mokapi.io')
-        await expect(row.getCellByName('Username')).toHaveText('bob')
-        await expect(row.getCellByName('Password')).toHaveText('foo')
-        await expect(row.getCellByName('Description')).toHaveText('')
-        await expect(row.getCellByName('Received Messages')).toHaveText('2')
+        // one line per mailbox with the number of mails, the description is the tooltip
+        const list = new EntryListModel(page, 'mailboxes')
+        await expect(list.links).toHaveText([/^alice@mokapi\.io\s+0$/, /^bob@mokapi\.io\s+2$/])
+        await expect(list.entry('alice@mokapi.io').locator('xpath=..')).toHaveAttribute('title', 'a description using markdown')
+        await expect(list.entry('bob@mokapi.io').locator('xpath=..')).not.toHaveAttribute('title', /.+/)
 
-        await row.click()
+        // username, password and description are in the view of the mailbox
+        await list.entry('alice@mokapi.io').click()
+        await expect(page.getByLabel('Mailbox Name')).toHaveText('alice@mokapi.io')
+        await expect(page.getByLabel('Username')).toHaveText('alice')
+        await expect(page.getByLabel('Password')).toHaveText('foo')
+        await expect(page.getByLabel('Description')).toHaveText('a description using markdown')
 
-        // mailbox view
+        await list.entry('bob@mokapi.io').click()
+        await expect(list.entry('bob@mokapi.io')).toHaveAttribute('aria-current', 'page')
         await expect(page.getByLabel('Mailbox Name')).toHaveText('bob@mokapi.io')
         await expect(page.getByLabel('Username')).toHaveText('bob')
         await expect(page.getByLabel('Password')).toHaveText('foo')
 
         const folders = useTable(page.getByRole('table', { name: 'Folders' }), ['Name'])
-        row = folders.getRow(1)
+        let row = folders.getRow(1)
         await expect(row.getCellByName('Name')).toHaveText('INBOX')
 
         const mails = useTable(page.getByRole('table', { name: 'Mails' }), ['Subject'])
         row = mails.getRow(1)
         await expect(row.getCellByName('Subject')).toHaveText('A test mail')
 
-        await breadcrumb.getByRole('link', { name: 'Mail Testserver' }).click()
+        await sides.left.getByTestId('service-name').click()
+        await expect(sides.right).toHaveAccessibleName('Overview')
     })
 
     await test.step('Check rules', async () => {

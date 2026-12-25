@@ -9,16 +9,12 @@ vi.mock('./TopicConfig.vue', () => ({ default: { render: () => null } }))
 
 let api: typeof import('@/test-support/kafka-dashboard-api')
 
-// the view sets its part of the breadcrumb, so it needs the host of a service view
-async function hosted(view: Parameters<typeof import('@/test-support/breadcrumb-host').withBreadcrumb>[0]) {
-  return (await import('@/test-support/breadcrumb-host')).withBreadcrumb(view)
-}
 let KafkaTopic: typeof import('./KafkaTopic.vue').default
 
 // The topics of the Kafka mock (e2e/mocks/kafka.ts): mokapi.shop.products has three partitions and a group,
 // orders.{region}.{eventType} is a template with the instance orders.us.created.
 async function mountTopic(topic: string, hash = '') {
-  const { wrapper } = await api.mountAt(await hosted(KafkaTopic), { service: { name: 'Kafka World', topics: api.clusters[0].topics } }, { name: 'kafkaTopic', params: { service: 'Kafka World', topic }, hash })
+  const { wrapper } = await api.mountAt(KafkaTopic, { service: { name: 'Kafka World', topics: api.clusters[0].topics } }, { name: 'kafkaTopic', params: { service: 'Kafka World', topic }, hash })
   return wrapper
 }
 
@@ -42,6 +38,16 @@ describe('KafkaTopic', () => {
     expect(text(labelled(info, 'Topic'))).toBe('mokapi.shop.products')
     expect(text(labelled(info, 'Type of API'))).toBe('Kafka')
     expect(text(labelled(info, 'Summary'))).toBe('Though literature second anywhere fortnightly am this either so me.')
+  })
+
+  it('has the star that pins the topic, the list has none', async () => {
+    const wrapper = await mountTopic('mokapi.shop.products')
+    const star = wrapper.get('button[aria-label="Pin mokapi.shop.products"]')
+    expect(star.attributes('aria-pressed')).toBe('false')
+
+    await star.trigger('click')
+
+    expect(star.attributes('aria-pressed')).toBe('true')
   })
 
   it('names a template with its parameters marked', async () => {

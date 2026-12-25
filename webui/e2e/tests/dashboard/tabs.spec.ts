@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
+import { EntryListModel } from '../models/entry-list'
 import { HttpRequestLogModel } from '../models/http'
 
 // Polls for about 2 seconds that the observed state doesn't change (no endless re-navigation).
@@ -42,7 +43,7 @@ test.describe('Dashboard tabs: opening', () => {
         await expect(tabs).toHaveText(['Overview', 'Books API'])
         await expect(activeTab).toHaveText('Books API')
         await expect(page).toHaveURL(/\/dashboard\/http\/services\/Books%20API/)
-        await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText('Books API')
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText('Books API')
     })
 
     test('a middle click opens a new tab', async ({ page }) => {
@@ -604,7 +605,7 @@ test.describe('Dashboard tabs: links inside a view', () => {
         await page.goto('/dashboard/http/services/Swagger%20Petstore')
         await page.getByRole('tab', { name: 'Paths' }).click()
 
-        await page.getByRole('link', { name: '/pet/{petId}', exact: true }).click()
+        await new EntryListModel(page).entry('/pet/{petId}').click()
 
         await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/%7BpetId%7D/)
         await expect(tabs).toHaveCount(1)
@@ -616,12 +617,77 @@ test.describe('Dashboard tabs: links inside a view', () => {
         await page.goto('/dashboard/http/services/Swagger%20Petstore')
         await page.getByRole('tab', { name: 'Paths' }).click()
 
-        await page.getByRole('link', { name: '/pet/{petId}', exact: true }).click(newTab)
+        await new EntryListModel(page).entry('/pet/{petId}').click(newTab)
 
         await expect(tabs).toHaveCount(2)
         await expect(tabs.nth(0)).toHaveText('Swagger Petstore')
         await expect(activeTab).toHaveText('/pet/{petId}')
         await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore\/paths\/pet\/%7BpetId%7D/)
+    })
+
+    test.describe('browsing the entries of a service', () => {
+        const petstore = '/dashboard/http/services/Swagger%20Petstore'
+        const petById = /\/paths\/pet\/%7BpetId%7D$/
+
+        // the tab of the service in front, a tab that shows the path /pet/{petId} behind it
+        async function openWithPathInOtherTab(page: Page) {
+            const { tabs } = layoutLocators(page)
+            await page.goto(petstore)
+            await page.getByRole('tab', { name: 'Paths' }).click()
+            await new EntryListModel(page).entry('/pet/{petId}').click(newTab)
+            await expect(tabs).toHaveText(['Swagger Petstore', '/pet/{petId}'])
+            await tabs.first().getByRole('link').click()
+            await expect(tabs.first()).toHaveClass(/active/)
+            await expect(new EntryListModel(page).links.first()).toBeVisible()
+        }
+
+        test('a click stays in the tab of the list although another tab shows the entry', async ({ page }) => {
+            const { tabs } = layoutLocators(page)
+            await openWithPathInOtherTab(page)
+
+            await new EntryListModel(page).entry('/pet/{petId}').click()
+
+            await expect(page).toHaveURL(petById)
+            await expect(tabs).toHaveText(['/pet/{petId}', '/pet/{petId}'])
+            await expect(tabs.first()).toHaveClass(/active/)
+            await expect(tabs.nth(1)).not.toHaveClass(/active/)
+        })
+
+        test('Back stays in the tab of the list although another tab shows that entry', async ({ page }) => {
+            const { tabs } = layoutLocators(page)
+            await openWithPathInOtherTab(page)
+            const list = new EntryListModel(page)
+            await list.entry('/pet/{petId}').click()
+            await expect(tabs.first()).toHaveClass(/active/)
+            await list.entry('/pet').click()
+            await expect(tabs).toHaveText(['/pet', '/pet/{petId}'])
+
+            await page.goBack()
+
+            await expect(page).toHaveURL(petById)
+            await expect(tabs).toHaveText(['/pet/{petId}', '/pet/{petId}'])
+            await expect(tabs.first()).toHaveClass(/active/)
+        })
+
+        test('Ctrl/Cmd+click on an entry opens a new tab although another tab shows it', async ({ page }) => {
+            const { tabs } = layoutLocators(page)
+            await openWithPathInOtherTab(page)
+
+            await new EntryListModel(page).entry('/pet/{petId}').click(newTab)
+
+            await expect(tabs).toHaveText(['Swagger Petstore', '/pet/{petId}', '/pet/{petId}'])
+            await expect(tabs.nth(2)).toHaveClass(/active/)
+        })
+
+        test('a middle click on an entry opens a new tab although another tab shows it', async ({ page }) => {
+            const { tabs } = layoutLocators(page)
+            await openWithPathInOtherTab(page)
+
+            await new EntryListModel(page).entry('/pet/{petId}').click({ button: 'middle' })
+
+            await expect(tabs).toHaveText(['Swagger Petstore', '/pet/{petId}', '/pet/{petId}'])
+            await expect(tabs.nth(2)).toHaveClass(/active/)
+        })
     })
 
     test('the tab does not change with a sub tab of the view', async ({ page }) => {
@@ -733,10 +799,11 @@ test.describe('Dashboard tabs: several browser windows', () => {
     })
 })
 
-// The rows of the lists navigate with their own mouse handlers, not only with the link in them
+// The rows of the tables navigate with their own mouse handlers, not only with the link in them. An entry of a
+// list is one link over the whole line, its count stands for another cell.
 const rowLists = [
-    { name: 'HTTP endpoints', path: '/dashboard/http/services/Books%20API', table: 'Paths', link: '/books', target: /\/dashboard\/http\/services\/Books%20API\/paths\/books$/ },
-    { name: 'Kafka topics', path: '/dashboard/kafka/service/Kafka%20World', table: 'Topics', link: 'mokapi.shop.products', target: /\/topics\/mokapi\.shop\.products/ },
+    { name: 'HTTP endpoints', noun: 'paths', path: '/dashboard/http/services/Books%20API', link: '/books', target: /\/dashboard\/http\/services\/Books%20API\/paths\/books$/ },
+    { name: 'Kafka topics', noun: 'topics', path: '/dashboard/kafka/service/Kafka%20World', link: 'mokapi.shop.products', target: /\/topics\/mokapi\.shop\.products/ },
 ]
 
 for (const list of rowLists) {
@@ -745,8 +812,8 @@ for (const list of rowLists) {
             const popups: unknown[] = []
             page.context().on('page', p => popups.push(p))
             await page.goto(list.path)
-            const row = page.getByRole('table', { name: list.table }).locator('tbody tr').filter({ has: page.getByRole('link', { name: list.link, exact: true }) }).first()
-            return { popups, link: row.getByRole('link', { name: list.link, exact: true }), cell: row.locator('td').last(), ...layoutLocators(page) }
+            const link = new EntryListModel(page, list.noun).entry(list.link)
+            return { popups, link, cell: link.locator('.entry-count'), ...layoutLocators(page) }
         }
 
         test('a middle click on the link opens one tab and no browser window', async ({ page }) => {

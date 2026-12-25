@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import ServiceInfoCard from '../ServiceInfoCard.vue'
-import ServiceTabs from '../ServiceTabs.vue'
 import ServiceLoadNotice from '../ServiceLoadNotice.vue'
-import WebsocketChannels from './WebsocketChannels.vue'
+import EntryList from '../service/EntryList.vue'
+import ServiceOverview from '../service/ServiceOverview.vue'
+import ServiceSides from '../service/ServiceSides.vue'
 import WebsocketMessages from './WebsocketMessages.vue'
 import WebsocketChannel from './WebsocketChannel.vue'
 import Servers from './Servers.vue'
@@ -22,9 +22,14 @@ import { useToolbarItem } from '@/composables/toolbar-items.ts'
 import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import Breadcrumb from '../Breadcrumb.vue'
 import { useService } from '@/composables/service.ts'
-import type { ServiceTab } from '@/composables/service-tabs'
+import { keptSubTab, type ServiceTab } from '@/composables/service-tabs'
+import { channelTabs, findChannel } from '@/composables/channel'
+import { channelEntries, useEntryList, type ListEntry } from '@/composables/entry-list'
+import { sidesOf } from '@/composables/service-sides'
 
 const route = useRoute();
+const sides = computed(() => sidesOf(route))
+const framed = computed(() => sides.value !== undefined)
 const { service, serviceName, loadState, retry, onServicePage } = useService<WebsocketService>('websocket')
 const exportAsyncAPIDialogVisible = ref(false)
 const exportBrunoDialogVisible = ref(false)
@@ -35,6 +40,19 @@ const tabs = computed<ServiceTab[]>(() => [
     { id: 'clients', label: 'Clients' },
     { id: 'configs', label: 'Configs' },
 ])
+
+// where the list of the frame is: the filter, tags and grouping stay while the service is open, also in another tab
+const channelList = useEntryList(() => service.value && channelEntries(service.value), entry => entry, `websocket-${serviceName.value}`)
+
+// a channel that is an instance of a template is listed under the template
+const currentChannel = computed(() => findChannel(service.value?.channels, sides.value?.entry)?.channel.name)
+
+// the next channel keeps the sub tab of the open one
+function channelTo(entry: ListEntry) {
+    const hash = sides.value?.entry ? keptSubTab(route.hash, channelTabs) : undefined
+    return { name: getRouteName('websocketChannel').value, params: { service: serviceName.value, channel: entry.name }, hash }
+}
+
 useToolbarItem(
     {
         label: 'AsyncAPI specification',
@@ -58,40 +76,44 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
 </script>
 
 <template>
-    <Breadcrumb :items="breadcrumb" />
+    <!-- the frame has no breadcrumb: the service is beside the channel -->
+    <Breadcrumb v-if="!framed" :items="breadcrumb" />
 
-    <service-load-notice v-if="onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
+    <service-load-notice v-if="!framed && onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
 
-    <div v-if="$route.name == getRouteName('websocketService').value && service != null">
-        <service-info-card :service="service" type="WebSocket" />
+    <service-sides v-if="framed" type-label="WebSocket" :service-name="serviceName" :service="service" :load-state="loadState" :tabs="tabs"
+        selection-key="message" :side-tabs="['channels']" :entry-key="sides?.entry" @retry="retry">
+        <template #channels="{ position }">
+            <entry-list v-model:scroll-top="position.scrollTop" v-model:focused="position.focused" :list="channelList" kind="channels"
+                :current="currentChannel" :to="channelTo" />
+        </template>
+        <template #messages>
+            <div class="d-flex justify-content-end mb-2">
+                <router-link :to="{ name: getRouteName('websocketServiceLog').value, params: { service: service!.name }, query: { refresh: route.query.refresh } }">
+                    Open as tab
+                </router-link>
+            </div>
+            <websocket-messages :service="service!" />
+        </template>
+        <template #servers>
+            <servers :service-name="service!.name" :servers="service!.servers" />
+        </template>
+        <template #clients>
+            <websocket-clients :service="service!" />
+        </template>
+        <template #configs>
+            <configs :configs="service!.configs" />
+        </template>
 
-        <service-tabs :tabs="tabs" selection-key="message">
-            <template #channels>
-                <websocket-channels :service="service" />
-            </template>
-            <template #messages>
-                <div class="d-flex justify-content-end mb-2">
-                    <router-link :to="{ name: getRouteName('websocketServiceLog').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
-                        Open as tab
-                    </router-link>
-                </div>
-                <websocket-messages :service="service" />
-            </template>
-            <template #servers>
-                <servers :service-name="service.name" :servers="service.servers" />
-            </template>
-            <template #clients>
-                <websocket-clients :service="service" />
-            </template>
-            <template #configs>
-                <configs :configs="service.configs" />
-            </template>
-        </service-tabs>
-    </div>
+        <template #entry>
+            <websocket-channel v-if="service" :service="service" />
+        </template>
+        <template #overview>
+            <service-overview type="websocket" :service="service!" />
+        </template>
+    </service-sides>
+
     <websocket-messages v-if="$route.name == getRouteName('websocketServiceLog').value && service != null" :service="service" />
-    <div v-if="$route.matched.some(route => route.name === getRouteName('websocketChannel').value)">
-        <websocket-channel v-if="service" :service="service"></websocket-channel>
-    </div>
     <div v-if="$route.name == getRouteName('websocketClient').value">
         <websocket-client></websocket-client>
     </div>

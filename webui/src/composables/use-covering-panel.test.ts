@@ -2,19 +2,22 @@ import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useCoveringPanel } from '@/composables/use-covering-panel'
-import { panelSlotId } from '@/composables/panel-slot'
+import { panelSlotId, panelSlotKey } from '@/composables/panel-slot'
 
 // A log in the dashboard view, its panel in the place beside the view. `narrow` stands for the width
 // rule of the stylesheet, which hides the whole view behind the panel (a hidden element loses its
 // scroll position, so does the view here).
-function mountLog(options: { narrow: boolean, alone?: boolean }) {
+//
+// `detail` puts the log in the right side of a service instead: its own scroll area and its own place for the
+// panel, which the frame of the service provides.
+function mountLog(options: { narrow: boolean, alone?: boolean, detail?: boolean }) {
     const selected = ref<string>()
     const body = document.createElement('div')
     const view = document.createElement('div')
     // a log mounted alone has neither the view nor the place of the layout
-    view.className = options.alone ? '' : 'dashboard-view'
+    view.className = options.alone ? '' : options.detail ? 'detail-scroll' : 'dashboard-view'
     const slot = document.createElement('div')
-    slot.id = panelSlotId
+    slot.id = options.detail ? 'detail-panel-slot' : panelSlotId
     body.append(view, slot)
     document.body.append(body)
     let scrollTop = 0
@@ -31,7 +34,7 @@ function mountLog(options: { narrow: boolean, alone?: boolean }) {
                     scrollTop = 0
                 }
             }, { flush: 'post' })
-            return { selected, to: `#${panelSlotId}`, alone: options.alone }
+            return { selected, to: `#${slot.id}`, alone: options.alone }
         },
         template: `
             <div ref="log">
@@ -44,7 +47,8 @@ function mountLog(options: { narrow: boolean, alone?: boolean }) {
                 <section v-if="selected" class="log-detail-panel"><button class="log-detail-back">Requests</button></section>
             </Teleport>`,
     })
-    const wrapper = mount(Log, { attachTo: view })
+    const global = options.detail ? { provide: { [panelSlotKey as symbol]: `#${slot.id}` } } : {}
+    const wrapper = mount(Log, { attachTo: view, global })
     const select = async (id: string | undefined) => {
         selected.value = id
         await nextTick()
@@ -93,6 +97,18 @@ describe('useCoveringPanel', () => {
         await select(undefined)
 
         expect(view.scrollTop).toBe(150)
+    })
+
+    it('works with the scroll area and the place of the right side of a service', async () => {
+        const { view, select, link } = mounted = mountLog({ narrow: true, detail: true })
+        view.scrollTop = 80
+
+        await select('a')
+        expect(document.activeElement?.textContent).toBe('Requests')
+        await select(undefined)
+
+        expect(view.scrollTop).toBe(80)
+        expect(document.activeElement).toBe(link('a'))
     })
 
     it('a log mounted alone opens and closes its panel without an error', async () => {

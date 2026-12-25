@@ -2,12 +2,11 @@ import dayjs from 'dayjs'
 import { test, expect } from '../../models/fixture-dashboard'
 import { getCellByColumnName } from '../../helpers/table'
 import { useMqttMessages } from '../../components/mqtt'
-import { formatDate, formatTimestamp } from '../../helpers/format'
+import { formatDateTime, formatTimestamp } from '../../helpers/format'
+import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
 
-// Mock timestamps (e2e/mocks/metrics.ts): the template topic's latest instance is from February 2026,
-// the topic home/livingroom/temperature from an earlier year
+// Mock timestamp (e2e/mocks/metrics.ts): the template topic's latest instance is from February 2026
 const lastInstanceMessage = 1771058965
-const lastTopicMessage = 1672182690
 
 test('Visit MQTT overview', async ({ page }) => {
     const { openFullView } = useMqttMessages(page)
@@ -31,31 +30,25 @@ test('Visit MQTT overview', async ({ page }) => {
 
         await page.getByRole('table', { name: 'MQTT Clusters' }).getByRole('link', { name: 'MQTT Temperature Sensor API' }).click();
 
-        const region = page.getByRole('region', { name: 'Info' });
-        await expect(region.getByLabel('Name')).toHaveText('MQTT Temperature Sensor API')
-        await expect(region.getByLabel('Description')).toHaveText('API for an MQTT-based temperature sensor. The sensor publishes measurement data and receives configuration commands.')
+        // the header is on the left, what the specification says about the service is the overview on the right
+        const sides = new ServiceSidesModel(page, 'MQTT Temperature Sensor API')
+        await expect(sides.left.getByTestId('service-name')).toHaveText('MQTT Temperature Sensor API')
+        await expect(sides.left.getByTestId('service-type')).toHaveText('MQTT')
+        await expect(sides.right.getByLabel('Description')).toHaveText('API for an MQTT-based temperature sensor. The sensor publishes measurement data and receives configuration commands.')
 
-        const table = page.getByRole('table', { name: 'Topics' });
-        const rows = table.locator('tbody tr');
-        await expect(rows).toHaveCount(2);
-        await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('home/livingroom/temperature');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Channel for messages FROM the sensor (Publish)');
-        await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('never');
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('1');
-
-        await expect(await getCellByColumnName(table, 'Name', rows.nth(1))).toHaveText('Template sensors/{sensorId}/data, 2 topics');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('never');
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('1');
+        const list = new EntryListModel(page, 'topics')
+        await expect(list.links).toHaveCount(2);
+        await expect(list.links.nth(0)).toHaveText(/^home\/livingroom\/temperature\s+1$/);
+        await expect(list.entry('home/livingroom/temperature').locator('xpath=..')).toHaveAttribute('title', 'Channel for messages FROM the sensor (Publish)');
+        await expect(list.links.nth(1)).toHaveText(/^sensors\/\{sensorId\}\/data\s+1$/);
+        await expect(list.entry('sensors/{sensorId}/data').locator('xpath=..')).not.toHaveAttribute('title', /.+/);
 
         await test.step('Visit home/livingroom/temperature', async () => {
-            const topics = page.getByRole('table', { name: 'Topics' });
-            await topics.getByText('home/livingroom/temperature').click();
+            await list.entry('home/livingroom/temperature').click();
 
             await expect(page.getByLabel('Topic', { exact: true })).toHaveText('home/livingroom/temperature');
             await expect(page.getByLabel('Summary')).toHaveText('Channel for messages FROM the sensor (Publish)');
-            await expect(page.getByLabel('Type of API')).toHaveText('MQTT');
+            await expect(sides.right.getByLabel('Type of API')).toHaveText('MQTT');
 
             const messages = page.getByRole('table', { name: 'Messages' });
             const rows = messages.locator('tbody tr');
@@ -100,22 +93,22 @@ test('Visit MQTT overview', async ({ page }) => {
                 })
 
                 await meta.getByLabel('Topic').click();
-                await breadcrumb.getByRole('link', { name: 'MQTT Temperature Sensor API' }).click()
+                await sides.left.getByTestId('service-name').click()
             })
 
         })
 
         await test.step('Visit sensors/{sensorId}/data', async () => {
-            const topics = page.getByRole('table', { name: 'Topics' });
-            await topics.getByText('sensors/{sensorId}/data').click();
+            await list.entry('sensors/{sensorId}/data').click();
 
             await expect(page.getByLabel('Topic Template', { exact: true })).toHaveText('sensors/{sensorId}/data');
             await expect(page.getByLabel('Title')).not.toBeVisible();
             await expect(page.getByLabel('Summary')).not.toBeVisible();
             await expect(page.getByLabel('Description')).not.toBeVisible();
-            await expect(page.getByLabel('Type of API')).toHaveText('MQTT');
+            await expect(sides.right.getByLabel('Type of API')).toHaveText('MQTT');
 
-            const instances = page.getByRole('table', { name: 'Topics' })
+            const instances = sides.right.getByRole('table', { name: 'Topics' })
+            await expect(instances.locator('tbody tr')).toHaveCount(2)
             const instance = instances.locator('tbody tr').nth(0);
             await expect(await getCellByColumnName(instances, 'Topic', instance)).toContainText('sensors/123/data')
             await expect(instances.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message')
@@ -131,11 +124,12 @@ test('Visit MQTT overview', async ({ page }) => {
             await test.step('Visit instance', async() => {
                 await instance.click()
 
-                const meta = page.getByRole('region', { name: 'Info' })
+                const meta = sides.right.getByRole('region', { name: 'Info' })
                 await expect(meta.getByLabel('Topic')).toHaveText('sensors/123/data');
 
-                await expect(breadcrumb).toContainText('sensors/{sensorId}/data')
-                await expect(breadcrumb).toContainText('sensors/123/data')
+                // no breadcrumb: the template is marked in the list, which leads back to it
+                await expect(breadcrumb).toHaveCount(0)
+                await expect(list.entry('sensors/{sensorId}/data')).toHaveAttribute('aria-current', 'page')
             })
 
             await test.step('Visit message', async () => {
@@ -175,7 +169,7 @@ test('Visit MQTT overview', async ({ page }) => {
                 })
 
                 await meta.getByLabel('Topic').click();
-                await breadcrumb.getByRole('link', { name: 'MQTT Temperature Sensor API' }).click()
+                await sides.left.getByTestId('service-name').click()
             })
 
         })
@@ -216,21 +210,18 @@ test.describe('MQTT Last column', () => {
         await expect(cell).toHaveAttribute('title', formatTimestamp(lastInstanceMessage))
     })
 
-    test('shows the short format and the full timestamp as tooltip in the topics table', async ({ page }) => {
-        await page.goto('/dashboard/mqtt')
-        await page.getByRole('table', { name: 'MQTT Clusters' }).getByRole('link', { name: 'MQTT Temperature Sensor API' }).click()
+    // the list of the topics has no column Last: the log of a topic starts with a message and its time
+    test('shows the time of the first message in the log of a topic, and in the table of the instances of a template', async ({ page }) => {
+        await page.goto('/dashboard/mqtt/service/MQTT%20Temperature%20Sensor%20API')
+        const list = new EntryListModel(page, 'topics')
 
-        const table = page.getByRole('table', { name: 'Topics' })
-        const rows = table.locator('tbody tr')
-        const topic = await getCellByColumnName(table, 'Last', rows.nth(0))
-        await expect(topic).toHaveText(formatDate(lastTopicMessage))
-        await expect(topic).toHaveAttribute('title', formatTimestamp(lastTopicMessage))
-        const template = await getCellByColumnName(table, 'Last', rows.nth(1))
-        await expect(template).toHaveText(dayjs.unix(lastInstanceMessage).format('MM-DD HH:mm'))
-        await expect(template).toHaveAttribute('title', formatTimestamp(lastInstanceMessage))
+        await list.entry('home/livingroom/temperature').click()
+
+        const first = page.getByRole('table', { name: 'Messages' }).locator('tbody tr').first()
+        await expect(first.locator('.log-time')).toHaveAttribute('title', formatDateTime('2026-02-13T09:49:25.482366+01:00'))
 
         await test.step('instances of a topic template', async () => {
-            await table.getByText('sensors/{sensorId}/data').click()
+            await list.entry('sensors/{sensorId}/data').click()
 
             await expect(page.getByLabel('Topic Template', { exact: true })).toHaveText('sensors/{sensorId}/data')
             const instances = page.getByRole('table', { name: 'Topics' })

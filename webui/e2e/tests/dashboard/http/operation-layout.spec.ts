@@ -28,7 +28,8 @@ async function top(schema: Locator) {
 }
 
 test.describe('Request body and response of an operation', () => {
-    test.use({ viewport: { width: 1400, height: 900 } })
+    // side by side needs 700 px for the path view: the room beside the list of the paths
+    test.use({ viewport: { width: 1600, height: 900 } })
 
     test('start at the same height for every method and status code of the mock APIs', async ({ page }) => {
         test.setTimeout(240_000)

@@ -131,22 +131,14 @@ export class HttpWebhookCallsModel extends EventLogModel {
     }
 }
 
-// The Webhooks tab of an API: the table of its webhooks and the latest calls below it.
+// The Webhooks tab of an API: its list is an `EntryListModel`, the latest calls of all webhooks are on the right
+// while no webhook is selected.
 export class HttpWebhooksModel {
     readonly tab: Locator
-    readonly table: Locator
-    readonly rows: Locator
     readonly calls: HttpWebhookCallsModel
 
     constructor(page: Page) {
         this.tab = page.getByRole('tab', { name: 'Webhooks', exact: true })
-        this.table = page.getByRole('table', { name: 'Webhooks', exact: true })
-        this.rows = this.table.locator('tbody tr')
         this.calls = new HttpWebhookCallsModel(page, { webhookColumn: true })
-    }
-
-    // The cell of a webhook row: its method badges, name link or summary.
-    cell(row: Locator, column: 'Operations' | 'Webhook' | 'Summary'): Locator {
-        return row.getByRole('cell').nth(['Operations', 'Webhook', 'Summary'].indexOf(column))
     }
 }

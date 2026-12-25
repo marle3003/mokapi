@@ -6,7 +6,6 @@ import Messages from './MqttMessages.vue'
 import TopicConfig from './MqttTopicConfig.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useChannel } from '@/composables/channel.ts'
-import { useBreadcrumb } from '@/composables/breadcrumb.ts'
 import { formatBindings, sortOperations } from '@/composables/mqtt-bindings'
 
 const props = defineProps<{
@@ -14,27 +13,12 @@ const props = defineProps<{
 }>()
 
 const { data, channelName } = useChannel<MqttTopic, MqttService>(() => props.service)
-
-useBreadcrumb(() => {
-  if (!data.value) return []
-  const { channel, instance } = data.value
-  return instance
-    ? [
-        { 
-          text: channel.name, to: { 
-            name: getRouteName('mqttTopic').value,
-            params: { service: props.service?.name, topic: channel.name }
-          }
-        },
-       { text: instance.name }
-      ]
-    : [{ text: channel.name }]
-})
 </script>
 
 <template>
   <channel-view v-if="service && data"
     :channel="data.channel" :instance="data.instance"
+    :pin-to="{ name: getRouteName('mqttTopic').value, params: { service: service.name, topic: channelName } }"
     api-label="MQTT" channel-label="Topic" template-label="Topic Template">
     <template #messages>
       <template v-if="data.channel.instances && !data.instance">

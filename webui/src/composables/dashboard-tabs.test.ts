@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   activateTab,
   closeTab,
+  dashboardTabOf,
   emptyTabs,
-  endpointMethod,
   maxTabs,
   openTab,
   restoreTabs,
   showPath,
+  stayInTab,
   tabIdentity,
   tabTarget,
   viewKey,
@@ -181,6 +182,104 @@ describe('dashboard tabs', () => {
       const state = showPath({ tabs: [{ id: 1, path: '/a', lastActive: 1 }], active: 99 }, '/b')
 
       expect(tabPaths(state)).toEqual(['/a', '/b'])
+    })
+  })
+
+  describe('showPath in the tab of a click in a list', () => {
+    it('stays in that tab although another tab shows the entry', () => {
+      let state = withTabs('/service', '/service/paths/pet')
+      state = activateTab(state, idOf(state, 0))
+
+      state = showPath(state, '/service/paths/pet', idOf(state, 0))
+
+      expect(tabPaths(state)).toEqual(['/service/paths/pet', '/service/paths/pet'])
+      expect(state.active).toBe(idOf(state, 0))
+    })
+
+    it('shows the entry in the tab of the list although another tab is active', () => {
+      let state = withTabs('/service', '/other')
+      const list = idOf(state, 0)
+
+      state = showPath(state, '/service/paths/pet', list)
+
+      expect(tabPaths(state)).toEqual(['/service/paths/pet', '/other'])
+      expect(state.active).toBe(list)
+    })
+
+    it('records the sub tab of the entry, so that the tab leads back to it', () => {
+      let state = withTabs('/service')
+
+      state = showPath(state, '/service/topics/orders#tab-messages', state.active!)
+
+      expect(state.tabs[0].path).toBe('/service/topics/orders')
+      expect(tabTarget(state.tabs[0])).toBe('/service/topics/orders#tab-messages')
+    })
+
+    it('is the most recently active tab afterwards', () => {
+      let state = withTabs('/a', '/b')
+      state = showPath(state, '/x', idOf(state, 0))
+
+      state = showPath(state, '/b')
+
+      expect(state.active).toBe(idOf(state, 1))
+      state = showPath(state, '/x')
+      expect(state.active).toBe(idOf(state, 0))
+    })
+
+    it('falls back to the tab that shows the entry when the tab of the list is closed', () => {
+      let state = withTabs('/service', '/service/paths/pet')
+      const closed = idOf(state, 0)
+      state = closeTab(state, closed)
+
+      state = showPath(state, '/service/paths/pet', closed)
+
+      expect(tabPaths(state)).toEqual(['/service/paths/pet'])
+    })
+
+    it('replaces the active tab when the tab of the list is closed and no tab shows the entry', () => {
+      let state = withTabs('/a', '/b')
+      const closed = idOf(state, 0)
+      state = closeTab(state, closed)
+
+      state = showPath(state, '/x', closed)
+
+      expect(tabPaths(state)).toEqual(['/x'])
+    })
+
+    it('still activates the open tab of the target for a link elsewhere, which names no tab', () => {
+      const state = showPath(withTabs('/service', '/service/paths/pet', '/c'), '/service/paths/pet')
+
+      expect(tabPaths(state)).toEqual(['/service', '/service/paths/pet', '/c'])
+      expect(state.active).toBe(state.tabs[1].id)
+    })
+  })
+
+  describe('stayInTab', () => {
+    it('adds the tab to the history state of a location', () => {
+      expect(stayInTab({ name: 'httpEndpoint', params: { endpoint: ['pet'] } }, 3))
+        .toEqual({ name: 'httpEndpoint', params: { endpoint: ['pet'] }, state: { dashboardTab: 3 } })
+    })
+
+    it('keeps a state that the location has', () => {
+      expect(stayInTab({ path: '/a', state: { scroll: 1 } }, 3)).toEqual({ path: '/a', state: { scroll: 1, dashboardTab: 3 } })
+    })
+
+    it('takes a location that is an address', () => {
+      expect(stayInTab('/dashboard/http', 3)).toEqual({ path: '/dashboard/http', state: { dashboardTab: 3 } })
+    })
+
+    it('leaves a location alone when no tab is active', () => {
+      expect(stayInTab({ path: '/a' }, null)).toEqual({ path: '/a' })
+    })
+  })
+
+  describe('dashboardTabOf', () => {
+    it('reads the tab of the history state', () => {
+      expect(dashboardTabOf({ position: 4, dashboardTab: 2 })).toBe(2)
+    })
+
+    it.each([undefined, null, {}, { dashboardTab: '2' }, { dashboardTab: null }, 'text'])('has no tab for %j', state => {
+      expect(dashboardTabOf(state)).toBeUndefined()
     })
   })
 
@@ -605,93 +704,110 @@ describe('dashboard tabs', () => {
   })
 
   describe('viewKey', () => {
+    // a route that belongs to no service frame: the key follows the URL
+    const keyOfUrl = (fullPath: string) => viewKey({ name: 'other', params: {}, hash: fullPath.includes('#') ? `#${fullPath.split('#')[1]}` : '', fullPath })
+
     it('stays the same when a request is selected, so the view stays mounted', () => {
-      expect(viewKey('/dashboard/http/log?request=abc')).toBe('/dashboard/http/log')
-      expect(viewKey('/dashboard/http/log?request=abc&refresh=5')).toBe('/dashboard/http/log?refresh=5')
-      expect(viewKey('/dashboard/http/log?a=1&request=abc&b=2')).toBe('/dashboard/http/log?a=1&b=2')
+      expect(keyOfUrl('/dashboard/http/log?request=abc')).toBe('/dashboard/http/log')
+      expect(keyOfUrl('/dashboard/http/log?request=abc&refresh=5')).toBe('/dashboard/http/log?refresh=5')
+      expect(keyOfUrl('/dashboard/http/log?a=1&request=abc&b=2')).toBe('/dashboard/http/log?a=1&b=2')
     })
 
     it('stays the same when a Kafka message is selected', () => {
-      expect(viewKey('/dashboard/kafka/log?message=abc')).toBe('/dashboard/kafka/log')
-      expect(viewKey('/dashboard/kafka/log?message=abc&refresh=5')).toBe('/dashboard/kafka/log?refresh=5')
-      expect(viewKey('/dashboard/kafka/log?a=1&message=abc&b=2')).toBe('/dashboard/kafka/log?a=1&b=2')
+      expect(keyOfUrl('/dashboard/kafka/log?message=abc')).toBe('/dashboard/kafka/log')
+      expect(keyOfUrl('/dashboard/kafka/log?message=abc&refresh=5')).toBe('/dashboard/kafka/log?refresh=5')
+      expect(keyOfUrl('/dashboard/kafka/log?a=1&message=abc&b=2')).toBe('/dashboard/kafka/log?a=1&b=2')
     })
 
     it('stays the same when a job is selected', () => {
-      expect(viewKey('/dashboard/jobs?job=abc')).toBe('/dashboard/jobs')
-      expect(viewKey('/dashboard/jobs?job=abc&refresh=5')).toBe('/dashboard/jobs?refresh=5')
-      expect(viewKey('/dashboard/jobs?a=1&job=abc&b=2')).toBe('/dashboard/jobs?a=1&b=2')
+      expect(keyOfUrl('/dashboard/jobs?job=abc')).toBe('/dashboard/jobs')
+      expect(keyOfUrl('/dashboard/jobs?job=abc&refresh=5')).toBe('/dashboard/jobs?refresh=5')
+      expect(keyOfUrl('/dashboard/jobs?a=1&job=abc&b=2')).toBe('/dashboard/jobs?a=1&b=2')
     })
 
     it('stays the same when an event is selected, so filter and pause of the Timeline stay', () => {
-      expect(viewKey('/dashboard/timeline?event=abc')).toBe('/dashboard/timeline')
-      expect(viewKey('/dashboard/timeline?event=abc&refresh=5')).toBe('/dashboard/timeline?refresh=5')
+      expect(keyOfUrl('/dashboard/timeline?event=abc')).toBe('/dashboard/timeline')
+      expect(keyOfUrl('/dashboard/timeline?event=abc&refresh=5')).toBe('/dashboard/timeline?refresh=5')
     })
 
     it('stays the same when a Faker node is selected, so filter and playground stay', () => {
-      expect(viewKey('/dashboard/faker?node=/person/email')).toBe('/dashboard/faker')
-      expect(viewKey('/dashboard/faker?node=/email&refresh=5')).toBe('/dashboard/faker?refresh=5')
+      expect(keyOfUrl('/dashboard/faker?node=/person/email')).toBe('/dashboard/faker')
+      expect(keyOfUrl('/dashboard/faker?node=/email&refresh=5')).toBe('/dashboard/faker?refresh=5')
     })
 
     it('still changes with the refresh interval and the hash', () => {
-      expect(viewKey('/dashboard/configs?refresh=20')).toBe('/dashboard/configs?refresh=20')
-      expect(viewKey('/dashboard/configs?request=abc#tab-servers')).toBe('/dashboard/configs#tab-servers')
+      expect(keyOfUrl('/dashboard/configs?refresh=20')).toBe('/dashboard/configs?refresh=20')
+      expect(keyOfUrl('/dashboard/configs?request=abc#tab-servers')).toBe('/dashboard/configs#tab-servers')
     })
 
     it('keeps a parameter that only starts with request', () => {
-      expect(viewKey('/dashboard/search?requests=1&messages=2')).toBe('/dashboard/search?requests=1&messages=2')
+      expect(keyOfUrl('/dashboard/search?requests=1&messages=2')).toBe('/dashboard/search?requests=1&messages=2')
     })
 
-    describe('HTTP path and operations', () => {
-      const path = '/dashboard/http/services/Petstore/paths'
+    describe('service frame', () => {
+      const petstore = '/dashboard/http/services/Petstore'
+      const at = (name: string, params: Record<string, string | string[]>, rest = '') => {
+        const hash = rest.includes('#') ? `#${rest.split('#')[1]}` : ''
+        return viewKey({ name, params, hash, fullPath: `/dashboard/x${rest}` })
+      }
+      const path = (...endpoint: string[]) => at('httpEndpoint', { service: 'Petstore', endpoint })
+      const service = at('httpService', { service: 'Petstore' })
 
-      it('is the same for a path and each of its operations, so the view stays mounted and keeps its scroll position', () => {
-        expect(viewKey(`${path}/pet`)).toBe(viewKey(`${path}/pet/post`))
-        expect(viewKey(`${path}/pet`)).toBe(viewKey(`${path}/pet/get`))
-        expect(viewKey(`${path}/pet/%7BpetId%7D/delete`)).toBe(viewKey(`${path}/pet/%7BpetId%7D`))
+      it('is the same for the entries of a service, its overview and its tabs, so the frame stays mounted', () => {
+        expect(path('pet')).toBe(service)
+        expect(path('store')).toBe(path('pet'))
+        expect(at('httpService', { service: 'Petstore' }, '#tab-servers')).toBe(service)
+        expect(at('httpWebhook', { service: 'Petstore', webhook: 'newPet', method: 'post' })).toBe(service)
       })
 
-      it('knows every method of the dashboard', () => {
-        for (const method of ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace', 'query']) {
-          expect(viewKey(`${path}/pet/${method}`)).toBe(`${path}/pet`)
-        }
+      it('is the same for a path and each of its methods', () => {
+        expect(path('pet', 'post')).toBe(path('pet'))
+        expect(path('pet', '{petId}', 'delete')).toBe(path('pet', '{petId}'))
       })
 
-      it('differs for another path', () => {
-        expect(viewKey(`${path}/pet`)).not.toBe(viewKey(`${path}/store`))
-        expect(viewKey(`${path}/pet/post`)).not.toBe(viewKey(`${path}/store/post`))
-        expect(viewKey(`${path}/pet`)).not.toBe(viewKey(`${path}/pet/%7BpetId%7D`))
+      it('is the same for a sub tab, the refresh interval and a selected row', () => {
+        const topic = { service: 'Orders', topic: 'orders' }
+        expect(at('kafkaTopic', topic, '#tab-partitions')).toBe(at('kafkaTopic', topic))
+        expect(at('kafkaTopic', topic, '?refresh=5')).toBe(at('kafkaTopic', topic))
+        expect(at('kafkaTopic', topic, '?message=abc')).toBe(at('kafkaTopic', topic))
+        expect(at('httpEndpoint', { service: 'Petstore', endpoint: ['pet'] }, '?request=abc#L3')).toBe(service)
       })
 
-      it('differs for another service', () => {
-        expect(viewKey(`${path}/pet/get`)).not.toBe(viewKey('/dashboard/http/services/Books/paths/pet/get'))
-      })
-
-      it('differs for a webhook with the same name and for each method of a webhook', () => {
-        const webhook = '/dashboard/http/services/Petstore/webhooks'
-        expect(viewKey(`${webhook}/pet/post`)).not.toBe(viewKey(`${path}/pet`))
-        expect(viewKey(`${webhook}/newPet/post`)).not.toBe(viewKey(`${webhook}/newPet/get`))
-      })
-
-      it('removes only the last segment, so a path that has a method name inside stays apart', () => {
-        expect(viewKey(`${path}/pet/post/get`)).toBe(`${path}/pet/post`)
-        expect(viewKey(`${path}/pet/post/get`)).not.toBe(viewKey(`${path}/pet`))
-      })
-
-      it('keeps the method of other routes that happen to end in a method name', () => {
-        expect(viewKey(`${path}/get`)).toBe(`${path}/get`)
-        expect(viewKey('/dashboard/http/services/Petstore/paths')).toBe('/dashboard/http/services/Petstore/paths')
-        expect(viewKey('/dashboard/kafka/services/Orders/topics/get')).toBe('/dashboard/kafka/services/Orders/topics/get')
-        expect(viewKey('/dashboard/http/services/get')).toBe('/dashboard/http/services/get')
-      })
-
-      it('still follows the refresh interval and ignores the selected request', () => {
-        expect(viewKey(`${path}/pet/post?refresh=5&request=abc`)).toBe(`${path}/pet?refresh=5`)
-        expect(viewKey(`${path}/pet/post#L3`)).toBe(`${path}/pet#L3`)
+      it('is the same for a topic and the service of its protocol', () => {
+        expect(at('kafkaTopic', { service: 'Orders', topic: 'a/b' })).toBe(at('kafkaService', { service: 'Orders' }))
+        expect(at('mqttTopic', { service: 'Sensors', topic: 'a' })).toBe(at('mqttService', { service: 'Sensors' }))
+        expect(at('websocketChannel', { service: 'Chat', channel: 'a' })).toBe(at('websocketService', { service: 'Chat' }))
+        expect(at('smtpMailbox', { service: 'Mail', name: 'a@b.c' })).toBe(at('mailService', { service: 'Mail' }))
       })
 
       it('is the same in the demo dashboard', () => {
-        expect(viewKey('/dashboard-demo/http/services/Petstore/paths/pet/post')).toBe('/dashboard-demo/http/services/Petstore/paths/pet')
+        expect(at('httpEndpoint-demo', { service: 'Petstore', endpoint: ['pet', 'post'] })).toBe(at('httpService-demo', { service: 'Petstore' }))
+      })
+
+      it('differs for another service', () => {
+        expect(path('pet')).not.toBe(at('httpEndpoint', { service: 'Books', endpoint: ['pet'] }))
+        expect(service).not.toBe(at('httpService', { service: 'Books' }))
+      })
+
+      it('differs for the same name in another protocol', () => {
+        expect(at('kafkaService', { service: 'Shop' })).not.toBe(at('mqttService', { service: 'Shop' }))
+      })
+
+      it('differs for the group, the client, the server, the full view and the log of the service', () => {
+        const kafka = at('kafkaService', { service: 'Orders' })
+        const others = [
+          at('kafkaGroup', { service: 'Orders', group: 'g' }),
+          at('kafkaClient', { service: 'Orders', clientId: 'c' }),
+          at('kafkaServer', { service: 'Orders', server: 's' }),
+          at('kafkaMessage', { id: 'm' }),
+          at('kafkaServiceLog', { service: 'Orders' }),
+        ]
+        others.forEach(key => expect(key).not.toBe(kafka))
+      })
+
+      it('keeps the key of the URL for a route without frame', () => {
+        expect(viewKey({ name: 'httpServiceLog', params: { service: 'Petstore' }, hash: '', fullPath: `${petstore}/x?refresh=5&request=abc` }))
+          .toBe(`${petstore}/x?refresh=5`)
       })
     })
   })
@@ -707,21 +823,6 @@ describe('dashboard tabs', () => {
 
     it('keeps a title without the prefix', () => {
       expect(tabTitle('Mokapi')).toBe('Mokapi')
-    })
-  })
-
-  describe('endpointMethod', () => {
-    it('is the last segment of an endpoint when it is an HTTP method', () => {
-      expect(endpointMethod(['pet', '{petId}', 'get'])).toBe('get')
-    })
-
-    it('is undefined for a path without operation', () => {
-      expect(endpointMethod(['pet', '{petId}'])).toBeUndefined()
-    })
-
-    it('is undefined for a single segment', () => {
-      expect(endpointMethod(['get'])).toBeUndefined()
-      expect(endpointMethod(undefined)).toBeUndefined()
     })
   })
 })

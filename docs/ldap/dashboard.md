@@ -11,8 +11,8 @@ the result, and to find the requests of one service or one operation.
 ## Overview of your mocked LDAP directory
 
 Mocked LDAP services are listed in the LDAP group of the sidebar, with their number of requests.
-Click a service to open its view in a tab. The header shows the type, name, version and contact of
-the service in one row, with the description below. Below, the view has three sub tabs. Switch
+Click a service to open its view in a tab. The header shows the type and the name of
+the service, with the description, the version and the contact below. Below, the view has three sub tabs. Switch
 between them with a click or with the arrow keys left and right, **Home** and **End**:
 
 | Sub tab  | Content                                                                          |

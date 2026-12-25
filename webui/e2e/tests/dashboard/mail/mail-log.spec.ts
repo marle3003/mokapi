@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
+import { EntryListModel } from '../../models/entry-list'
 import { MailLogModel } from '../../models/mail'
 import { useMails } from '../../components/mail'
 import { useRequestView } from '../../components/request-view'
@@ -83,7 +84,7 @@ test.describe('Mail log: Mails sub tab', () => {
 
         await expect(page.getByRole('tab')).toHaveText(['Mailboxes 2', 'Mails', 'Servers', 'Rules', 'Settings', 'Configs'])
         await expect(page.getByRole('tab', { name: 'Mailboxes 2', exact: true })).toHaveAttribute('class', /active/)
-        await expect(page.getByRole('table', { name: 'Mailboxes' })).toBeVisible()
+        await expect(new EntryListModel(page, 'mailboxes').region).toBeVisible()
         await expect(log.log).toHaveCount(0)
     })
 
@@ -107,7 +108,7 @@ test.describe('Mail log: Mails sub tab', () => {
     test('shows the log of the service and a link to open it as a tab', async ({ page }) => {
         const { log } = useMailLog(page)
         await page.goto(`${serviceView}#tab-mails`)
-        await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText(service)
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText(service)
 
         await expect(log.rows).toHaveCount(7)
         await expect(page.getByRole('link', { name: 'Open as tab' })).toHaveAttribute('href', new RegExp(`/dashboard/mail/log/${servicePath}$`))

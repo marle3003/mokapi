@@ -1,7 +1,7 @@
 import { test, expect } from '../models/fixture-dashboard'
 import { DashboardModel } from '../models/dashboard'
+import { EntryListModel } from '../models/entry-list'
 import { OverviewModel } from '../models/overview'
-import { layoutLocators } from '../models/layout'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { getCellByColumnName } from '../helpers/table'
 import { useWebsocketMessages } from '../components/websocket'
@@ -14,7 +14,6 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
         await page.goto('/dashboard-demo')
     }
     const { sidebar } = new DashboardModel(page)
-    const { breadcrumb } = layoutLocators(page)
     const { openFullView } = useWebsocketMessages(page)
 
     await test.step('Verify Dashboard', async () => {
@@ -38,22 +37,15 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
 
         await sidebar.getByRole('link', { name: 'WebSocket Chat API' }).click();
 
-        const region = page.getByRole('region', { name: 'Info' });
-        await expect(region.getByLabel('Name')).toHaveText('WebSocket Chat API')
-        await expect(region.getByLabel('Description')).toHaveText('A real-time Chat API based on WebSockets for bidirectional communication within chat rooms.')
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText('WebSocket Chat API')
+        await expect(page.getByRole('region', { name: 'Facts' }).getByLabel('Description')).toHaveText('A real-time Chat API based on WebSockets for bidirectional communication within chat rooms.')
 
-        const table = page.getByRole('table', { name: 'Channels' });
-        const rows = table.locator('tbody tr');
-        await expect(rows).toHaveCount(1);
-
-        await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('Template /chats/{roomId}, 1 path');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toBeEmpty();
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('4');
+        // name, failures and number of messages (the invalid message is the failure), the time of the last message is the first row of the log of the channel
+        const list = new EntryListModel(page, 'channels');
+        await expect(list.links).toHaveText([/^\/chats\/\{roomId\}\s+1 failed\s+4$/]);
 
         await test.step('Visit /chats/{roomId}', async () => {
-            const channels = page.getByRole('table', { name: 'Channels' });
-            await channels.getByText('/chats/{roomId}').click();
+            await list.entry('/chats/{roomId}').click();
 
             const info = page.getByRole('region', { name: 'Info' })
 
@@ -79,7 +71,9 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
                 await expect(info.getByLabel('Type of API')).toHaveText('WebSocket');
                 await expect(messages.locator('tbody tr')).toHaveCount(4);
 
-                await breadcrumb.getByRole('link', { name: '/chats/{roomId}' }).click();
+                // the template of the channel is marked in the list
+                await expect(list.entry('/chats/{roomId}')).toHaveAttribute('aria-current', 'page');
+                await list.entry('/chats/{roomId}').click();
 
             });
 

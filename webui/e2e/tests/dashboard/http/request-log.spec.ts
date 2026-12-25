@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
+import { EntryListModel } from '../../models/entry-list'
 import { layoutLocators } from '../../models/layout'
 import { HttpRequestLogModel } from '../../models/http'
 import { pauseClock } from '../../helpers/clock'
@@ -141,7 +142,7 @@ test.describe('HTTP request log: Requests sub tab', () => {
     test('shows the log of the service and a link to open it as a tab', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto('/dashboard/http/services/Books%20API')
-        await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText('Books API')
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText('Books API')
 
         await page.getByRole('tab', { name: 'Requests', exact: true }).click()
 
@@ -187,7 +188,7 @@ test.describe('HTTP request log: Requests sub tab', () => {
         const { log } = useRequestLog(page)
         await page.goto('/dashboard/http/services/Books%20API')
         await expect(page.getByRole('tab', { name: 'Paths' })).toHaveAttribute('class', /active/)
-        await expect(page.getByRole('table', { name: 'Paths' })).toBeVisible()
+        await expect(new EntryListModel(page).region).toBeVisible()
 
         await expect(log.log).toHaveCount(0)
     })
@@ -228,12 +229,13 @@ test.describe('HTTP request log: paging', () => {
 })
 
 test.describe('HTTP request log: embedded logs keep the panel', () => {
+    // `covers`: the log is in the entry on the right side, where the panel covers the entry with a button back
     const views = {
-        'operation view': { path: '/dashboard/http/services/Books%20API/paths/books/get', log: 'Requests for GET' },
-        'path view': { path: '/dashboard/http/services/Books%20API/paths/books', log: 'Requests for GET' },
-        'HTTP page': { path: '/dashboard/http', log: undefined },
+        'operation view': { path: '/dashboard/http/services/Books%20API/paths/books/get', log: 'Requests for GET', covers: true },
+        'path view': { path: '/dashboard/http/services/Books%20API/paths/books', log: 'Requests for GET', covers: true },
+        'HTTP page': { path: '/dashboard/http', log: undefined, covers: false },
     }
-    for (const [name, { path, log: logName }] of Object.entries(views)) {
+    for (const [name, { path, log: logName, covers }] of Object.entries(views)) {
         test(`${name} shows the log with the detail panel`, async ({ page }) => {
             const { log } = useRequestLog(page, logName)
             await page.goto(path)
@@ -243,9 +245,39 @@ test.describe('HTTP request log: embedded logs keep the panel', () => {
 
             await expect(log.panel.element).toBeVisible()
             await expect(page).toHaveURL(/request=/)
-            await expect(log.selectedRow).toHaveCount(1)
+            // beside the log of the page, over the entry of a service
+            await expect(log.selectedRow).toHaveCount(covers ? 0 : 1)
         })
     }
+
+    test('the panel of a log in a path covers the path with a button back that leads to the selected row', async ({ page }) => {
+        const { log } = useRequestLog(page, 'Requests for GET')
+        await page.goto('/dashboard/http/services/Books%20API/paths/books')
+        await expect(log.rows.first()).toBeVisible()
+        const scroll = page.locator('.detail-scroll')
+        // the row is in view, so that the click doesn't scroll
+        await log.rows.first().scrollIntoViewIfNeeded()
+        const scrolled = await scroll.evaluate(el => el.scrollTop)
+        expect(scrolled).toBeGreaterThan(0)
+
+        await log.cell(log.rows.first(), 'Time').click()
+
+        const back = log.panel.element.locator('.log-detail-back')
+        await expect(back).toBeVisible()
+        await expect(back).toBeFocused()
+        await expect(log.panel.closeButton).toBeHidden()
+        await expect(page.getByTestId('http-path')).toBeHidden()
+        // the service stays on the left
+        await expect(page.getByTestId('service-name')).toBeVisible()
+
+        await back.click()
+
+        await expect(page).not.toHaveURL(/request=/)
+        await expect(log.rows.first()).toBeVisible()
+        await expect(page.getByTestId('http-path')).toBeVisible()
+        expect(await scroll.evaluate(el => el.scrollTop)).toBe(scrolled)
+        await expect(log.rows.first().getByRole('link')).toBeFocused()
+    })
 })
 
 // Serves one request with other traits than the mock has (undefined removes a trait).

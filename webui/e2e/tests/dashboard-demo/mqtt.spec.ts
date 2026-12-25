@@ -1,7 +1,7 @@
 import { test, expect } from '../models/fixture-dashboard'
 import { DashboardModel } from '../models/dashboard'
+import { EntryListModel } from '../models/entry-list'
 import { OverviewModel } from '../models/overview'
-import { layoutLocators } from '../models/layout'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
 import { getCellByColumnName } from '../helpers/table'
 import { useMqttMessages } from '../components/mqtt'
@@ -15,7 +15,6 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
         await page.goto('/dashboard-demo')
     }
     const { sidebar } = new DashboardModel(page)
-    const { breadcrumb } = layoutLocators(page)
     const { openFullView } = useMqttMessages(page)
 
     await test.step('Verify Dashboard', async () => {
@@ -39,26 +38,23 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
 
         await sidebar.getByRole('link', { name: 'Smart Home MQTT API' }).click();
 
-        const region = page.getByRole('region', { name: 'Info' });
-        await expect(region.getByLabel('Name')).toHaveText('Smart Home MQTT API')
-        await expect(region.getByLabel('Description')).toHaveText('Example specification for controlling sensors via MQTT.')
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText('Smart Home MQTT API')
+        await expect(page.getByRole('region', { name: 'Facts' }).getByLabel('Description')).toHaveText('Example specification for controlling sensors via MQTT.')
 
-        const table = page.getByRole('table', { name: 'Topics' });
-        const rows = table.locator('tbody tr');
-        await expect(rows).toHaveCount(1);
-
-        await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('Template sensors/{sensorId}/data, 1 topic');
-        await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toBeEmpty();
-        await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('1');
+        // name and number of messages, the time of the last message is the first row of the log of the topic
+        const list = new EntryListModel(page, 'topics');
+        await expect(list.links).toHaveText([/^sensors\/\{sensorId\}\/data\s+1$/]);
 
         await test.step('Visit sensors/{sensorId}/data', async () => {
+            await list.entry('sensors/{sensorId}/data').click();
+            // the view of the topic is the right side, the service with its own type badge is beside it
+            const entry = page.locator('.detail-side');
+            // the topics that belong to the template
             const topics = page.getByRole('table', { name: 'Topics' });
-            await topics.getByText('sensors/{sensorId}/data').click();
 
-            await expect(page.getByLabel('Topic Template', { exact: true })).toHaveText('sensors/{sensorId}/data');
-            await expect(page.getByLabel('Description')).not.toBeVisible();
-            await expect(page.getByLabel('Type of API')).toHaveText('MQTT');
+            await expect(entry.getByLabel('Topic Template', { exact: true })).toHaveText('sensors/{sensorId}/data');
+            await expect(entry.getByLabel('Description')).not.toBeVisible();
+            await expect(entry.getByLabel('Type of API')).toHaveText('MQTT');
 
             let rows = topics.locator('tbody tr');
             await expect(rows).toHaveCount(1);
@@ -71,12 +67,12 @@ test('Visit MQTT overview', async ({ page, baseURL }) => {
             await test.step('Visit sensors/12345/data', async () => {
                 await rows.nth(0).click();
 
-                await expect(page.getByLabel('Topic', { exact: true })).toHaveText('sensors/12345/data');
-                await expect(page.getByLabel('Description')).not.toBeVisible();
-                await expect(page.getByLabel('Type of API')).toHaveText('MQTT');
+                await expect(entry.getByLabel('Topic', { exact: true })).toHaveText('sensors/12345/data');
+                await expect(entry.getByLabel('Description')).not.toBeVisible();
+                await expect(entry.getByLabel('Type of API')).toHaveText('MQTT');
                 await expect(messages.locator('tbody tr')).toHaveCount(1);
 
-                await breadcrumb.getByRole('link', { name: 'sensors/{sensorId}/data' }).click();
+                await list.entry('sensors/{sensorId}/data').click();
 
             });
 

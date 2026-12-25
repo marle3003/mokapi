@@ -68,7 +68,7 @@ test.describe('MQTT message log: Messages sub tab', () => {
     test('shows the log of the cluster and a link to open it as a tab', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(`/dashboard/mqtt/service/${clusterPath}`)
-        await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText(cluster)
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText(cluster)
 
         await page.getByRole('tab', { name: 'Messages', exact: true }).click()
 
@@ -82,14 +82,15 @@ test.describe('MQTT message log: embedded logs keep the panel', () => {
     // wide enough for the panel beside a log that is inside a card of its view
     test.use({ viewport: { width: 1400, height: 900 } })
 
-    const views: [string, string, number][] = [
-        ['topic view', topicPath('home/livingroom/temperature'), 6],
-        ['template topic view', topicPath('sensors/{sensorId}/data'), 6],
-        ['topic instance view', topicPath('sensors/123/data'), 3],
-        ['client view', `/dashboard/mqtt/service/${clusterPath}/clients/mqtt-client-1`, 6],
-        ['MQTT page', '/dashboard/mqtt', 12],
+    // the log of a topic is in the right side of the service, where the panel covers the topic and has its button back
+    const views: [string, string, number, boolean][] = [
+        ['topic view', topicPath('home/livingroom/temperature'), 6, true],
+        ['template topic view', topicPath('sensors/{sensorId}/data'), 6, true],
+        ['topic instance view', topicPath('sensors/123/data'), 3, true],
+        ['client view', `/dashboard/mqtt/service/${clusterPath}/clients/mqtt-client-1`, 6, false],
+        ['MQTT page', '/dashboard/mqtt', 12, false],
     ]
-    for (const [name, path, count] of views) {
+    for (const [name, path, count, covers] of views) {
         test(`${name} shows the log with the detail panel`, async ({ page }) => {
             const { log } = useMessageLog(page)
             await page.goto(path)
@@ -99,7 +100,12 @@ test.describe('MQTT message log: embedded logs keep the panel', () => {
 
             await expect(log.panel.element).toBeVisible()
             await expect(page).toHaveURL(/message=/)
-            await expect(log.selectedRow).toHaveCount(1)
+            if (covers) {
+                await expect(page.locator('.detail-scroll')).toBeHidden()
+                await expect(page.locator('.detail-side .log-detail-back')).toBeVisible()
+            } else {
+                await expect(log.selectedRow).toHaveCount(1)
+            }
         })
     }
 

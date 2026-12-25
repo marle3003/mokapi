@@ -44,7 +44,7 @@ async function mountView(component: Component, route: string) {
   })
   await router.push({ name: getRouteName(route).value, params: { service: service.name } })
 
-  const wrapper = mount(component, { shallow: true, global: { plugins: [router], stubs: { ServiceTabs: false } } })
+  const wrapper = mount(component, { shallow: true, global: { plugins: [router], stubs: { ServiceTabs: false, ServiceSides: false } } })
   await flushPromises()
   return wrapper
 }

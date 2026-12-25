@@ -5,6 +5,7 @@ import { useDashboard } from '../../components/dashboard'
 import { test, expect } from '../../models/fixture-dashboard'
 import { getCellByColumnName } from '../../helpers/table'
 import { formatDate, formatDateTime } from '../../helpers/format'
+import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
 
 // the newest message of the topic orders.us.created: time, topic and key, value
 async function expectMessage(row: Locator) {
@@ -17,7 +18,8 @@ async function expectMessage(row: Locator) {
 test('Visit Kafka topic orders.{region}.{eventType}', async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
 
-    const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+    const sides = new ServiceSidesModel(page, cluster.name)
+    const list = new EntryListModel(page, 'topics')
     const messages = page.getByRole('table', { name: 'Recent Messages' })
     const tabList = page.getByRole('region', { name: 'Topic Data' }).getByRole('tablist')
 
@@ -27,21 +29,20 @@ test('Visit Kafka topic orders.{region}.{eventType}', async ({ page, context }) 
         await tabs.kafka.click()
 
         await page.getByRole('table', { name: 'Clusters' }).getByText(cluster.name).click()
-        await expect(page.getByRole('region', { name: "Info" })).toBeVisible()
+        await expect(page.getByRole('region', { name: 'Service header' })).toBeVisible()
 
-        const topics = page.getByRole('table', { name: 'Topics' })
-        await expect(await getCellByColumnName(topics, 'Name', topics.locator('tbody tr').nth(3))).toHaveText('Template orders.{region}.{eventType}, 1 topic');
+        await expect(list.entry('orders.{region}.{eventType}')).toHaveText(/^orders\.\{region\}\.\{eventType\}\s+0$/)
 
-        await page.getByRole('table', { name: 'Topics' }).getByText('orders.{region}.{eventType}').click()
+        await list.entry('orders.{region}.{eventType}').click()
 
-        const info = page.getByRole('region', { name: "Info" })
+        const info = sides.right.getByRole('region', { name: "Info" })
         await expect(info).toBeVisible()
         await expect(info.getByLabel('Topic Template')).toHaveText('orders.{region}.{eventType}')
         await expect(info.getByLabel('Type of API')).toHaveText('Kafka')
 
         await expect(tabList.getByRole('tab')).toHaveText(['Messages', 'Configs'])
 
-        const instances = page.getByRole('table', { name: 'Topics' })
+        const instances = sides.right.getByRole('table', { name: 'Topics' })
         let rows = instances.locator('tbody tr')
         await expect(rows).toHaveCount(1)
         await expect(await getCellByColumnName(instances, 'Topic', rows.nth(0))).toHaveText('orders.us.created');
@@ -62,7 +63,9 @@ test('Visit Kafka topic orders.{region}.{eventType}', async ({ page, context }) 
             await expect(rows).toHaveCount(3)
             await expectMessage(rows.nth(0))
 
-            await (breadcrumb.getByRole('link', { name: 'orders.{region}.{eventType}' })).click()
+            // the template is marked in the list, the way back to it
+            await expect(list.entry('orders.{region}.{eventType}')).toHaveAttribute('aria-current', 'page')
+            await list.entry('orders.{region}.{eventType}').click()
         });
 
         await expect(messages.locator('thead th')).toHaveText(['Time', 'Message'])
@@ -70,10 +73,11 @@ test('Visit Kafka topic orders.{region}.{eventType}', async ({ page, context }) 
         await expect(rows).toHaveCount(3)
         await expectMessage(rows.nth(0))
 
-        await (breadcrumb.getByRole('link', { name: 'Kafka World' })).click()
+        await sides.left.getByTestId('service-name').click()
     })
 
-    await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText('Kafka World')
+    await expect(sides.right).toHaveAccessibleName('Overview')
+    await expect(sides.left.getByTestId('service-name')).toHaveText('Kafka World')
 
     await test.step('Check info section"', async () => {
         

@@ -13,52 +13,83 @@ Mocked HTTP APIs are listed in the HTTP group of the sidebar, with their number 
 API has failed requests, the entry shows their number, for example `4 failed`. Click the entry to
 open the view of the API in a tab.
 
-The header of the view shows the type, name, version and contact of the API in one row, with
-**Export** at the end, and the description below. **Export** downloads the API as an OpenAPI
-specification or as a [Bruno collection](/docs/http/export-bruno.md). If the specification has
-errors, they are listed below the header. Below, the view has up to six sub tabs. Switch between
-them with a click or with the arrow keys left and right, **Home** and **End**. The first sub tab shows
-the number of its entries.
+The view has two sides. On the left are the header with the type and the name of the API, with
+**Export** at the end, the sub tabs and the list of the selected sub tab. On the right is the selected
+path or webhook, or the overview of the API while nothing is selected. **Export** downloads the API as an
+OpenAPI specification or as a [Bruno collection](/docs/http/export-bruno.md). The overview shows the
+description, the version and the contact, the errors of the specification and the last failed
+requests, see [Overview of the API](#overview-of-the-api).
+
+The view has up to six sub tabs. Switch between them with a click or with the arrow keys left and
+right, **Home** and **End**. The first sub tab shows the number of its entries. If the left side is too
+narrow for all of them, the row scrolls sideways.
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
-| Paths    | All paths with their operations, summary, the number of requests and failed requests and the time of the last request |
-| Webhooks | The webhooks of the specification and the latest calls, see [Webhooks](#webhooks). Only shown if the specification defines webhooks. |
+| Paths    | The list of all paths with the number of requests and failed requests. A click shows the path on the right, see [Path view](#path-view). |
+| Webhooks | The list of the webhooks of the specification, and the latest calls on the right, see [Webhooks](#webhooks). Only shown if the specification defines webhooks. |
 | Requests | The log of the incoming requests for this API, see [Request log](#request-log)   |
 | Streaming | The streamed responses of this API, see [Streaming](#streaming). Only shown if an operation can stream. |
 | Servers  | The server URLs from the specification, where the API is available              |
 | Configs  | The files Mokapi loaded for this API, for example the specification and patches  |
 
+Only Paths and Webhooks have a list with an entry beside it. The other sub tabs show their content in
+the full width below the header and the sub tabs, the logs with the detail panel beside them.
+
 Click the **HTTP** heading in the sidebar to open the HTTP page. It shows the
 [metrics](#metrics), the list of all HTTP APIs and the log of all their requests. The list has the
-columns Name, Description, **Requests**, **Failed** and **Last**.
-
-The Paths table has the columns **Path**, **Operations**, **Summary**, **Requests**, **Failed** and
-**Last**. The Operations column shows the method badges of the path. A deprecated operation gets a
-yellow triangle on its badge, an invalid one a red cross. **Failed** counts the requests that Mokapi
-answered with its own error, for example because no endpoint matches or the request is invalid. A number of failed requests is red, a zero is
-muted. **Last** shows `never` if the path has had no request yet.
+columns Name, Description, **Requests**, **Failed** and **Last**. **Last** shows `never` if the API has
+had no request yet.
 
 **Last** shows only the time for a request made today, month, day and time for an earlier
 day this year, and only the date for an earlier year. Hover over the value to see the full
 timestamp, and over the column header to see what it means.
 
-If all operations of a path are deprecated, the path is shown muted and struck through, with the
-tooltip `deprecated`. Each deprecated method badge still has its warning triangle.
+## Paths list
 
-Type in the field above the table to filter the paths by path or summary. The filter ignores case and
-works together with the tag filter. If no path matches, the table shows **No match** and a
-**Clear filter** button.
+Each path is one line with its name, the number of failed requests (for example `2 failed`, in red, only
+if there are any) and the number of requests. A request counts as failed if Mokapi answered it with its
+own error, for example because no endpoint matches or the request is invalid. A request count of zero
+is muted. The list shows no method badges, because the path on the right shows its methods. A long path
+breaks after a `/` and isn't cut off. Hover over a path to see its summary.
 
-In a narrow view, the table leaves out columns. Below 760 px the Summary column goes. Below 480 px the
-Last column goes too, and the method badges move below the path. The view counts the width of the
-view, not of the window: while a detail panel takes room beside a table, the same columns go.
+If all operations of a path are deprecated, the path is shown muted and struck through.
+
+Type in the field above the list to filter the paths by path or summary. The filter ignores case and
+works together with the tag filter. If no path matches, the list shows `No match for "<text>"` and a
+**Clear filter** button, and the path on the right stays. If your specification has tags, **Tags** and the
+switch **A-Z** / **By tag** are next to the field, see
+[Group endpoints by tag](#group-endpoints-by-tag).
+
+Click a path to show it on the right. The list keeps its filter, its scroll position and its focus,
+and the selected path is marked. Each path you open is a step in the browser history. A click stays in
+the current dashboard tab, Ctrl+click, Cmd+click and middle click open a new one. With the focus in the
+list, the arrow keys up and down move to the next path and `Enter` opens it. See
+[Service view](/docs/get-started/dashboard.md#service-view) for how the two sides, the keyboard and
+narrow windows work.
+
+In a window with little room, below 760 px right of the sidebar, the view shows either the list or the
+path. The button above the title of the path, **Paths**, leads back to the list.
+
+## Overview of the API
+
+The right side shows the overview while no path or webhook is selected, and again after a click on the
+name of the API in the header. It has no address of its own. It shows:
+
+- the description, the version and the contact from the specification
+- the errors of the specification, if there are any
+- **Failed last**, the last 5 failed requests with time, method and path, the reason and the status.
+  A click opens the request in the **Requests** sub tab. Webhook calls aren't listed. Without a failure
+  the section says `Nothing failed.`, and `No requests yet.` if the API has had no request.
+
+In a window with little room, the link **Overview** above the list opens the overview in the full
+width.
 
 If Mokapi can't load the API, for example because it was removed or renamed, the view shows a message
 with a **Try again** button instead of the tabs, see
 [Service not found or not loaded](/docs/get-started/dashboard.md#service-not-found-or-not-loaded).
 
-<img src="/docs/http/dashboard-mock-rest-api.png" width="700" alt="The Paths tab of the Petstore API with the operations, the last request and the number of requests and errors of each path" />
+<img src="/docs/http/dashboard-mock-rest-api.png" width="700" alt="The Petstore API with its Paths list on the left and the overview with the description, the version and the last failed requests on the right" />
 
 ## Metrics
 
@@ -72,15 +103,16 @@ The values cover all HTTP APIs, and a value that doesn't exist yet shows `0`. Th
 
 ## Path view
 
-Click a path in the **Paths** sub tab to open it, or one of its method badges to open that method.
-The path view shows one path with all its operations. The title is the path, followed by its summary
+Click a path in the **Paths** list to open it on the right. The path view shows one path with all its
+operations. A click on another path shows its first method, the selected method isn't kept. The title is
+the path with a star beside it that pins the view, followed by its summary
 and description. A button for each method sits below, in the order GET, POST, PUT, PATCH, DELETE,
 HEAD, OPTIONS, TRACE and other methods. Click a button to switch to that method. Everything below the
 buttons then belongs to it. The address changes too, for example `.../paths/pet/post`, so the back
 button, a reload and a copied link return to the same method. The address of the path without a
 method (`.../paths/pet`) shows the first method.
 
-<img src="/docs/http/dashboard-path-view.png" width="700" alt="The path view of /pet with the method buttons POST and PUT, the Parameters and Security sections, and the request body next to the response of POST" />
+<img src="/docs/http/dashboard-path-view.png" width="700" alt="The Paths list beside the path view of /pet with the method buttons POST and PUT, the Parameters and Security sections, and the request body above the response of POST" />
 
 A method button shows `invalid` if the specification has errors for that method, the number of failed
 requests (for example `2 failed`) and an `override` badge if the method has an
@@ -94,8 +126,9 @@ For the selected method the view shows, from top to bottom:
   "This method has no parameters."
 - **Security**, only if the method has security requirements: its own `security`, otherwise the
   global one. A method with `security: []` has no section.
-- **Request body** and **Response** side by side, each with the schema and, below it, the content
-  type, **Expand** and **Example & Validate**. A method without a body says "This method has no
+- **Request body** and **Response** side by side if the right side is at least 700 px wide (a
+  window of about 1550 px with the sidebar open), otherwise below each other. Each has the schema
+  and, below it, the content type, **Expand** and **Example & Validate**. A method without a body says "This method has no
   request body." The status codes of the responses are buttons in the row of the **Response** title.
   If the response defines headers, **Headers** lists them below its schema.
 - **Override**, see [Override an operation](#override-an-operation).
@@ -159,28 +192,28 @@ set overrides from a test or a script too.
 ## Webhooks
 
 If the OpenAPI specification has a `webhooks` section, the API view gets a **Webhooks** sub tab after
-**Paths**. The first table lists the webhooks with the method badges of their operations, the name
-and the summary. Below it, **Recent Webhook Calls** lists the webhooks your
+**Paths**. The list on the left shows the name of each webhook, with the same text filter as the paths.
+It has no count, because Mokapi counts no calls per webhook. While no webhook is selected, the right
+side shows **Recent Webhook Calls**: the calls of all webhooks that your
 [Mokapi Scripts send](/docs/javascript-api/mokapi/webhook.md), newest first, with the webhook, method,
 URL, status code, time and duration. If the receiver didn't answer, for example because it was
 unreachable or the request timed out, the status code column shows `failed`. Hover over it to see the
-error.
+error. In a window with little room, the link **Calls** above the list opens them in the full width.
 
-<img src="/docs/http/dashboard-webhooks.png" width="700" alt="The Webhooks sub tab of the Petstore API with the webhook newUser and two calls, one successful and one failed" />
+<img src="/docs/http/dashboard-webhooks.png" width="700" alt="The Webhooks sub tab of the Petstore API with the list of webhooks on the left and the calls of all webhooks on the right, one successful and one failed" />
 
-Click a webhook or one of its method badges to open the webhook view. It describes the operation
+Click a webhook to open the webhook view on the right. It describes the operation
 like the [path view](#path-view): summary, description, parameters, security, request body and
-responses, with the **Example & Validate** button for the bodies. It has no method buttons, because
-a webhook view shows one operation. Below, **Recent Webhook Calls** shows only the calls
-of this webhook and operation. The breadcrumb reads **Webhooks**, the name of the webhook and the
-method.
+responses, with the **Example & Validate** button for the bodies. The method buttons work as in the path view,
+and a click on a webhook in the list shows its first method. Below, **Recent Webhook Calls** shows
+only the calls of this webhook and method. Click the name of the API to see the overview again.
 
 Click a call to open its details in the [detail panel](/docs/get-started/dashboard.md#detail-panel), or
 **Full details** to show them in the full view. They work like the [request details](#request-details), with
 these differences:
 
-- The panel links the **Webhook** instead of an operation and the API. If it covers the view, the button
-  back is called **Calls**.
+- The panel links the **Webhook** instead of an operation and the API. It covers the right side of the
+  view, and the button back is called **Calls**.
 - **Script** links the configuration file of the script that sent the webhook.
 - A failed call shows a box with status and reason. This also happens if the receiver answered
   with a status code the webhook doesn't define or with a body that doesn't match the specification.
@@ -299,7 +332,8 @@ a limited number of requests in memory (see the [event store size](/docs/configu
 If Mokapi has dropped the request, the panel shows "HTTP request not found".
 
 If the log and the panel don't fit side by side, the panel covers the view, see
-[Detail panel](/docs/get-started/dashboard.md#detail-panel). The button back is called **Requests**. The
+[Detail panel](/docs/get-started/dashboard.md#detail-panel). The button back is called **Requests**. In the
+log of a path the panel always covers the right side, the list stays on the left. The
 [Streaming](#streaming) and [Webhooks](#webhooks) logs work the same way, their button is called **Streams**
 and **Calls**.
 
@@ -499,18 +533,22 @@ If you mock many APIs, use the filter at the top of the sidebar. It matches the 
 path of an endpoint, the HTTP method (for example `delete`) and the tag. Each API shows at most
 6 matching endpoints, followed by "N more in `<API>`" which opens the API.
 
-A click on an endpoint row replaces the active tab. Use Ctrl+click, Cmd+click or middle click
+A click on an endpoint in the sidebar replaces the active tab. A click on a path in the
+[Paths list](#paths-list) shows it in the current tab. Use Ctrl+click, Cmd+click or middle click
 to open the endpoint in a new tab, for example to compare two endpoints. The tab title starts
-with the HTTP method. Click the star in the row or in the tab to pin the endpoint, so it's
+with the HTTP method. Click the star beside the title of the path or in the tab to pin the endpoint, so it's
 always one click away in the **Pinned** section of the sidebar.
 
-<img src="/docs/http/dashboard-endpoint-pinned.png" width="700" alt="An HTTP endpoint tab with the method badge and the pinned star, and the Pinned section in the sidebar" />
+<img src="/docs/http/dashboard-endpoint-pinned.png" width="700" alt="An HTTP endpoint tab with the method badge and the pinned star beside the title, and the Pinned section in the sidebar" />
 
 ### Group endpoints by tag
 
-The endpoint list has a switch **A-Z** / **By tag**. By tag groups the endpoints under the tags
-of your OpenAPI specification and shows the tag description next to the heading. Endpoints
-without a tag are listed under "Untagged". Mokapi remembers the choice for each API.
+The Paths list has a switch **A-Z** / **By tag**. By tag groups the paths under the tags
+of your OpenAPI specification. Hover over a heading to read the description of the tag. A path with
+operations in several tags is listed in each of them. Paths without a tag are listed under "Untagged".
+**Tags** opens a checkbox per tag to show only some of them, and the chosen tags appear as a chip below
+the field. If they leave no path, the list says `No match for the selected tags`. Mokapi remembers
+the grouping and the tags for each API.
 
 See [Using Mokapi Dashboard](/docs/get-started/dashboard.md) for tabs, Pinned and the other
 parts of the layout.

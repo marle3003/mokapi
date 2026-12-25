@@ -1,6 +1,7 @@
 import { test, expect } from '../models/fixture-website'
 import { DashboardModel } from '../models/dashboard'
 import { ProtocolMetricsModel, demoDashboardPath } from '../models/protocol-metrics'
+import { EntryListModel } from '../models/entry-list'
 import { HttpOperationModel, HttpPathModel, HttpRequestLogModel, HttpStreamLogModel, HttpWebhooksModel } from '../models/http'
 import { badgeLineCount, getCellByColumnName } from '../helpers/table'
 
@@ -19,14 +20,16 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
 
     await test.step('Verify service info', async () => {
 
-        const info = page.getByRole('region', { name: 'Info' });
-        await expect(info.getByLabel('Name')).toHaveText('Swagger Petstore');
-        await expect(info.getByLabel('Version')).toHaveText('1.0.0');
-        await expect(info.getByLabel('Version')).toHaveText('1.0.0');
-        await expect(info.getByLabel('Contact').getByRole('link')).toHaveAttribute('href', 'mailto:apiteam@swagger.io');
-        await expect(info.getByLabel('Type of API')).toHaveText('HTTP');
+        const header = page.getByRole('region', { name: 'Service header' });
+        await expect(header.getByTestId('service-name')).toHaveText('Swagger Petstore');
+        await expect(header.getByTestId('service-type')).toHaveText('HTTP');
 
-        const description = page.getByLabel('Description');
+        // without a selection the right side shows the overview of the service
+        const facts = page.getByRole('region', { name: 'Facts' });
+        await expect(facts.getByLabel('Version')).toHaveText('1.0.0');
+        await expect(facts.getByLabel('Contact').getByRole('link')).toHaveAttribute('href', 'mailto:apiteam@swagger.io');
+
+        const description = facts.getByLabel('Description');
         await expect(description).toContainText('This is a sample server Petstore server.');
         await expect(description.getByRole('link', { name: 'http://swagger.io'})).toBeVisible();
     });
@@ -44,47 +47,52 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
     await test.step('Verify Paths', async () => {
 
         await page.getByRole('tab', { name: 'Paths' }).click();
-        const region = page.getByRole('region', { name: 'Paths' });
-        await expect(region).toBeVisible();
+        const list = new EntryListModel(page);
+        await expect(list.region).toBeVisible();
 
-        await expect(region.getByRole('checkbox', { name: 'All' })).toBeChecked();
-        await expect(region.getByRole('checkbox', { name: 'pet' })).toBeChecked();
-        await expect(region.getByRole('checkbox', { name: 'store' })).toBeChecked();
-        await expect(region.getByRole('checkbox', { name: 'user' })).toBeChecked();
+        await expect(list.links).toHaveCount(15);
+        // name and number of requests, the methods and the time of the last request are in the view of the path
+        await expect(list.links.first()).toHaveText(/^\/pet\s+1$/);
 
-        const table = page.getByRole('table', { name: 'Paths' });
-        await expect(table.locator('tbody tr')).toHaveCount(15);
-        const row = table.locator('tbody tr').nth(0);
-        await expect(await getCellByColumnName(table, 'Path', row)).toHaveText('/pet', { useInnerText: true });
-        await expect(await getCellByColumnName(table, 'Operations', row)).toHaveText('POST PUT');
-        await expect(await getCellByColumnName(table, 'Requests', row)).toHaveText('1');
-        await expect(await getCellByColumnName(table, 'Failed', row)).toHaveText('0');
-        // the recording is made today, so a request shows the time only; the full timestamp is the tooltip
-        const lastRequest = await getCellByColumnName(table, 'Last', row);
-        await expect(lastRequest).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
-        await expect(lastRequest).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+        await test.step('Verify the methods of /pet and its last request', async () => {
+            await list.entry('/pet').click();
+            const path = new HttpPathModel(page.getByTestId('http-path'));
+            await expect(path.methods).toHaveText(['POST', 'PUT']);
+            await expect(page.getByTestId('method-requests')).toHaveText('1');
+            await expect(page.getByTestId('method-failed')).toHaveText('0');
+            // the recording is made today, so a request shows the time only; the full timestamp is the tooltip
+            const lastRequest = page.getByTestId('method-last');
+            await expect(lastRequest).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+            await expect(lastRequest).toHaveAttribute('title', /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+        });
 
         await test.step('Verify three methods of /pet/{petId} are on one line', async () => {
             await page.setViewportSize({ width: 1600, height: 900 });
-            const petId = table.locator('tbody tr').filter({ has: page.getByRole('link', { name: '/pet/{petId}', exact: true }) });
-            const operations = await getCellByColumnName(table, 'Operations', petId);
-            await expect(operations).toHaveText('GET POST DELETE');
-            expect(await badgeLineCount(operations)).toBe(1);
+            await list.entry('/pet/{petId}').click();
+            const methods = new HttpPathModel(page.getByTestId('http-path')).methods;
+            await expect(methods).toHaveText(['GET', 'POST', 'DELETE']);
+            expect(await badgeLineCount(page.getByTestId('http-path').getByRole('group', { name: 'Method' }))).toBe(1);
         });
 
-        await region.getByRole('checkbox', { name: 'store' }).click();
-        await region.getByRole('checkbox', { name: 'user' }).click();
-        await expect(region.getByRole('checkbox', { name: 'All' })).not.toBeChecked();
-        await expect(region.getByRole('checkbox', { name: 'pet' })).toBeChecked();
-        await expect(region.getByRole('checkbox', { name: 'store' })).not.toBeChecked();
-        await expect(region.getByRole('checkbox', { name: 'user' })).not.toBeChecked();
+        await page.getByRole('button', { name: 'Tags' }).click();
+        await expect(page.getByRole('checkbox', { name: 'All' })).toBeChecked();
+        await expect(page.getByRole('checkbox', { name: 'pet', exact: true })).toBeChecked();
+        await expect(page.getByRole('checkbox', { name: 'store' })).toBeChecked();
+        await expect(page.getByRole('checkbox', { name: 'user' })).toBeChecked();
 
-        await expect(table.locator('tbody tr')).toHaveCount(5);
+        await page.getByRole('checkbox', { name: 'store' }).click();
+        await page.getByRole('checkbox', { name: 'user' }).click();
+        await expect(page.getByRole('checkbox', { name: 'All' })).not.toBeChecked();
+        await expect(page.getByRole('checkbox', { name: 'pet', exact: true })).toBeChecked();
+        await expect(page.getByRole('checkbox', { name: 'store' })).not.toBeChecked();
+        await expect(page.getByRole('checkbox', { name: 'user' })).not.toBeChecked();
 
-        const deprecatedRow = table.locator('tbody tr').nth(4);
-        const deprecated = deprecatedRow.getByRole('link', { name: '/pet/findByTags deprecated', exact: true });
-        await expect(deprecated).toHaveCSS('text-decoration-line', 'line-through');
-        await expect(deprecated).toHaveAttribute('title', 'deprecated');
+        await expect(list.links).toHaveCount(5);
+
+        const deprecated = list.entry('/pet/findByTags');
+        await expect(deprecated).toBeVisible();
+        await expect(deprecated.locator('.entry-name')).toHaveCSS('text-decoration-line', 'line-through');
+        await expect(deprecated).toContainText('deprecated');
     });
 
     await test.step('Verify Configs', async () => {
@@ -143,7 +151,7 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
 
     await test.step('Verify /pet/{petId}', async () => {
         await page.getByRole('tab', { name: 'Paths' }).click();
-        await page.getByText('/pet/{petId}', { exact: true }).click()
+        await new EntryListModel(page).entry('/pet/{petId}').click()
 
         const path = new HttpPathModel(page.getByTestId('http-path'));
         const operation = new HttpOperationModel(page.getByTestId('http-operation'));
@@ -245,16 +253,17 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
 });
 
 test('Webhooks of the Petstore demo', async ({ page, baseURL }) => {
+    // with 1280 px the calls on the right side have little room and leave out their Webhook column
+    await page.setViewportSize({ width: 1920, height: 1000 })
     await page.goto(`${demoDashboardPath(baseURL)}/http/services/Swagger%20Petstore`)
 
     const webhooks = new HttpWebhooksModel(page)
     await webhooks.tab.click()
 
     await test.step('lists the webhook', async () => {
-        await expect(webhooks.rows).toHaveCount(1)
-        await expect(webhooks.cell(webhooks.rows.nth(0), 'Webhook')).toHaveText('newUser')
-        await expect(webhooks.cell(webhooks.rows.nth(0), 'Operations')).toHaveText('POST')
-        await expect(webhooks.cell(webhooks.rows.nth(0), 'Summary')).toHaveText('A user was created')
+        const list = new EntryListModel(page, 'webhooks')
+        await expect(list.links).toHaveText(['newUser'])
+        await expect(list.entry('newUser').locator('..')).toHaveAttribute('title', 'A user was created')
     })
 
     await test.step('lists one successful and one failed call, newest first', async () => {

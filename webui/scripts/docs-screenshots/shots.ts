@@ -51,6 +51,12 @@ const httpLog: LogNames = { log: 'Recent Requests', panel: 'Request details' }
 const rejectedRequest = (rows: Locator) => rows.filter({ hasText: 'parameter is required' })
 const jobLog: LogNames = { log: 'Recent Jobs', panel: 'Job details' }
 
+// The list of a service (paths, webhooks) on the left and the overview of the service on the right
+async function serviceListLoaded(page: Page, noun: string) {
+  await page.getByRole('region', { name: noun, exact: true }).getByRole('link').first().waitFor()
+  await page.getByTestId('service-version').waitFor()
+}
+
 const getStarted: Shot[] = [
   {
     name: 'overview',
@@ -78,11 +84,12 @@ const getStarted: Shot[] = [
     name: 'http-endpoints-by-tag',
     file: 'get-started/dashboard-http-endpoints-by-tag.png',
     url: petstoreUrl,
-    viewport: { width: 1400, height: 1100 },
+    viewport: { width: 1400, height: 860 },
     steps: async (page) => {
       await openTab(page, 'Paths')
       await page.getByRole('button', { name: 'By tag' }).click()
-      await page.getByRole('table', { name: 'Paths' }).locator('tbody tr').first().waitFor()
+      await page.getByRole('region', { name: 'Paths', exact: true }).getByRole('heading', { level: 3 }).first().waitFor()
+      await page.getByTestId('service-version').waitFor()
     },
   },
   {
@@ -149,10 +156,10 @@ const getStarted: Shot[] = [
     name: 'petstore-endpoints',
     file: 'get-started/petstore-endpoints.png',
     url: petstoreUrl,
-    viewport: { width: 1400, height: 1020 },
+    viewport: { width: 1400, height: 780 },
     steps: async (page) => {
       await openTab(page, 'Paths')
-      await page.getByRole('table', { name: 'Paths' }).locator('tbody tr').first().waitFor()
+      await serviceListLoaded(page, 'Paths')
     },
   },
 ]
@@ -167,16 +174,16 @@ const http: Shot[] = [
     viewport: { width: 1400, height: 1340 },
     steps: async (page) => {
       await selectJson(page)
-      await page.getByRole('region', { name: 'Parameters' }).waitFor()
+      await page.getByRole('heading', { name: 'Parameters' }).waitFor()
     },
   },
   {
     name: 'http-mock-rest-api',
     file: 'http/dashboard-mock-rest-api.png',
     url: petstoreUrl,
-    viewport: { width: 1400, height: 1020 },
+    viewport: { width: 1400, height: 780 },
     steps: async (page) => {
-      await page.getByRole('table').first().waitFor()
+      await serviceListLoaded(page, 'Paths')
     },
   },
   {
@@ -255,9 +262,10 @@ const http: Shot[] = [
     name: 'http-webhooks',
     file: 'http/dashboard-webhooks.png',
     url: petstoreUrl,
+    viewport: { width: 1400, height: 560 },
     steps: async (page) => {
       await openTab(page, 'Webhooks')
-      await page.getByRole('table', { name: 'Webhooks' }).locator('tbody tr').first().waitFor()
+      await page.getByRole('region', { name: 'Webhooks', exact: true }).getByRole('link').first().waitFor()
       await page.getByRole('table', { name: 'Recent Webhook Calls' }).locator('tbody tr').first().waitFor()
     },
   },
@@ -266,7 +274,7 @@ const http: Shot[] = [
     file: 'http/dashboard-endpoint-pinned.png',
     url: `${petstoreUrl}/paths/pet/%7BpetId%7D/get`,
     steps: async (page) => {
-      await page.getByRole('navigation', { name: 'Tabs' }).getByRole('button', { name: /^Pin/ }).click()
+      await page.getByTestId('http-path').getByRole('button', { name: /^Pin/ }).click()
     },
   },
 ]

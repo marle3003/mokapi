@@ -93,7 +93,7 @@ test.describe('LDAP request log: Requests sub tab', () => {
     test('shows the log of the service and a link to open it as a tab', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto(serviceView)
-        await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText(service)
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText(service)
 
         await expect(log.rows).toHaveCount(12)
         await expect(page.getByRole('link', { name: 'Open as tab' })).toHaveAttribute('href', new RegExp(`/dashboard/ldap/log/${servicePath}$`))

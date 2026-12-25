@@ -231,16 +231,6 @@ test.describe('Override of an HTTP operation', () => {
     })
 
     test.describe('override badge', () => {
-        test('marks the operation in the Paths table', async ({ page }) => {
-            await page.goto('/dashboard/http/services/Swagger%20Petstore')
-            await page.getByRole('tab', { name: 'Paths' }).click()
-
-            const rows = page.getByRole('table', { name: 'Paths' }).getByRole('row')
-            // the operations are also listed below the path, hidden unless the view is narrow
-            await expect(rows.filter({ hasText: '/Zorem/ipsum' }).getByRole('link', { name: /override/ })).toBeVisible()
-            await expect(rows.filter({ hasText: '/pet/findByStatus' }).getByRole('link', { name: /override/ })).toHaveCount(0)
-        })
-
         test('marks the button of the method', async ({ page }) => {
             await page.goto(`/dashboard/http/services/Swagger%20Petstore/paths${path}`)
 
@@ -274,6 +264,8 @@ test.describe('Override of an HTTP operation', () => {
             await log.cell(log.rows.nth(0), 'Time').click()
             await expect(log.panel.element.getByTestId('override')).toHaveText('503 after 2000 ms')
 
+            // the panel of a log in the path view covers it, Escape leads back to the log
+            await page.keyboard.press('Escape')
             await log.cell(log.rows.nth(1), 'Time').click()
             await expect(log.panel.element.getByTestId('override')).toHaveText('not applied: a handler started a stream')
         })

@@ -62,11 +62,12 @@ export function neighbourId(ids: string[], currentId: string | undefined, direct
     return adjacentId(ids, currentId, direction) ?? currentId
 }
 
-// What a key press means for an open log. Keys typed into a field or inside an open dialog, with a
+// What a key press means for an open log. A key that something handled before (the arrow keys of a list
+// beside it) is not ours. Keys typed into a field or inside an open dialog, with a
 // modifier or while composing text are not ours (like the shortcuts of the dashboard). Escape closes
 // an open popover before the panel.
 export function logKeyAction(event: KeyboardEvent, state: { panelOpen: boolean, popoverOpen: boolean }): LogKeyAction | undefined {
-    if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || isOwnedByTarget(event.target)) {
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || isOwnedByTarget(event.target)) {
         return undefined
     }
     switch (event.key) {

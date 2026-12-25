@@ -13,13 +13,20 @@ attachments, and to find out why a mail was rejected.
 Mocked mail services are listed in the Mail group of the sidebar, with their number of mails. Click
 the entry to open the view of the service in a tab.
 
-The header shows the type, name, version and contact of the service in one row, with the description
-below. Below, the view has these sub tabs. Switch between them with a click or with the arrow keys
-left and right, **Home** and **End**. **Mailboxes** shows the number of mailboxes.
+The view has two sides. On the left are the header with the type and the name of the service, the sub
+tabs and the list of mailboxes. On the right is the selected mailbox, or the overview of the service
+while no mailbox is selected. The overview shows the description, the version and the contact, and
+**Failed last**, the last 5 failed mails with their reason. A click on one opens it in the **Mails**
+sub tab. See [Service view](/docs/get-started/dashboard.md#service-view) for how the two sides, the
+keyboard and narrow windows work.
+
+The view has these sub tabs. Switch between them with a click or with the arrow keys
+left and right, **Home** and **End**. **Mailboxes** shows the number of mailboxes. If the left side is
+too narrow for all of them, the row scrolls sideways.
 
 | Sub tab   | Content                                                                              |
 |-----------|--------------------------------------------------------------------------------------|
-| Mailboxes | The mailboxes with username, password, description and number of mails. Default. |
+| Mailboxes | The list of the mailboxes with their number of mails. A click shows the mailbox on the right. Default. |
 | Mails     | The log of the mails for this service, see [Mail log](#mail-log)                     |
 | Servers   | Name, host, protocol and description of the servers of the service                   |
 | Rules     | The [rules](/docs/mail/rules.md) of the service. Only shown if the service has rules. |
@@ -37,6 +44,17 @@ yet.
 If Mokapi can't load the service, the view shows a message with a **Try again** button, see
 [Service not found or not loaded](/docs/get-started/dashboard.md#service-not-found-or-not-loaded).
 
+## Mailboxes list
+
+Each mailbox is one line with its name and its number of mails. Hover over a mailbox to see its
+description. A long name breaks after a `.` and isn't cut off. Type in the field above the list to
+filter the mailboxes by name or description. The filter ignores case. If no mailbox matches, the list
+shows `No match for "<text>"` and a **Clear filter** button, and the mailbox on the right stays.
+Mailboxes have no tags.
+
+Click a mailbox to show it on the right. The list keeps its filter, its scroll position and its focus.
+With the focus in the list, the arrow keys up and down move to the next mailbox and `Enter` opens it.
+
 ## Metrics
 
 The Mail page starts with three tiles: **Mails**, **Mailboxes** and **Last Mail**. **Mailboxes** is
@@ -48,7 +66,7 @@ The values cover all mail services, and a value that doesn't exist yet shows `0`
 
 ## Mailbox view
 
-Click a mailbox in the **Mailboxes** sub tab to open it. The header of the
+Click a mailbox in the **Mailboxes** list to open it. The header of the
 [detail view](/docs/get-started/dashboard.md#detail-views) shows the name of the mailbox, its username,
 password and description. Below it are the sections **Folders** and **Mails**, which lists the mails with
 subject, From, To and date. If the mailbox doesn't exist, the view shows `Mailbox "<name>" not found`.

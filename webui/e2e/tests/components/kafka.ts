@@ -1,34 +1,27 @@
 import { Locator, expect, test, type Page } from "playwright/test"
 import { useTable } from './table'
+import type { EntryListModel } from '../models/entry-list'
 
 export interface Topic {
     name: string
     summary: string
-    lastMessage: string
-    // full timestamp shown as cell tooltip, undefined when the topic has no message yet
-    lastMessageTitle?: string
     messages: string
 }
 
-export function useKafkaTopics(table: Locator) {
-    const topics = useTable(table, ['Name', 'Summary', 'Messages', 'Last'])
+// A topic in the list of the service: its name and the number of messages in one line, the summary is the tooltip.
+// The time of the last message is in the first row of the log of the topic.
+export function useKafkaTopics(list: EntryListModel) {
     return {
-        async testLastHeader() {
-            await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message')
-        },
-        async testTopic(row: number, topic: Topic) {
-            await test.step(`Check Kafka topic in row ${row}`, async () => {
-                const t = topics.getRow(row + 1)
-                await expect(t.getCellByName('Name')).toHaveText(topic.name)
-                await expect(t.getCellByName('Summary')).toHaveText(topic.summary)
-                const last = t.getCellByName('Last')
-                await expect(last).toHaveText(topic.lastMessage)
-                if (topic.lastMessageTitle) {
-                    await expect(last).toHaveAttribute('title', topic.lastMessageTitle)
+        async testTopic(topic: Topic) {
+            await test.step(`Check Kafka topic ${topic.name}`, async () => {
+                const entry = list.entry(topic.name)
+                await expect(entry).toHaveText(new RegExp(`^\\s*${topic.name.replace(/\./g, '\\.')}\\s+${topic.messages}$`))
+                const row = entry.locator('xpath=..')
+                if (topic.summary) {
+                    await expect(row).toHaveAttribute('title', topic.summary)
                 } else {
-                    await expect(last).not.toHaveAttribute('title', /.+/)
+                    await expect(row).not.toHaveAttribute('title', /.+/)
                 }
-                await expect(t.getCellByName('Messages')).toHaveText(topic.messages)
             })
         }
     }

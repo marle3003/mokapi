@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onUnmounted, type PropType } from 'vue'
 import HttpOperation from './HttpOperation.vue'
+import MethodButtons from './MethodButtons.vue'
 import OperationLoadNotice from './OperationLoadNotice.vue'
+import PinButton from '../layout/PinButton.vue'
 import ServiceStatus from '../ServiceStatus.vue'
 import { useDashboard } from '@/composables/dashboard'
-import { httpOperationRoute, useBreadcrumb } from '@/composables/breadcrumb'
-import { operationBadgeClass, operationTitle, useSelectedMethod } from '@/composables/http-path'
+import { httpOperationRoute, httpPathRoute } from '@/composables/breadcrumb'
+import { nameSegments } from '@/composables/entry-list'
+import { useSelectedMethod } from '@/composables/http-path'
 import { useOperationLoad } from '@/composables/http-operation-load'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 
@@ -31,16 +34,6 @@ const { operation, state, hasData, missing, retry } = useOperationLoad(result, (
 
 const route = (method: string) => httpOperationRoute(props.service.name, props.path.path, method)
 
-// The shown method stays as it is, so the history doesn't fill up with the same view. Another
-// method is a navigation like any link (a new tab on Ctrl/Cmd or a middle click, see TabbedLayout).
-function show(event: MouseEvent, method: string, navigate: (e: MouseEvent) => unknown) {
-    if (method === selected.value) {
-        event.preventDefault()
-        return
-    }
-    navigate(event)
-}
-
 const { formatLastOrNever, formatLastTitle } = usePrettyDates()
 
 const allOperationsDeprecated = computed(() => !!props.path.operations?.length && props.path.operations.every(o => o.deprecated))
@@ -58,33 +51,20 @@ const errors = computed(() => {
     }
     return errors
 })
-
-useBreadcrumb(() => [{ text: props.path.path }])
 </script>
 
 <template>
     <div data-testid="http-path" class="http-path">
         <div class="path-header">
-            <h1 class="path-title" data-testid="path">{{ path.path }}</h1>
+            <h1 class="path-title" data-testid="path"><template v-for="(segment, i) in nameSegments(path.path)" :key="i">{{ segment.text }}<wbr v-if="i < nameSegments(path.path).length - 1"></template></h1>
             <span v-if="allOperationsDeprecated" class="path-deprecated" data-testid="path-deprecated"><span class="bi bi-exclamation-triangle-fill yellow"></span> deprecated</span>
+            <pin-button class="path-pin" :to="httpPathRoute(service.name, path.path)" :label="path.path" />
         </div>
         <p v-if="path.summary" class="operation-summary">{{ path.summary }}</p>
         <p v-if="path.description" class="operation-description">{{ path.description }}</p>
         <service-status :errors="errors" />
 
-        <div v-if="methods.length > 0" class="method-buttons" role="group" aria-label="Method">
-            <router-link v-for="method in methods" :key="method" :to="route(method)" custom v-slot="{ href, navigate }">
-                <a :href="href" role="button" class="method-button" :aria-pressed="method === selected" :title="operationTitle(infoOf(method))"
-                    @click="show($event, method, navigate)">
-                    <span class="badge operation" :class="operationBadgeClass(infoOf(method))">{{ method.toUpperCase() }}
-                        <span class="bi bi-exclamation-triangle-fill yellow" v-if="infoOf(method).deprecated"></span>
-                    </span>
-                    <span v-if="infoOf(method).status !== 'valid'" class="method-failed num-failure" data-testid="button-invalid">invalid</span>
-                    <span v-if="infoOf(method).metrics.requests_errors_total > 0" class="method-failed num-failure" data-testid="button-failed">{{ infoOf(method).metrics.requests_errors_total }} failed</span>
-                    <span v-if="infoOf(method).override" class="badge operation override ms-1">override</span>
-                </a>
-            </router-link>
-        </div>
+        <method-buttons v-if="methods.length > 0" :operations="methods.map(infoOf)" :selected="selected" :to="route" />
         <p v-else class="path-empty">This path has no operations.</p>
 
         <p v-if="selectedInfo" class="method-numbers" data-testid="method-numbers">

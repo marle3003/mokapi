@@ -12,15 +12,23 @@ published to them, the connected clients and the files it was loaded from.
 Mocked MQTT clusters are listed in the MQTT group of the sidebar. Click the entry to open the view
 of the cluster in a tab.
 
-The header shows the type, name, version and contact of the cluster in one row, with **Export** at
-the end, and the description below. **Export** opens a dialog to download the cluster as an
+The view has two sides. On the left are the header with the type and the name of the cluster, with
+**Export** at the end, the sub tabs and the list of topics. On the right is the selected topic, or the
+overview of the cluster while no topic is selected. The overview shows the description, the version and
+the contact, and **Failed last**, the last 5 failed messages with their reason. A click on one opens it
+in the **Messages** sub tab. See
+[Service view](/docs/get-started/dashboard.md#service-view) for how the two sides, the keyboard and
+narrow windows work.
+
+**Export** opens a dialog to download the cluster as an
 [AsyncAPI specification](/docs/kafka/export-asyncapi.md) in JSON or YAML, or to copy its URL.
-Below, the view has five sub tabs. Switch between them with a click or with the arrow keys left and
-right, **Home** and **End**. The first sub tab shows the number of its entries.
+The view has five sub tabs. Switch between them with a click or with the arrow keys left and
+right, **Home** and **End**. The first sub tab shows the number of its entries. If the left side is
+too narrow for all of them, the row scrolls sideways.
 
 | Sub tab  | Content                                                                              |
 |----------|--------------------------------------------------------------------------------------|
-| Topics   | All topics with summary, number of messages and time of the last message. This is the default. |
+| Topics   | The list of all topics with their number of messages. A click shows the topic on the right. This is the default. |
 | Messages | The log of the messages for this cluster, see [Message log](#message-log)            |
 | Servers  | The servers from the specification, with host, description, tags and `mqtt` bindings |
 | Clients  | The clients that connected, with client id, address and protocol version             |
@@ -34,13 +42,24 @@ the time for a message from today, month, day and time for an earlier day this y
 for an earlier year. Hover over the value to see the full timestamp. `never` means there was no
 message yet.
 
-The Topics table has the columns **Name**, **Summary**, **Messages** and **Last**. Unlike HTTP, it has
-no **Failed** column. Type in the field above the table to filter the topics by name or summary. If no
-topic matches, the table shows **No match** and a **Clear filter** button. In a narrow view, the
-Summary column goes first, and below 480 px the Last column goes too.
-
 If Mokapi can't load the cluster, the view shows a message with a **Try again** button, see
 [Service not found or not loaded](/docs/get-started/dashboard.md#service-not-found-or-not-loaded).
+
+## Topics list
+
+Each topic is one line with its name and its number of messages. Unlike HTTP, the list shows no
+failed count. A long name breaks after a `/` or `.` and isn't cut off. Hover over a topic to see its
+summary.
+
+Type in the field above the list to filter the topics by name or summary. The filter ignores case. If no
+topic matches, the list shows `No match for "<text>"` and a **Clear filter** button, and the topic on
+the right stays. If your topics have tags, **Tags** and the switch **A-Z** / **By tag** are next to
+the field, see [Group by tag](/docs/get-started/dashboard.md#group-by-tag).
+
+Click a topic to show it on the right. The list keeps its filter, its scroll position and its focus.
+If the open topic shows the **Config** sub tab, the next topic shows it too, otherwise the first sub tab. With the
+focus in the list, the arrow keys up and down move to the next topic and `Enter` opens it. If the
+open topic is an instance of a template such as `sensors/{sensorId}/data`, the list marks the template.
 
 ## Metrics
 
@@ -53,15 +72,13 @@ The values cover all MQTT clusters, and a value that doesn't exist yet shows `0`
 
 ## Topics and clients
 
-Click a topic in the **Topics** sub tab to open it. A topic with a template name such as
+Click a topic in the **Topics** list to open it. A topic with a template name such as
 `sensors/{sensorId}/data` also lists its instances, the topics that received messages. The topic
 view has two sub tabs: **Messages** shows the message log of this topic, **Config** shows the
 message definition from the specification (name, title, summary, content type and the schema of
 key and value). If the topic has operations, the Config tab starts with the **Operations** table with the
 name, action and `mqtt` bindings of each operation. If the selected message has `mqtt` bindings, a
-**Bindings** tab next to the schema tabs lists them, see [MQTT bindings](/docs/mqtt/bindings.md). Selecting tags in the Topics sub tab filters the topic table. The switch
-**A-Z** / **By tag** groups the topics, see
-[Group by tag](/docs/get-started/dashboard.md#group-by-tag).
+**Bindings** tab next to the schema tabs lists them, see [MQTT bindings](/docs/mqtt/bindings.md). The title of the topic has a star beside it that pins the topic.
 
 Click a client in the **Clients** sub tab to open it. The header of the [client view](/docs/get-started/dashboard.md#detail-views)
 shows the client id and the facts Cluster, Address, Broker and Protocol Version. Below it are the
@@ -107,7 +124,7 @@ Ctrl+click, Cmd+click or middle click opens a new tab. Click the star in the tab
 always in the **Pinned** section of the sidebar. The tab shows "Messages" for the log of all
 clusters and "`<cluster>` messages" for one cluster.
 
-The Topics sub tab lists the topics only. Selecting tags there filters the topic table, not the
+The Topics sub tab lists the topics only. Selecting tags there filters the list of topics, not the
 message log.
 
 <img src="/docs/mqtt/dashboard-message-log.png" width="700" alt="The Messages sub tab of an MQTT cluster with the message log, the chips and the Open as tab link" />
@@ -152,7 +169,8 @@ a limited number of messages in memory. If Mokapi has dropped the message, the p
 "MQTT Message not found".
 
 If the panel covers the view, the button back is called **Messages**, see
-[Detail panel](/docs/get-started/dashboard.md#detail-panel). In a
+[Detail panel](/docs/get-started/dashboard.md#detail-panel). In the view of a topic, the panel always
+covers the right side, and the list of topics stays on the left. In a
 narrow window, the log also hides the **Cluster** column, and on a phone the time moves below the
 message.
 

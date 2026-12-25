@@ -59,6 +59,18 @@ describe('WebhookCalls', () => {
     expect(table.getAttribute('aria-labelledby')).toBe(heading.attributes('id'))
   })
 
+  // with little room the Time column goes and the URL gets its time below it, see `plain-time-below` in dashboard.css
+  it('hands the time of a call to its URL cell, which shows it below the URL where the table has little room', async () => {
+    const { table } = await mountCalls()
+
+    const rows = [...table.querySelectorAll('tbody tr')]
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      expect(row.querySelector('td.plain-url')!.getAttribute('data-time')).toBe(text(row.querySelector('td.plain-time-below')!))
+    }
+    expect(table.querySelector('th.plain-time-below')!.textContent).toBe('Time')
+  })
+
   it('says there is no call yet instead of showing an empty table', async () => {
     const { wrapper } = await api.mountAt(WebhookCalls, { serviceName: 'Books API' }, '/http/services/Books API')
 

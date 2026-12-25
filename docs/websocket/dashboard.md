@@ -14,15 +14,23 @@ and to find the messages of one path or client.
 Mocked WebSocket APIs are listed in the WebSocket group of the sidebar. Click the entry to open
 the view of the API in a tab.
 
-The header shows the type, name, version and contact of the API in one row, with **Export** at the
-end, and the description below. **Export** downloads the API as an
+The view has two sides. On the left are the header with the type and the name of the API, with
+**Export** at the end, the sub tabs and the list of channels. On the right is the selected channel, or
+the overview of the API while no channel is selected. The overview shows the description, the version
+and the contact, and **Failed last**, the last 5 failed messages with
+their reason. A click on one opens it in the **Messages** sub tab. See
+[Service view](/docs/get-started/dashboard.md#service-view) for how the two sides, the keyboard and
+narrow windows work.
+
+**Export** downloads the API as an
 [AsyncAPI specification](/docs/kafka/export-asyncapi.md) (JSON or YAML) or as a [Bruno collection](/docs/websocket/export-bruno.md).
-Below, the view has five sub tabs. Switch between them with a click or with the arrow keys left and
-right, **Home** and **End**. The first sub tab shows the number of its entries.
+The view has five sub tabs. Switch between them with a click or with the arrow keys left and
+right, **Home** and **End**. The first sub tab shows the number of its entries. If the left side is
+too narrow for all of them, the row scrolls sideways.
 
 | Sub tab  | Content                                                                              |
 |----------|--------------------------------------------------------------------------------------|
-| Channels | All channels with summary, number of messages, failed messages and the time of the last message. A template path such as `/chats/{roomId}` shows how many paths it has seen. |
+| Channels | The list of all channels with their number of messages and failed messages. A click shows the channel on the right. |
 | Messages | The message log for this API, see [Message log](#message-log)                        |
 | Servers  | The servers from the specification, with host, description and tags                  |
 | Clients  | The clients connected to this API, see [Connection events](#connection-events) |
@@ -36,16 +44,26 @@ shows only the time for a message from today, month, day and time for an earlier
 only the date for an earlier year. Hover over the value to see the full timestamp. `never` means there
 was no message yet.
 
-The Channels table has the columns **Path**, **Summary**, **Messages**, **Failed** and **Last**.
-**Failed** counts the messages that don't match the specification, the same as the **Errors**
-[metric](#metrics). A number above zero is red, a zero is muted. The sidebar shows the number of
-failed messages of a service too, for example `2 failed`. Type in the field above the table to filter
-the channels by path or summary. If no channel matches, the table shows **No match** and a
-**Clear filter** button. In a narrow view, the Summary column goes first, and below 480 px the Last
-column goes too.
-
 If Mokapi can't load the service, the view shows a message with a **Try again** button, see
 [Service not found or not loaded](/docs/get-started/dashboard.md#service-not-found-or-not-loaded).
+
+## Channels list
+
+Each channel is one line with its path, `2 failed` in red if messages don't match the specification
+(the same as the **Errors** [metric](#metrics); the sidebar shows the number too) and its number of
+messages. A path with a template such as `/chats/{roomId}` is one channel. A long path breaks after a
+`/` and isn't cut off. Hover over a channel to see its summary.
+
+Type in the field above the list to filter the channels by path or summary. The filter ignores case. If no
+channel matches, the list shows `No match for "<text>"` and a **Clear filter** button, and the channel on
+the right stays. If your channels have tags, **Tags** and the switch **A-Z** / **By tag** are next to
+the field, see [Group by tag](/docs/get-started/dashboard.md#group-by-tag).
+
+Click a channel to show it on the right. The list keeps its filter, its scroll position and its focus.
+If the open channel shows the **Config** sub tab, the next channel shows it too, otherwise the first sub tab. With the
+focus in the list, the arrow keys up and down move to the next channel and `Enter` opens it. If the
+open path is an instance of a template such as `/chats/{roomId}`, for example `/chats/general`, the
+list marks the template.
 
 ## Metrics
 
@@ -60,8 +78,8 @@ with [auto refresh](/docs/get-started/dashboard.md#auto-refresh).
 
 ## Channel view
 
-Click a channel in the **Channels** sub tab to open it. The header of the view shows the path and, from the
-specification, the title, summary and description of the channel. Below it are two sub tabs: **Messages** with the log of this channel and
+Click a channel in the **Channels** list to open it. The header of the view shows the path with a star beside it
+that pins the channel and, from the specification, the title, summary and description of the channel. Below it are two sub tabs: **Messages** with the log of this channel and
 **Config** with the message definition and its schema. For a channel with a template path such as
 `/chats/{roomId}`, the view of the template also lists the paths Mokapi has seen. Click a path to
 open it.
@@ -152,7 +170,8 @@ a limited number of messages in memory. If Mokapi has dropped the message, the p
 "WebSocket Message not found".
 
 If the panel covers the view, the button back is called **Messages**, see
-[Detail panel](/docs/get-started/dashboard.md#detail-panel). In a
+[Detail panel](/docs/get-started/dashboard.md#detail-panel). In the view of a channel, the panel always
+covers the right side, and the list of channels stays on the left. In a
 narrow window, the log also hides the **Service** column, and on a phone it hides the client address
 and moves the time below the message.
 

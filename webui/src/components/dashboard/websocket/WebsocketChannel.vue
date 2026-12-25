@@ -6,32 +6,16 @@ import WebsocketMessages from './WebsocketMessages.vue'
 import WebsocketChannelConfig from './WebsocketChannelConfig.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useChannel } from '@/composables/channel.ts'
-import { useBreadcrumb } from '@/composables/breadcrumb.ts'
 
 const props = defineProps<{ service?: WebsocketService }>()
 
 const { data, channelName } = useChannel<WebsocketChannel, WebsocketService>(() => props.service)
-
-useBreadcrumb(() => {
-  if (!data.value) return []
-  const { channel, instance } = data.value
-  return instance
-    ? [
-        { 
-          text: channel.name, to: { 
-            name: getRouteName('websocketChannel').value,
-            params: { service: props.service?.name, channel: channel.name }
-          }
-        },
-       { text: instance.name }
-      ]
-    : [{ text: channel.name }]
-})
 </script>
 
 <template>
   <channel-view v-if="service && data"
     :channel="data.channel" :instance="data.instance"
+    :pin-to="{ name: getRouteName('websocketChannel').value, params: { service: service.name, channel: channelName } }"
     api-label="WebSocket" channel-label="Path" template-label="Path Template">
     <template #messages>
       <template v-if="data.channel.instances && !data.instance">

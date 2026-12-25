@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { useMarkdown } from '@/composables/markdown'
+import PinButton from './layout/PinButton.vue'
 import TypeBadge from './TypeBadge.vue'
 
 // The header of every view below a service (topic, group, client, message, request, ...): what it is, its
@@ -15,6 +17,8 @@ const props = defineProps<{
     name?: string
     // the badge with the protocol: "Kafka"
     type?: string
+    // the star beside the badge that pins the view, for a topic or channel (the list has no star)
+    pin?: { to: RouteLocationRaw, label: string }
     // the name of the region, "Info" if the view says nothing
     label?: string
     // what the specification says about it (AsyncAPI title, summary and description)
@@ -43,6 +47,7 @@ const descriptionHtml = computed(() => useMarkdown(props.description).content)
                 <h1 class="detail-name" :aria-labelledby="kindId"><slot name="name"><template v-for="(part, i) in nameParts" :key="i">{{ part }}<wbr></template></slot></h1>
             </div>
             <div v-if="type" class="col text-end">
+                <pin-button v-if="pin" :to="pin.to" :label="pin.label" />
                 <type-badge :type="type" />
             </div>
         </div>

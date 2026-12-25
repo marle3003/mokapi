@@ -1,29 +1,30 @@
 import { test, expect } from '../../models/fixture-dashboard'
+import { EntryListModel } from '../../models/entry-list'
 
-// The text filter above the table of paths: name or path and summary, together with the tag filter.
+// The text filter above the list of paths: name or path and summary, together with the tag filter.
 const petstore = '/dashboard/http/services/Swagger%20Petstore'
 
 test.describe('HTTP paths: text filter', () => {
     test('keeps the paths that contain the text and Clear filter shows all again', async ({ page }) => {
         await page.goto(petstore)
-        const table = page.getByRole('table', { name: 'Paths' })
-        const filter = page.getByRole('searchbox', { name: 'Filter paths' })
-        await expect(table.locator('tbody tr')).toHaveCount(4)
+        const list = new EntryListModel(page)
+        const filter = list.filter
+        await expect(list.links).toHaveCount(4)
 
         await filter.fill('FINDBY')
 
-        await expect(table.locator('tbody tr')).toHaveCount(1)
-        await expect(table.getByRole('link', { name: '/pet/findByStatus', exact: true })).toBeVisible()
+        await expect(list.links).toHaveCount(1)
+        await expect(list.entry('/pet/findByStatus')).toBeVisible()
 
         await filter.fill('nothing like this')
 
         await expect(page.getByRole('heading', { name: 'No match for "nothing like this"' })).toBeVisible()
-        await expect(table).toHaveCount(0)
+        await expect(list.links).toHaveCount(0)
 
         await page.getByRole('button', { name: 'Clear filter' }).click()
 
         await expect(filter).toHaveValue('')
-        await expect(table.locator('tbody tr')).toHaveCount(4)
+        await expect(list.links).toHaveCount(4)
     })
 
     test('is in one row with the tag filter and the grouping', async ({ page }) => {
@@ -39,6 +40,7 @@ test.describe('HTTP paths: text filter', () => {
 
     test('the tag checkboxes are no larger than their text, which is as large as the text filter', async ({ page }) => {
         await page.goto(petstore)
+        await page.getByRole('button', { name: 'Tags' }).click()
 
         const filter = page.getByRole('searchbox', { name: 'Filter paths' })
         const checkbox = page.getByRole('checkbox', { name: 'pet', exact: true })

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
+import { EntryListModel } from '../../models/entry-list'
 import { KafkaMessageLogModel } from '../../models/kafka'
 import { pauseClock } from '../../helpers/clock'
 import { boxOf, dashboardView, expectNoHorizontalScrolling, patchList, setLogWidth } from '../../helpers/log-layout'
@@ -72,7 +73,7 @@ test.describe('Kafka message log: Messages sub tab', () => {
     test('shows the log of the cluster and a link to open it as a tab', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto('/dashboard/kafka/service/Kafka%20World')
-        await expect(page.getByRole('region', { name: 'Info' }).getByLabel('Name')).toHaveText('Kafka World')
+        await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText('Kafka World')
 
         await page.getByRole('tab', { name: 'Messages', exact: true }).click()
 
@@ -97,7 +98,7 @@ test.describe('Kafka message log: Messages sub tab', () => {
         const { log } = useMessageLog(page)
         await page.goto('/dashboard/kafka/service/Kafka%20World')
         await expect(page.getByRole('tab', { name: 'Topics' })).toHaveAttribute('class', /active/)
-        await expect(page.getByRole('table', { name: 'Topics' })).toBeVisible()
+        await expect(new EntryListModel(page, 'topics').region).toBeVisible()
 
         await expect(log.log).toHaveCount(0)
     })
@@ -126,7 +127,7 @@ test.describe('Kafka message log: Messages sub tab', () => {
         const { log } = useMessageLog(page)
         await seedStorage(page, 'kafka-Kafka World-tags', ['users'])
         await page.goto('/dashboard/kafka/service/Kafka%20World')
-        await expect(page.getByRole('table', { name: 'Topics' }).locator('tbody tr')).toHaveCount(1)
+        await expect(new EntryListModel(page, 'topics').links).toHaveCount(1)
 
         await page.getByRole('tab', { name: 'Messages', exact: true }).click()
 
@@ -138,14 +139,15 @@ test.describe('Kafka message log: embedded logs keep the panel', () => {
     // wide enough for the panel beside a log that is inside a card of its view
     test.use({ viewport: { width: 1400, height: 900 } })
 
-    const views: [string, string, number][] = [
-        ['topic view', '/dashboard/kafka/service/Kafka%20World/topics/mokapi.shop.products', 8],
-        ['template topic view', '/dashboard/kafka/service/Kafka%20World/topics/orders.%7Bregion%7D.%7BeventType%7D', 3],
-        ['topic instance view', '/dashboard/kafka/service/Kafka%20World/topics/orders.us.created', 3],
-        ['client view', '/dashboard/kafka/service/Kafka%20World/clients/consumer-1', 4],
-        ['Kafka page', '/dashboard/kafka', 13],
+    // the log of a topic is in the right side of the service, where the panel covers the topic and has its button back
+    const views: [string, string, number, boolean][] = [
+        ['topic view', '/dashboard/kafka/service/Kafka%20World/topics/mokapi.shop.products', 8, true],
+        ['template topic view', '/dashboard/kafka/service/Kafka%20World/topics/orders.%7Bregion%7D.%7BeventType%7D', 3, true],
+        ['topic instance view', '/dashboard/kafka/service/Kafka%20World/topics/orders.us.created', 3, true],
+        ['client view', '/dashboard/kafka/service/Kafka%20World/clients/consumer-1', 4, false],
+        ['Kafka page', '/dashboard/kafka', 13, false],
     ]
-    for (const [name, path, count] of views) {
+    for (const [name, path, count, covers] of views) {
         test(`${name} shows the log with the detail panel`, async ({ page }) => {
             const { log } = useMessageLog(page)
             await page.goto(path)
@@ -155,7 +157,12 @@ test.describe('Kafka message log: embedded logs keep the panel', () => {
 
             await expect(log.panel.element).toBeVisible()
             await expect(page).toHaveURL(/message=/)
-            await expect(log.selectedRow).toHaveCount(1)
+            if (covers) {
+                await expect(page.locator('.detail-scroll')).toBeHidden()
+                await expect(page.locator('.detail-side .log-detail-back')).toBeVisible()
+            } else {
+                await expect(log.selectedRow).toHaveCount(1)
+            }
         })
     }
 

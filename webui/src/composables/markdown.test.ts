@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { useMarkdown } from './markdown'
+import { markdownText, useMarkdown } from './markdown'
 
 describe('useMarkdown', () => {
   it('adds lazy loading to an image whose alt text contains ">"', () => {
@@ -71,5 +71,16 @@ carousel:
       const doc = new DOMParser().parseFromString(content!, 'text/html')
       expect(doc.querySelector('.carousel-item img')!.getAttribute('alt')).toBe('He said "hi"')
     })
+  })
+})
+
+describe('markdownText', () => {
+  it('is empty for no content', () => {
+    expect(markdownText(undefined)).toBe('')
+    expect(markdownText('')).toBe('')
+  })
+
+  it('drops the markup and keeps the text', () => {
+    expect(markdownText('a <b>bold</b> word')).toBe('a bold word')
   })
 })

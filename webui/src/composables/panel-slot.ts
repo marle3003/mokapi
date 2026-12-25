@@ -5,3 +5,7 @@ import type { InjectionKey } from 'vue'
 // panel in place.
 export const panelSlotId = 'dashboard-panel-slot'
 export const panelSlotKey: InjectionKey<string> = Symbol('panelSlot')
+
+// The same for the right side of a service: a log inside an entry (the requests of a path, the calls of
+// a webhook) shows its panel there, over the entry, and not at the edge of the view.
+export const detailPanelSlotId = 'detail-panel-slot'
