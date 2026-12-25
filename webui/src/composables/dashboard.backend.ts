@@ -39,12 +39,25 @@ export const dashboard: Dashboard = {
         const response = useFetch(`/api/services/${type}/${name}`)
         const service = ref<Service | null>(null)
         const isLoading = ref<boolean>(true)
+        const error = ref<string | null>(null)
+        const notFound = ref<boolean>(false)
 
         watchEffect(() => {
-            service.value = response.data ? response.data : null
             isLoading.value = response.isLoading
+            if (response.data) {
+                service.value = response.data
+                error.value = null
+                notFound.value = false
+            } else if (response.error) {
+                // a failed reload empties the response, the service that is shown stays unless it is gone
+                notFound.value = response.status === 404
+                error.value = notFound.value ? null : response.error
+                if (notFound.value) {
+                    service.value = null
+                }
+            }
         })
-        return {service, isLoading, close: response.close} 
+        return { service, isLoading, error, notFound, refresh: response.refresh, close: response.close }
     },
 
     getHttpOperations(serviceName: string, path?: string, method?: string) {

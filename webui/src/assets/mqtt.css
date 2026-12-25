@@ -1,9 +1,9 @@
 .operation.subscribe {
-    background-color: var(--color-blue);
+    background-color: var(--badge-bg-blue);
 }
 .operation.connect {
-    background-color: var(--color-green);
+    background-color: var(--badge-bg-green);
 }
 .operation.disconnect, .operation.close {
-    background-color: var(--color-red);
+    background-color: var(--badge-bg-red);
 }

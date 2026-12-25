@@ -82,6 +82,29 @@ describe('formatLast', () => {
     })
 })
 
+describe('formatLastOrNever', () => {
+    const { formatLastOrNever } = usePrettyDates()
+
+    beforeEach(() => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date(2026, 11, 15, 14, 30, 0))
+    })
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('says never when there was no activity yet', () => {
+        expect(formatLastOrNever(undefined)).toBe('never')
+        expect(formatLastOrNever(0)).toBe('never')
+    })
+
+    it('shows activity like formatLast does', () => {
+        const yesterdayNoon = dayjs(new Date(2026, 11, 14, 12, 0, 0)).unix()
+
+        expect(formatLastOrNever(yesterdayNoon)).toBe('12-14 12:00')
+    })
+})
+
 describe('duration', () => {
     const { duration } = usePrettyDates()
 

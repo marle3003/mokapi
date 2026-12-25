@@ -46,18 +46,33 @@ describe('sidebar groups', () => {
     expect(groups[0].services[0].count).toBe(0)
   })
 
-  it('marks an HTTP service with errors', () => {
+  it('counts the failed requests of an HTTP service', () => {
     const groups = buildSidebarGroups([
       service('ok', 'http', { requests_errors_total: 0 }),
       service('bad', 'http', { requests_errors_total: 2 }),
+      service('none', 'http'),
     ], ['http'])
 
-    expect(groups[0].services.map(s => s.hasErrors)).toEqual([false, true])
+    expect(groups[0].services.map(s => s.failed)).toEqual([0, 2, 0])
   })
 
-  it('shows the error dot for HTTP only', () => {
-    const groups = buildSidebarGroups([service('l', 'ldap', { requests_errors_total: 2 })], ['ldap'])
+  it('counts the failed messages of a Websocket service', () => {
+    const groups = buildSidebarGroups([
+      service('ok', 'websocket', { messages_total: 5, messages_error_total: 0 }),
+      service('bad', 'websocket', { messages_total: 5, messages_error_total: 3 }),
+    ], ['websocket'])
 
-    expect(groups[0].services[0].hasErrors).toBe(false)
+    expect(groups[0].services.map(s => s.failed)).toEqual([0, 3])
+  })
+
+  it.each([
+    ['kafka', 'messages_error_total'],
+    ['mqtt', 'messages_error_total'],
+    ['mail', 'mails_error_total'],
+    ['ldap', 'requests_errors_total'],
+  ] as const)('has no failed value for %s', (type, metric) => {
+    const groups = buildSidebarGroups([service('s', type, { [metric]: 2 })], [type])
+
+    expect(groups[0].services[0].failed).toBeUndefined()
   })
 })

@@ -44,39 +44,33 @@ function goToWebhook(webhook: HttpWebhook, openInNewTab = false) {
 </script>
 
 <template>
-    <section class="card" aria-labelledby="webhooks">
-        <div class="card-body">
-            <h2 id="webhooks" class="card-title text-center">Webhooks</h2>
-
-            <div class="table-responsive-sm">
-                <table class="table dataTable selectable" data-testid="webhooks" aria-labelledby="webhooks">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="text-left col-2">Operations</th>
-                            <th scope="col" class="text-left">Webhook</th>
-                            <th scope="col" class="text-left col-4">Summary</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="webhook in webhooks" :key="webhook.name" @mouseup.left="goToWebhook(webhook)" @mousedown.middle="goToWebhook(webhook, true)">
-                            <td>
-                                <router-link v-for="operation in webhook.operations" :key="operation.method" @click.stop class="row-link operation-link" :to="route(webhook, operation)">
-                                    <span :title="operation.summary" class="badge operation me-1" :class="operation.method">
-                                        {{ operation.method.toUpperCase() }}
-                                        <span class="bi bi-exclamation-triangle-fill yellow" style="vertical-align: middle;" v-if="operation.deprecated"></span>
-                                    </span>
-                                </router-link>
-                            </td>
-                            <td>
-                                <router-link @click.stop class="row-link" :class="{ deprecated: allOperationsDeprecated(webhook) }" :title="allOperationsDeprecated(webhook) ? 'deprecated' : undefined" data-row-target :to="route(webhook, webhook.operations[0]!)">
-                                    {{ webhook.name }}<span v-if="allOperationsDeprecated(webhook)" class="visually-hidden"> deprecated</span>
-                                </router-link>
-                            </td>
-                            <td>{{ summary(webhook) }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </section>
+    <div class="table-responsive-sm">
+        <table class="table dataTable selectable" data-testid="webhooks" aria-label="Webhooks">
+            <thead>
+                <tr>
+                    <th scope="col" class="text-left col-2">Operations</th>
+                    <th scope="col" class="text-left">Webhook</th>
+                    <th scope="col" class="text-left col-summary">Summary</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="webhook in webhooks" :key="webhook.name" @mouseup.left="goToWebhook(webhook)" @mousedown.middle="goToWebhook(webhook, true)">
+                    <td>
+                        <router-link v-for="operation in webhook.operations" :key="operation.method" @click.stop class="row-link operation-link" :to="route(webhook, operation)">
+                            <span :title="operation.summary" class="badge operation me-1" :class="operation.method">
+                                {{ operation.method.toUpperCase() }}
+                                <span class="bi bi-exclamation-triangle-fill yellow" style="vertical-align: middle;" v-if="operation.deprecated"></span>
+                            </span>
+                        </router-link>
+                    </td>
+                    <td>
+                        <router-link @click.stop class="row-link" :class="{ deprecated: allOperationsDeprecated(webhook) }" :title="allOperationsDeprecated(webhook) ? 'deprecated' : undefined" data-row-target :to="route(webhook, webhook.operations[0]!)">
+                            {{ webhook.name }}<span v-if="allOperationsDeprecated(webhook)" class="visually-hidden"> deprecated</span>
+                        </router-link>
+                    </td>
+                    <td class="col-summary">{{ summary(webhook) }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 </template>

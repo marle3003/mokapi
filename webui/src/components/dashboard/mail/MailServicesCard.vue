@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { usePrettyDates } from '@/composables/usePrettyDate';
 import { getRouteName, useDashboard } from '@/composables/dashboard';
 import Loading from '@/components/Loading.vue'
+import NumberCell from '@/components/dashboard/NumberCell.vue'
+import LastCell from '@/components/dashboard/LastCell.vue'
 import { useMarkdown } from '@/composables/markdown';
 
 const { dashboard } = useDashboard();
 const { services, isLoading, close } = dashboard.value.getServices('mail')
-const { formatLast, formatLastTitle } = usePrettyDates()
 const router = useRouter()
 
 function goToService(service: Service, openInNewTab = false){
@@ -34,16 +34,16 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="card" data-testid="mail-service-list">
-        <div class="card-body">
-            <h2 id="mail-servers-title" class="card-title text-center">Mail Servers</h2>
+    <section aria-labelledby="mail-servers-title" data-testid="mail-service-list">
+        <h2 id="mail-servers-title" class="log-heading">Mail Servers</h2>
+        <div class="table-responsive-sm">
             <table class="table dataTable selectable" aria-labelledby="mail-servers-title">
                 <thead>
                     <tr>
                         <th scope="col" class="text-left w-25">Name</th>
                         <th scope="col" class="text-left w-50">Description</th>
-                        <th scope="col" class="text-center" style="width:15%" title="Time of the last mail">Last</th>
-                        <th scope="col" class="text-center">Messages</th>
+                        <th scope="col" class="num">Messages</th>
+                        <th scope="col" class="num" title="Time of the last mail">Last</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -54,12 +54,12 @@ onUnmounted(() => {
                             </router-link>
                         </td>
                         <td><div v-html="useMarkdown(service.description).content" class="table-markdown"></div></td>
-                        <td class="text-center text-nowrap" :title="formatLastTitle(service.metrics.mail_timestamp)">{{ formatLast(service.metrics.mail_timestamp) }}</td>
-                        <td class="text-center">{{ service.metrics.mails_total }}</td>
+                        <number-cell :value="service.metrics.mails_total" />
+                        <last-cell :timestamp="service.metrics.mail_timestamp" />
                     </tr>
                 </tbody>
             </table>
-            <loading v-if="isLoading && services.length === 0" />
         </div>
-    </div>
+        <loading v-if="isLoading && services.length === 0" />
+    </section>
 </template>

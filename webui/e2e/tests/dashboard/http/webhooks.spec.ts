@@ -46,12 +46,26 @@ test.describe('HTTP webhooks: tab', () => {
         const { tab } = new HttpWebhooksModel(page)
         await page.goto(petstore)
 
-        await expect(page.getByRole('tab')).toHaveText(['Paths', 'Webhooks', 'Requests', 'Servers', 'Configs'])
+        await expect(page.getByRole('tab')).toHaveText(['Paths 4', 'Webhooks', 'Requests', 'Servers', 'Configs'])
 
         await page.goto('/dashboard/http/services/Books%20API')
 
         await expect(page.getByRole('tab', { name: 'Paths' })).toBeVisible()
         await expect(tab).toHaveCount(0)
+    })
+
+    test('an API with only webhooks shows Paths 0 and says it has no paths', async ({ page }) => {
+        // the API leaves the list of paths out of the JSON when the specification has none
+        await page.route(/\/api\/services\/http\/Swagger%20Petstore$/, async route => {
+            const service = await (await route.fetch()).json()
+            delete service.paths
+            await route.fulfill({ json: service })
+        })
+        await page.goto(petstore)
+
+        await expect(page.getByRole('tab')).toHaveText(['Paths 0', 'Webhooks', 'Requests', 'Servers', 'Configs'])
+        await expect(page.getByRole('heading', { name: 'No paths' })).toBeVisible()
+        await expect(page.getByRole('table')).toHaveCount(0)
     })
 
     test('lists the webhooks sorted by name with methods in a fixed order and the summary', async ({ page }) => {

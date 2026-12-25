@@ -37,7 +37,7 @@ export function useMqttMessageEvent(id: MaybeRefOrGetter<string>) {
     // the topic of a template instance is the template: `traits.topic` is its name
     const topic = computed(() => {
         const service = serviceRes.value?.service.value as MqttService | null | undefined
-        return service?.topics.find(t => t.name === event.value?.traits.topic)
+        return service?.topics?.find(t => t.name === event.value?.traits.topic)
     })
 
     // only a rejected message can name a topic that doesn't exist, which then has no page to link to

@@ -27,7 +27,7 @@ async function mountRequests(place: 'service' | 'all' = 'service', query = '') {
   const headers = () => [...requests.element.querySelectorAll('thead th')].map(th => text(th))
   const status = (id: string) => row(id).querySelector('td.log-status')!
   const line = (id: string, part: 'entry' | 'detail' | 'reason') => text(row(id).querySelector(`.log-${part}`))
-  const state = () => text(requests.element.querySelector('.log-state h3'))
+  const state = () => text(requests.element.querySelector('.state-message h3'))
   return { requests, router, rows, row, headers, status, line, state }
 }
 

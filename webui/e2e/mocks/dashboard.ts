@@ -225,6 +225,7 @@ function getServices(type: string) {
                 items: getChannelItems(x.channels),
                 metrics: {
                     messages_total: sum('websocket_messages_total', { name: 'service', value: x.name }),
+                    messages_error_total: sum('websocket_messages_error_total', { name: 'service', value: x.name }),
                     message_timestamp: max('websocket_message_timestamp', { name: 'service', value: x.name })
                 }
             }

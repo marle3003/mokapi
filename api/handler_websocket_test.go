@@ -54,7 +54,7 @@ func TestHandler_Websocket(t *testing.T) {
 				)
 			},
 			requestUrl:   "http://foo.api/api/services",
-			responseBody: `[{"name":"foo","description":"bar","version":"1.0","type":"websocket","metrics":{"messages_total":0,"message_timestamp":0}}]`,
+			responseBody: `[{"name":"foo","description":"bar","version":"1.0","type":"websocket","metrics":{"messages_total":0,"messages_error_total":0,"message_timestamp":0}}]`,
 		},
 		{
 			name: "get Websocket services",
@@ -71,7 +71,7 @@ func TestHandler_Websocket(t *testing.T) {
 				return app
 			},
 			requestUrl:   "http://foo.api/api/services/websocket",
-			responseBody: `[{"name":"foo","description":"websocket","contact":{"name":"mokapi","url":"https://mokapi.io","email":"info@mokapi.io"},"version":"1.0","type":"websocket","metrics":{"messages_total":0,"message_timestamp":0}}]`,
+			responseBody: `[{"name":"foo","description":"websocket","contact":{"name":"mokapi","url":"https://mokapi.io","email":"info@mokapi.io"},"version":"1.0","type":"websocket","metrics":{"messages_total":0,"messages_error_total":0,"message_timestamp":0}}]`,
 		},
 		{
 			name: "get specific",
@@ -103,6 +103,8 @@ func TestHandler_Websocket(t *testing.T) {
 
 				app.Monitor.Websocket.Messages.WithLabel("foo", "channel1").Add(1)
 				app.Monitor.Websocket.Messages.WithLabel("foo", "channel2").Add(2)
+				app.Monitor.Websocket.MessagesError.WithLabel("foo", "channel1").Add(1)
+				app.Monitor.Websocket.MessagesError.WithLabel("foo", "channel2").Add(2)
 				app.Monitor.Websocket.LastMessage.WithLabel("foo", "channel1").Set(1234)
 				app.Monitor.Websocket.LastMessage.WithLabel("foo", "channel2").Set(7890)
 
@@ -112,7 +114,7 @@ func TestHandler_Websocket(t *testing.T) {
 				return app
 			},
 			requestUrl:   "http://foo.api/api/services/websocket/foo/channels",
-			responseBody: `[{"name":"channel1","metrics":{"messages_total":1,"message_timestamp":1234}},{"name":"channel2","metrics":{"messages_total":2,"message_timestamp":7890}}]`,
+			responseBody: `[{"name":"channel1","metrics":{"messages_total":1,"messages_error_total":1,"message_timestamp":1234}},{"name":"channel2","metrics":{"messages_total":2,"messages_error_total":2,"message_timestamp":7890}}]`,
 		},
 		{
 			name: "channels with assigned server",
@@ -141,7 +143,7 @@ func TestHandler_Websocket(t *testing.T) {
 				return app
 			},
 			requestUrl:   "http://foo.api/api/services/websocket/foo/channels",
-			responseBody: `[{"name":"channel1","metrics":{"messages_total":0,"message_timestamp":0}}]`,
+			responseBody: `[{"name":"channel1","metrics":{"messages_total":0,"messages_error_total":0,"message_timestamp":0}}]`,
 		},
 		{
 			name: "channel with parameter",
@@ -163,12 +165,13 @@ func TestHandler_Websocket(t *testing.T) {
 				require.True(t, ok)
 
 				app.Monitor.Websocket.Messages.WithLabel("foo", "chats/{chatId}", "chats/1234z").Add(1)
+				app.Monitor.Websocket.MessagesError.WithLabel("foo", "chats/{chatId}", "chats/1234z").Add(1)
 				app.Monitor.Websocket.LastMessage.WithLabel("foo", "chats/{chatId}", "chats/1234z").Set(1234)
 
 				return app
 			},
 			requestUrl:   "http://foo.api/api/services/websocket/foo/channels",
-			responseBody: `[{"name":"chats/{chatId}","parameters":["chatId"],"instances":[{"name":"chats/1234z","parameters":{"chatId":"1234z"},"metrics":{"messages_total":1,"message_timestamp":1234}}],"metrics":{"messages_total":1,"message_timestamp":1234}}]`,
+			responseBody: `[{"name":"chats/{chatId}","parameters":["chatId"],"instances":[{"name":"chats/1234z","parameters":{"chatId":"1234z"},"metrics":{"messages_total":1,"messages_error_total":1,"message_timestamp":1234}}],"metrics":{"messages_total":1,"messages_error_total":1,"message_timestamp":1234}}]`,
 		},
 	}
 
@@ -205,9 +208,10 @@ func TestHandler_Websocket_Metrics(t *testing.T) {
 			name:         "service list with metric",
 			app:          runtimetest.NewApp(runtimetest.WithWebsocket(asyncapi3test.NewConfig(asyncapi3test.WithTitle("foo")))),
 			requestUrl:   "http://foo.api/api/services",
-			responseBody: `[{"name":"foo","version":"1.0","type":"websocket","metrics":{"messages_total":1,"message_timestamp":12345678}}]`,
+			responseBody: `[{"name":"foo","version":"1.0","type":"websocket","metrics":{"messages_total":1,"messages_error_total":3,"message_timestamp":12345678}}]`,
 			addMetrics: func(monitor *monitor.Monitor) {
 				monitor.Websocket.Messages.WithLabel("foo", "channel-1").Add(1)
+				monitor.Websocket.MessagesError.WithLabel("foo", "channel-1").Add(3)
 				monitor.Websocket.LastMessage.WithLabel("foo", "channel-1").Set(12345678)
 			},
 		},
@@ -220,9 +224,10 @@ func TestHandler_Websocket_Metrics(t *testing.T) {
 					),
 				))),
 			requestUrl:   "http://foo.api/api/services/websocket/foo",
-			responseBody: `{"name":"foo","version":"1.0","channels":[{"name":"channel-1","metrics":{"messages_total":1,"message_timestamp":12345678}}]}`,
+			responseBody: `{"name":"foo","version":"1.0","channels":[{"name":"channel-1","metrics":{"messages_total":1,"messages_error_total":3,"message_timestamp":12345678}}]}`,
 			addMetrics: func(monitor *monitor.Monitor) {
 				monitor.Websocket.Messages.WithLabel("foo", "channel-1").Add(1)
+				monitor.Websocket.MessagesError.WithLabel("foo", "channel-1").Add(3)
 				monitor.Websocket.LastMessage.WithLabel("foo", "channel-1").Set(12345678)
 			},
 		},
@@ -312,7 +317,7 @@ func TestHandler_Websocket_ServiceItems(t *testing.T) {
 				"",
 				h,
 				try.HasStatusCode(200),
-				try.HasBody(`[{"name":"foo","version":"1.0","type":"websocket","metrics":{"messages_total":0,"message_timestamp":0},"items":`+tc.items+`}]`))
+				try.HasBody(`[{"name":"foo","version":"1.0","type":"websocket","metrics":{"messages_total":0,"messages_error_total":0,"message_timestamp":0},"items":`+tc.items+`}]`))
 		})
 	}
 }

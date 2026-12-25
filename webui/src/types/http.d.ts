@@ -1,5 +1,5 @@
 declare interface HttpService extends Service {
-    paths: HttpPath[]
+    paths?: HttpPath[]
     webhooks?: HttpWebhook[]
     servers: HttpServer[]
     tags: HttpTag[]
@@ -9,7 +9,7 @@ declare interface HttpPath {
     path: string
     summary: string
     description: string
-    operations: HttpOperationInfo[]
+    operations?: HttpOperationInfo[]
     status: string
     errors?: Error[]
 }

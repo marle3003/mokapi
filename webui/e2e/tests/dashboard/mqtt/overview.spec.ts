@@ -21,7 +21,7 @@ test('Visit MQTT overview', async ({ page }) => {
         await expect(rows).toHaveCount(1);
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('MQTT Temperature Sensor API');
         await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('never');
 
         await expect(page.getByRole('table', { name: 'Recent Messages' })).toBeVisible()
 
@@ -41,12 +41,12 @@ test('Visit MQTT overview', async ({ page }) => {
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('home/livingroom/temperature');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Channel for messages FROM the sensor (Publish)');
         await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('never');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('1');
 
         await expect(await getCellByColumnName(table, 'Name', rows.nth(1))).toHaveText('Template sensors/{sensorId}/data, 2 topics');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('never');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('1');
 
         await test.step('Visit home/livingroom/temperature', async () => {

@@ -1,23 +1,23 @@
 .operation.put, .operation.patch {
-    background-color: var(--color-orange);
+    background-color: var(--badge-bg-amber);
 }
 .operation.get, .operation.options {
-    background-color: var(--color-blue);
+    background-color: var(--badge-bg-blue);
 }
 .operation.delete {
-    background-color: var(--color-red);
+    background-color: var(--badge-bg-red);
 }
 .operation.post {
-    background-color: var(--color-green);
+    background-color: var(--badge-bg-green);
 }
 .operation.head, .operation.trace {
-    background-color: var(--color-yellow);
+    background-color: var(--badge-bg-olive);
 }
-.operation.stream {
-    background-color: var(--color-grey);
+.operation.stream, .operation.query {
+    background-color: var(--badge-bg-grey);
 }
 .operation.override {
-    background-color: var(--color-purple);
+    background-color: var(--badge-bg-purple);
 }
 [data-theme="light"] .status-code.default {
     color: #000;
@@ -28,7 +28,7 @@
     outline-style: solid;
 }
 .status-code.success {
-    background-color: var(--color-green);
+    background-color: var(--badge-bg-green);
 }
 .status-code.success.active {
     outline-width: 3px;
@@ -36,7 +36,7 @@
     outline-style: solid;
 }
 .status-code.redirect {
-    background-color: var(--color-yellow);
+    background-color: var(--badge-bg-olive);
 }
 .status-code.redirect.active {
     outline-width: 3px;
@@ -44,7 +44,7 @@
     outline-style: solid;
 }
 .status-code.client-error {
-    background-color: var(--color-orange);
+    background-color: var(--badge-bg-amber);
 }
 .status-code.client-error.active {
     outline-width: 3px;
@@ -52,7 +52,7 @@
     outline-style: solid;
 }
 .status-code.server-error {
-    background-color: var(--color-red);
+    background-color: var(--badge-bg-red);
 }
 .status-code.server-error.active {
     outline-width: 3px;

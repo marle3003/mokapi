@@ -29,7 +29,7 @@ onUnmounted(() => {
 const status = computed(() => {
     let status = props.path.status
     const errors: Error[] = []
-    for (const op of props.path.operations) {
+    for (const op of props.path.operations ?? []) {
         if (op.status === 'valid') {
             continue
         }

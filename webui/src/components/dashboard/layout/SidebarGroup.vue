@@ -27,7 +27,7 @@ const { service } = useRoute()
             <li v-for="s in group.services" :key="s.name">
                 <router-link class="sidebar-entry" :to="service(s.name, group.type)">
                     <span class="sidebar-entry-name">{{ s.name }}</span>
-                    <i v-if="s.hasErrors" class="bi bi-circle-fill sidebar-error-dot" role="img" aria-label="Service has errors"></i>
+                    <span v-if="s.failed" class="sidebar-failed">{{ s.failed }} failed</span>
                     <span class="sidebar-count">{{ s.count }}</span>
                 </router-link>
             </li>

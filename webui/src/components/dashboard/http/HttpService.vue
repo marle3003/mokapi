@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import ServiceInfoCard from '../ServiceInfoCard.vue'
+import ServiceTabs from '../ServiceTabs.vue'
 import ServiceStatus from '../ServiceStatus.vue'
+import ServiceLoadNotice from '../ServiceLoadNotice.vue'
 import EndpointsCard from './EndpointsCard.vue'
 import HttpPath from './HttpPath.vue'
 import HttpOperation from './HttpOperation.vue'
@@ -14,22 +16,20 @@ import StreamRequests from './StreamRequests.vue'
 import Request from './Request.vue'
 import Servers from './Servers.vue'
 import Message from '@/components/Message.vue'
-import ConfigCard from '../ConfigCard.vue'
+import Configs from '../Configs.vue'
 import '@/assets/http.css'
 import { getRouteName } from '@/composables/dashboard';
-import { useRouter } from '@/router'
 import { useToolbarItem } from '@/composables/toolbar-items'
 import ExportOpenAPI from './export/OpenAPI.vue'
 import ExportBruno from '../export/Bruno.vue'
 import Breadcrumb from '../Breadcrumb.vue'
 import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import { useService } from '@/composables/service.ts'
-import { withSelection } from '@/composables/log-selection'
+import type { ServiceTab } from '@/composables/service-tabs'
 import { hasStreamingOperations } from '@/composables/http-stream-events'
 
 const route = useRoute()
-const router = useRouter();
-const { service } = useService<HttpService>('http')
+const { service, serviceName, loadState, retry, onServicePage } = useService<HttpService>('http')
 
 const exportOpenAPIDialogVisible = ref(false)
 const exportBrunoDialogVisible = ref(false)
@@ -40,7 +40,7 @@ const endpoint = computed(() => {
         return null
     }
 
-    for (const p of service.value.paths){
+    for (const p of service.value.paths ?? []){
         if (p.path.substring(1) == endpoint){
             return {path: p}
         }
@@ -49,9 +49,9 @@ const endpoint = computed(() => {
     const segments = endpoint.split('/')
     const method = segments.pop()
     const path = segments.join('/')
-    for (const p of service.value.paths){
+    for (const p of service.value.paths ?? []){
         if (p.path.substring(1) === path){
-            const operation = p.operations.find((op) => op.method === method)
+            const operation = p.operations?.find((op) => op.method === method)
             if (!operation) {
                 return { path: p, error: `Endpoint '${method?.toUpperCase()} ${p.path}' not found`}
             }
@@ -79,19 +79,14 @@ const webhook = computed(() => {
 
 const hasStreaming = computed(() => hasStreamingOperations(service.value))
 
-const activeTab = ref('tab-paths');
-
-function setTab(tab: string) {
-    router.replace({
-        query: withSelection(route.query, 'request', undefined),
-        hash: `#${tab}`
-    });
-}
-watch(() => route.hash, (hash: string) => {
-        activeTab.value = hash ? hash.slice(1) : 'tab-paths'
-    },
-    { immediate: true }
-)
+const tabs = computed<ServiceTab[]>(() => [
+    { id: 'paths', label: 'Paths', count: service.value?.paths?.length ?? 0 },
+    ...(service.value?.webhooks?.length ? [{ id: 'webhooks', label: 'Webhooks' }] : []),
+    { id: 'requests', label: 'Requests' },
+    ...(hasStreaming.value ? [{ id: 'streaming', label: 'Streaming' }] : []),
+    { id: 'servers', label: 'Servers' },
+    { id: 'configs', label: 'Configs' },
+])
 
 function getEndpoint() {
     const param = route.params.endpoint
@@ -111,34 +106,20 @@ function endpointNotFoundMessage(msg: string | undefined) {
     }
     return "not found"
 }
-const status = computed(() => {
-    if (!service.value) {
-        return { status: 'valid', errors: [] }
-    }
-    let status = 'valid'
+// the errors of the specification: of its paths and of their operations
+const errors = computed(() => {
     const errors: Error[] = []
-    for (const path of service.value.paths) {
-        if (path.status !== 'valid') {
-            if (status === 'valid') {
-                status = path.status
-            }
-            if (path.errors) {
-                errors.push(...path.errors)
-            }
+    for (const path of service.value?.paths ?? []) {
+        if (path.status !== 'valid' && path.errors) {
+            errors.push(...path.errors)
         }
-        for (const op of path.operations) {
-            if (op.status === 'valid') {
-                continue
-            }
-            if (status === 'valid') {
-                status = op.status
-            }
-            if (op.errors) {
+        for (const op of path.operations ?? []) {
+            if (op.status !== 'valid' && op.errors) {
                 errors.push(...op.errors)
             }
         }
     }
-    return { status, errors }
+    return errors
 })
 
 useToolbarItem(
@@ -166,94 +147,49 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
 <template>
     <Breadcrumb :items="breadcrumb" />
 
-    <div v-if="$route.name == getRouteName('httpService').value && service != null">
-        <div class="card-group">
-            <service-info-card :service="service" type="HTTP" :status="status.status" />
-        </div>
-        <div class="card-group" v-if="status.status !== 'valid'">
-            <service-status :errors="status.errors" />
-        </div>
+    <service-load-notice v-if="onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
 
-        <div class="card-group">
-            <section class="card" aria-label="Service Data">
-                <div class="card-body">
-                    <div class="nav card-tabs" id="myTab" role="tablist">
-                        <button :class="{ active: activeTab === 'tab-paths' }" :aria-selected="activeTab === 'tab-paths'" id="tab-paths" type="button" role="tab"
-                            aria-controls="paths-pane" @click="setTab('tab-paths')">
-                            Paths
-                        </button>
-                        <button v-if="service.webhooks?.length" :class="{ active: activeTab === 'tab-webhooks' }" :aria-selected="activeTab === 'tab-webhooks'" id="tab-webhooks" type="button" role="tab"
-                            aria-controls="webhooks-pane" @click="setTab('tab-webhooks')">
-                            Webhooks
-                        </button>
-                        <button :class="{ active: activeTab === 'tab-requests' }" :aria-selected="activeTab === 'tab-requests'" id="tab-requests" type="button" role="tab"
-                            aria-controls="requests-pane" @click="setTab('tab-requests')">
-                            Requests
-                        </button>
-                        <button v-if="hasStreaming" :class="{ active: activeTab === 'tab-streaming' }" :aria-selected="activeTab === 'tab-streaming'" id="tab-streaming" type="button" role="tab"
-                            aria-controls="streaming-pane" @click="setTab('tab-streaming')">
-                            Streaming
-                        </button>
-                        <button :class="{ active: activeTab === 'tab-servers' }" :aria-selected="activeTab === 'tab-servers'" id="tab-servers" type="button" role="tab"
-                            aria-controls="servers-pane" @click="setTab('tab-servers')">
-                            Servers
-                        </button>
-                        <button :class="{ active: activeTab === 'tab-configs' }" :aria-selected="activeTab === 'tab-configs'" id="tab-configs" type="button"
-                            role="tab" aria-controls="configs-pane" @click="setTab('tab-configs')">
-                            Configs
-                        </button>
-                    </div>
-                    <div class="tab-content">
-                        <div class="tab-pane fade" :class="{ 'show active': activeTab === 'tab-paths' }" id="paths-pane"
-                            role="tabpanel" aria-labelledby="paths-tab">
-                            <div class="card-group">
-                                <endpoints-card :service="service" />
-                            </div>
-                        </div>
-                        <!-- v-if: the log reloads while it is mounted, so a hidden one would poll -->
-                        <div v-if="service.webhooks?.length && activeTab === 'tab-webhooks'" class="tab-pane fade show active" id="webhooks-pane"
-                            role="tabpanel" aria-labelledby="tab-webhooks">
-                            <div class="card-group">
-                                <webhooks-card :service="service" />
-                            </div>
-                            <div class="card-group">
-                                <webhook-calls :service-name="service.name" />
-                            </div>
-                        </div>
-                        <div v-if="activeTab === 'tab-requests'" class="tab-pane fade show active" id="requests-pane"
-                            role="tabpanel" aria-labelledby="tab-requests">
-                            <div class="d-flex justify-content-end mb-2">
-                                <router-link :to="{ name: getRouteName('httpServiceLog').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
-                                    Open as tab
-                                </router-link>
-                            </div>
-                            <div class="card-group">
-                                <requests :service-name="service.name" />
-                            </div>
-                        </div>
-                        <div v-if="hasStreaming && activeTab === 'tab-streaming'" class="tab-pane fade show active" id="streaming-pane"
-                            role="tabpanel" aria-labelledby="tab-streaming">
-                            <div class="d-flex justify-content-end mb-2">
-                                <router-link :to="{ name: getRouteName('httpServiceStreams').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
-                                    Open as tab
-                                </router-link>
-                            </div>
-                            <div class="card-group">
-                                <stream-requests :service-name="service.name" />
-                            </div>
-                        </div>
-                        <div class="tab-pane fade" :class="{ 'show active': activeTab === 'tab-servers' }" id="servers-pane"
-                            role="tabpanel" aria-labelledby="servers-tab">
-                            <servers :servers="service.servers" />
-                        </div>
-                        <div class="tab-pane fade" :class="{ 'show active': activeTab === 'tab-configs' }" id="configs-pane"
-                            role="tabpanel" aria-labelledby="configs-tab">
-                            <config-card :configs="service.configs" />
-                        </div>
-                    </div>
+    <div v-if="$route.name == getRouteName('httpService').value && service != null">
+        <service-info-card :service="service" type="HTTP" />
+        <service-status :errors="errors" />
+
+        <service-tabs :tabs="tabs" selection-key="request">
+            <template #paths>
+                <endpoints-card :service="service" />
+            </template>
+            <template #webhooks>
+                <webhooks-card :service="service" />
+                <div class="card-group">
+                    <webhook-calls :service-name="service.name" />
                 </div>
-            </section>
-        </div>        
+            </template>
+            <template #requests>
+                <div class="d-flex justify-content-end mb-2">
+                    <router-link :to="{ name: getRouteName('httpServiceLog').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
+                        Open as tab
+                    </router-link>
+                </div>
+                <div class="card-group">
+                    <requests :service-name="service.name" />
+                </div>
+            </template>
+            <template #streaming>
+                <div class="d-flex justify-content-end mb-2">
+                    <router-link :to="{ name: getRouteName('httpServiceStreams').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
+                        Open as tab
+                    </router-link>
+                </div>
+                <div class="card-group">
+                    <stream-requests :service-name="service.name" />
+                </div>
+            </template>
+            <template #servers>
+                <servers :servers="service.servers" />
+            </template>
+            <template #configs>
+                <configs :configs="service.configs" />
+            </template>
+        </service-tabs>
         
     </div>
     <div class="card-group" v-if="$route.name == getRouteName('httpServiceLog').value && service != null">
@@ -273,10 +209,3 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
     <ExportOpenAPI v-if="service" :service-name="service.name" v-model:visible="exportOpenAPIDialogVisible" />
     <ExportBruno v-if="service" type="http" :service-name="service.name" v-model:visible="exportBrunoDialogVisible" />
 </template>
-
-<style scoped>
-.tab-pane {
-    padding: 0;
-    padding-top: 1rem;
-}
-</style>

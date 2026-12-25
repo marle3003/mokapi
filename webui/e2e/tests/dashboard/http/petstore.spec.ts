@@ -8,7 +8,7 @@ import { HttpRequestLogModel } from '../../models/http'
 
 // Mock timestamp of the only Petstore request, POST /pet (e2e/mocks/metrics.ts)
 const lastPetRequest = 1652235690
-const paths = ['Operations', 'Path', 'Summary', 'Last', 'Req / Err']
+const paths = ['Path', 'Operations', 'Summary', 'Requests', 'Failed', 'Last']
 
 test.describe('Visit Swagger Petstore', () => {
     test.use({ colorScheme: 'dark' })
@@ -20,9 +20,9 @@ test.describe('Visit Swagger Petstore', () => {
 
         await test.step('Verify paths are sorted', async () => {
             const table = useTable(page.getByRole('table', { name: 'Paths' }), paths)
-            await expect(table.getRow(1).getCellByName('Path')).toHaveText('/pet deprecated')
-            await expect(table.getRow(2).getCellByName('Path')).toHaveText('/pet/{petId}')
-            await expect(table.getRow(3).getCellByName('Path')).toHaveText('/pet/findByStatus')
+            await expect(table.getRow(1).getCellByName('Path')).toHaveText('/pet deprecated', { useInnerText: true })
+            await expect(table.getRow(2).getCellByName('Path')).toHaveText('/pet/{petId}', { useInnerText: true })
+            await expect(table.getRow(3).getCellByName('Path')).toHaveText('/pet/findByStatus', { useInnerText: true })
             await expect(table.getRow(4).getCellByName('Path')).toContainText('/Zorem/ipsum')
         })
 
@@ -103,7 +103,7 @@ test.describe('Visit Swagger Petstore', () => {
             const cell = table.getRow(1).getCellByName('Last')
             await expect(cell).toHaveText(dayjs.unix(lastPetRequest).format('HH:mm:ss'))
             await expect(cell).toHaveAttribute('title', formatTimestamp(lastPetRequest))
-            await expect(table.getRow(2).getCellByName('Last')).toHaveText('-')
+            await expect(table.getRow(2).getCellByName('Last')).toHaveText('never')
             await expect(table.getRow(2).getCellByName('Last')).not.toHaveAttribute('title', /.+/)
         })
 
@@ -123,10 +123,12 @@ test.describe('Visit Swagger Petstore', () => {
 
         test('does not wrap at a narrow viewport', async ({ page }) => {
             await page.setViewportSize({ width: 900, height: 900 })
-            const table = await openPaths(page, new Date(2022, 5, 1, 12, 0, 0))
+            await openPaths(page, new Date(2022, 5, 1, 12, 0, 0))
 
+            // the view is below 760 px wide, so the table has no column Summary
+            const table = useTable(page.getByRole('table', { name: 'Paths' }), paths.filter(column => column !== 'Summary'))
             const row = table.getRow(1)
-            expect(await isSingleLine(row.getCellByName('Last'), row.getCellByName('Req / Err'))).toBe(true)
+            expect(await isSingleLine(row.getCellByName('Last'), row.getCellByName('Requests'))).toBe(true)
         })
 
         test('the Methods table shows the short format as well', async ({ page }) => {
@@ -160,6 +162,68 @@ test.describe('Visit Swagger Petstore', () => {
             await page.goto('/dashboard/http/services/Swagger%20Petstore/pet/%7BpetId%7D/get?foo=bar#baz')
 
             await expect(page).toHaveURL(/\/paths\/pet\/%7BpetId%7D\/get\?foo=bar#baz$/)
+        })
+    })
+
+    // The service reloads every second (?refresh=1). The view keeps what the user did: the tab, the text
+    // of the filter and the scroll position.
+    test.describe('Live update', () => {
+        const petstore = '/dashboard/http/services/Swagger%20Petstore?refresh=1'
+        const manyPaths = 40
+
+        // answers with the real service, plus many paths, so that the view has to scroll. A test changes
+        // `requestsOfFirst` (what the first of them has counted) or adds a path to see the update arrive.
+        async function serveManyPaths(page: Page) {
+            const state = { requestsOfFirst: 0, morePaths: 0 }
+            await page.route(/\/api\/services\/http\/Swagger%20Petstore$/, async route => {
+                const service = await (await route.fetch()).json()
+                const template = service.paths[0]
+                for (let i = 0; i < manyPaths + state.morePaths; i++) {
+                    const operations = template.operations.map((o: { metrics: object }) => ({
+                        ...o, metrics: { requests_total: i === 0 ? state.requestsOfFirst : 0, requests_errors_total: 0, request_timestamp: 0 },
+                    }))
+                    service.paths.push({ ...template, path: `/extra/p${String(i).padStart(2, '0')}`, operations })
+                }
+                await route.fulfill({ json: service })
+            })
+            return state
+        }
+
+        test('keeps the tab, the text of the filter and the scroll position', async ({ page }) => {
+            const state = await serveManyPaths(page)
+            await page.setViewportSize({ width: 1400, height: 500 })
+            await page.goto(`${petstore}#tab-paths`)
+            const filter = page.getByRole('searchbox', { name: 'Filter paths' })
+            const rows = page.getByRole('table', { name: 'Paths' }).locator('tbody tr')
+            await filter.fill('extra')
+            await expect(rows).toHaveCount(manyPaths)
+            const view = page.locator('.dashboard-view')
+            await view.evaluate(el => { el.scrollTop = 400 })
+            const scrolled = await view.evaluate(el => el.scrollTop)
+            expect(scrolled).toBeGreaterThan(0)
+
+            state.requestsOfFirst = 7
+
+            // the first row is out of the window, the update has arrived when its number changed
+            await expect(rows.first().getByRole('cell').nth(3)).toHaveText('7')
+            await expect(page.getByRole('tab', { selected: true })).toHaveText(/^Paths/)
+            await expect(page).toHaveURL(/#tab-paths$/)
+            await expect(filter).toHaveValue('extra')
+            await expect(rows).toHaveCount(manyPaths)
+            expect(await view.evaluate(el => el.scrollTop)).toBe(scrolled)
+        })
+
+        test('keeps another tab selected', async ({ page }) => {
+            const state = await serveManyPaths(page)
+            await page.goto(`${petstore}#tab-webhooks`)
+            await expect(page.getByRole('tab', { name: `Paths ${4 + manyPaths}` })).toBeVisible()
+
+            state.morePaths = 1
+
+            // the number in the tab of the paths shows that the update has arrived
+            await expect(page.getByRole('tab', { name: `Paths ${4 + manyPaths + 1}` })).toBeVisible()
+            await expect(page.getByRole('tab', { selected: true })).toHaveText('Webhooks')
+            await expect(page.getByRole('table', { name: 'Webhooks' })).toBeVisible()
         })
     })
 

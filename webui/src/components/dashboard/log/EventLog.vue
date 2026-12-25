@@ -4,8 +4,9 @@ import type { LogState } from '@/composables/use-filtered-log'
 import { useCoveringPanel } from '@/composables/use-covering-panel'
 import Paging from '../Paging.vue'
 import LogPauseButton from './LogPauseButton.vue'
+import StateMessage from '../StateMessage.vue'
 
-// The frame of a log: toolbar, card with the table or why there is none, paging and the detail panel.
+// The frame of a log: toolbar, the list with the table or why there is none, paging and the detail panel.
 // The log brings its filters, table, panel and the text of its empty state as slots.
 const props = defineProps<{
     // what the composable of the log returns, see `useFilteredLog` and `useLogSelection`
@@ -76,41 +77,35 @@ useCoveringPanel(useTemplateRef<HTMLElement>('root'), computed(() => log.selecte
         </div>
 
         <div class="log-layout" :class="{ 'has-panel': log.selectedId }">
-            <section class="card" :aria-labelledby="headingId">
-                <div class="card-body">
-                    <h2 v-if="!heading" :id="headingId" class="visually-hidden">{{ title }}</h2>
+            <section class="log-list" :aria-labelledby="headingId">
+                <h2 v-if="!heading" :id="headingId" class="visually-hidden">{{ title }}</h2>
 
-                    <p v-if="log.state === 'loading'" class="log-state" role="status">Loading {{ plural }}...</p>
-                    <div v-else-if="log.state === 'failed'" class="log-state" role="alert">
-                        <h3>{{ capitalizedPlural }} could not be loaded</h3>
-                        <p>{{ log.loadFailure }}</p>
-                        <button type="button" class="btn btn-outline-secondary btn-compact" @click="log.retry">Try again</button>
-                    </div>
-                    <div v-else-if="log.state === 'empty'" class="log-state">
-                        <h3>No {{ plural }} yet</h3>
-                        <slot name="empty" />
-                    </div>
-                    <div v-else-if="log.state === 'nothing-failed'" class="log-state">
-                        <h3>Nothing failed</h3>
-                        <button type="button" class="btn btn-outline-secondary btn-compact" @click="log.filter!.failed = false">Show all {{ plural }}</button>
-                    </div>
-                    <div v-else-if="log.state === 'no-match'" class="log-state">
-                        <h3>No {{ noun }} matches the filter</h3>
-                        <button type="button" class="btn btn-outline-secondary btn-compact" @click="log.clearFilter?.()">Clear filter</button>
-                    </div>
+                <p v-if="log.state === 'loading'" class="log-loading" role="status">Loading {{ plural }}...</p>
+                <state-message v-else-if="log.state === 'failed'" :title="`${capitalizedPlural} could not be loaded`" role="alert">
+                    <p>{{ log.loadFailure }}</p>
+                    <button type="button" class="btn btn-outline-secondary btn-compact" @click="log.retry">Try again</button>
+                </state-message>
+                <state-message v-else-if="log.state === 'empty'" :title="`No ${plural} yet`">
+                    <slot name="empty" />
+                </state-message>
+                <state-message v-else-if="log.state === 'nothing-failed'" title="Nothing failed">
+                    <button type="button" class="btn btn-outline-secondary btn-compact" @click="log.filter!.failed = false">Show all {{ plural }}</button>
+                </state-message>
+                <state-message v-else-if="log.state === 'no-match'" :title="`No ${noun} matches the filter`">
+                    <button type="button" class="btn btn-outline-secondary btn-compact" @click="log.clearFilter?.()">Clear filter</button>
+                </state-message>
 
-                    <template v-else>
-                        <slot name="table" :heading-id="headingId" />
+                <template v-else>
+                    <slot name="table" :heading-id="headingId" />
 
-                        <Paging v-if="log.result"
-                            :item-label="plural"
-                            :count="log.events.length"
-                            :total="log.result.total"
-                            v-model:current="log.paging.current"
-                            v-model:size="log.paging.size"
-                        />
-                    </template>
-                </div>
+                    <Paging v-if="log.result"
+                        :item-label="plural"
+                        :count="log.events.length"
+                        :total="log.result.total"
+                        v-model:current="log.paging.current"
+                        v-model:size="log.paging.size"
+                    />
+                </template>
             </section>
 
             <slot name="panel" />

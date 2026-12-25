@@ -23,7 +23,7 @@ async function mountJobs(query = '') {
   const headers = () => [...jobs.element.querySelectorAll('thead th')].map(th => text(th))
   const cell = (id: string, column: 'time' | 'status' | 'duration') => row(id).querySelector(`td.log-${column}`)!
   const line = (id: string, part: 'entry' | 'detail' | 'reason') => text(row(id).querySelector(`.log-${part}`))
-  const state = () => text(jobs.element.querySelector('.log-state h3'))
+  const state = () => text(jobs.element.querySelector('.state-message h3'))
   return { jobs, router, rows, row, headers, cell, line, state }
 }
 

@@ -5,9 +5,10 @@ import TagToolbar from './TagToolbar.vue'
 const pet = { name: 'pet', description: 'Everything about your pets' }
 const store = { name: 'store' }
 
-function mountToolbar(tags: { name: string, description?: string }[], props: Record<string, unknown> = {}) {
+function mountToolbar(tags: { name: string, description?: string }[], props: Record<string, unknown> = {}, slots: Record<string, string> = {}) {
     return mount(TagToolbar, {
         props: { tags, noun: 'topics', selected: ['__all'], grouping: 'az', ...props },
+        slots,
     })
 }
 
@@ -109,5 +110,25 @@ describe('TagToolbar switch', () => {
         await toolbar.findAll('button')[1].trigger('click')
 
         expect(toolbar.emitted('update:grouping')).toEqual([['tag']])
+    })
+})
+
+describe('TagToolbar filter slot', () => {
+    const filter = { filter: '<input type="search" aria-label="Filter topics">' }
+
+    it('shows the text filter without tags, and no switch that would have nothing to group', () => {
+        const toolbar = mountToolbar([], {}, filter)
+
+        expect(toolbar.find('input[type="search"]').exists()).toBe(true)
+        expect(toolbar.find('fieldset').exists()).toBe(false)
+        expect(toolbar.find('[aria-label="Group rows"]').exists()).toBe(false)
+    })
+
+    it('puts text filter, tag filter and switch in one row, the text filter first', () => {
+        const toolbar = mountToolbar([pet, store], {}, filter)
+
+        const row = toolbar.element
+        expect([...row.children].map(child => child.tagName)).toEqual(['INPUT', 'FIELDSET', 'DIV'])
+        expect(row.querySelector('[aria-label="Group rows"]')?.parentElement).toBe(row)
     })
 })

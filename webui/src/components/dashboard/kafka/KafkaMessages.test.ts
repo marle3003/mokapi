@@ -26,7 +26,7 @@ async function mountMessages(place: 'cluster' | 'all' | 'topic' = 'cluster', que
   const rows = () => [...messages.element.querySelectorAll('tbody tr')]
   const row = (id: string) => single(rows().filter(r => r.getAttribute('data-event-id') === id), id)
   const headers = () => [...messages.element.querySelectorAll('thead th')].map(th => text(th))
-  const state = () => text(messages.element.querySelector('.log-state h3'))
+  const state = () => text(messages.element.querySelector('.state-message h3'))
   return { messages, router, rows, row, headers, state }
 }
 

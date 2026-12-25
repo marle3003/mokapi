@@ -81,8 +81,8 @@ test.describe('Mail log: Mails sub tab', () => {
         const { log } = useMailLog(page)
         await page.goto(serviceView)
 
-        await expect(page.getByRole('tab')).toHaveText(['Mailboxes', 'Mails', 'Servers', 'Rules', 'Settings', 'Configs'])
-        await expect(page.getByRole('tab', { name: 'Mailboxes', exact: true })).toHaveAttribute('class', /active/)
+        await expect(page.getByRole('tab')).toHaveText(['Mailboxes 2', 'Mails', 'Servers', 'Rules', 'Settings', 'Configs'])
+        await expect(page.getByRole('tab', { name: 'Mailboxes 2', exact: true })).toHaveAttribute('class', /active/)
         await expect(page.getByRole('table', { name: 'Mailboxes' })).toBeVisible()
         await expect(log.log).toHaveCount(0)
     })
@@ -90,7 +90,7 @@ test.describe('Mail log: Mails sub tab', () => {
     test('has no Rules sub tab for a service without rules', async ({ page }) => {
         await page.goto(`/dashboard/mail/service/${encodeURIComponent(secondService)}`)
 
-        await expect(page.getByRole('tab')).toHaveText(['Mailboxes', 'Mails', 'Servers', 'Settings', 'Configs'])
+        await expect(page.getByRole('tab')).toHaveText(['Mailboxes 0', 'Mails', 'Servers', 'Settings', 'Configs'])
     })
 
     test('Mails shows the log and not the servers', async ({ page }) => {

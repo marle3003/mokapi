@@ -9,8 +9,8 @@ export function useCoveringPanel(log: Ref<HTMLElement | null>, selectedId: Ref<s
     const scroller = () => log.value?.closest('.dashboard-view')
 
     function isCovering(): boolean {
-        const card = log.value?.querySelector('.log-layout > .card')
-        return !!card && getComputedStyle(card).display === 'none'
+        const list = log.value?.querySelector('.log-layout > .log-list')
+        return !!list && getComputedStyle(list).display === 'none'
     }
 
     watch(selectedId, async (id, previous) => {

@@ -1,79 +1,34 @@
 <script setup lang="ts">
-import PinButton from '@/components/dashboard/layout/PinButton.vue'
+import NameCell from '@/components/dashboard/NameCell.vue'
+import ChannelName from '@/components/dashboard/ChannelName.vue'
 import { useRouter } from 'vue-router'
-import { usePrettyDates } from '@/composables/usePrettyDate'
 import { getRouteName } from '@/composables/dashboard';
-import { computed } from 'vue';
-import { useLocalStorage } from '@/composables/local-storage';
-import { splitTemplate, instanceCount } from '@/composables/channel'
-import { groupRows, selectedTags, tagNames, type TagGrouping } from '@/composables/tag-group'
 import TagToolbar from '@/components/dashboard/TagToolbar.vue'
 import TagGroupHeading from '@/components/dashboard/TagGroupHeading.vue'
+import TableFilter from '@/components/dashboard/TableFilter.vue'
+import TableNoMatch from '@/components/dashboard/TableNoMatch.vue'
+import NumberCell from '@/components/dashboard/NumberCell.vue'
+import LastCell from '@/components/dashboard/LastCell.vue'
+import StateMessage from '@/components/dashboard/StateMessage.vue'
+import { useChannelRows } from '@/composables/channel-table'
 
 const props = defineProps<{
     service: WebsocketService,
 }>()
 
-const { formatLast, formatLastTitle } = usePrettyDates()
 const router = useRouter()
-const tags = useLocalStorage<string[]>(`websocket-${props.service.name}-tags`, ['__all'])
-const grouping = useLocalStorage<TagGrouping>(`websocket-${props.service.name}-group`, 'az')
+const { tags, grouping, allTags, filter, groups } = useChannelRows(() => props.service.channels, `websocket-${props.service.name}`)
 
-const allTags = computed(() => {
-    if (!props.service || !props.service.channels) {
-        return [];
-    }
-    const result: Tag[] = [];
-    const names: { [name: string]: Tag } = {}
-
-    for (const channel of props.service.channels) {
-        if (!channel.tags) {
-            continue
-        }
-        for (const tag of channel.tags) {
-            if (!names[tag.name]) {
-                result.push(tag);
-                names[tag.name] = tag;
-            }
-        }
-    }
-    return result;
-})
-const filteredChannels = computed(() => {
-    if (!props.service.channels) {
-        return []
-    }
-    let result = [...props.service.channels]
-    if (!tags.value.includes('__all')) {
-        result = result.filter((t) => {
-            if (t.tags && t.tags.some(tag => tags.value.some(x => x == tag.name))) {
-                return true
-            }
-            return false;
-        })
-    }
-    return result;
-})
-
-const groups = computed(() => groupRows(filteredChannels.value, grouping.value, {
-    nameOf: channel => channel.name,
-    tagsOf: tagNames,
-    tags: allTags.value,
-    onlyTags: selectedTags(tags.value),
-}))
+function routeOf(channel: { name: string }) {
+    return { name: getRouteName('websocketChannel').value, params: { service: props.service.name, channel: channel.name } }
+}
 
 function goToChannel(channel: WebsocketChannel, openInNewTab = false) {
     if (getSelection()?.toString()) {
         return
     }
 
-    const to = {
-        name: getRouteName('websocketChannel').value,
-        params: {
-            service: props.service.name,
-            channel: channel.name,
-        }
-    }
+    const to = routeOf(channel)
     if (openInNewTab) {
         const routeData = router.resolve(to);
         window.open(routeData.href, '_blank')
@@ -81,63 +36,54 @@ function goToChannel(channel: WebsocketChannel, openInNewTab = false) {
         router.push(to)
     }
 }
-function instanceLabel(channel: WebsocketChannel) {
-  const n = instanceCount(channel)
-  if (n === 0) return 'no paths yet'
-  return n === 1 ? '1 path' : `${n} paths`
-}
 </script>
 
 <template>
-    <section class="card" aria-labelledby="channels">
-        <div class="card-body">
-            <h2 id="channels" class="card-title text-center">Paths</h2>
+    <section aria-label="Channels">
+        <state-message v-if="!service.channels?.length" title="No channels">
+            <p>The specification of this service defines no channels.</p>
+        </state-message>
 
-            <tag-toolbar v-model:selected="tags" v-model:grouping="grouping" :tags="allTags" noun="channels" />
-            <div class="table-responsive-sm">
-                <table class="table dataTable selectable" aria-labelledby="channels">
+        <template v-else>
+            <tag-toolbar v-model:selected="tags" v-model:grouping="grouping" :tags="allTags" noun="channels">
+                <template #filter>
+                    <table-filter v-model="filter.text.value" noun="channels" />
+                </template>
+            </tag-toolbar>
+
+            <table-no-match v-if="filter.noMatch.value" :text="filter.term.value" @clear="filter.clear" />
+
+            <div v-else class="table-responsive-sm">
+                <table class="table dataTable selectable" aria-label="Channels">
                     <thead>
                         <tr>
-                            <th scope="col" class="text-left col-4">Path</th>
-                            <th scope="col" class="text-left col-4">Summary</th>
-                            <th scope="col" class="text-center col-2" title="Time of the last message">Last</th>
-                            <th scope="col" class="text-center col-1">Messages</th>
+                            <th scope="col" class="text-left col-path">Path</th>
+                            <th scope="col" class="text-left col-summary">Summary</th>
+                            <th scope="col" class="num" title="Total messages">Messages</th>
+                            <th scope="col" class="num" title="Messages that failed">Failed</th>
+                            <th scope="col" class="num col-last" title="Time of the last message">Last</th>
                         </tr>
                     </thead>
                     <tbody v-for="group in groups" :key="group.heading ?? ''">
-                        <tag-group-heading v-if="group.heading" :heading="group.heading" :description="group.description" :columns="4" />
+                        <tag-group-heading v-if="group.heading" :heading="group.heading" :description="group.description" :columns="5" />
                         <tr v-for="channel in group.rows" :key="channel.name" @mouseup.left="goToChannel(channel)"
                             @mousedown.middle="goToChannel(channel, true)">
-                            <td>
-                                <pin-button class="float-end" :to="{ name: getRouteName('websocketChannel').value, params: { service: props.service.name, channel: channel.name } }" :label="channel.name" />
+                            <name-cell :to="routeOf(channel)" :label="channel.name">
                                 <router-link @click.stop class="row-link"
-                                    :to="{ name: getRouteName('websocketChannel').value, params: { service: props.service.name, channel: channel.name } }">
-                                    <template v-if="channel.parameters?.length">
-                                        <span class="visually-hidden">Template </span>
-                                        <span class="channel-name">
-                                            <template v-for="(part, i) in splitTemplate(channel.name)" :key="i">
-                                                <span v-if="part.param" class="param">{{ part.text }}</span>
-                                                <template v-else>{{ part.text }}</template>
-                                            </template>
-                                        </span>
-                                        <span class="visually-hidden">, </span>
-                                        <span class="badge ms-2"
-                                        :class="instanceCount(channel) ? 'bg-secondary' : 'bg-light text-muted'">
-                                            {{ instanceLabel(channel) }}
-                                        </span>
-                                    </template>
-                                    <span v-else>{{ channel.name }}</span>
+                                    :to="routeOf(channel)">
+                                    <channel-name :channel="channel" noun="path" />
                                 </router-link>
-                            </td>
-                            <td>
+                            </name-cell>
+                            <td class="col-summary">
                                 <div>{{ channel.summary }}</div>
                             </td>
-                            <td class="text-center text-nowrap" :title="formatLastTitle(channel.metrics.message_timestamp)">{{ formatLast(channel.metrics.message_timestamp) }}</td>
-                            <td class="text-center">{{ channel.metrics.messages_total }}</td>
+                            <number-cell :value="channel.metrics.messages_total" />
+                            <number-cell :value="channel.metrics.messages_error_total" failure />
+                            <last-cell :timestamp="channel.metrics.message_timestamp" />
                         </tr>
                     </tbody>
                 </table>
             </div>
-        </div>
+        </template>
     </section>
 </template>

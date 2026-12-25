@@ -29,7 +29,7 @@ export function messageDestination(data: WebsocketMessageData): string {
 
 // The channel a recorded path belongs to: the path of a template channel is one of its instances.
 export function findChannel(service: WebsocketService, path: string | undefined): WebsocketChannel | undefined {
-    return service.channels.find(c => c.name === path || c.instances?.some(i => i.name === path))
+    return service.channels?.find(c => c.name === path || c.instances?.some(i => i.name === path))
 }
 
 // The client view exists as long as the service still lists the client.

@@ -60,8 +60,17 @@ type websocketClient struct {
 }
 
 type websocketChannelMetrics struct {
-	NumMessages     float64 `json:"messages_total"`
-	LastMessageTime float64 `json:"message_timestamp"`
+	NumMessages      float64 `json:"messages_total"`
+	NumMessagesError float64 `json:"messages_error_total"`
+	LastMessageTime  float64 `json:"message_timestamp"`
+}
+
+func newWebsocketChannelMetrics(m *monitor.Websocket, labels ...metrics.QueryOptions) websocketChannelMetrics {
+	return websocketChannelMetrics{
+		NumMessages:      m.Messages.Sum(metrics.NewQuery(labels...)),
+		NumMessagesError: m.MessagesError.Sum(metrics.NewQuery(labels...)),
+		LastMessageTime:  m.LastMessage.Max(metrics.NewQuery(labels...)),
+	}
 }
 
 func getWebsocketServices(store *runtime.WebsocketStore, m *monitor.Monitor) []service {
@@ -89,10 +98,7 @@ func getWebsocketServices(store *runtime.WebsocketStore, m *monitor.Monitor) []s
 			}
 		}
 
-		s.Metrics = websocketChannelMetrics{
-			NumMessages:     m.Websocket.Messages.Sum(metrics.NewQuery(metrics.ByLabel("service", cfg.Info.Name))),
-			LastMessageTime: m.Websocket.LastMessage.Max(metrics.NewQuery(metrics.ByLabel("service", cfg.Info.Name))),
-		}
+		s.Metrics = newWebsocketChannelMetrics(m.Websocket, metrics.ByLabel("service", cfg.Info.Name))
 
 		result = append(result, s)
 	}
@@ -270,19 +276,13 @@ func getWebsocketChannels(wi *runtime.WebsocketInfo, cfg *asyncapi3.Config, m *m
 						Name:       c.Name,
 						Parameters: params,
 					}
-					inst.Metrics = websocketChannelMetrics{
-						NumMessages:     m.Messages.Sum(metrics.NewQuery(metrics.ByLabel("service", cfg.Info.Name), metrics.ByLabel("instance", c.Name))),
-						LastMessageTime: m.LastMessage.Max(metrics.NewQuery(metrics.ByLabel("service", cfg.Info.Name), metrics.ByLabel("instance", c.Name))),
-					}
+					inst.Metrics = newWebsocketChannelMetrics(m, metrics.ByLabel("service", cfg.Info.Name), metrics.ByLabel("instance", c.Name))
 					data.Instances = append(data.Instances, inst)
 				}
 			}
 		}
 
-		data.Metrics = websocketChannelMetrics{
-			NumMessages:     m.Messages.Sum(metrics.NewQuery(metrics.ByLabel("service", cfg.Info.Name), metrics.ByLabel("channel", addr))),
-			LastMessageTime: m.LastMessage.Max(metrics.NewQuery(metrics.ByLabel("service", cfg.Info.Name), metrics.ByLabel("channel", addr))),
-		}
+		data.Metrics = newWebsocketChannelMetrics(m, metrics.ByLabel("service", cfg.Info.Name), metrics.ByLabel("channel", addr))
 
 		channels = append(channels, data)
 	}

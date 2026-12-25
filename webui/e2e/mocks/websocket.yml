@@ -93,6 +93,8 @@ components:
           properties:
             messages_total:
               type: integer
+            messages_error_total:
+              type: integer
             message_timestamp:
               type: integer
     WebsocketMessageConfig:

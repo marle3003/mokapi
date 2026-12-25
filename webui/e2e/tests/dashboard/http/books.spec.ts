@@ -59,28 +59,33 @@ test.describe('Visit Books API', () => {
 
             const table = page.getByRole('table', { name: 'Paths' });
             const rows = table.locator('tbody tr');
-            await expect(table.getByRole('columnheader')).toHaveText(['Operations', 'Path', 'Summary', 'Last', 'Req / Err']);
+            await expect(table.getByRole('columnheader')).toHaveText(['Path', 'Operations', 'Summary', 'Requests', 'Failed', 'Last']);
             await expect(rows).toHaveCount(3);
             await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last request');
-            await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('/books');
+            // the cell of the path also holds the methods that a narrow view shows below it
+            await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('/books', { useInnerText: true });
             await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('');
             await expect(await getCellByColumnName(table, 'Operations', rows.nth(0))).toHaveText('GET POST');
-            await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).toHaveText('-');
-            await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(0))).toHaveText('0 / 0');
+            await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).toHaveText('never');
+            await expect(await getCellByColumnName(table, 'Requests', rows.nth(0))).toHaveText('0');
+            await expect(await getCellByColumnName(table, 'Failed', rows.nth(0))).toHaveText('0');
 
-            await expect(await getCellByColumnName(table, 'Path', rows.nth(1))).toHaveText('/books/{id}');
+            await expect(await getCellByColumnName(table, 'Path', rows.nth(1))).toHaveText('/books/{id}', { useInnerText: true });
             await expect(await getCellByColumnName(table, 'Operations', rows.nth(1))).toHaveText('GET PUT PATCH DELETE HEAD OPTIONS');
 
-            await expect(await getCellByColumnName(table, 'Path', rows.nth(2))).toHaveText('/users');
+            await expect(await getCellByColumnName(table, 'Path', rows.nth(2))).toHaveText('/users', { useInnerText: true });
             await expect(await getCellByColumnName(table, 'Summary', rows.nth(2))).toHaveText('Get users from the store');
             await expect(await getCellByColumnName(table, 'Operations', rows.nth(2))).toHaveText('GET');
             const operations = await getCellByColumnName(table, 'Operations', rows.nth(2))
             await expect(operations.getByTitle('An example error message for this operation')).toHaveCSS('border-color', 'rgb(220, 53, 69)');
-            await expect(await getCellByColumnName(table, 'Last', rows.nth(2))).toHaveText('-');
-            await expect(await getCellByColumnName(table, 'Req / Err', rows.nth(2))).toHaveText('0 / 0');
+            await expect(await getCellByColumnName(table, 'Last', rows.nth(2))).toHaveText('never');
+            await expect(await getCellByColumnName(table, 'Requests', rows.nth(2))).toHaveText('0');
+            await expect(await getCellByColumnName(table, 'Failed', rows.nth(2))).toHaveText('0');
 
-            await test.step('Verify the Operations column is col-2', async () => {
-                await expect(table.getByRole('columnheader', { name: 'Operations', exact: true })).toHaveClass(/\bcol-2\b/);
+            await test.step('Verify the Operations column is narrower than the Path column', async () => {
+                const operationsWidth = (await table.getByRole('columnheader', { name: 'Operations', exact: true }).boundingBox())!.width;
+                const pathWidth = (await table.getByRole('columnheader', { name: 'Path', exact: true }).boundingBox())!.width;
+                expect(operationsWidth).toBeLessThan(pathWidth);
             });
 
             await test.step('Verify badges stay compact', async () => {

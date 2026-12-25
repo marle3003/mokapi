@@ -75,9 +75,9 @@ function formatProvider(config: ConfigRef) {
     <table class="table dataTable selectable" aria-label="Configs">
             <thead>
                 <tr>
-                    <th scope="col" class="text-left col-6 col-md-9">URL</th>
-                    <th scope="col" class="text-center col-2">Provider</th>
-                    <th scope="col" class="text-center col-2">Last Update</th>
+                    <th scope="col" class="text-left">URL</th>
+                    <th scope="col" class="text-left">Provider</th>
+                    <th scope="col" class="text-left">Last Update</th>
                 </tr>
             </thead>
             <tbody>
@@ -87,8 +87,8 @@ function formatProvider(config: ConfigRef) {
                             <script-name :name="config.url" />
                         </router-link>
                     </td>
-                    <td class="text-center">{{ formatProvider(config) }}</td>
-                    <td class="text-center">{{ format(config.time) }}</td>
+                    <td>{{ formatProvider(config) }}</td>
+                    <td class="text-nowrap">{{ format(config.time) }}</td>
                 </tr>
             </tbody>
     </table>

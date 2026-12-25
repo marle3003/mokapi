@@ -30,7 +30,7 @@ async function mountMails(place: 'service' | 'all' = 'service', query = '') {
   const headers = () => [...mails.element.querySelectorAll('thead th')].map(th => text(th))
   const cell = (id: string, column: 'time' | 'service' | 'status' | 'duration') => row(id).querySelector(`td.log-${column}`)!
   const line = (id: string, part: 'entry' | 'detail' | 'reason') => text(row(id).querySelector(`.log-${part}`))
-  const state = () => text(mails.element.querySelector('.log-state h3'))
+  const state = () => text(mails.element.querySelector('.state-message h3'))
   return { mails, router, rows, row, headers, cell, line, state }
 }
 

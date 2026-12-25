@@ -16,10 +16,19 @@ declare interface WebsocketServer {
 }
 
 declare interface WebsocketChannel extends BaseChannel {
-  metrics: {
-    messages_total: number
-    message_timestamp: number
-  }
+  instances?: WebsocketChannelInstance[]
+  metrics: WebsocketMetrics
+}
+
+declare interface WebsocketChannelInstance extends ChannelInstance {
+  metrics: WebsocketMetrics
+}
+
+declare interface WebsocketMetrics {
+  messages_total: number
+  // messages that failed, for example because they don't match the schema
+  messages_error_total: number
+  message_timestamp: number
 }
 
 declare interface WebsocketServer {

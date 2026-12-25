@@ -321,6 +321,18 @@ test.describe('Connection lost: stale data is dimmed', () => {
         await expectDimmed(page.locator('main .card .label ~ *').first())
     })
 
+    test('values in a tab of a service are dimmed, their labels are not', async ({ page }) => {
+        await openAndPauseClock(page, '/dashboard/mail/service/Mail%20Testserver#tab-settings')
+        const label = page.getByText('Max Recipients', { exact: true })
+        const value = page.getByLabel('Max Recipients')
+        await expect(value).toBeVisible()
+
+        await disconnect(page)
+
+        await expectNotDimmed(label)
+        await expectDimmed(value)
+    })
+
     test('a source view after a label is dimmed once and keeps its controls', async ({ page }) => {
         await openAndPauseClock(page, '/dashboard/http/services/Swagger%20Petstore/paths/pet/findByStatus/get')
         await page.getByRole('tab', { name: /Headers/ }).click()

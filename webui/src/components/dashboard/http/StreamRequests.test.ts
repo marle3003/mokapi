@@ -30,6 +30,15 @@ describe('StreamRequests', () => {
 
   afterEach(resetDashboard)
 
+  it('lies flat on the background, the tab names it', async () => {
+    const { wrapper, table } = await mountStreams()
+
+    expect(wrapper.find('.card').exists()).toBe(false)
+    const heading = wrapper.get('h2')
+    expect(heading.classes()).toContain('visually-hidden')
+    expect(table.getAttribute('aria-labelledby')).toBe(heading.attributes('id'))
+  })
+
   it('lists the streams of an API, newest first, with format, events, size and duration', async () => {
     const { wrapper, headers, rows } = await mountStreams()
 

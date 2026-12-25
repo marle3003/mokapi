@@ -3,6 +3,7 @@ import { usePrettyDates } from '@/composables/usePrettyDate'
 import { computed } from 'vue'
 import { useRouter } from '@/router';
 import { getRouteName } from '@/composables/dashboard';
+import NumberCell from '@/components/dashboard/NumberCell.vue'
 
 const props = defineProps<{
     service: KafkaService,
@@ -72,10 +73,10 @@ function lags(group: KafkaGroupInfo) {
                     <th scope="col" class="text-left col-2">Name</th>
                     <th scope="col" class="text-left col-1">State</th>
                     <th scope="col" class="text-left col-2">Protocol</th>
-                    <th scope="col" class="text-center col-2">Generation</th>
-                    <th scope="col" class="text-center col-2">Last Rebalancing</th>
-                    <th scope="col" class="text-center col-2">Members</th>
-                    <th scope="col" class="text-center col-1" v-if="topic">Lag</th>
+                    <th scope="col" class="num">Generation</th>
+                    <th scope="col" class="text-left">Last Rebalancing</th>
+                    <th scope="col" class="num">Members</th>
+                    <th scope="col" class="num" v-if="topic">Lag</th>
                 </tr>
             </thead>
             <tbody>
@@ -87,12 +88,10 @@ function lags(group: KafkaGroupInfo) {
                     </td>
                     <td>{{ group.state }}</td>
                     <td v-html="group.protocol.replace(/([a-z])([A-Z])/g, '$1<wbr>$2')"></td>
-                    <td class="text-center">{{ group.generation }}</td>
-                    <td class="text-center">{{ lastRebalancing(group) }}</td>
-                    <td class="text-center">{{ group.members }}</td>
-                    <td v-if="topic" class="text-center">
-                        {{ lags(group) }}
-                    </td>
+                    <td class="num">{{ group.generation }}</td>
+                    <td>{{ lastRebalancing(group) }}</td>
+                    <number-cell :value="group.members" />
+                    <td v-if="topic" class="num">{{ lags(group) }}</td>
                 </tr>
             </tbody>
         </table>

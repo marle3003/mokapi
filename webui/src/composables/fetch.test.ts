@@ -67,6 +67,30 @@ describe('useFetch', () => {
     expect(connection.isConnected.value).toBe(true)
   })
 
+  it('has the HTTP status of a failed request until a later success clears it', async () => {
+    respondPath = () => Promise.resolve(new Response('no such service', { status: 404 }))
+    const response = useFetch(path, undefined, false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(response.status).toBe(404)
+
+    respondPath = ok
+    response.refresh()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(response.status).toBeUndefined()
+  })
+
+  it('has no HTTP status when the request did not reach Mokapi', async () => {
+    connection.stop()
+    respondPath = networkError
+
+    const response = useFetch(path, undefined, false)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(response.error).toContain('Failed to fetch')
+    expect(response.status).toBeUndefined()
+  })
+
   it('reports a network error as lost connection without waiting for the heartbeat', async () => {
     respondPath = networkError
 

@@ -39,6 +39,6 @@ const route = computed(() => resultRoute(props.item)!)
 
 <style scoped>
 .bg-server {
-    background-color: #343a40;
+    background-color: var(--badge-bg-dark);
 }
 </style>

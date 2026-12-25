@@ -40,7 +40,7 @@ main {
   grid-template-columns: repeat(auto-fill, minmax(max(14rem, calc((100% - 2 * var(--card-gap)) / 3)), 1fr));
   gap: var(--card-gap);
   /* the cards of a card-group bring this space themselves */
-  padding: var(--card-gap) var(--card-gap) var(--card-gap) 0;
+  padding: var(--card-gap) 0;
 }
 .dashboard .metric-grid .card {
   margin: 0;
@@ -372,14 +372,16 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sidebar-count {
+.sidebar-count,
+.sidebar-failed {
+  flex: none;
   font-size: 11px;
+}
+.sidebar-count {
   color: var(--layout-text-subtle);
 }
-.sidebar-error-dot {
-  font-size: 7px;
-  line-height: 1;
-  color: var(--layout-error-dot);
+.sidebar-failed {
+  color: var(--layout-status-error);
 }
 
 .tab-bar {
@@ -700,6 +702,123 @@ a.search-result:focus-visible {
   font-weight: 500;
 }
 
+/* Flat surface: the content of a view lies on the plain background of the view. Rows are separated by
+   hairlines, the headers are small and muted. A card keeps its look until the views in it are redone
+   (parts 2 and 3 of dashboard-base-design), so a table in a card stays as it is. */
+.dashboard-view {
+  background-color: var(--layout-content-background);
+}
+.dashboard table.dataTable:not(.card *) {
+  --datatable-background: transparent;
+  --datatable-background-active: var(--layout-table-hover-background);
+  --datatable-border-color: var(--layout-row-separator);
+  --datatable-header-color: var(--layout-text-muted);
+}
+.dashboard table.dataTable:not(.card *) th {
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--layout-border);
+  font-size: 0.75rem;
+}
+.dashboard table.dataTable:not(.card *) td {
+  padding: 5px 12px;
+  border-top-width: 0;
+  border-bottom-width: 1px;
+}
+/* the first and the last column line up with the tabs and the toolbar above */
+.dashboard table.dataTable:not(.card *) :is(th, td):first-child {
+  padding-left: 0;
+}
+.dashboard table.dataTable:not(.card *) :is(th, td):last-child {
+  padding-right: 0;
+}
+.dashboard table.dataTable:not(.card *) tbody tr:last-child td {
+  border-bottom-width: 0;
+}
+/* a long name wraps instead of taking the room of the other columns */
+.dashboard table.dataTable:not(.card *) td .row-link {
+  overflow-wrap: anywhere;
+}
+
+/* The room of the columns of a list of paths, topics or channels: the numbers and the time take what
+   their content needs (a width of 1% is the least the table allows), the name and the summary share
+   the rest. The operations have a column that fits three methods. */
+.dashboard table.dataTable th.num {
+  width: 1%;
+}
+.dashboard table.dataTable th.col-path {
+  width: 55%;
+}
+.dashboard table.dataTable th.col-summary {
+  width: 45%;
+}
+.dashboard table.dataTable th.col-operations {
+  width: 14rem;
+  min-width: 14rem;
+}
+.operations-below {
+  display: none;
+}
+/* A view answers to its own width (`.service-tab-pane` is the container): with a panel beside it the
+   same columns go as in a narrow window. */
+@container view (max-width: 760px) {
+  .col-summary {
+    display: none;
+  }
+  /* the room of the summary goes to the name, but the methods stay in one line */
+  .dashboard table.dataTable th.col-path {
+    width: 100%;
+  }
+  .dashboard table.dataTable th.col-operations {
+    width: 11.5rem;
+    min-width: 11.5rem;
+  }
+}
+@container view (max-width: 480px) {
+  .col-last,
+  .col-operations {
+    display: none;
+  }
+  .operations-below {
+    display: block;
+    margin-top: 4px;
+  }
+  /* the cells in between sit closer together */
+  .dashboard table.dataTable:not(.card *) :is(th, td):not(:first-child, :last-child) {
+    padding-inline: 6px;
+  }
+  /* the column before the one that is left out ends the row */
+  .dashboard table.dataTable:not(.card *) :is(th, td):has(+ .col-last) {
+    padding-right: 0;
+  }
+}
+
+/* labels of the values in a tab (Settings of a mail server), as in a card */
+.dashboard .service-tab-pane .label {
+  display: block;
+  margin: 0 0 0.3rem;
+  font-size: 0.7rem;
+  color: var(--layout-text-muted);
+}
+.dashboard .service-tab-pane .label + p {
+  font-size: 0.9rem;
+}
+
+/* Numbers of a table (NumberCell, LastCell): compared down a column, so right-aligned with tabular
+   digits. A zero and `never` are muted, failures are in the error color. */
+.dashboard table.dataTable :is(th, td).num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding-right: 0.75rem;
+}
+.dashboard table.dataTable td.num-muted {
+  color: var(--layout-text-subtle);
+}
+.dashboard table.dataTable td.num-failure {
+  color: var(--layout-status-error);
+  font-weight: 600;
+}
+
 /* Tag headings of a list grouped by tag */
 .dashboard table.dataTable .tag-group-heading th {
   padding-top: 8px;
@@ -707,6 +826,15 @@ a.search-result:focus-visible {
   text-align: left;
   border-top-width: 2px;
   border-top-style: solid;
+}
+.dashboard table.dataTable:not(.card *) .tag-group-heading th {
+  border-top: 1px solid var(--layout-border);
+  border-bottom-width: 0;
+  font-size: 0.8125rem;
+  color: var(--layout-text);
+}
+.dashboard table.dataTable:not(.card *) tbody:first-of-type .tag-group-heading th {
+  border-top-width: 0;
 }
 .tag-group-heading .tag-group-name {
   font-weight: 600;
@@ -724,13 +852,17 @@ a.search-result:focus-visible {
   align-items: flex-start;
   min-width: 0;
 }
-.log-layout > .card {
+.log-layout > :is(.card, .log-list) {
   flex: 1 1 0;
   min-width: 0;
 }
+/* the list lies on the background, so the panel brings its own distance */
+.log-layout.has-panel > .log-list {
+  margin-right: 1rem;
+}
 /* beside the panel the table has little room: its cells wrap instead of widening it */
-.log-layout.has-panel > .card .table-responsive table.dataTable th,
-.log-layout.has-panel > .card .table-responsive table.dataTable td {
+.log-layout.has-panel > :is(.card, .log-list) .table-responsive table.dataTable th,
+.log-layout.has-panel > :is(.card, .log-list) .table-responsive table.dataTable td {
   white-space: normal;
 }
 .log-layout.has-panel table.dataTable th[class*="col"] {
@@ -952,7 +1084,7 @@ a.search-result:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
-  margin: 7px 7px 0 0;
+  margin: 7px 7px 0.75rem 0;
 }
 /* the popovers of the filters need the width that is left */
 .event-log .log-filters {
@@ -1008,9 +1140,6 @@ a.search-result:focus-visible {
 .dashboard table.dataTable.log-table :is(th, td) {
   white-space: nowrap;
   vertical-align: top;
-}
-.dashboard table.dataTable.log-table :is(th, td):last-child {
-  padding-right: 12px;
 }
 .dashboard table.dataTable.log-table td:is(.log-time, .log-duration) {
   color: var(--color-text-light);
@@ -1145,44 +1274,20 @@ a.search-result:focus-visible {
   color: var(--color-text-light);
   font-size: 0.8rem;
 }
-.log-state {
+.log-loading {
+  margin: 0;
   padding: 2.2rem 1rem;
   text-align: center;
-}
-.log-state h3 {
-  margin: 0 0 0.4rem;
-  font-size: 1rem;
-  font-weight: 600;
-}
-.dashboard .card .log-state p {
-  margin-bottom: 0.8rem;
   color: var(--color-text-light);
-}
-.dashboard .card p.log-state {
-  margin: 0;
-  color: var(--color-text-light);
-}
-.log-state pre {
-  display: inline-block;
-  max-width: 100%;
-  margin: 0;
-  padding: 0.6rem 0.8rem;
-  border-radius: 6px;
-  background-color: var(--code-background);
-  color: var(--code-color);
-  text-align: left;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 /* beside the panel the table has little room */
 .event-log.has-panel .request-table :is(.request-api, .request-status-text),
 .event-log.has-panel .log-table :is(.log-service, .log-duration) {
   display: none;
 }
-
-/* without the duration another column ends the row: it keeps the distance the last one has */
+/* without the duration another column ends the row, at the edge like the last column of any table */
 .dashboard .event-log.has-panel table.dataTable.log-table :is(.log-main, .log-status) {
-  padding-right: 12px;
+  padding-right: 0;
 }
 
 /* A status of several words wraps here too, see the wbr rule below. The header keeps room for
@@ -1230,11 +1335,11 @@ a.search-result:focus-visible {
     flex-direction: column;
     align-items: stretch;
   }
-  .event-log .log-layout > .card {
+  .event-log .log-layout > .log-list {
     flex: none;
   }
   .event-log.has-panel .log-toolbar,
-  .event-log.has-panel .log-layout > .card {
+  .event-log.has-panel .log-layout > .log-list {
     display: none;
   }
   /* room to scroll the panel to the top, also for a short one of a log below other content */
@@ -1279,7 +1384,7 @@ a.search-result:focus-visible {
   }
   /* a long status wraps between its words instead of taking the room of the entry */
   .dashboard table.dataTable.log-table .log-status {
-    padding-right: 12px;
+    padding-right: 0;
     white-space: normal;
     overflow-wrap: break-word;
   }
@@ -1861,7 +1966,7 @@ a.search-result:focus-visible {
    Opacity compounds, so only leaf values are dimmed: the value after a label is skipped when it
    holds a table, source view, code or buttons, those are dimmed (or left alone) by their own selector. */
 /* The detail panel is not dimmed: it shows one recorded event, which doesn't change. */
-main.connection-lost :is(table, .metric-value, .source-view .source, pre, .card .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col):not(.log-detail-panel *) {
+main.connection-lost :is(table, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header :is(.service-name, .service-meta, .service-description)):not(.log-detail-panel *) {
   opacity: 0.5;
 }
 .faker-playground ::placeholder {

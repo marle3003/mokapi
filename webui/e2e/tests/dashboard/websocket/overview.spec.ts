@@ -20,7 +20,8 @@ test('Visit Websocket overview', async ({ page }) => {
         await expect(rows).toHaveCount(1);
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('WebSocket Chat API');
         await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('never');
+        await expect(await getCellByColumnName(table, 'Failed', rows.nth(0))).toHaveText('3');
 
         await expect(page.getByRole('table', { name: 'Recent Messages' })).toBeVisible()
 
@@ -34,22 +35,24 @@ test('Visit Websocket overview', async ({ page }) => {
         await expect(region.getByLabel('Name')).toHaveText('WebSocket Chat API')
         await expect(region.getByLabel('Description')).toHaveText('A simple chat app mocked over WebSocket. Clients open a single connection to /chat and exchange text frames in real time.')
 
-        const table = page.getByRole('table', { name: 'Paths' });
+        const table = page.getByRole('table', { name: 'Channels' });
         const rows = table.locator('tbody tr');
         await expect(rows).toHaveCount(2);
         await expect(await getCellByColumnName(table, 'Path', rows.nth(0))).toHaveText('/chat');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('Single WS endpoint carrying all chat messages');
         await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('never');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('5');
+        await expect(await getCellByColumnName(table, 'Failed', rows.nth(0))).toHaveText('2');
 
         await expect(await getCellByColumnName(table, 'Path', rows.nth(1))).toHaveText('Template /chats/{chatId}, 2 paths');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('never');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('7');
+        await expect(await getCellByColumnName(table, 'Failed', rows.nth(1))).toHaveText('1');
 
         await test.step('Visit /chat', async () => {
-            const topics = page.getByRole('table', { name: 'Paths' });
+            const topics = page.getByRole('table', { name: 'Channels' });
             await topics.getByText('/chat', { exact: true }).click();
 
             await expect(page.getByLabel('Path', { exact: true })).toHaveText('/chat');
@@ -111,7 +114,7 @@ test('Visit Websocket overview', async ({ page }) => {
         })
 
         await test.step('Visit chats/{chatId}', async () => {
-            const topics = page.getByRole('table', { name: 'Paths' });
+            const topics = page.getByRole('table', { name: 'Channels' });
             await topics.getByText('/chats/{chatId}').click();
 
             await expect(page.getByLabel('Path Template', { exact: true })).toHaveText('/chats/{chatId}');
@@ -268,7 +271,7 @@ test.describe('Websocket Last column', () => {
         await page.goto('/dashboard/websocket')
         await page.getByRole('table', { name: 'Websocket Services' }).getByRole('link', { name: 'WebSocket Chat API' }).click()
 
-        const table = page.getByRole('table', { name: 'Paths' })
+        const table = page.getByRole('table', { name: 'Channels' })
         const rows = table.locator('tbody tr')
         const chat = await getCellByColumnName(table, 'Last', rows.nth(0))
         await expect(chat).toHaveText(dayjs.unix(lastChatMessage).format('MM-DD HH:mm'))

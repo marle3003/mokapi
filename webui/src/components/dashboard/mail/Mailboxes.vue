@@ -3,6 +3,7 @@ import { computed, type PropType } from 'vue';
 import { useRouter } from 'vue-router'
 import { getRouteName } from '@/composables/dashboard';
 import { useMarkdown } from '@/composables/markdown';
+import NumberCell from '@/components/dashboard/NumberCell.vue'
 
 const props = defineProps({
     service: { type: Object as PropType<MailService>, required: true },
@@ -60,7 +61,7 @@ function goToMailbox(mb: SmtpMailbox, openInNewTab = false){
                 <th scope="col" class="text-left">Username</th>
                 <th scope="col" class="text-left">Password</th>
                 <th v-if="anyDescription" scope="col" class="text-left">Description</th>
-                <th scope="col" class="text-center col-1">Mails</th>
+                <th scope="col" class="num">Mails</th>
             </tr>
         </thead>
         <tbody>
@@ -73,7 +74,7 @@ function goToMailbox(mb: SmtpMailbox, openInNewTab = false){
                 <td>{{ mb.username }}</td>
                 <td>{{ mb.password }}</td>
                 <td v-if="anyDescription"><div v-html="useMarkdown(mb.description).content" class="table-markdown"></div></td>
-                <td class="text-center">{{ mb.numMessages }}</td>
+                <number-cell :value="mb.numMessages" />
             </tr>
         </tbody>
     </table>

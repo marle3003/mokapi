@@ -32,5 +32,5 @@ export function evictionText(sent: number | undefined, kept: number): string | u
 
 // The Streaming tab is only shown for services with at least one streaming operation.
 export function hasStreamingOperations(service: HttpService | undefined): boolean {
-  return service?.paths?.some(p => p.operations.some(o => o.streaming)) ?? false
+  return service?.paths?.some(p => p.operations?.some(o => o.streaming)) ?? false
 }

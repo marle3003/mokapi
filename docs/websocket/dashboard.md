@@ -14,12 +14,15 @@ and to find the messages of one path or client.
 Mocked WebSocket APIs are listed in the WebSocket group of the sidebar. Click the entry to open
 the view of the API in a tab.
 
-The top card shows the name, version and contact of the API. **Export** downloads the API as an
-[AsyncAPI specification](/docs/kafka/export-asyncapi.md) (JSON or YAML) or as a [Bruno collection](/docs/websocket/export-bruno.md). Below, the view has five sub tabs:
+The header shows the type, name, version and contact of the API in one row, with **Export** at the
+end, and the description below. **Export** downloads the API as an
+[AsyncAPI specification](/docs/kafka/export-asyncapi.md) (JSON or YAML) or as a [Bruno collection](/docs/websocket/export-bruno.md).
+Below, the view has five sub tabs. Switch between them with a click or with the arrow keys left and
+right, **Home** and **End**. The first sub tab shows the number of its entries.
 
 | Sub tab  | Content                                                                              |
 |----------|--------------------------------------------------------------------------------------|
-| Channels | All channels with summary, the time of the last message and the number of messages. A template path such as `/chats/{roomId}` shows how many paths it has seen. |
+| Channels | All channels with summary, number of messages, failed messages and the time of the last message. A template path such as `/chats/{roomId}` shows how many paths it has seen. |
 | Messages | The message log for this API, see [Message log](#message-log)                        |
 | Servers  | The servers from the specification, with host, description and tags                  |
 | Clients  | The clients connected to this API, see [Connection events](#connection-events) |
@@ -28,9 +31,21 @@ The top card shows the name, version and contact of the API. **Export** download
 Click the **WebSocket** heading in the sidebar to open the WebSocket page. It shows the
 [metrics](#metrics), the list of all WebSocket services and the log of all their messages.
 
-In the service list, the **Last** column shows only the time for a message from today, month, day and
-time for an earlier day this year, and only the date for an earlier year. Hover over the value to
-see the full timestamp.
+The service list has the columns Name, Description, **Messages**, **Failed** and **Last**. **Last**
+shows only the time for a message from today, month, day and time for an earlier day this year, and
+only the date for an earlier year. Hover over the value to see the full timestamp. `never` means there
+was no message yet.
+
+The Channels table has the columns **Path**, **Summary**, **Messages**, **Failed** and **Last**.
+**Failed** counts the messages that don't match the specification, the same as the **Errors**
+[metric](#metrics). A number above zero is red, a zero is muted. The sidebar shows the number of
+failed messages of a service too, for example `2 failed`. Type in the field above the table to filter
+the channels by path or summary. If no channel matches, the table shows **No match** and a
+**Clear filter** button. In a narrow view, the Summary column goes first, and below 480 px the Last
+column goes too.
+
+If Mokapi can't load the service, the view shows a message with a **Try again** button, see
+[Service not found or not loaded](/docs/get-started/dashboard.md#service-not-found-or-not-loaded).
 
 ## Metrics
 

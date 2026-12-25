@@ -62,8 +62,15 @@ export interface ServicesResult {
 }
 
 export interface ServiceResult {
+    // stays after a failed reload, is null once Mokapi doesn't know the service anymore
     service: Ref<Service | null>
     isLoading: Ref<boolean>
+    // why the latest request failed, null again once one succeeds. Not set for an unknown service, see notFound
+    error: Ref<string | null>
+    // the service doesn't exist (HTTP 404, or not in the recording of the demo)
+    notFound: Ref<boolean>
+    // asks again, e.g. after a failed request
+    refresh(): void
     close(): void
 }
 

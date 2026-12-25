@@ -11,8 +11,9 @@ the result, and to find the requests of one service or one operation.
 ## Overview of your mocked LDAP directory
 
 Mocked LDAP services are listed in the LDAP group of the sidebar, with their number of requests.
-Click a service to open its view in a tab. The top card shows the name, version, description and
-contact of the service. Below, the view has three sub tabs:
+Click a service to open its view in a tab. The header shows the type, name, version and contact of
+the service in one row, with the description below. Below, the view has three sub tabs. Switch
+between them with a click or with the arrow keys left and right, **Home** and **End**:
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
@@ -21,12 +22,15 @@ contact of the service. Below, the view has three sub tabs:
 | Configs  | The files Mokapi loaded for this service                                         |
 
 Click the **LDAP** heading in the sidebar to open the LDAP page. It shows the [metrics](#metrics),
-the list of all LDAP services with the time of their last request and their number of requests,
-and the log of all their requests.
+the list of all LDAP services and the log of all their requests.
 
-In the service list, the **Last** column shows only the time for a request from today, month, day
-and time for an earlier day this year, and only the date for an earlier year. Hover over the value
-to see the full timestamp.
+The service list has the columns Name, Description, **Requests** and **Last**. **Last** shows only
+the time for a request from today, month, day and time for an earlier day this year, and only the
+date for an earlier year. Hover over the value to see the full timestamp. `never` means there was no
+request yet.
+
+If Mokapi can't load the service, the view shows a message with a **Try again** button, see
+[Service not found or not loaded](/docs/get-started/dashboard.md#service-not-found-or-not-loaded).
 
 ## Metrics
 

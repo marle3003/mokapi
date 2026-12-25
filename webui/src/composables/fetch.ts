@@ -9,6 +9,8 @@ export interface Response {
     isLoading: boolean
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- response body and error depend on the endpoint, callers narrow them
     error: any
+    // HTTP status of the failed request, undefined after a success or if the request never reached Mokapi
+    status?: number
     close: () => void
     refs: number
     refresh: () => void
@@ -72,6 +74,7 @@ export function useFetch(path: string, options?: RequestInit, doRefresh: boolean
                 response.data = body
                 // only a success ends a failure, a running reload doesn't
                 response.error = null
+                response.status = undefined
                 response.isLoading = false
             })
             .catch(handleError)
@@ -84,6 +87,7 @@ export function useFetch(path: string, options?: RequestInit, doRefresh: boolean
         }
         console.error(err)
         response.error = msg
+        response.status = (err as { status?: number }).status
         response.data = null
         response.isLoading = false
     }
@@ -91,7 +95,7 @@ export function useFetch(path: string, options?: RequestInit, doRefresh: boolean
     async function readBody(res: globalThis.Response) {
         if (!res.ok) {
             const text = await res.text()
-            throw new Error(res.statusText + ': ' + text)
+            throw Object.assign(new Error(res.statusText + ': ' + text), { status: res.status })
         }
         const contentType = res.headers.get("content-type");
         response.header = res.headers

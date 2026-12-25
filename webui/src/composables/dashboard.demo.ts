@@ -63,15 +63,19 @@ export function useDemoDashboard() {
         getService(name) {
             const service = ref<Service | null>(null)
             const isLoading = ref<boolean>(true)
+            const error = ref<string | null>(null)
+            const notFound = ref<boolean>(false)
 
             watchEffect(() => {
+                isLoading.value = db.isLoading
+                error.value = db.error
                 if (!db.data) {
                     return
                 }
-                service.value = db.data['service_' + name]
-                isLoading.value = db.isLoading
+                service.value = db.data['service_' + name] ?? null
+                notFound.value = !service.value
             })
-            return { service, isLoading, close: () => {} }
+            return { service, isLoading, error, notFound, refresh: () => db.refresh(), close: () => {} }
         },
 
         getHttpOperations(serviceName: string, path?: string, method?: string) {

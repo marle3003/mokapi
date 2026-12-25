@@ -9,17 +9,20 @@ Mokapi handled for it and the files it was loaded from.
 
 ## Overview of your mocked HTTP API
 
-Mocked HTTP APIs are listed in the HTTP group of the sidebar, with their number of requests. A
-red dot marks an API that handled requests with errors. Click the entry to open the view of the
-API in a tab.
+Mocked HTTP APIs are listed in the HTTP group of the sidebar, with their number of requests. If an
+API has failed requests, the entry shows their number, for example `4 failed`. Click the entry to
+open the view of the API in a tab.
 
-The top card shows the name, version, description and contact of the API. If the specification
-has errors, a second card lists them. **Export** downloads the API as an OpenAPI specification or
-as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has up to six sub tabs:
+The header of the view shows the type, name, version and contact of the API in one row, with
+**Export** at the end, and the description below. **Export** downloads the API as an OpenAPI
+specification or as a [Bruno collection](/docs/http/export-bruno.md). If the specification has
+errors, they are listed below the header. Below, the view has up to six sub tabs. Switch between
+them with a click or with the arrow keys left and right, **Home** and **End**. The first sub tab shows
+the number of its entries.
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
-| Paths    | All paths with their operations, the time of the last request and the number of requests and errors |
+| Paths    | All paths with their operations, summary, the number of requests and failed requests and the time of the last request |
 | Webhooks | The webhooks of the specification and the latest calls, see [Webhooks](#webhooks). Only shown if the specification defines webhooks. |
 | Requests | The log of the incoming requests for this API, see [Request log](#request-log)   |
 | Streaming | The streamed responses of this API, see [Streaming](#streaming). Only shown if an operation can stream. |
@@ -27,12 +30,14 @@ as a [Bruno collection](/docs/http/export-bruno.md). Below, the view has up to s
 | Configs  | The files Mokapi loaded for this API, for example the specification and patches  |
 
 Click the **HTTP** heading in the sidebar to open the HTTP page. It shows the
-[metrics](#metrics), the list of all HTTP APIs and the log of all their requests.
+[metrics](#metrics), the list of all HTTP APIs and the log of all their requests. The list has the
+columns Name, Description, **Requests**, **Failed** and **Last**.
 
-The next image shows the Paths tab of a REST API. Each row starts with the method badges of the
-operations, followed by the path and its pin star. A deprecated operation gets a yellow triangle on
-its badge, an invalid one a red cross. The last columns show the time of the last request and the
-number of requests and errors.
+The Paths table has the columns **Path**, **Operations**, **Summary**, **Requests**, **Failed** and
+**Last**. The Operations column shows the method badges of the path. A deprecated operation gets a
+yellow triangle on its badge, an invalid one a red cross. **Failed** counts the requests that Mokapi
+answered with its own error, for example because no endpoint matches or the request is invalid. A number of failed requests is red, a zero is
+muted. **Last** shows `never` if the path has had no request yet.
 
 **Last** shows only the time for a request made today, month, day and time for an earlier
 day this year, and only the date for an earlier year. Hover over the value to see the full
@@ -40,6 +45,18 @@ timestamp, and over the column header to see what it means.
 
 If all operations of a path are deprecated, the path is shown muted and struck through, with the
 tooltip `deprecated`. Each deprecated method badge still has its warning triangle.
+
+Type in the field above the table to filter the paths by path or summary. The filter ignores case and
+works together with the tag filter. If no path matches, the table shows **No match** and a
+**Clear filter** button.
+
+In a narrow view, the table leaves out columns. Below 760 px the Summary column goes. Below 480 px the
+Last column goes too, and the method badges move below the path. The view counts the width of the
+view, not of the window: while a detail panel takes room beside a table, the same columns go.
+
+If Mokapi can't load the API, for example because it was removed or renamed, the view shows a message
+with a **Try again** button instead of the tabs, see
+[Service not found or not loaded](/docs/get-started/dashboard.md#service-not-found-or-not-loaded).
 
 <img src="/docs/http/dashboard-mock-rest-api.png" width="700" alt="The Paths tab of the Petstore API with the operations, the last request and the number of requests and errors of each path" />
 

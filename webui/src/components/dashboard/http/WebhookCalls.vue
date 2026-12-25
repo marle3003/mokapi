@@ -54,59 +54,57 @@ const { selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour
 
 <template>
     <div class="log-layout" :class="{ 'has-panel': selectedId }">
-        <section class="card" aria-labelledby="webhook-calls">
-            <div class="card-body">
-                <h2 id="webhook-calls" class="card-title text-center">Recent Webhook Calls</h2>
-                <div v-if="canPause" class="log-toolbar">
-                    <log-pause-button :paused="paused" @toggle="togglePause" />
-                </div>
-
-                <div class="table-responsive">
-                    <table ref="table" class="table dataTable selectable" data-testid="webhook-calls" aria-labelledby="webhook-calls">
-                        <thead>
-                            <tr>
-                                <th v-if="!webhook" scope="col" class="text-left col-2">Webhook</th>
-                                <th scope="col" class="text-left col-1">Method</th>
-                                <th scope="col" class="text-left col">URL</th>
-                                <th scope="col" class="text-center col-1">Status Code</th>
-                                <th scope="col" class="text-center col-2">Time</th>
-                                <th scope="col" class="text-center col-1">Duration</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="event in events" :key="event.id" :aria-selected="event.id === selectedId ? 'true' : undefined"
-                                @click="onRowClick($event, event.id)">
-                                <td v-if="!webhook" class="text-left">{{ event.traits.webhook }}</td>
-                                <td class="text-left">
-                                    <span class="badge operation" :class="event.traits.method.toLowerCase()">
-                                        {{ event.traits.method }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <router-link custom :to="{ name: getRouteName('httpRequest').value, params: { id: event.id } }" v-slot="{ href }">
-                                        <a class="row-link url" :href="href" @click="onLinkClick">{{ eventData(event).request.url }}</a>
-                                    </router-link>
-                                </td>
-                                <td class="text-center">
-                                    <span v-if="eventData(event).response">{{ formatStatusCode(eventData(event).response!.statusCode.toString()) }}</span>
-                                    <span v-else class="text-danger" :title="eventData(event).error">failed</span>
-                                </td>
-                                <td class="text-center">{{ format(event.time) }}</td>
-                                <td class="text-center">{{ duration(eventData(event).duration) }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <loading v-if="isLoading && events.length === 0" />
-                <Paging v-if="result"
-                    item-label="calls"
-                    :count="events.length"
-                    :total="result.total"
-                    v-model:current="paging.current"
-                    v-model:size="paging.size"
-                 />
+        <section class="log-list" aria-labelledby="webhook-calls">
+            <h2 id="webhook-calls" class="log-heading">Recent Webhook Calls</h2>
+            <div v-if="canPause" class="log-toolbar">
+                <log-pause-button :paused="paused" @toggle="togglePause" />
             </div>
+
+            <div class="table-responsive">
+                <table ref="table" class="table dataTable selectable" data-testid="webhook-calls" aria-labelledby="webhook-calls">
+                    <thead>
+                        <tr>
+                            <th v-if="!webhook" scope="col" class="text-left col-2">Webhook</th>
+                            <th scope="col" class="text-left col-1">Method</th>
+                            <th scope="col" class="text-left col">URL</th>
+                            <th scope="col" class="text-center col-1">Status Code</th>
+                            <th scope="col" class="text-center col-2">Time</th>
+                            <th scope="col" class="text-center col-1">Duration</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="event in events" :key="event.id" :aria-selected="event.id === selectedId ? 'true' : undefined"
+                            @click="onRowClick($event, event.id)">
+                            <td v-if="!webhook" class="text-left">{{ event.traits.webhook }}</td>
+                            <td class="text-left">
+                                <span class="badge operation" :class="event.traits.method.toLowerCase()">
+                                    {{ event.traits.method }}
+                                </span>
+                            </td>
+                            <td>
+                                <router-link custom :to="{ name: getRouteName('httpRequest').value, params: { id: event.id } }" v-slot="{ href }">
+                                    <a class="row-link url" :href="href" @click="onLinkClick">{{ eventData(event).request.url }}</a>
+                                </router-link>
+                            </td>
+                            <td class="text-center">
+                                <span v-if="eventData(event).response">{{ formatStatusCode(eventData(event).response!.statusCode.toString()) }}</span>
+                                <span v-else class="text-danger" :title="eventData(event).error">failed</span>
+                            </td>
+                            <td class="text-center">{{ format(event.time) }}</td>
+                            <td class="text-center">{{ duration(eventData(event).duration) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <loading v-if="isLoading && events.length === 0" />
+            <Paging v-if="result"
+                item-label="calls"
+                :count="events.length"
+                :total="result.total"
+                v-model:current="paging.current"
+                v-model:size="paging.size"
+             />
         </section>
 
         <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"

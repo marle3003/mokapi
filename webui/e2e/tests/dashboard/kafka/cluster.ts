@@ -63,7 +63,7 @@ export const cluster = {
             title: '',
             summary: 'This channel contains a message per each user who signs up in our application.',
             description: '',
-            lastMessage: '-',
+            lastMessage: 'never',
             messages: '0',
             partitions: [
                 {

@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import ServiceInfoCard from '../ServiceInfoCard.vue'
+import ServiceTabs from '../ServiceTabs.vue'
+import ServiceLoadNotice from '../ServiceLoadNotice.vue'
 import KafkaTopics from './KafkaTopics.vue'
 import KafkaGroups from './KafkaGroups.vue'
 import KafkaMessages from './KafkaMessages.vue'
@@ -14,7 +16,6 @@ import KafkaClients from './KafkaClients.vue'
 import KafkaClient from './KafkaClient.vue'
 import Message from './Message.vue'
 import { getRouteName } from '@/composables/dashboard';
-import { useRouter } from '@/router'
 import Request from './Request.vue'
 import Server from './Server.vue'
 import ExportAsyncApi from './export/AsyncAPI.vue'
@@ -22,27 +23,21 @@ import { useToolbarItem } from '@/composables/toolbar-items.ts'
 import Breadcrumb from '../Breadcrumb.vue'
 import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import { useService } from '@/composables/service.ts'
-import { withSelection } from '@/composables/log-selection'
+import type { ServiceTab } from '@/composables/service-tabs'
 
-const { service } = useService<KafkaService>('kafka')
+const { service, serviceName, loadState, retry, onServicePage } = useService<KafkaService>('kafka')
 
 const route = useRoute();
-const router = useRouter();
 const exportAsyncAPIDialogVisible = ref(false)
 
-const activeTab = ref('tab-topics');
-
-function setTab(tab: string) {
-    router.replace({
-        query: withSelection(route.query, 'message', undefined),
-        hash: `#${tab}`
-    });
-}
-watch(() => route.hash, (hash) => {
-        activeTab.value = hash ? hash.slice(1) : 'tab-topics'
-    },
-    { immediate: true }
-)
+const tabs = computed<ServiceTab[]>(() => [
+    { id: 'topics', label: 'Topics', count: service.value?.topics?.length ?? 0 },
+    { id: 'messages', label: 'Messages' },
+    { id: 'groups', label: 'Groups' },
+    { id: 'servers', label: 'Servers' },
+    { id: 'clients', label: 'Clients' },
+    { id: 'configs', label: 'Configs' },
+])
 useToolbarItem(
     {
         label: 'AsyncAPI specification',
@@ -61,77 +56,38 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
 <template>
     <Breadcrumb :items="breadcrumb" />
 
-    <div v-if="$route.name == getRouteName('kafkaService').value && service != null">
-        <div class="card-group">
-            <service-info-card :service="service" type="Kafka" />
-        </div>
+    <service-load-notice v-if="onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
 
-        <div class="card-group">
-            <section class="card" aria-label="Service Data">
-                <div class="card-body">
-                    <div class="nav card-tabs" id="myTab" role="tablist">
-                        <button :class="{ active: activeTab === 'tab-topics' }" :aria-selected="activeTab === 'tab-topics'" id="topics-tab" type="button" role="tab"
-                            aria-controls="topics-pane" @click="setTab('tab-topics')">
-                            Topics
-                        </button>
-                        <button :class="{ active: activeTab === 'tab-messages' }" :aria-selected="activeTab === 'tab-messages'" id="messages-tab" type="button" role="tab"
-                            aria-controls="messages-pane" @click="setTab('tab-messages')">
-                            Messages
-                        </button>
-                        <button :class="{ active: activeTab === 'tab-groups' }" :aria-selected="activeTab === 'tab-groups'" id="groups-tab" type="button" role="tab"
-                            aria-controls="groups" @click="setTab('tab-groups')">
-                            Groups
-                        </button>
-                        <button :class="{ active: activeTab === 'tab-servers' }" :aria-selected="activeTab === 'tab-servers'" id="servers-tab" type="button"
-                            role="tab" aria-controls="servers" @click="setTab('tab-servers')">
-                            Servers
-                        </button>
-                        <button :class="{ active: activeTab === 'tab-clients' }" :aria-selected="activeTab === 'tab-clients'" id="clients-tab" type="button"
-                            role="tab" aria-controls="clients" @click="setTab('tab-clients')">
-                            Clients
-                        </button>
-                        <button :class="{ active: activeTab === 'tab-configs' }" :aria-selected="activeTab === 'tab-configs'" id="configs-tab" type="button"
-                            role="tab" aria-controls="configs" @click="setTab('tab-configs')">
-                            Configs
-                        </button>
-                    </div>
-                    <div class="tab-content">
-                        <div class="tab-pane fade" :class="{ 'show active': activeTab === 'tab-topics' }" id="topics-pane"
-                            role="tabpanel" aria-labelledby="topics-tab">
-                            <kafka-topics :service="service" />
-                        </div>
-                        <!-- v-if: the log reloads while it is mounted, so a hidden one would poll -->
-                        <div v-if="activeTab === 'tab-messages'" class="tab-pane fade show active" id="messages-pane"
-                            role="tabpanel" aria-labelledby="messages-tab">
-                            <div class="d-flex justify-content-end mb-2">
-                                <router-link :to="{ name: getRouteName('kafkaServiceLog').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
-                                    Open as tab
-                                </router-link>
-                            </div>
-                            <div class="card-group">
-                                <kafka-messages :service="service" />
-                            </div>
-                        </div>
-                        <div class="tab-pane fade" :class="{ 'show active': activeTab === 'tab-groups' }" id="groups"
-                            role="tabpanel" aria-labelledby="groups-tab">
-                            <kafka-groups :service="service" />
-                        </div>
-                        <div class="tab-pane fade" :class="{ 'show active': activeTab === 'tab-servers' }" id="servers"
-                            role="tabpanel" aria-labelledby="servers-tab">
-                            <servers :service-name="service.name" :servers="service.servers" />
-                        </div>
-                        <div class="tab-pane fade" :class="{ 'show active': activeTab === 'tab-clients' }" id="clients"
-                            role="tabpanel" aria-labelledby="clients-tab">
-                            <kafka-clients :service="service" />
-                        </div>
-                        <div class="tab-pane fade" :class="{ 'show active': activeTab === 'tab-configs' }" id="configs"
-                            role="tabpanel" aria-labelledby="configs-tab">
-                            <configs :configs="service.configs" />
-                        </div>
-                    </div>
+    <div v-if="$route.name == getRouteName('kafkaService').value && service != null">
+        <service-info-card :service="service" type="Kafka" />
+
+        <service-tabs :tabs="tabs" selection-key="message">
+            <template #topics>
+                <kafka-topics :service="service" />
+            </template>
+            <template #messages>
+                <div class="d-flex justify-content-end mb-2">
+                    <router-link :to="{ name: getRouteName('kafkaServiceLog').value, params: { service: service.name }, query: { refresh: route.query.refresh } }">
+                        Open as tab
+                    </router-link>
                 </div>
-            </section>
-        </div>
+                <div class="card-group">
+                    <kafka-messages :service="service" />
+                </div>
+            </template>
+            <template #groups>
+                <kafka-groups :service="service" />
+            </template>
+            <template #servers>
+                <servers :service-name="service.name" :servers="service.servers" />
+            </template>
+            <template #clients>
+                <kafka-clients :service="service" />
+            </template>
+            <template #configs>
+                <configs :configs="service.configs" />
+            </template>
+        </service-tabs>
     </div>
     <div class="card-group" v-if="$route.name == getRouteName('kafkaServiceLog').value && service != null">
         <kafka-messages :service="service" />
@@ -155,10 +111,3 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
     <request v-if="$route.name == getRouteName('kafkaRequest').value"></request>
     <ExportAsyncApi v-if="service" :service-name="service.name" v-model:visible="exportAsyncAPIDialogVisible" />
 </template>
-
-<style scoped>
-.tab-pane {
-    padding: 0;
-    padding-top: 1rem;
-}
-</style>

@@ -48,8 +48,9 @@ The sidebar lists everything Mokapi serves. From top to bottom it contains:
 - one group per protocol that has at least one service, in the order HTTP, Kafka, MQTT,
   WebSocket, Mail and LDAP
 
-Each group lists its services alphabetically with the number of requests or messages. For HTTP
-services, a red dot shows that the service handled requests with errors. Click a service to open
+Each group lists its services alphabetically with the number of requests or messages. For HTTP and
+WebSocket services, a red number such as `4 failed` shows how many requests or messages failed. It
+isn't shown while the number is 0, and the other protocols don't have it. Click a service to open
 its view.
 
 Click the group heading to open the page of the protocol with its metrics, services and log.
@@ -177,6 +178,18 @@ In windows narrower than 768 px, the sidebar starts collapsed. Click the Service
 it as an overlay on top of the view. Clicking an entry opens it and closes the overlay. Mokapi
 remembers whether the sidebar and each protocol group is collapsed or expanded.
 
+### Sub tabs and tables
+
+A service view has sub tabs, for example **Topics** and **Messages**. Click one, or move between them
+with the arrow keys left and right. **Home** selects the first and **End** the last sub tab. The first
+sub tab of HTTP, Kafka, MQTT, WebSocket and Mail shows the number of its entries. The selected sub tab
+is part of the address (`#tab-<id>`).
+
+The tables of a service show `never` in the **Last** column if there was no request or message yet.
+The width of the view decides which columns it shows, not the width of the window. If a detail panel
+takes room beside a table, the same columns go as in a narrow window: first **Summary**, then **Last**
+and, in the HTTP paths, **Operations**, whose methods then move below the path.
+
 ## Find things
 
 The sidebar filter, the search panel and the grouping of lists help you find a service, an
@@ -234,6 +247,13 @@ Press `Escape` in an empty input to switch back to Services. If the input contai
 Mokapi saves the search text and the facets in the browser, separately for each window, and
 restores them after a reload. After a reload the sidebar shows Services.
 
+### Filter a list
+
+The lists of HTTP endpoints, Kafka topics, MQTT topics and WebSocket channels have a text field above
+the table. It matches the name or path and the summary, ignores case and works together with the tag
+filter. If no row matches, the table shows **No match** and a **Clear filter** button that empties the
+field. Mokapi doesn't save the text, so a reload starts without a filter.
+
 ### Group by tag
 
 The lists of HTTP endpoints, Kafka topics, MQTT topics and WebSocket channels have a switch with
@@ -276,6 +296,14 @@ working, and views you open meanwhile show their loading spinner. Auto refresh p
 The dashboard checks `GET /api/info` every 5 seconds. Once Mokapi answers again, the banner
 disappears and the views reload their data. HTTP errors such as `404` or `500` don't count as a
 lost connection. The demo dashboard doesn't show the banner.
+
+### Service not found or not loaded
+
+If the service of a tab doesn't exist, for example because you removed it from your configuration or
+renamed it, the view shows `Service "<name>" not found`. If Mokapi can't load it, the view shows
+`Service "<name>" could not be loaded` with the reason and a **Try again** button, which loads the
+service again. If a reload fails while the service is already on screen, the message appears above the
+data of the last successful load. A [lost connection](#connection-lost) is different: the banner reports it.
 
 ## Working with Dashboard
 

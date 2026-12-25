@@ -1,5 +1,5 @@
 declare interface MqttService extends Service {
-  topics: MqttTopic[];
+  topics?: MqttTopic[];
   servers: MqttServer[];
   clients: MqttClient[];
 }

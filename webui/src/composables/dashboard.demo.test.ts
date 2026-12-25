@@ -104,3 +104,67 @@ describe('demo dashboard getEvents', () => {
     expect(await listed('oldest', 2)).toEqual({ ids: ['m3', 'm4'], total: 5 })
   })
 })
+
+describe('demo dashboard getService', () => {
+  const recordingWithPetstore = { 'service_Petstore': { name: 'Petstore', type: 'http' } }
+
+  beforeEach(() => {
+    vi.resetModules()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const json = (body: object) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+
+  async function getService(name: string) {
+    const { useDemoDashboard } = await import('./dashboard.demo')
+    return useDemoDashboard().getService(name, 'http')
+  }
+
+  it('has the recorded service', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(recordingWithPetstore)))
+
+    const result = await getService('Petstore')
+
+    await vi.waitFor(() => expect(result.service.value?.name).toBe('Petstore'))
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+  })
+
+  it('has neither service nor failure while the recording loads', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+
+    const result = await getService('Petstore')
+
+    expect(result.service.value).toBeNull()
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+  })
+
+  it('is not found when the recording has no such service', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(recordingWithPetstore)))
+
+    const result = await getService('Unknown')
+
+    await vi.waitFor(() => expect(result.notFound.value).toBe(true))
+    expect(result.service.value).toBeNull()
+    expect(result.error.value).toBeNull()
+  })
+
+  it('has the error of the recording and loads it again on refresh', async () => {
+    let response = () => new Response('missing', { status: 404, statusText: 'Not Found' })
+    vi.stubGlobal('fetch', vi.fn(async () => response()))
+    const result = await getService('Petstore')
+    await vi.waitFor(() => expect(result.error.value).toContain('Not Found'))
+    expect(result.notFound.value).toBe(false)
+
+    response = () => json(recordingWithPetstore)
+    result.refresh()
+
+    await vi.waitFor(() => expect(result.service.value?.name).toBe('Petstore'))
+    expect(result.error.value).toBeNull()
+  })
+})

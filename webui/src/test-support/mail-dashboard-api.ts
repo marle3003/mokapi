@@ -30,6 +30,7 @@ export function stubDashboardFetch(events: MockEvent[] = mailEvents) {
 const routes = viewlessRoutes([
   { path: '/mails', name: 'mailLog' },
   { path: '/mail/:service', name: 'mailService' },
+  { path: '/mail/:service/mailboxes/:name', name: 'smtpMailbox' },
   { path: '/mail/message/:id', name: 'smtpMail' },
 ])
 

@@ -111,3 +111,112 @@ describe('dashboard backend after a failed reload', () => {
     expect(services.value).toEqual([{ name: 'Shop', type: 'http' }])
   })
 })
+
+describe('dashboard backend getService', () => {
+  type FakeResponse = { data: Service | null, error: string | null, status?: number, isLoading: boolean, refresh: () => void, close: () => void }
+  const petstore = { name: 'Petstore', type: 'http' } as Service
+  let response: FakeResponse
+
+  beforeEach(() => {
+    useFetch.mockReset()
+    response = reactive({ data: null, error: null, status: undefined, isLoading: true, refresh: vi.fn(), close: vi.fn() })
+    useFetch.mockReturnValue(response)
+  })
+
+  async function getService() {
+    const { dashboard } = await import('./dashboard.backend')
+    return dashboard.getService('Petstore', 'http')
+  }
+
+  function succeed(service: Service) {
+    response.data = service
+    response.error = null
+    response.status = undefined
+    response.isLoading = false
+  }
+
+  function fail(status: number | undefined, error: string) {
+    response.data = null
+    response.error = error
+    response.status = status
+    response.isLoading = false
+  }
+
+  it('has neither service nor failure while the first request runs', async () => {
+    const result = await getService()
+
+    expect(result.service.value).toBeNull()
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+    expect(result.isLoading.value).toBe(true)
+  })
+
+  it('has the service once it arrived', async () => {
+    const result = await getService()
+
+    succeed(petstore)
+    await nextTick()
+
+    expect(result.service.value).toEqual(petstore)
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+  })
+
+  it('is not found for a service Mokapi doesn\'t know (404), which is no error', async () => {
+    const result = await getService()
+
+    fail(404, 'Error: Not Found: not found')
+    await nextTick()
+
+    expect(result.notFound.value).toBe(true)
+    expect(result.error.value).toBeNull()
+    expect(result.service.value).toBeNull()
+  })
+
+  it('has the reason when the request failed', async () => {
+    const result = await getService()
+
+    fail(500, 'Error: Internal Server Error: boom')
+    await nextTick()
+
+    expect(result.error.value).toBe('Error: Internal Server Error: boom')
+    expect(result.notFound.value).toBe(false)
+    expect(result.service.value).toBeNull()
+  })
+
+  it('keeps the service after a failed reload and clears the failure on the next success', async () => {
+    const result = await getService()
+    succeed(petstore)
+    await nextTick()
+
+    fail(undefined, 'TypeError: Failed to fetch')
+    await nextTick()
+    expect(result.service.value).toEqual(petstore)
+    expect(result.error.value).toBe('TypeError: Failed to fetch')
+
+    succeed({ ...petstore, version: '2' } as Service)
+    await nextTick()
+    expect(result.service.value).toEqual({ ...petstore, version: '2' })
+    expect(result.error.value).toBeNull()
+  })
+
+  it('drops the service when it is gone (404) after it was shown', async () => {
+    const result = await getService()
+    succeed(petstore)
+    await nextTick()
+
+    fail(404, 'Error: Not Found: not found')
+    await nextTick()
+
+    expect(result.service.value).toBeNull()
+    expect(result.notFound.value).toBe(true)
+  })
+
+  it('requests the service again on refresh', async () => {
+    const result = await getService()
+
+    result.refresh()
+
+    expect(response.refresh).toHaveBeenCalledOnce()
+  })
+})

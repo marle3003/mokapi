@@ -8,7 +8,6 @@ import { Dropdown } from 'bootstrap';
 const props = defineProps<{
     service: Service,
     type?: string
-    status?: string
 }>()
 
 const route = useRoute()
@@ -29,97 +28,93 @@ watch(() => [route.query.demo, exportButton.value], async ([kind]) => {
 </script>
 
 <template>
-    <section class="card" data-testid="service-info" aria-label="Info">
-
-        <div class="card-body">
-            <div class="row">
-                <div class="col header mb-3">
-                    <p id="name" class="label">Name</p>
-                    <div class="service-title d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge bg-secondary api" title="Type of API" aria-label="Type of API" data-testid="service-type">{{ type ? type : service.type }}</span>
-                        <p aria-labelledby="name" data-testid="service-name">{{ service.name }}</p>
-                    </div>
-                </div>
-                <div class="col-1">
-                    <p id="version" class="label">Version</p>
-                    <p aria-labelledby="version" data-testid="service-version">{{ service.version }}</p>
-                </div>
-                <div class="col-2">
-                    <p id="contact" class="label">Contact</p>
-                    <ul v-if="service.contact" class="contact" aria-labelledby="contact" data-testid="service-contact">
-                        <li v-if="service.contact.name || service.contact.url">
-                            <a v-if="service.contact.url" :href="service.contact.url">
-                                <span v-if="service.contact.name">{{ service.contact.name }}</span>
-                                <i v-else class="bi bi-link"></i>
-                            </a>
-                            <span v-else>{{ service.contact.name }}</span>
-                        </li>
-                        <li>
-                            <a v-if="service.contact.email" :href="'mailto:'+service.contact.email" :title="service.contact.email" data-testid="service-mail">
-                                <span class="bi bi-envelope"></span>
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-                <div class="col-auto ms-auto" v-if="toolbar.items.length > 0">
-                    <div class="dropdown">
-                        <button
-                            type="button"
-                            class="btn btn-outline-secondary btn-compact dropdown-toggle"
-                            data-bs-toggle="dropdown"
-                            aria-expanded="false"
-                            ref="export-button"
-                        >
-                            <i class="bi bi-box-arrow-up me-1" aria-hidden="true"></i>Export
+    <section class="service-header" data-testid="service-info" aria-label="Info">
+        <div class="service-header-row">
+            <span class="badge bg-secondary api" title="Type of API" aria-label="Type of API" data-testid="service-type">{{ type ? type : service.type }}</span>
+            <p class="service-name" aria-label="Name" data-testid="service-name">{{ service.name }}</p>
+            <p v-if="service.version" class="service-meta" aria-label="Version" data-testid="service-version">{{ service.version }}</p>
+            <ul v-if="service.contact" class="service-meta contact" aria-label="Contact" data-testid="service-contact">
+                <li v-if="service.contact.name || service.contact.url">
+                    <a v-if="service.contact.url" :href="service.contact.url">
+                        <span v-if="service.contact.name">{{ service.contact.name }}</span>
+                        <i v-else class="bi bi-link"></i>
+                    </a>
+                    <span v-else>{{ service.contact.name }}</span>
+                </li>
+                <li v-if="service.contact.email">
+                    <a :href="'mailto:'+service.contact.email" :title="service.contact.email" data-testid="service-mail">
+                        <span class="bi bi-envelope"></span>
+                    </a>
+                </li>
+            </ul>
+            <div class="dropdown ms-auto" v-if="toolbar.items.length > 0">
+                <button
+                    type="button"
+                    class="btn btn-outline-secondary btn-compact dropdown-toggle"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                    ref="export-button"
+                >
+                    <i class="bi bi-box-arrow-up me-1" aria-hidden="true"></i>Export
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end export-menu">
+                    <li v-for="item in toolbar.items" :key="item.id">
+                        <button class="dropdown-item" @click.prevent="highlightItem = null; item.onClick()" :class="{ 'menu-highlight': highlightItem == item.label}">
+                            <i v-if="item.icon" :class="['bi', item.icon, 'me-2']" aria-hidden="true"></i>{{ item.label }}
                         </button>
-                        <ul class="dropdown-menu dropdown-menu-end export-menu">
-                            <li v-for="item in toolbar.items" :key="item.id">
-                                <button class="dropdown-item" @click.prevent="highlightItem = null; item.onClick()" :class="{ 'menu-highlight': highlightItem == item.label}">
-                                    <i v-if="item.icon" :class="['bi', item.icon, 'me-2']" aria-hidden="true"></i>{{ item.label }}
-                                </button>
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
-            <div class="row">
-                <div class="col">
-                    <p id="description" class="label">Description</p>
-                    <div aria-labelledby="description" v-html="description"></div>
-                </div>
-            </div>
-            <div class="row" v-if="status && status !== 'valid'">
-                <div class="col">
-                    <p id="status" class="label">Status</p>
-                    <div aria-labelledby="status" class="status">{{ status }}</div>
-                </div>
+                    </li>
+                </ul>
             </div>
         </div>
+        <div v-if="description" class="service-description" aria-label="Description" v-html="description"></div>
     </section>
 </template>
 
 <style scoped>
-/* the badge scales with the font size of the name (1.4rem in .header p) */
-.service-title {
-    font-size: 1.4rem;
-    margin-bottom: .3rem;
+.service-header {
+    margin-bottom: 1rem;
 }
-.dashboard .card .service-title p {
+/* wraps when the view is narrow, Export stays at the end of the last line */
+.service-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem .75rem;
+}
+.service-header p, .service-header ul {
     margin: 0;
 }
-.service-title .badge {
-    font-size: .55em;
+.service-name {
+    font-size: 1.4rem;
+    font-weight: 600;
+    line-height: 1.3;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.service-header .badge {
+    font-size: .8rem;
+}
+.service-meta {
+    color: var(--layout-text-subtle);
+    font-size: .8125rem;
 }
 ul.contact {
-    list-style: none; 
+    list-style: none;
     padding: 0;
-}
-ul.contact li {
-    display: inline;
-    padding-right: 0.5em;
+    display: flex;
+    gap: .5rem;
 }
 ul.contact li span.bi {
-    vertical-align:middle;
+    vertical-align: middle;
+}
+.service-description {
+    margin-top: .25rem;
+    max-width: 80ch;
+    color: var(--layout-text-muted);
+    font-size: .9rem;
+}
+.service-description :deep(p:last-child) {
+    margin-bottom: 0;
 }
 /* same look as the "Add filter" menu (.filter-menu in dashboard.css) */
 .export-menu {

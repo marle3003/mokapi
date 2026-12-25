@@ -1,80 +1,34 @@
 <script setup lang="ts">
-import PinButton from '@/components/dashboard/layout/PinButton.vue'
+import NameCell from '@/components/dashboard/NameCell.vue'
+import ChannelName from '@/components/dashboard/ChannelName.vue'
 import { useRouter } from 'vue-router'
-import { usePrettyDates } from '@/composables/usePrettyDate'
 import { getRouteName } from '@/composables/dashboard';
-import { computed } from 'vue';
-import { useLocalStorage } from '@/composables/local-storage';
-import { splitTemplate, instanceCount } from '@/composables/channel'
-import { groupRows, selectedTags, tagNames, type TagGrouping } from '@/composables/tag-group'
 import TagToolbar from '@/components/dashboard/TagToolbar.vue'
 import TagGroupHeading from '@/components/dashboard/TagGroupHeading.vue'
+import TableFilter from '@/components/dashboard/TableFilter.vue'
+import TableNoMatch from '@/components/dashboard/TableNoMatch.vue'
+import NumberCell from '@/components/dashboard/NumberCell.vue'
+import LastCell from '@/components/dashboard/LastCell.vue'
+import StateMessage from '@/components/dashboard/StateMessage.vue'
+import { useChannelRows } from '@/composables/channel-table'
 
 const props = defineProps<{
     service: MqttService,
 }>()
 
-const { formatLast, formatLastTitle } = usePrettyDates()
 const router = useRouter()
-const tags = useLocalStorage<string[]>(`mqtt-${props.service.name}-tags`, ['__all'])
-const grouping = useLocalStorage<TagGrouping>(`mqtt-${props.service.name}-group`, 'az')
+const { tags, grouping, allTags, filter, groups } = useChannelRows(() => props.service.topics, `mqtt-${props.service.name}`)
 
-const allTags = computed(() => {
-    if (!props.service || !props.service.topics) {
-        return [];
-    }
-    const result: MqttTag[] = [];
-    const names: { [name: string]: Tag } = {}
-
-    for (const topic of props.service.topics) {
-        if (!topic.tags) {
-            continue
-        }
-        for (const tag of topic.tags) {
-            if (!names[tag.name]) {
-                result.push(tag);
-                names[tag.name] = tag;
-            }
-        }
-    }
-    return result;
-})
-const filteredTopics = computed(() => {
-    if (!props.service.topics) {
-        return []
-    }
-    let result = [...props.service.topics]
-    if (!tags.value.includes('__all')) {
-        result = result.filter((t) => {
-            if (t.tags && t.tags.some(tag => tags.value.some(x => x == tag.name))) {
-                return true
-            }
-            return false;
-        })
-    }
-    return result;
-})
-
-const groups = computed(() => groupRows(filteredTopics.value, grouping.value, {
-    nameOf: topic => topic.name,
-    tagsOf: tagNames,
-    tags: allTags.value,
-    onlyTags: selectedTags(tags.value),
-}))
-
+function routeOf(topic: { name: string }) {
+    return { name: getRouteName('mqttTopic').value, params: { service: props.service.name, topic: topic.name } }
+}
 
 function goToTopic(topic: MqttTopic, openInNewTab = false) {
     if (getSelection()?.toString()) {
         return
     }
 
-    const to = {
-        name: getRouteName('mqttTopic').value,
-        params: {
-            service: props.service.name,
-            topic: topic.name,
-        }
-    }
+    const to = routeOf(topic)
     if (openInNewTab) {
         const routeData = router.resolve(to);
         window.open(routeData.href, '_blank')
@@ -82,63 +36,52 @@ function goToTopic(topic: MqttTopic, openInNewTab = false) {
         router.push(to)
     }
 }
-function instanceLabel(channel: MqttTopic) {
-  const n = instanceCount(channel)
-  if (n === 0) return 'no topics yet'
-  return n === 1 ? '1 topic' : `${n} topics`
-}
 </script>
 
 <template>
-    <section class="card" aria-labelledby="topics">
-        <div class="card-body">
-            <h2 id="topics" class="card-title text-center">Topics</h2>
+    <section aria-label="Topics">
+        <state-message v-if="!service.topics?.length" title="No topics">
+            <p>The specification of this service defines no topics.</p>
+        </state-message>
 
-            <tag-toolbar v-model:selected="tags" v-model:grouping="grouping" :tags="allTags" noun="topics" />
-            <div class="table-responsive-sm">
-                <table class="table dataTable selectable" aria-labelledby="topics">
+        <template v-else>
+            <tag-toolbar v-model:selected="tags" v-model:grouping="grouping" :tags="allTags" noun="topics">
+                <template #filter>
+                    <table-filter v-model="filter.text.value" noun="topics" />
+                </template>
+            </tag-toolbar>
+
+            <table-no-match v-if="filter.noMatch.value" :text="filter.term.value" @clear="filter.clear" />
+
+            <div v-else class="table-responsive-sm">
+                <table class="table dataTable selectable" aria-label="Topics">
                     <thead>
                         <tr>
-                            <th scope="col" class="text-left col-4">Name</th>
-                            <th scope="col" class="text-left col-4">Summary</th>
-                            <th scope="col" class="text-center col-2" title="Time of the last message">Last</th>
-                            <th scope="col" class="text-center col-1">Messages</th>
+                            <th scope="col" class="text-left col-path">Name</th>
+                            <th scope="col" class="text-left col-summary">Summary</th>
+                            <th scope="col" class="num" title="Total messages">Messages</th>
+                            <th scope="col" class="num col-last" title="Time of the last message">Last</th>
                         </tr>
                     </thead>
                     <tbody v-for="group in groups" :key="group.heading ?? ''">
                         <tag-group-heading v-if="group.heading" :heading="group.heading" :description="group.description" :columns="4" />
                         <tr v-for="topic in group.rows" :key="topic.name" @mouseup.left="goToTopic(topic)"
                             @mousedown.middle="goToTopic(topic, true)">
-                            <td>
-                                <pin-button class="float-end" :to="{ name: getRouteName('mqttTopic').value, params: { service: props.service.name, topic: topic.name } }" :label="topic.name" />
+                            <name-cell :to="routeOf(topic)" :label="topic.name">
                                 <router-link @click.stop class="row-link"
-                                    :to="{ name: getRouteName('mqttTopic').value, params: { service: props.service.name, topic: topic.name } }">
-                                    <template v-if="topic.parameters?.length">
-                                        <span class="visually-hidden">Template </span>
-                                        <span class="channel-name">
-                                            <template v-for="(part, i) in splitTemplate(topic.name)" :key="i">
-                                                <span v-if="part.param" class="param">{{ part.text }}</span>
-                                                <template v-else>{{ part.text }}</template>
-                                            </template>
-                                        </span>
-                                        <span class="visually-hidden">, </span>
-                                        <span class="badge ms-2"
-                                        :class="instanceCount(topic) ? 'bg-secondary' : 'bg-light text-muted'">
-                                            {{ instanceLabel(topic) }}
-                                        </span>
-                                    </template>
-                                    <span v-else>{{ topic.name }}</span>
+                                    :to="routeOf(topic)">
+                                    <channel-name :channel="topic" noun="topic" />
                                 </router-link>
-                            </td>
-                            <td>
+                            </name-cell>
+                            <td class="col-summary">
                                 <div>{{ topic.summary }}</div>
                             </td>
-                            <td class="text-center text-nowrap" :title="formatLastTitle(topic.metrics.message_timestamp)">{{ formatLast(topic.metrics.message_timestamp) }}</td>
-                            <td class="text-center">{{ topic.metrics.messages_total }}</td>
+                            <number-cell :value="topic.metrics.messages_total" />
+                            <last-cell :timestamp="topic.metrics.message_timestamp" />
                         </tr>
                     </tbody>
                 </table>
             </div>
-        </div>
+        </template>
     </section>
 </template>

@@ -68,16 +68,16 @@ const route = computed(() => resultRoute(props.item))
 
 <style scoped>
 .bg-purple, .kafka {
-    background-color: #6f42c1;
+    background-color: var(--badge-bg-purple);
 }
 .http {
-    background-color: #1E88E5;
+    background-color: var(--badge-bg-blue);
 }
 .ldap {
-    background-color: #2E7D32;
+    background-color: var(--badge-bg-green);
 }
 .mail {
-    background-color: #F9A825;
+    background-color: var(--badge-bg-amber);
 }
 .text-capitalize {
     text-transform: capitalize;

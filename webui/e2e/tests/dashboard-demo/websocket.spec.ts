@@ -42,7 +42,7 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
         await expect(region.getByLabel('Name')).toHaveText('WebSocket Chat API')
         await expect(region.getByLabel('Description')).toHaveText('A real-time Chat API based on WebSockets for bidirectional communication within chat rooms.')
 
-        const table = page.getByRole('table', { name: 'Paths' });
+        const table = page.getByRole('table', { name: 'Channels' });
         const rows = table.locator('tbody tr');
         await expect(rows).toHaveCount(1);
 
@@ -52,8 +52,8 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('4');
 
         await test.step('Visit /chats/{roomId}', async () => {
-            const topics = page.getByRole('table', { name: 'Paths' });
-            await topics.getByText('/chats/{roomId}').click();
+            const channels = page.getByRole('table', { name: 'Channels' });
+            await channels.getByText('/chats/{roomId}').click();
 
             const info = page.getByRole('region', { name: 'Info' })
 
@@ -61,11 +61,13 @@ test('Visit Websocket overview', async ({ page, baseURL }) => {
             await expect(info.getByLabel('Description')).toHaveText('The communication channel for a specific chat room.')
             await expect(info.getByLabel('Type of API')).toHaveText('Websocket');
 
-            let rows = topics.locator('tbody tr');
+            // the instances of the template are listed in a table of their own
+            const instances = page.getByRole('table', { name: 'Paths' });
+            let rows = instances.locator('tbody tr');
             await expect(rows).toHaveCount(1);
-            await expect(await getCellByColumnName(topics, 'Path', rows.nth(0))).toHaveText('/chats/general');
-            await expect(await getCellByColumnName(topics, 'Last', rows.nth(0))).not.toBeEmpty();
-            await expect(await getCellByColumnName(topics, 'Messages', rows.nth(0))).toHaveText('4');
+            await expect(await getCellByColumnName(instances, 'Path', rows.nth(0))).toHaveText('/chats/general');
+            await expect(await getCellByColumnName(instances, 'Last', rows.nth(0))).not.toBeEmpty();
+            await expect(await getCellByColumnName(instances, 'Messages', rows.nth(0))).toHaveText('4');
 
             const messages = page.getByRole('table', { name: 'Messages' });
 

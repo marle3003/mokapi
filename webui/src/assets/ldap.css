@@ -1,21 +1,21 @@
 .operation.bind, .operation.unbind {
-    background-color: var(--color-grey);
+    background-color: var(--badge-bg-grey);
 }
 .operation.search {
-    background-color: var(--color-blue);
+    background-color: var(--badge-bg-blue);
 }
 .operation.add {
-    background-color: var(--color-green);
+    background-color: var(--badge-bg-green);
 }
 .operation.modify {
-    background-color: var(--color-orange);
+    background-color: var(--badge-bg-amber);
 }
 .operation.modifydn {
-    background-color: var(--color-purple);
+    background-color: var(--badge-bg-purple);
 }
 .operation.delete {
-    background-color: var(--color-red);
+    background-color: var(--badge-bg-red);
 }
 .operation.compare {
-    background-color: var(--color-teal);
+    background-color: var(--badge-bg-teal);
 }

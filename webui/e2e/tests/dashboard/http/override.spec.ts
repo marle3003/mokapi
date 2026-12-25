@@ -185,8 +185,9 @@ test.describe('Override of an HTTP operation', () => {
             await page.getByRole('tab', { name: 'Paths' }).click()
 
             const rows = page.getByRole('table', { name: 'Paths' }).getByRole('row')
-            await expect(rows.filter({ hasText: '/Zorem/ipsum' }).getByText('override')).toBeVisible()
-            await expect(rows.filter({ hasText: '/pet/findByStatus' }).getByText('override')).toHaveCount(0)
+            // the operations are also listed below the path, hidden unless the view is narrow
+            await expect(rows.filter({ hasText: '/Zorem/ipsum' }).getByRole('link', { name: /override/ })).toBeVisible()
+            await expect(rows.filter({ hasText: '/pet/findByStatus' }).getByRole('link', { name: /override/ })).toHaveCount(0)
         })
 
         test('marks the method in the Methods table', async ({ page }) => {

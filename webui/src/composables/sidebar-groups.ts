@@ -1,8 +1,9 @@
-const protocols: { type: ServiceType, title: string, countMetric: string }[] = [
-    { type: 'http', title: 'HTTP', countMetric: 'requests_total' },
+// failedMetric: only HTTP and WebSocket count failures, the other protocols have no counter for them yet
+const protocols: { type: ServiceType, title: string, countMetric: string, failedMetric?: string }[] = [
+    { type: 'http', title: 'HTTP', countMetric: 'requests_total', failedMetric: 'requests_errors_total' },
     { type: 'kafka', title: 'Kafka', countMetric: 'messages_total' },
     { type: 'mqtt', title: 'MQTT', countMetric: 'messages_total' },
-    { type: 'websocket', title: 'Websocket', countMetric: 'messages_total' },
+    { type: 'websocket', title: 'Websocket', countMetric: 'messages_total', failedMetric: 'messages_error_total' },
     { type: 'mail', title: 'Mail', countMetric: 'mails_total' },
     { type: 'ldap', title: 'LDAP', countMetric: 'requests_total' },
 ]
@@ -10,7 +11,8 @@ const protocols: { type: ServiceType, title: string, countMetric: string }[] = [
 export interface SidebarService {
     name: string
     count: number
-    hasErrors: boolean
+    /** Number of failed requests or messages, 0 if none. `undefined` for protocols that don't count failures. */
+    failed?: number
 }
 
 export interface SidebarGroup {
@@ -31,7 +33,7 @@ export function buildSidebarGroups(services: Service[], activeServices: string[]
                 .map(s => ({
                     name: s.name,
                     count: s.metrics?.[p.countMetric] ?? 0,
-                    hasErrors: p.type === 'http' && (s.metrics?.requests_errors_total ?? 0) > 0,
+                    failed: p.failedMetric ? (s.metrics?.[p.failedMetric] ?? 0) : undefined,
                 })),
         }))
 }

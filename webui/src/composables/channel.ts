@@ -14,10 +14,10 @@ export function useChannel<C extends BaseChannel, S extends BaseChannelService<C
       return []
     }
     if ('channels' in s) {
-      return s.channels
+      return s.channels ?? []
     }
     if ('topics' in s) {
-      return s.topics
+      return s.topics ?? []
     }
     return []
   })

@@ -64,26 +64,35 @@ test.describe('Dashboard layout: sidebar', () => {
         await expect(services.nth(2).getByRole('link')).toContainText('Swagger Petstore')
     })
 
-    test('shows the request count and a dot for HTTP services with errors', async ({ page }) => {
+    test('shows the request count and the failed requests of HTTP services', async ({ page }) => {
         const { sidebar } = layoutLocators(page)
         await page.goto('/dashboard')
 
         const services = sidebar.getByRole('list', { name: 'HTTP services' }).getByRole('listitem')
         await expect(services.nth(0).locator('.sidebar-count')).toHaveText('0')
-        await expect(services.nth(0).getByRole('img', { name: 'Service has errors' })).toHaveCount(0)
+        await expect(services.nth(0)).not.toContainText('failed')
         await expect(services.nth(1).locator('.sidebar-count')).toHaveText('0')
         await expect(services.nth(2).locator('.sidebar-count')).toHaveText('4')
-        await expect(services.nth(2).getByRole('img', { name: 'Service has errors' })).toBeVisible()
+        await expect(services.nth(2).locator('.sidebar-failed')).toHaveText('1 failed')
     })
 
-    test('shows the message count of a Kafka cluster', async ({ page }) => {
+    test('shows the failed messages of a Websocket service before its count', async ({ page }) => {
+        const { sidebar } = layoutLocators(page)
+        await page.goto('/dashboard')
+
+        const service = sidebar.getByRole('list', { name: 'Websocket services' }).getByRole('listitem')
+        await expect(service.locator('.sidebar-failed')).toHaveText('3 failed')
+        await expect(service.locator('.sidebar-entry')).toHaveText(/WebSocket Chat API\s*3 failed\s*\d+/)
+    })
+
+    test('shows the message count of a Kafka cluster without failures', async ({ page }) => {
         const { sidebar } = layoutLocators(page)
         await page.goto('/dashboard')
 
         const service = sidebar.getByRole('list', { name: 'Kafka services' }).getByRole('listitem')
         await expect(service.getByRole('link')).toContainText('Kafka World')
         await expect(service.locator('.sidebar-count')).toHaveText('12')
-        await expect(service.getByRole('img', { name: 'Service has errors' })).toHaveCount(0)
+        await expect(service).not.toContainText('failed')
     })
 
     test('opens the service view with a click on a service', async ({ page }) => {

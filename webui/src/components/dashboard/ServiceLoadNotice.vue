@@ -1,0 +1,60 @@
+<script setup lang="ts">
+import type { ServiceLoadState } from '@/composables/service'
+import StateMessage from './StateMessage.vue'
+
+// What a service view says while its service is not there (yet), or when the latest request failed.
+// Not when the connection to Mokapi is lost: the banner of the dashboard explains that, the old data stays.
+defineProps<{
+    state: ServiceLoadState
+    serviceName?: string
+    // a failed reload keeps the old service on screen, the notice then sits above it
+    hasService?: boolean
+}>()
+
+defineEmits<{ retry: [] }>()
+</script>
+
+<template>
+    <p v-if="state.status === 'loading'" class="service-loading" role="status">Loading service...</p>
+
+    <state-message v-else-if="state.status === 'notFound'" :title="`Service &quot;${serviceName}&quot; not found`">
+        <p>Mokapi has no service with this name. It may have been removed or renamed.</p>
+    </state-message>
+
+    <state-message v-else-if="state.status === 'failed'" :title="`Service &quot;${serviceName}&quot; could not be loaded`"
+        role="alert" class="service-failed" :class="{ 'with-service': hasService }">
+        <p>{{ state.reason }}</p>
+        <p v-if="hasService">The service below shows the data of the last successful load.</p>
+        <button type="button" class="btn btn-outline-secondary btn-compact" @click="$emit('retry')">Try again</button>
+    </state-message>
+</template>
+
+<style scoped>
+/* the dashboard loads the service again for every sub tab, so the text only shows if it takes a moment */
+.service-loading {
+    margin: 0;
+    padding: 1rem 0;
+    color: var(--layout-text-subtle);
+    opacity: 0;
+    animation: service-loading-appear 0s .4s forwards;
+}
+@keyframes service-loading-appear {
+    to { opacity: 1; }
+}
+.service-failed :deep(h3) {
+    color: var(--layout-status-error);
+}
+/* above the old data: a notice, not the whole view */
+.service-failed.with-service {
+    margin-bottom: 1rem;
+    padding: 0 0 0 .75rem;
+    text-align: left;
+    border-left: 3px solid var(--layout-status-error);
+}
+.service-failed.with-service :deep(p) {
+    margin-bottom: .25rem;
+}
+.service-failed.with-service :deep(button) {
+    margin-top: .25rem;
+}
+</style>

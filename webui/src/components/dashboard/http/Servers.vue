@@ -19,26 +19,23 @@ function comparePath(s1: HttpServer, s2: HttpServer) {
 </script>
 
 <template>
-    <section class="card">
-        <div class="card-body">
-            <h2 id="servers" class="card-title text-center">Servers</h2>
-                <table class="table dataTable" data-testid="servers" aria-labelledby="servers">
-                    <thead>
-                        <tr>
-                            <th scope="col" class="text-left">Url</th>
-                            <th scope="col" class="text-left">Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="server in sortedServers" :key="server.url">
-                            <td>{{ server.url }}</td>
-                            <td>
-                                <div v-if="server.description" v-html="useMarkdown(server.description).content" class="description"></div>
-                                <p v-else>-</p>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-    </section>
+    <div class="table-responsive-sm">
+        <table class="table dataTable" data-testid="servers" aria-label="Servers">
+            <thead>
+                <tr>
+                    <th scope="col" class="text-left">Url</th>
+                    <th scope="col" class="text-left">Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="server in sortedServers" :key="server.url">
+                    <td>{{ server.url }}</td>
+                    <td>
+                        <div v-if="server.description" v-html="useMarkdown(server.description).content" class="description"></div>
+                        <p v-else>-</p>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 </template>

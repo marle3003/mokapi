@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import PinButton from '@/components/dashboard/layout/PinButton.vue'
-import { usePrettyDates } from '@/composables/usePrettyDate';
+import NameCell from '@/components/dashboard/NameCell.vue'
 import { type PropType, computed } from 'vue';
 import { useRouter, useRoute } from '@/router';
 import { useLocalStorage } from '@/composables/local-storage';
@@ -8,10 +7,16 @@ import { operationOrderValue } from '@/composables/http'
 import { groupRows, selectedTags, type TagGrouping } from '@/composables/tag-group'
 import TagToolbar from '@/components/dashboard/TagToolbar.vue'
 import TagGroupHeading from '@/components/dashboard/TagGroupHeading.vue'
+import TableFilter from '@/components/dashboard/TableFilter.vue'
+import TableNoMatch from '@/components/dashboard/TableNoMatch.vue'
+import NumberCell from '@/components/dashboard/NumberCell.vue'
+import LastCell from '@/components/dashboard/LastCell.vue'
+import PathOperations from './PathOperations.vue'
+import StateMessage from '@/components/dashboard/StateMessage.vue'
+import { useTableFilter } from '@/composables/table-filter'
 
 const route = useRoute()
 const router = useRouter()
-const { formatLast, formatLastTitle } = usePrettyDates()
 
 const props = defineProps({
     service: { type: Object as PropType<HttpService>, required: true },
@@ -22,11 +27,11 @@ const allTags = computed(() => {
     if (!props.service.tags) {
         return [];
     }
-    const result = props.service.tags;
+    const result = [...props.service.tags];
     const names = Object.assign({}, ... result.map(x => {return {[x.name]: x.name}}));
     
-    for (const path of props.service.paths) {
-        for (const op of path.operations) {
+    for (const path of props.service.paths ?? []) {
+        for (const op of path.operations ?? []) {
             if (!op.tags) {
                 continue;
             }
@@ -44,13 +49,10 @@ const allTags = computed(() => {
 const tagInfos = computed(() => allTags.value.map(t => ({ name: t.name, description: t.description ?? t.summary })))
 
 const filteredPaths = computed(() => {
-    if (!props.service.paths) {
-        return []
-    }
-    let result = [...props.service.paths]
+    let result = [...(props.service.paths ?? [])]
     if (!tags.value.includes('__all')) {
         result = result.filter((p) => {
-            for (const o of p.operations) {
+            for (const o of p.operations ?? []) {
                 if (o.tags && o.tags.some(t => tags.value.some(x => x == t))) {
                     return true
                 }
@@ -61,7 +63,10 @@ const filteredPaths = computed(() => {
     return result;
 })
 
-const groups = computed(() => groupRows(filteredPaths.value, grouping.value, {
+// the text filter looks at what the row shows: the path and its summary
+const filter = useTableFilter(filteredPaths, path => [path.path, summary(path)])
+
+const groups = computed(() => groupRows(filter.rows.value, grouping.value, {
     nameOf: path => path.path,
     tagsOf: pathTags,
     tags: tagInfos.value,
@@ -69,7 +74,7 @@ const groups = computed(() => groupRows(filteredPaths.value, grouping.value, {
 }))
 
 function pathTags(path: HttpPath): string[] {
-    return path.operations.flatMap(o => o.tags ?? [])
+    return (path.operations ?? []).flatMap(o => o.tags ?? [])
 }
 
 function goToPath(path: HttpPath, openInNewTab = false){
@@ -87,7 +92,7 @@ function goToPath(path: HttpPath, openInNewTab = false){
 }
 function lastRequestTimestamp(path: HttpPath): number {
     let lastRequest = 0
-    for (const op of path.operations) {
+    for (const op of path.operations ?? []) {
         if (op.metrics.request_timestamp > lastRequest) {
             lastRequest = op.metrics.request_timestamp
         }
@@ -97,7 +102,7 @@ function lastRequestTimestamp(path: HttpPath): number {
 
 function requests(path: HttpPath){
     let totalRequests = 0
-    for (const op of path.operations) {
+    for (const op of path.operations ?? []) {
         totalRequests += op.metrics.requests_total
     }
     return totalRequests
@@ -105,10 +110,17 @@ function requests(path: HttpPath){
 
 function errors(path: HttpPath){
     let totalErrors = 0
-    for (const op of path.operations) {
+    for (const op of path.operations ?? []) {
         totalErrors += op.metrics.requests_errors_total
     }
     return totalErrors
+}
+
+function summary(path: HttpPath): string | undefined {
+    if (path.summary) {
+        return path.summary
+    }
+    return path.operations?.length === 1 ? path.operations[0]?.summary : undefined
 }
 
 function allOperationsDeprecated(path: HttpPath): boolean{
@@ -142,75 +154,58 @@ function operations(path: HttpPath) {
         return operationOrderValue(o1)- (operationOrderValue(o2))
     })
 }
-
-function operationTitle(operation: HttpOperationInfo): string {
-    if (operation.errors && operation.errors.length > 0) {
-        return `${operation.errors.map(x => x.message).join(' ')}`
-    }
-    if (operation.summary) {
-        return operation.summary
-    }
-    return ''
-}
-function operationCssClass(operation: HttpOperationInfo): string {
-    if (operation.status === 'valid') {
-        return operation.method
-    }
-    return 'border border-danger text-danger bg-transparent'
-}
 </script>
 
 <template>
-    <section class="card" aria-labelledby="paths">
-        <div class="card-body">
-            <h2 id="paths" class="card-title text-center">Paths</h2>
+    <section aria-label="Paths">
+        <state-message v-if="!service.paths?.length" title="No paths">
+            <p>The specification of this service defines no paths.</p>
+        </state-message>
 
-            <tag-toolbar v-model:selected="tags" v-model:grouping="grouping" :tags="tagInfos" noun="paths" />
+        <template v-else>
+            <tag-toolbar v-model:selected="tags" v-model:grouping="grouping" :tags="tagInfos" noun="paths">
+                <template #filter>
+                    <table-filter v-model="filter.text.value" noun="paths" />
+                </template>
+            </tag-toolbar>
 
-            <div class="table-responsive-sm">
-                <table class="table dataTable selectable" data-testid="endpoints"  aria-labelledby="paths">
+            <table-no-match v-if="filter.noMatch.value" :text="filter.term.value" @clear="filter.clear" />
+
+            <div v-else class="table-responsive-sm">
+                <table class="table dataTable selectable" data-testid="endpoints" aria-label="Paths">
                     <thead>
                         <tr>
-                            <th scope="col" class="text-left col-2">Operations</th>
-                            <th scope="col" class="text-left">Path</th>
-                            <th scope="col" class="text-left col-3">Summary</th>
-                            <th scope="col" class="text-center col-1" title="Time of the last request">Last</th>
-                            <th scope="col" class="text-center col-1" title="Total requests / error responses">Req / Err</th>
+                            <th scope="col" class="text-left col-path">Path</th>
+                            <th scope="col" class="text-left col-operations">Operations</th>
+                            <th scope="col" class="text-left col-summary">Summary</th>
+                            <th scope="col" class="num" title="Total requests">Requests</th>
+                            <th scope="col" class="num" title="Requests that failed">Failed</th>
+                            <th scope="col" class="num col-last" title="Time of the last request">Last</th>
                         </tr>
                     </thead>
                     <tbody v-for="group in groups" :key="group.heading ?? ''">
-                        <tag-group-heading v-if="group.heading" :heading="group.heading" :description="group.description" :columns="5" />
+                        <tag-group-heading v-if="group.heading" :heading="group.heading" :description="group.description" :columns="6" />
                         <tr v-for="path in group.rows" :key="path.path" @mouseup.left="goToPath(path)" @mousedown.middle="goToPath(path, true)">
-                            <td>
-                                <router-link v-for="operation in operations(path)" :key="operation.method" @click.stop class="row-link operation-link" :to="route.httpOperation(props.service, path, operation)">
-                                    <span :title="operationTitle(operation)" class="badge operation me-1" :class="operationCssClass(operation)">
-                                        {{ operation.method.toUpperCase() }} 
-                                        <span class="bi bi-exclamation-triangle-fill yellow" style="vertical-align: middle;" v-if="operation.deprecated"></span>
-                                        <span class="bi bi-x-circle-fill red" style="vertical-align: middle;" v-if="operation.status !== 'valid'"></span>
-                                    </span>
-                                    <span v-if="operation.override" class="badge operation override me-1">override</span>
-                                </router-link>
-                            </td>
-                            <td>
-                                <pin-button class="float-end" :to="route.httpPath(props.service, path)" :label="path.path" />
+                            <name-cell :to="route.httpPath(props.service, path)" :label="path.path">
                                 <router-link @click.stop class="row-link" :class="{ deprecated: allOperationsDeprecated(path) }" :title="allOperationsDeprecated(path) ? 'deprecated' : undefined" data-row-target :to="route.httpPath(props.service, path)">
                                     {{ path.path }}<span v-if="allOperationsDeprecated(path)" class="visually-hidden"> deprecated</span>
                                 </router-link>
+                                <!-- the operations column is left out when the view is narrow, see dashboard.css -->
+                                <div class="operations-below">
+                                    <path-operations :service="service" :path="path" :operations="operations(path)" />
+                                </div>
+                            </name-cell>
+                            <td class="col-operations">
+                                <path-operations :service="service" :path="path" :operations="operations(path)" />
                             </td>
-                            <td>
-                                <span v-if="path.summary">{{ path.summary }}</span>
-                                <span v-else-if="path.operations && path.operations.length === 1">{{ path.operations[0]?.summary }}</span>
-                            </td>
-                            <td class="text-center text-nowrap" :title="formatLastTitle(lastRequestTimestamp(path))">{{ formatLast(lastRequestTimestamp(path)) }}</td>
-                            <td class="text-center">
-                                <span>{{ requests(path) }}</span>
-                                <span> / </span>
-                                <span v-bind:class="{'text-danger': errors(path) > 0}">{{ errors(path) }}</span>
-                            </td>
+                            <td class="col-summary">{{ summary(path) }}</td>
+                            <number-cell :value="requests(path)" />
+                            <number-cell :value="errors(path)" failure />
+                            <last-cell :timestamp="lastRequestTimestamp(path)" />
                         </tr>
                     </tbody>
                 </table>
             </div>
-        </div>
+        </template>
     </section>
 </template>

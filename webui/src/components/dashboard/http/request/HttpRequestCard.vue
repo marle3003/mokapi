@@ -303,24 +303,24 @@ function getSchemeClass(scheme: HttpSecurityScheme) {
     border: 0;
 }
 .security button.badge.oauth2 {
-    --color: 13, 110, 253;
-    background-color: rgb(var(--color));
+    --badge-color: var(--badge-bg-blue);
+    background-color: var(--badge-color);
 }
 .security button.badge.apiKey {
-    --color: 25, 135, 84;
-    background-color: rgb(var(--color));
+    --badge-color: var(--badge-bg-green);
+    background-color: var(--badge-color);
 }
 .security button.badge.basic {
-    --color: 255, 193, 7;
-    background-color: rgb(var(--color));
+    --badge-color: var(--badge-bg-olive);
+    background-color: var(--badge-color);
 }
 .security button.badge.bearer {
-    --color: 13, 110, 253;
-    background-color: rgb(var(--color));
+    --badge-color: var(--badge-bg-blue);
+    background-color: var(--badge-color);
 }
 .security button.badge.active {
     outline-width: 3px;
-    outline-color: rgba(var(--color), 0.5);
+    outline-color: color-mix(in srgb, var(--badge-color) 50%, transparent);
     outline-style: solid;
 }
 .security .tab-pane {

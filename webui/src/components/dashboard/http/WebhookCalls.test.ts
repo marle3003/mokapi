@@ -32,6 +32,16 @@ describe('WebhookCalls', () => {
 
   afterEach(resetDashboard)
 
+  it('lies flat on the background, with a heading that names the table where the view has more than the calls', async () => {
+    const { wrapper, table } = await mountCalls()
+
+    expect(wrapper.find('.card').exists()).toBe(false)
+    const heading = wrapper.get('h2')
+    expect(heading.text()).toBe('Recent Webhook Calls')
+    expect(heading.classes()).toContain('log-heading')
+    expect(table.getAttribute('aria-labelledby')).toBe(heading.attributes('id'))
+  })
+
   it('lists the webhook calls of an API, newest first, and no incoming requests', async () => {
     const { headers, rows } = await mountCalls()
 

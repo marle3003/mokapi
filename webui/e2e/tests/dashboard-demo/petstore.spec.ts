@@ -55,9 +55,10 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         const table = page.getByRole('table', { name: 'Paths' });
         await expect(table.locator('tbody tr')).toHaveCount(15);
         const row = table.locator('tbody tr').nth(0);
-        await expect(await getCellByColumnName(table, 'Path', row)).toHaveText('/pet');
+        await expect(await getCellByColumnName(table, 'Path', row)).toHaveText('/pet', { useInnerText: true });
         await expect(await getCellByColumnName(table, 'Operations', row)).toHaveText('POST PUT');
-        await expect(await getCellByColumnName(table, 'Req / Err', row)).toHaveText('1 / 0');
+        await expect(await getCellByColumnName(table, 'Requests', row)).toHaveText('1');
+        await expect(await getCellByColumnName(table, 'Failed', row)).toHaveText('0');
         // the recording is made today, so a request shows the time only; the full timestamp is the tooltip
         const lastRequest = await getCellByColumnName(table, 'Last', row);
         await expect(lastRequest).toHaveText(/^\d{2}:\d{2}:\d{2}$/);

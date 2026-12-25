@@ -1,5 +1,5 @@
 declare interface KafkaService extends Service {
-  topics: KafkaTopicInfo[];
+  topics?: KafkaTopicInfo[];
   groups: KafkaGroupInfo[];
   servers: KafkaServer[];
   clients: KafkaClientInfo[];

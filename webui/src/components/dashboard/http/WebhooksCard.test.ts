@@ -23,6 +23,14 @@ describe('WebhooksCard', () => {
 
   afterEach(resetDashboard)
 
+  it('lies flat on the background, named by its tab and not by a title', async () => {
+    const { wrapper } = await mountCard()
+
+    expect(wrapper.find('.card').exists()).toBe(false)
+    expect(wrapper.find('h2').exists()).toBe(false)
+    expect(wrapper.get('table').attributes('aria-label')).toBe('Webhooks')
+  })
+
   it('lists the webhooks by name with their methods in a fixed order and summary', async () => {
     const { wrapper } = await mountCard()
 

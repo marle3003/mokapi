@@ -47,58 +47,56 @@ const rows = computed(() => events.value.map(event => {
 
 <template>
     <div class="log-layout" :class="{ 'has-panel': selectedId }">
-        <section class="card" aria-labelledby="streams">
-            <div class="card-body">
-                <h2 id="streams" class="card-title text-center">Recent Streams</h2>
-                <div class="log-toolbar">
-                    <request-log-filters v-model="filter" v-model:editing="editingFilter" :service-name="serviceName" :service-names="serviceNames" />
-                    <log-pause-button v-if="canPause" :paused="paused" @toggle="togglePause" />
-                </div>
-
-                <div class="table-responsive">
-                    <table ref="table" class="table dataTable selectable" data-testid="streams" aria-labelledby="streams">
-                        <thead>
-                            <tr>
-                                <th scope="col" class="text-left col-1">Method</th>
-                                <th scope="col" class="text-left col">URL</th>
-                                <th scope="col" class="text-center col-1">Format</th>
-                                <th scope="col" class="text-center col-1">Events</th>
-                                <th scope="col" class="text-center col-1">Size</th>
-                                <th scope="col" class="text-center col-2">Time</th>
-                                <th scope="col" class="text-center col-1">Duration</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="row in rows" :key="row.event.id" :aria-selected="row.event.id === selectedId ? 'true' : undefined"
-                                @click="onRowClick($event, row.event.id)">
-                                <td class="text-left">
-                                    <span class="badge operation" :class="row.event.traits.method.toLowerCase()">
-                                        {{ row.event.traits.method }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <router-link custom :to="{ name: getRouteName('httpRequest').value, params: { id: row.event.id } }" v-slot="{ href }">
-                                        <a class="row-link url" :href="href" @click="onLinkClick">{{ row.data.request.url }}</a>
-                                    </router-link>
-                                </td>
-                                <td class="text-center">{{ row.format }}</td>
-                                <td class="text-center">{{ row.eventCount }}</td>
-                                <td class="text-center">{{ formatBytes(row.data.response?.size) }}</td>
-                                <td class="text-center">{{ format(row.event.time) }}</td>
-                                <td class="text-center">{{ requestDuration(row.data) }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <loading v-if="isLoading && events.length === 0" />
-                <Paging v-if="result"
-                    :count="events.length"
-                    :total="result.total"
-                    v-model:current="paging.current"
-                    v-model:size="paging.size"
-                 />
+        <section class="log-list" aria-labelledby="streams">
+            <h2 id="streams" class="visually-hidden">Recent Streams</h2>
+            <div class="log-toolbar">
+                <request-log-filters v-model="filter" v-model:editing="editingFilter" :service-name="serviceName" :service-names="serviceNames" />
+                <log-pause-button v-if="canPause" :paused="paused" @toggle="togglePause" />
             </div>
+
+            <div class="table-responsive">
+                <table ref="table" class="table dataTable selectable" data-testid="streams" aria-labelledby="streams">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="text-left col-1">Method</th>
+                            <th scope="col" class="text-left col">URL</th>
+                            <th scope="col" class="text-center col-1">Format</th>
+                            <th scope="col" class="text-center col-1">Events</th>
+                            <th scope="col" class="text-center col-1">Size</th>
+                            <th scope="col" class="text-center col-2">Time</th>
+                            <th scope="col" class="text-center col-1">Duration</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="row in rows" :key="row.event.id" :aria-selected="row.event.id === selectedId ? 'true' : undefined"
+                            @click="onRowClick($event, row.event.id)">
+                            <td class="text-left">
+                                <span class="badge operation" :class="row.event.traits.method.toLowerCase()">
+                                    {{ row.event.traits.method }}
+                                </span>
+                            </td>
+                            <td>
+                                <router-link custom :to="{ name: getRouteName('httpRequest').value, params: { id: row.event.id } }" v-slot="{ href }">
+                                    <a class="row-link url" :href="href" @click="onLinkClick">{{ row.data.request.url }}</a>
+                                </router-link>
+                            </td>
+                            <td class="text-center">{{ row.format }}</td>
+                            <td class="text-center">{{ row.eventCount }}</td>
+                            <td class="text-center">{{ formatBytes(row.data.response?.size) }}</td>
+                            <td class="text-center">{{ format(row.event.time) }}</td>
+                            <td class="text-center">{{ requestDuration(row.data) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <loading v-if="isLoading && events.length === 0" />
+            <Paging v-if="result"
+                :count="events.length"
+                :total="result.total"
+                v-model:current="paging.current"
+                v-model:size="paging.size"
+             />
         </section>
 
         <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"

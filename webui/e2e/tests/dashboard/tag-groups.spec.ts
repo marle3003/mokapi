@@ -21,7 +21,8 @@ const lists: List[] = [
         service: 'Books API',
         path: '/dashboard/http/services/Books%20API',
         table: 'Paths',
-        rowLink: 'td:nth-child(2) a.row-link',
+        // the cell also lists the methods, which a narrow view shows below the path
+        rowLink: 'td:first-child a.row-link:not(.operation-link)',
         az: ['/books', '/books/{id}', '/users'],
         groups: [
             { heading: 'books Manage the books of the library', rows: ['/books'] },
@@ -57,7 +58,7 @@ const lists: List[] = [
         protocol: 'websocket',
         service: 'WebSocket Chat API',
         path: '/dashboard/websocket/service/WebSocket%20Chat%20API',
-        table: 'Paths',
+        table: 'Channels',
         rowLink: 'td:first-child a.row-link',
         az: ['/chat', '/chats/{chatId}'],
         groups: [
@@ -158,10 +159,10 @@ test.describe('Dashboard A-Z / By tag: HTTP', () => {
 })
 
 test.describe('Dashboard A-Z / By tag: HTTP group heading width', () => {
-    // a fully deprecated path (Petstore) doesn't add a column: the heading always spans the 5 columns
+    // a fully deprecated path (Petstore) doesn't add a column: the heading always spans the 6 columns
     const services = [
-        { name: 'Books API', path: '/dashboard/http/services/Books%20API', colspan: '5' },
-        { name: 'Swagger Petstore (with a deprecated path)', path: '/dashboard/http/services/Swagger%20Petstore', colspan: '5' },
+        { name: 'Books API', path: '/dashboard/http/services/Books%20API', colspan: '6' },
+        { name: 'Swagger Petstore (with a deprecated path)', path: '/dashboard/http/services/Swagger%20Petstore', colspan: '6' },
     ]
     for (const { name, path, colspan } of services) {
         test(`${name}: the group heading spans ${colspan} columns`, async ({ page }) => {
@@ -312,7 +313,7 @@ test.describe('Dashboard A-Z / By tag: toolbar', () => {
     })
 
     // the toolbar looks like the other small controls of the dashboard: a compact switch, one centered
-    // line and the same space above (title) and below (table)
+    // line, directly above its table (the table has no title, the tab names it)
     const proportions = [
         { name: 'several tags', path: petstore, title: 'paths', table: 'Paths', allCheckbox: true },
         { name: 'one tag', path: lists[0].path, title: 'paths', table: 'Paths', allCheckbox: false },
@@ -325,7 +326,6 @@ test.describe('Dashboard A-Z / By tag: toolbar', () => {
 
             const s = await box(switchGroup)
             const toolbar = await box(switchGroup.locator('xpath=..'))
-            const heading = await box(page.getByRole('heading', { name: table, level: 2 }))
             const t = await box(page.getByRole('table', { name: table }))
             const buttonFontSize = await switchGroup.getByRole('button', { name: 'A-Z' })
                 .evaluate(el => parseFloat(getComputedStyle(el).fontSize))
@@ -339,10 +339,8 @@ test.describe('Dashboard A-Z / By tag: toolbar', () => {
                     'checkboxes and switch are centered on one line').toBeLessThanOrEqual(2)
             }
 
-            const above = toolbar.y - (heading.y + heading.height)
             const below = t.y - (toolbar.y + toolbar.height)
-            expect.soft(Math.abs(above - below),
-                `space title to toolbar (${above}) is about the space toolbar to table (${below})`).toBeLessThanOrEqual(4)
+            expect.soft(below, `space toolbar to table (${below}) is small`).toBeLessThanOrEqual(16)
         })
     }
 

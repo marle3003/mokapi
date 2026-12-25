@@ -103,7 +103,7 @@ describe('Requests log', () => {
     expect(heading.text()).toBe('Recent Requests')
     expect(heading.classes()).toContain('visually-hidden')
     expect(table(wrapper).getAttribute('aria-labelledby')).toBe(heading.attributes('id'))
-    expect(wrapper.get('section.card').attributes('aria-labelledby')).toBe(heading.attributes('id'))
+    expect(wrapper.get('section.log-list').attributes('aria-labelledby')).toBe(heading.attributes('id'))
   })
 
   it('shows why a request failed below its path, described to screen readers', async () => {

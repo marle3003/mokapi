@@ -218,7 +218,7 @@ test.describe('HTTP Streaming tab', () => {
         const { tab } = new HttpStreamLogModel(page)
         await page.goto(chat)
 
-        await expect(page.getByRole('tab')).toHaveText(['Paths', 'Requests', 'Streaming', 'Servers', 'Configs'])
+        await expect(page.getByRole('tab')).toHaveText(['Paths 4', 'Requests', 'Streaming', 'Servers', 'Configs'])
 
         await page.goto('/dashboard/http/services/Books%20API')
 

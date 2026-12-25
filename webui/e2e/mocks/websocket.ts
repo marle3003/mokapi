@@ -122,12 +122,14 @@ export default async function () {
                   ...i,
                   metrics: {
                     messages_total: sum('websocket_messages_total', { name: 'service', value: services[0].name }, { name: 'channel', value: x.name }, { name: 'instance', value: i.name }),
+                    messages_error_total: sum('websocket_messages_error_total', { name: 'service', value: services[0].name }, { name: 'channel', value: x.name }, { name: 'instance', value: i.name }),
                     message_timestamp: max('websocket_message_timestamp', { name: 'service', value: services[0].name }, { name: 'channel', value: x.name }, { name: 'instance', value: i.name })
                   },
                 }
               )) } : {}),
               metrics: {
                 messages_total: sum('websocket_messages_total', { name: 'service', value: services[0].name }, { name: 'channel', value: x.name }),
+                messages_error_total: sum('websocket_messages_error_total', { name: 'service', value: services[0].name }, { name: 'channel', value: x.name }),
                 message_timestamp: max('websocket_message_timestamp', { name: 'service', value: services[0].name }, { name: 'channel', value: x.name })
               },
             };

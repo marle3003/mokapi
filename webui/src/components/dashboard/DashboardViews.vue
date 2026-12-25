@@ -70,9 +70,7 @@ function isServiceAvailable(service: string): boolean {
 
     <div v-if="$route.name === getRouteName('http').value">
         <protocol-metric-tiles v-if="isServiceAvailable('http')" type="http" />
-        <div class="card-group" v-if="isServiceAvailable('http')">
-            <http-services-card />
-        </div>
+        <http-services-card v-if="isServiceAvailable('http')" />
         <div class="card-group">
             <http-requests />
         </div>
@@ -92,9 +90,7 @@ function isServiceAvailable(service: string): boolean {
 
     <div v-if="$route.name === getRouteName('kafka').value">
         <protocol-metric-tiles v-if="isServiceAvailable('kafka')" type="kafka" />
-        <div class="card-group" v-if="isServiceAvailable('kafka')">
-            <kafka-clusters-card />
-        </div>
+        <kafka-clusters-card v-if="isServiceAvailable('kafka')" />
         <div class="card-group" v-if="isServiceAvailable('kafka')">
             <kafka-messages />
         </div>
@@ -108,9 +104,7 @@ function isServiceAvailable(service: string): boolean {
 
     <div v-if="$route.name === getRouteName('mqtt').value">
         <protocol-metric-tiles v-if="isServiceAvailable('mqtt')" type="mqtt" />
-        <div class="card-group" v-if="isServiceAvailable('mqtt')">
-            <mqtt-clusters-card />
-        </div>
+        <mqtt-clusters-card v-if="isServiceAvailable('mqtt')" />
         <div class="card-group" v-if="isServiceAvailable('mqtt')">
             <mqtt-messages />
         </div>
@@ -124,9 +118,7 @@ function isServiceAvailable(service: string): boolean {
 
     <div v-if="$route.name === getRouteName('websocket').value">
         <protocol-metric-tiles v-if="isServiceAvailable('websocket')" type="websocket" />
-        <div class="card-group" v-if="isServiceAvailable('websocket')">
-            <websocket-services-card />
-        </div>
+        <websocket-services-card v-if="isServiceAvailable('websocket')" />
         <div class="card-group" v-if="isServiceAvailable('websocket')">
             <websocket-messages />
         </div>
@@ -134,9 +126,7 @@ function isServiceAvailable(service: string): boolean {
 
     <div v-if="$route.name === getRouteName('mail').value">
         <protocol-metric-tiles v-if="isServiceAvailable('mail')" type="mail" />
-        <div class="card-group" v-if="isServiceAvailable('mail')">
-            <mail-services-card />
-        </div>
+        <mail-services-card v-if="isServiceAvailable('mail')" />
         <div class="card-group">
             <mails />
         </div>
@@ -156,9 +146,7 @@ function isServiceAvailable(service: string): boolean {
 
     <div v-if="$route.name === getRouteName('ldap').value">
         <protocol-metric-tiles v-if="isServiceAvailable('ldap')" type="ldap" />
-        <div class="card-group" v-if="isServiceAvailable('ldap')">
-            <ldap-services-card />
-        </div>
+        <ldap-services-card v-if="isServiceAvailable('ldap')" />
         <div class="card-group">
             <ldap-requests />
         </div>

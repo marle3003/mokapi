@@ -23,12 +23,12 @@ declare interface ChannelInstance {
 
 declare interface BaseChannelService<Channel extends BaseChannelInfo = BaseChannelInfo> extends Service {
   name: string
-  channels: Channel[]
+  channels?: Channel[]
 }
 
 declare interface BaseTopicService<Channel extends BaseChannelInfo = BaseChannelInfo> extends Service {
   name: string
-  topics: Channel[]
+  topics?: Channel[]
 }
 
 declare interface BaseMessage {

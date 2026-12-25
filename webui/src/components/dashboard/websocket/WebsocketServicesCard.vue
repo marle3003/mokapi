@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { usePrettyDates } from '@/composables/usePrettyDate'
 import { useRouter } from 'vue-router'
 import { onUnmounted } from 'vue'
 import { getRouteName, useDashboard } from '@/composables/dashboard';
 import Loading from '@/components/Loading.vue'
+import NumberCell from '@/components/dashboard/NumberCell.vue'
+import LastCell from '@/components/dashboard/LastCell.vue'
 import { useMarkdown } from '@/composables/markdown'
 
-const { formatLast, formatLastTitle } = usePrettyDates()
 const router = useRouter()
 const { dashboard } = useDashboard();
 const { services, isLoading, close } = dashboard.value.getServices('websocket');
@@ -34,16 +34,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <section class="card" aria-labelledby="websocket-services-title">
-        <div class="card-body">
-            <h2 class="card-title text-center" id="websocket-services-title">Websocket Services</h2>
+    <section aria-labelledby="websocket-services-title">
+        <h2 id="websocket-services-title" class="log-heading">Websocket Services</h2>
+        <div class="table-responsive-sm">
             <table class="table dataTable selectable" aria-labelledby="websocket-services-title">
                 <thead>
                     <tr>
                         <th scope="col" class="text-left w-25">Name</th>
                         <th scope="col" class="text-left w-50">Description</th>
-                        <th scope="col" class="text-center" style="width: 15%" title="Time of the last message">Last</th>
-                        <th scope="col" class="text-center">Messages</th>
+                        <th scope="col" class="num">Messages</th>
+                            <th scope="col" class="num" title="Messages that failed">Failed</th>
+                        <th scope="col" class="num" title="Time of the last message">Last</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -54,12 +55,13 @@ onUnmounted(() => {
                             </router-link>
                         </td>
                         <td><div v-html="useMarkdown(service.description).content" class="table-markdown"></div></td>
-                        <td class="text-center text-nowrap" :title="formatLastTitle(service.metrics.message_timestamp)">{{ formatLast(service.metrics.message_timestamp) }}</td>
-                        <td class="text-center">{{ service.metrics.messages_total }}</td>
+                        <number-cell :value="service.metrics.messages_total" />
+                            <number-cell :value="service.metrics.messages_error_total" failure />
+                        <last-cell :timestamp="service.metrics.message_timestamp" />
                     </tr>
                 </tbody>
             </table>
-            <loading v-if="isLoading && services.length === 0" />
         </div>
+        <loading v-if="isLoading && services.length === 0" />
     </section>
 </template>

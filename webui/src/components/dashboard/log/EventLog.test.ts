@@ -44,11 +44,18 @@ describe('EventLog', () => {
         const heading = wrapper.get('h2')
         expect(heading.text()).toBe('Recent Messages')
         expect(heading.classes()).toContain('visually-hidden')
-        expect(wrapper.get('section.card').attributes('aria-labelledby')).toBe(heading.attributes('id'))
+        expect(wrapper.get('section.log-list').attributes('aria-labelledby')).toBe(heading.attributes('id'))
         expect(wrapper.get('table').attributes('aria-labelledby')).toBe(heading.attributes('id'))
         expect(wrapper.find('.log-toolbar .the-filters').exists()).toBe(true)
         expect(wrapper.text()).toContain('of 30 messages')
         expect(wrapper.find('aside').exists()).toBe(true)
+    })
+
+    it('lies flat on the background: the list is no card', () => {
+        const wrapper = mountLog(logModel({ total: 30 }))
+
+        expect(wrapper.find('.card').exists()).toBe(false)
+        expect(wrapper.find('.card-body').exists()).toBe(false)
     })
 
     it('shows the heading above the log where two logs share a view, with what explains the log', () => {
@@ -59,8 +66,8 @@ describe('EventLog', () => {
 
         const heading = wrapper.get('h2')
         expect(heading.classes()).not.toContain('visually-hidden')
-        expect(wrapper.get('section.card').attributes('aria-labelledby')).toBe(heading.attributes('id'))
-        expect(wrapper.find('section.card h2').exists()).toBe(false)
+        expect(wrapper.get('section.log-list').attributes('aria-labelledby')).toBe(heading.attributes('id'))
+        expect(wrapper.find('section.log-list h2').exists()).toBe(false)
         expect(wrapper.get('.log-description').text()).toBe('This view shows some requests')
     })
 

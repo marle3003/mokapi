@@ -47,6 +47,10 @@ export function usePrettyDates() {
     function formatLast(value?: number): string {
         return value ? formatShort(value) : '-'
     }
+    // `never` where a service list or a table says that nothing happened yet, otherwise the short form
+    function formatLastOrNever(value?: number): string {
+        return value ? formatShort(value) : 'never'
+    }
     // Full timestamp for the cell tooltip, undefined when there was no activity yet
     function formatLastTitle(value?: number): string | undefined {
         return value ? format(value) : undefined
@@ -65,5 +69,5 @@ export function usePrettyDates() {
         return data.open ? 'open' : duration(data.duration)
     }
 
-    return {fromNow, format, formatShort, formatLast, formatLastTitle, duration, requestDuration}
+    return {fromNow, format, formatShort, formatLast, formatLastOrNever, formatLastTitle, duration, requestDuration}
 }

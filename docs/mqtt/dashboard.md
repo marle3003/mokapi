@@ -12,13 +12,15 @@ published to them, the connected clients and the files it was loaded from.
 Mocked MQTT clusters are listed in the MQTT group of the sidebar. Click the entry to open the view
 of the cluster in a tab.
 
-The top card shows the name, version, description and contact of the cluster. **Export** opens a
-dialog to download the cluster as an [AsyncAPI specification](/docs/kafka/export-asyncapi.md) in JSON or YAML, or to copy its URL.
-Below, the view has five sub tabs:
+The header shows the type, name, version and contact of the cluster in one row, with **Export** at
+the end, and the description below. **Export** opens a dialog to download the cluster as an
+[AsyncAPI specification](/docs/kafka/export-asyncapi.md) in JSON or YAML, or to copy its URL.
+Below, the view has five sub tabs. Switch between them with a click or with the arrow keys left and
+right, **Home** and **End**. The first sub tab shows the number of its entries.
 
 | Sub tab  | Content                                                                              |
 |----------|--------------------------------------------------------------------------------------|
-| Topics   | All topics with summary, time of the last message and number of messages. This is the default. |
+| Topics   | All topics with summary, number of messages and time of the last message. This is the default. |
 | Messages | The log of the messages for this cluster, see [Message log](#message-log)            |
 | Servers  | The servers from the specification, with host, description, tags and `mqtt` bindings |
 | Clients  | The clients that connected, with client id, address and protocol version             |
@@ -27,9 +29,18 @@ Below, the view has five sub tabs:
 Click the **MQTT** heading in the sidebar to open the MQTT page. It shows the [metrics](#metrics),
 the list of all MQTT clusters and the message log of all of them.
 
-In the cluster list, the **Last** column shows only the time for a message from today, month, day and
-time for an earlier day this year, and only the date for an earlier year. Hover over the value to
-see the full timestamp.
+The cluster list has the columns Name, Description, **Messages** and **Last**. **Last** shows only
+the time for a message from today, month, day and time for an earlier day this year, and only the date
+for an earlier year. Hover over the value to see the full timestamp. `never` means there was no
+message yet.
+
+The Topics table has the columns **Name**, **Summary**, **Messages** and **Last**. Unlike HTTP, it has
+no **Failed** column. Type in the field above the table to filter the topics by name or summary. If no
+topic matches, the table shows **No match** and a **Clear filter** button. In a narrow view, the
+Summary column goes first, and below 480 px the Last column goes too.
+
+If Mokapi can't load the cluster, the view shows a message with a **Try again** button, see
+[Service not found or not loaded](/docs/get-started/dashboard.md#service-not-found-or-not-loaded).
 
 ## Metrics
 

@@ -7,7 +7,7 @@ test('Visit Kafka overview', async ({ page }) => {
 
     await test.step('Check clusters', async () => {
         const table = page.getByRole('region', { name: 'Kafka Clusters' }).getByRole('table', { name: 'Kafka Clusters' })
-        const clusters = useTable(table, ['Name', 'Description', 'Last', 'Messages'])
+        const clusters = useTable(table, ['Name', 'Description', 'Messages', 'Last'])
         const row = clusters.getRow(1)
         await expect(row.getCellByName('Name')).toHaveText(cluster.name)
         await expect(row.getCellByName('Description')).toHaveText(cluster.description)

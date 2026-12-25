@@ -41,7 +41,7 @@ export const metrics = [
         value: 2
     },
     {
-        name: 'http_requests_errors_total{service="Swagger Petstore",endpoint="/pet/findByStatus",method="POST"}',
+        name: 'http_requests_errors_total{service="Swagger Petstore",endpoint="/pet/findByStatus",method="GET"}',
         value: 0
     },
     {
@@ -49,7 +49,7 @@ export const metrics = [
         value: 1652235690
     },
     {
-        name: 'http_request_timestamp{service="Swagger Petstore",endpoint="/pet/findByStatus",method="POST"}',
+        name: 'http_request_timestamp{service="Swagger Petstore",endpoint="/pet/findByStatus",method="GET"}',
         value: 1652237690
     },
     // Kafka

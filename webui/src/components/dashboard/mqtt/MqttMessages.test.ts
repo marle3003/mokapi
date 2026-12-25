@@ -101,7 +101,7 @@ describe('MqttMessages', () => {
 
     const { messages } = await mountMessages()
 
-    expect(text(messages.element.querySelector('.log-state h3'))).toBe('No messages yet')
+    expect(text(messages.element.querySelector('.state-message h3'))).toBe('No messages yet')
     expect(text(messages.element)).toContain('A message shows up here as soon as a client or a script publishes it.')
   })
 

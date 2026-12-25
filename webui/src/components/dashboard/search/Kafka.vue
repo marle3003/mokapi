@@ -43,9 +43,9 @@ const route = computed(() => resultRoute(props.item)!)
 
 <style scoped>
 .bg-topic {
-    background-color: #6f42c1;
+    background-color: var(--badge-bg-purple);
 }
 .bg-cluster {
-    background-color: #343a40;
+    background-color: var(--badge-bg-dark);
 }
 </style>

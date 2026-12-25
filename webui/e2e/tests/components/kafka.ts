@@ -11,7 +11,7 @@ export interface Topic {
 }
 
 export function useKafkaTopics(table: Locator) {
-    const topics = useTable(table, ['Name', 'Summary', 'Last', 'Messages'])
+    const topics = useTable(table, ['Name', 'Summary', 'Messages', 'Last'])
     return {
         async testLastHeader() {
             await expect(table.getByRole('columnheader', { name: 'Last', exact: true })).toHaveAttribute('title', 'Time of the last message')

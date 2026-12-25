@@ -1,5 +1,6 @@
 import { test, expect } from '../models/fixture-dashboard'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { badgeLineCount } from '../helpers/table'
 
 // Elements whose right edge is beyond the viewport and that no ancestor scrolls (like the docs
 // readability spec), so the failure message names the cause.
@@ -41,7 +42,7 @@ const pages = [
 ]
 
 test.describe('Dashboard on a narrow window', () => {
-    for (const width of [768, 375]) {
+    for (const width of [1400, 1000, 768, 700, 390]) {
         for (const { name, path, ready } of pages) {
             test(`${name} does not scroll horizontally at ${width}px`, async ({ page }) => {
                 await page.setViewportSize({ width, height: 800 })
@@ -55,4 +56,91 @@ test.describe('Dashboard on a narrow window', () => {
             })
         }
     }
+})
+
+// The tables answer to the width of the view (container `view` of the tab, see dashboard.css), which
+// is the window less the activity bar, the sidebar (overlay below 768 px) and the padding of the view.
+test.describe('Columns of a table of a service view', () => {
+    const http = { path: '/dashboard/http/services/Swagger%20Petstore', table: 'Paths' }
+    const kafka = { path: '/dashboard/kafka/service/Kafka%20World', table: 'Topics' }
+    const widths = [
+        { width: 1400, view: 'wide', http: ['Path', 'Operations', 'Summary', 'Requests', 'Failed', 'Last'], kafka: ['Name', 'Summary', 'Messages', 'Last'] },
+        { width: 1000, view: 'below 760 px', http: ['Path', 'Operations', 'Requests', 'Failed', 'Last'], kafka: ['Name', 'Messages', 'Last'] },
+        { width: 700, view: 'below 760 px', http: ['Path', 'Operations', 'Requests', 'Failed', 'Last'], kafka: ['Name', 'Messages', 'Last'] },
+        { width: 390, view: 'below 480 px', http: ['Path', 'Requests', 'Failed'], kafka: ['Name', 'Messages'] },
+    ]
+
+    for (const { width, view, ...columns } of widths) {
+        for (const { path, table, key } of [{ ...http, key: 'http' as const }, { ...kafka, key: 'kafka' as const }]) {
+            test(`${table} at ${width} px (view ${view}) shows ${columns[key].join(', ')}`, async ({ page }) => {
+                await page.setViewportSize({ width, height: 800 })
+                await page.goto(path)
+
+                const list = page.getByRole('table', { name: table })
+                await expect(list.getByRole('row').nth(1)).toBeVisible()
+                await expect(list.getByRole('columnheader')).toHaveText(columns[key])
+            })
+        }
+    }
+
+    test('the methods of a path stand below it where the view has no column for them', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 800 })
+        await page.goto(http.path)
+
+        const row = page.getByRole('table', { name: 'Paths' }).getByRole('row', { name: /\/pet\/\{petId\}/ })
+        const methods = row.getByRole('link', { name: /^(GET|POST|DELETE)$/ })
+        await expect(methods).toHaveText(['GET', 'POST', 'DELETE'])
+        const path = (await row.getByRole('link', { name: '/pet/{petId}' }).boundingBox())!
+        const first = (await methods.first().boundingBox())!
+        expect(first.y).toBeGreaterThan(path.y + path.height - 1)
+    })
+
+    test('the methods have their column and are not repeated below the path in a wide view', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 800 })
+        await page.goto(http.path)
+
+        const row = page.getByRole('table', { name: 'Paths' }).getByRole('row', { name: /\/pet\/\{petId\}/ })
+        await expect(row.getByRole('link', { name: /^(GET|POST|DELETE)$/ })).toHaveCount(3)
+        await expect(row.locator('.operations-below')).toBeHidden()
+    })
+
+    test('a long path wraps and leaves its summary in one line', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 800 })
+        await page.goto(http.path)
+
+        const table = page.getByRole('table', { name: 'Paths' })
+        const longPath = table.getByRole('row', { name: /Zorem/ })
+        const lines = (cell: Locator) => cell.evaluate(el => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size
+        })
+        // "A long path example" stays in one line instead of one word per line
+        expect(await lines(longPath.getByRole('cell').nth(2))).toBe(1)
+    })
+
+    for (const width of [1400, 1000, 700]) {
+        test(`three methods stay in one line at ${width} px`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 })
+            await page.goto(http.path)
+
+            const operations = page.getByRole('table', { name: 'Paths' }).getByRole('row', { name: /\/pet\/\{petId\}/ }).getByRole('cell').nth(1)
+            await expect(operations.getByRole('link')).toHaveCount(3)
+            expect(await badgeLineCount(operations)).toBe(1)
+        })
+    }
+
+    test('the time of an update in the Configs tab stays in one line', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 800 })
+        await page.goto(`${http.path}#tab-configs`)
+
+        const update = page.getByRole('table', { name: 'Configs' }).getByRole('row').nth(1).getByRole('cell').nth(2)
+        await expect(update).toHaveText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/)
+        const lines = await update.evaluate(el => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size
+        })
+        expect(lines).toBe(1)
+    })
 })

@@ -50,17 +50,17 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
         await expect(rows).toHaveCount(3);
         await expect(await getCellByColumnName(table, 'Name', rows.nth(0))).toHaveText('order-topic');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(0))).toHaveText('The Kafka topic for order events.');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(0))).not.toHaveText('never');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(0))).toHaveText('3');
 
         await expect(await getCellByColumnName(table, 'Name', rows.nth(1))).toHaveText('Template shipments.{region}.updates, 2 topics');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(1))).toHaveText('Regional topics with shipment tracking events.');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(1))).not.toHaveText('never');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(1))).toHaveText('3');
 
         await expect(await getCellByColumnName(table, 'Name', rows.nth(2))).toHaveText('user-events');
         await expect(await getCellByColumnName(table, 'Summary', rows.nth(2))).toHaveText('The Kafka topic for user events.');
-        await expect(await getCellByColumnName(table, 'Last', rows.nth(2))).toHaveText('-');
+        await expect(await getCellByColumnName(table, 'Last', rows.nth(2))).toHaveText('never');
         await expect(await getCellByColumnName(table, 'Messages', rows.nth(2))).toHaveText('0');
 
         await test.step('Verify filtering by tags', async () => {

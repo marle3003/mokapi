@@ -45,7 +45,7 @@ const route = computed(() => resultRoute(props.item)!)
                 {{ title }}
             </h6>
             <div class="text-end small" v-if="item.params.statusCode">
-                <span class="badge status-code text-dark" :class="getClassByStatusCode(item.params.statusCode)">{{ formatStatusCode(item.params.statusCode) }}</span>
+                <span class="badge status-code" :class="getClassByStatusCode(item.params.statusCode)">{{ formatStatusCode(item.params.statusCode) }}</span>
             </div>
         </div>
 
@@ -68,9 +68,9 @@ const route = computed(() => resultRoute(props.item)!)
 
 <style scoped>
 .bg-api {
-    background-color: #343a40;
+    background-color: var(--badge-bg-dark);
 }
 .bg-path {
-    background-color: #6f42c1;
+    background-color: var(--badge-bg-purple);
 }
 </style>

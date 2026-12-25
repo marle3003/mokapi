@@ -13,8 +13,9 @@ attachments, and to find out why a mail was rejected.
 Mocked mail services are listed in the Mail group of the sidebar, with their number of mails. Click
 the entry to open the view of the service in a tab.
 
-The top card shows the name, version, description and contact of the service. Below, the view has
-these sub tabs:
+The header shows the type, name, version and contact of the service in one row, with the description
+below. Below, the view has these sub tabs. Switch between them with a click or with the arrow keys
+left and right, **Home** and **End**. **Mailboxes** shows the number of mailboxes.
 
 | Sub tab   | Content                                                                              |
 |-----------|--------------------------------------------------------------------------------------|
@@ -26,12 +27,15 @@ these sub tabs:
 | Configs   | The files Mokapi loaded for this service                                             |
 
 Click the **Mail** heading in the sidebar to open the Mail page. It shows the [metrics](#metrics),
-the list of all mail services (name, description, time of the last mail and number of messages) and the log of
-all their mails.
+the list of all mail services and the log of all their mails.
 
-In the service list, the **Last** column shows only the time for a mail from today, month, day and
-time for an earlier day this year, and only the date for an earlier year. Hover over the value to
-see the full timestamp.
+The service list has the columns Name, Description, **Messages** and **Last**. **Last** shows only
+the time for a mail from today, month, day and time for an earlier day this year, and only the date
+for an earlier year. Hover over the value to see the full timestamp. `never` means there was no mail
+yet.
+
+If Mokapi can't load the service, the view shows a message with a **Try again** button, see
+[Service not found or not loaded](/docs/get-started/dashboard.md#service-not-found-or-not-loaded).
 
 ## Metrics
 

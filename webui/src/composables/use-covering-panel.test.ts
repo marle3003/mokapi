@@ -4,7 +4,7 @@ import { defineComponent, nextTick, ref, useTemplateRef } from 'vue'
 import { useCoveringPanel } from '@/composables/use-covering-panel'
 
 // A log in the scroll area of the dashboard. `narrow` stands for the container query of the
-// stylesheet, which hides the card behind the panel.
+// stylesheet, which hides the list behind the panel.
 function mountLog(options: { narrow: boolean, outsideView?: boolean }) {
     const selected = ref<string>()
     const Log = defineComponent({
@@ -16,7 +16,7 @@ function mountLog(options: { narrow: boolean, outsideView?: boolean }) {
         template: `
             <div ref="log">
                 <div class="log-layout">
-                    <section class="card" :style="{ display: selected && narrow ? 'none' : 'block' }">
+                    <section class="log-list" :style="{ display: selected && narrow ? 'none' : 'block' }">
                         <p data-event-id="a"><a href="/mails/1">a</a></p>
                         <p data-event-id="b"><button type="button">b</button></p>
                     </section>
