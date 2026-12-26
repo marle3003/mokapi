@@ -7,7 +7,6 @@ import Actions from '../../Actions.vue'
 import RequestSummary from '../RequestSummary.vue'
 import ResponseMessage from '../requests/ResponseMessage.vue'
 import { ldapRequestTypes } from '../requests/request-types'
-import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { activeLdapTab, ldapTabs, type LdapTab } from '@/composables/ldap'
 import { usePrettyDates } from '@/composables/usePrettyDate'
@@ -17,7 +16,7 @@ const props = defineProps<{ requestId: string }>()
 defineEmits<{ close: [] }>()
 
 const { duration } = usePrettyDates()
-const { event, data, isLoading } = useRequestEvent<LdapEventData>(() => props.requestId)
+const { event, data, state, retry } = useRequestEvent<LdapEventData>(() => props.requestId)
 const type = computed(() => data.value ? ldapRequestTypes[data.value.request.operation] : undefined)
 const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 
@@ -32,7 +31,7 @@ const activeTab = computed({
 
 <template>
     <log-detail-panel label="Request details" :full-view="{ name: getRouteName('ldapRequest').value, params: { id: requestId } }"
-        :not-found="!event && !isLoading ? 'LDAP request' : undefined"
+        :state="state" subject="LDAP request" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
             <failure-box v-if="event.failure" :failure="event.failure" />
@@ -66,6 +65,5 @@ const activeTab = computed({
                 </div>
             </div>
         </template>
-        <loading v-if="!event && isLoading" />
     </log-detail-panel>
 </template>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import Loading from '@/components/Loading.vue'
-import Message from '@/components/Message.vue'
+import DetailLoadNotice from '../DetailLoadNotice.vue'
 import { useRoute } from '@/router'
 import { useRequestEvent } from '@/composables/request-event'
 import { useBreadcrumb } from '@/composables/breadcrumb'
@@ -10,11 +9,12 @@ import JobDetails from './blocks/JobDetails.vue'
 import JobTags from './blocks/JobTags.vue'
 
 const route = useRoute()
-const { event, data, isLoading } = useRequestEvent<JobExecution>(() => route.params.id as string)
+const { event, data, state, retry } = useRequestEvent<JobExecution>(() => route.params.id as string)
 useBreadcrumb(() => event.value?.traits.name ? [{ text: event.value.traits.name }] : [])
 </script>
 
 <template>
+    <detail-load-notice :state="state" subject="Job" :has-data="!!event" event @retry="retry" />
     <div v-if="event && data">
         <div class="card-group">
             <div class="card">
@@ -47,6 +47,4 @@ useBreadcrumb(() => event.value?.traits.name ? [{ text: event.value.traits.name 
             </section>
         </div>
     </div>
-    <loading v-if="!event && isLoading" />
-    <message v-if="!event && !isLoading" message="Job not found" />
 </template>

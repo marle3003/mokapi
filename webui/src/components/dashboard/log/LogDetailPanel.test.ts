@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import type { ServiceLoadState } from '@/composables/service'
 import LogDetailPanel from './LogDetailPanel.vue'
 
 const RouterLinkStub = { props: ['to'], template: '<a><slot /></a>' }
 
-function mountPanel(props: { fullView?: { name: string }, notFound?: string, failure?: { subject: string, reason: string, hasData: boolean }, neighbours?: { newer: boolean, older: boolean }, back?: string, backNarrowOnly?: boolean } = {}) {
+const failed: ServiceLoadState = { status: 'failed', reason: 'Internal Server Error: boom' }
+const notFound: ServiceLoadState = { status: 'notFound' }
+
+function mountPanel(props: { fullView?: { name: string }, state?: ServiceLoadState, hasData?: boolean, neighbours?: { newer: boolean, older: boolean }, back?: string, backNarrowOnly?: boolean } = {}) {
   return mount(LogDetailPanel, {
-    props: { label: 'Request details', fullView: { name: 'any' }, ...props },
+    props: { label: 'Request details', fullView: { name: 'any' }, state: { status: 'ready' }, subject: 'HTTP request', ...props },
     slots: { default: '<p>panel content</p>' },
     global: { stubs: { RouterLink: RouterLinkStub } }
   })
@@ -81,7 +85,7 @@ describe('LogDetailPanel', () => {
     })
 
     it('has no Newer and Older for a request that is gone', () => {
-      const panel = mountPanel({ notFound: 'HTTP request', neighbours: { newer: true, older: true } })
+      const panel = mountPanel({ state: notFound, neighbours: { newer: true, older: true } })
 
       expect(panel.text()).not.toContain('Newer')
       expect(panel.text()).not.toContain('Older')
@@ -90,24 +94,24 @@ describe('LogDetailPanel', () => {
 
   describe('not found', () => {
     it('names the missing subject and explains why with a link to the event store docs', () => {
-      const panel = mountPanel({ notFound: 'HTTP request' })
+      const panel = mountPanel({ state: notFound })
 
       expect(panel.get('h2').text()).toBe('HTTP request not found')
       expect(panel.text()).toContain('Mokapi keeps only the latest events and loses them when it restarts.')
       const link = panel.get('a[href]')
       expect(link.text()).toBe('Event store size')
-      expect(link.attributes('href')).toBe('/docs/configuration/static/mokapi#event-store-default-size')
+      expect(link.attributes('href')).toBe('/docs/configuration/static/cli-flags#event-store-default-size')
     })
 
     it('replaces the slot and hides Full details', () => {
-      const panel = mountPanel({ notFound: 'HTTP request' })
+      const panel = mountPanel({ state: notFound })
 
       expect(panel.text()).not.toContain('panel content')
       expect(panel.text()).not.toContain('Full details')
     })
 
     it('still closes the panel', async () => {
-      const panel = mountPanel({ notFound: 'HTTP request' })
+      const panel = mountPanel({ state: notFound })
 
       await panel.get('button[aria-label="Close"]').trigger('click')
 
@@ -115,23 +119,40 @@ describe('LogDetailPanel', () => {
     })
   })
 
+  describe('loading', () => {
+    it('shows a spinner beside the content it has and keeps Full details', () => {
+      const panel = mountPanel({ state: { status: 'loading' } })
+
+      expect(panel.find('.spinner-border').exists()).toBe(true)
+      expect(panel.text()).toContain('Full details')
+      expect(panel.find('[role="alert"]').exists()).toBe(false)
+      expect(panel.find('.log-detail-not-found').exists()).toBe(false)
+    })
+
+    it('shows no spinner once the event is there', () => {
+      expect(mountPanel().find('.spinner-border').exists()).toBe(false)
+    })
+  })
+
   describe('failure', () => {
-    const failure = { subject: 'HTTP request', reason: 'Internal Server Error: boom', hasData: false }
     const button = (panel: ReturnType<typeof mountPanel>, text: string) => panel.findAll('button').find(b => b.text() === text)
 
     it('says that the subject could not be loaded, with the reason, as an alert', () => {
-      const panel = mountPanel({ failure, fullView: undefined })
+      const panel = mountPanel({ state: failed })
 
       const alert = panel.get('[role="alert"]')
       expect(alert.get('h3').text()).toBe('HTTP request could not be loaded')
       expect(alert.text()).toContain('Internal Server Error: boom')
       expect(panel.find('.log-detail-not-found').exists()).toBe(false)
       expect(panel.text()).not.toContain('not found')
-      expect(panel.text()).not.toContain('Full details')
+    })
+
+    it('hides Full details without data, it would fail too', () => {
+      expect(mountPanel({ state: failed }).text()).not.toContain('Full details')
     })
 
     it('asks the owner to load again with Try again', async () => {
-      const panel = mountPanel({ failure })
+      const panel = mountPanel({ state: failed })
 
       await button(panel, 'Try again')!.trigger('click')
 
@@ -139,27 +160,36 @@ describe('LogDetailPanel', () => {
     })
 
     it('keeps Close and the button back', async () => {
-      const panel = mountPanel({ failure, back: '/pet' })
+      const panel = mountPanel({ state: failed, back: '/pet' })
 
       expect(panel.get('.log-detail-back').text()).toBe('/pet')
       await panel.get('.btn-close').trigger('click')
       expect(panel.emitted('close')).toHaveLength(1)
     })
 
-    it('keeps Newer and Older, because another request may load', async () => {
-      const panel = mountPanel({ failure, neighbours: { newer: true, older: true } })
+    it('keeps Newer and Older, because another event may load', async () => {
+      const panel = mountPanel({ state: failed, neighbours: { newer: true, older: true } })
 
       await button(panel, 'Older')!.trigger('click')
 
       expect(panel.emitted('neighbour')).toEqual([['older']])
     })
 
-    it('shows the content it has beside the failure and says that it is old', () => {
-      const panel = mountPanel({ failure: { ...failure, hasData: true } })
+    describe('with data', () => {
+      it('shows the content it has beside the failure and says that it is old', () => {
+        const panel = mountPanel({ state: failed, hasData: true })
 
-      expect(panel.text()).toContain('panel content')
-      expect(panel.get('[role="alert"]').text()).toContain('What is shown below is the data of the last successful load.')
-      expect(panel.text()).toContain('Full details')
+        expect(panel.text()).toContain('panel content')
+        expect(panel.get('[role="alert"]').text()).toContain('What is shown below is the data of the last successful load.')
+      })
+
+      it('keeps a little space between the action row and the notice', () => {
+        expect(mountPanel({ state: failed, hasData: true }).get('[role="alert"]').classes()).toContain('log-detail-notice')
+      })
+
+      it('keeps Full details', () => {
+        expect(mountPanel({ state: failed, hasData: true }).text()).toContain('Full details')
+      })
     })
   })
 })

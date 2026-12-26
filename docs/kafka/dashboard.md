@@ -174,7 +174,7 @@ a dialog is open.
 The selected message is part of the address (`?message=<id>`). After a reload, the message opens
 again, and you can copy the address to share the message with a colleague. Mokapi only keeps
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
-"Kafka Message not found".
+"Kafka message not found".
 
 In a window with little room (less than 760 px right of the sidebar), the message is shown in the full width and the button
 back above it is called **Messages**, or `← orders` while the log is filtered by a topic. On a phone the log
@@ -267,7 +267,7 @@ button back to it is called **Requests**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
-panel shows "Kafka Request not found".
+panel shows "Kafka request not found".
 
 A client view has two logs but only one panel: selecting a request closes the message panel and selecting a
 message closes the request panel. **Pause** and **Resume** work as described in

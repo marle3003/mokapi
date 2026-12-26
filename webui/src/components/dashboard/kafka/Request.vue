@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import Loading from '@/components/Loading.vue';
-import DetailNotFound from '../DetailNotFound.vue';
+import DetailLoadNotice from '../DetailLoadNotice.vue'
 import { useRoute } from '@/router';
 import { useRequestEvent } from '@/composables/request-event';
 import RequestLayout from '../RequestLayout.vue';
@@ -10,12 +9,13 @@ import { kafkaRequestTypes } from './requests/request-types';
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb';
 
 const route = useRoute();
-const { event, data, isLoading } = useRequestEvent<KafkaRequestLog>(() => route.params.id as string)
+const { event, data, state, retry } = useRequestEvent<KafkaRequestLog>(() => route.params.id as string)
 useBreadcrumb(() => event.value ? eventBreadcrumb('kafka', event.value.traits, route, 'Request') : [])
 const type = computed(() => data.value ? kafkaRequestTypes[data.value.header.requestKey] : undefined)
 </script>
 
 <template>
+    <detail-load-notice :state="state" subject="Kafka request" :has-data="!!event" event @retry="retry" />
     <div v-if="event && data">
         <request-layout>
             <template #head>
@@ -29,6 +29,4 @@ const type = computed(() => data.value ? kafkaRequestTypes[data.value.header.req
             </template>
         </request-layout>
     </div>
-    <loading v-if="isLoading"></loading>
-    <detail-not-found v-if="!event && !isLoading" subject="Kafka Request" event />
 </template>

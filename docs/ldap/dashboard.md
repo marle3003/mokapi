@@ -128,7 +128,7 @@ input or a dialog is open.
 The selected request is part of the address (`?request=<id>`). After a reload, the request opens
 again, and you can copy the address to share the request with a colleague. Mokapi only keeps
 a limited number of requests in memory. If Mokapi has dropped the request, the right side shows
-"LDAP Request not found".
+"LDAP request not found".
 
 In a window with little room (less than 760 px right of the sidebar), the request is shown in the full width and the button
 back above it is called **Requests**, see [Little room](/docs/get-started/dashboard.md#little-room). On a phone

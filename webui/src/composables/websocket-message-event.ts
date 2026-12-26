@@ -16,7 +16,7 @@ interface MessageValueView {
 // type, Avro) says. Used by the full view of a message and by the detail panel of the message log.
 export function useWebsocketMessageEvent(id: MaybeRefOrGetter<string>) {
     const { dashboard } = useDashboard()
-    const { event, data, isLoading } = useRequestEvent<WebsocketMessageData>(id)
+    const { event, data, state, retry } = useRequestEvent<WebsocketMessageData>(id)
 
     const serviceRes = shallowRef<ReturnType<typeof dashboard.value.getService>>()
     watch(
@@ -55,5 +55,5 @@ export function useWebsocketMessageEvent(id: MaybeRefOrGetter<string>) {
         return !!service.value && hasClient(service.value, clientId)
     }
 
-    return { event, data, isLoading, service, channel, message, value, hasActions, isClientAvailable }
+    return { event, data, state, retry, service, channel, message, value, hasActions, isClientAvailable }
 }

@@ -237,3 +237,67 @@ describe('demo dashboard getEvent', () => {
     expect(result.notFound.value).toBe(true)
   })
 })
+
+describe('demo dashboard getMail', () => {
+  const recordingWithMail = { mails: [{ service: 'Mail Testserver', data: { messageId: 'm1' } }] }
+
+  beforeEach(() => {
+    vi.resetModules()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const json = (body: object) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+
+  async function getMail(messageId: string) {
+    const { useDemoDashboard } = await import('./dashboard.demo')
+    return useDemoDashboard().getMail(messageId)
+  }
+
+  it('has the recorded mail', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(recordingWithMail)))
+
+    const result = await getMail('m1')
+
+    await vi.waitFor(() => expect(result.mail.value?.service).toBe('Mail Testserver'))
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+  })
+
+  it('has neither mail nor failure while the recording loads', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+
+    const result = await getMail('m1')
+
+    expect(result.mail.value).toBeNull()
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+  })
+
+  it('is not found when the recording has no such mail', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(recordingWithMail)))
+
+    const result = await getMail('unknown')
+
+    await vi.waitFor(() => expect(result.notFound.value).toBe(true))
+    expect(result.mail.value).toBeNull()
+    expect(result.error.value).toBeNull()
+  })
+
+  it('has the error of the recording and loads it again on refresh', async () => {
+    let response = () => new Response('missing', { status: 500, statusText: 'Internal Server Error' })
+    vi.stubGlobal('fetch', vi.fn(async () => response()))
+    const result = await getMail('m1')
+    await vi.waitFor(() => expect(result.error.value).toContain('Internal Server Error'))
+    expect(result.notFound.value).toBe(false)
+
+    response = () => json(recordingWithMail)
+    result.refresh()
+
+    await vi.waitFor(() => expect(result.mail.value?.service).toBe('Mail Testserver'))
+    expect(result.error.value).toBeNull()
+  })
+})

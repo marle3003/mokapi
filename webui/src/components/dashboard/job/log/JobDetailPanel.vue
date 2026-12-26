@@ -7,7 +7,6 @@ import JobSummary from '../blocks/JobSummary.vue'
 import JobLogs from '../blocks/JobLogs.vue'
 import JobDetails from '../blocks/JobDetails.vue'
 import JobTags from '../blocks/JobTags.vue'
-import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { jobTabs, type JobTab } from '@/composables/job'
 import { useRequestEvent } from '@/composables/request-event'
@@ -16,7 +15,7 @@ const props = defineProps<{ eventId: string }>()
 defineEmits<{ close: [] }>()
 
 // the event holds the whole run, so there is nothing else to load
-const { event, data, isLoading } = useRequestEvent<JobExecution>(() => props.eventId)
+const { event, data, state, retry } = useRequestEvent<JobExecution>(() => props.eventId)
 const fullView = computed(() => ({ name: getRouteName('job').value, params: { id: props.eventId } }))
 
 // The sub tab belongs to the panel, not to the run: the next run opens on the same tab.
@@ -25,7 +24,7 @@ const activeTab = ref<JobTab>('Logs')
 
 <template>
     <log-detail-panel label="Job details" :full-view="fullView"
-        :not-found="!event && !isLoading ? 'Job' : undefined"
+        :state="state" subject="Job" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
             <failure-box v-if="event.failure" :failure="event.failure" />
@@ -47,6 +46,5 @@ const activeTab = ref<JobTab>('Logs')
                 </div>
             </div>
         </template>
-        <loading v-if="!event && isLoading" />
     </log-detail-panel>
 </template>

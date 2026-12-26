@@ -42,7 +42,7 @@ const serviceLink = computed(() => {
 
 <template>
     <log-detail-panel label="Problem details" :full-view="event && fullViewLocation(event)" :back="back"
-        :not-found="event ? undefined : 'Event'" @close="$emit('close')">
+        :state="event ? { status: 'ready' } : { status: 'notFound' }" subject="Event" @close="$emit('close')">
         <template v-if="event && problem">
             <h3 class="problem-heading">
                 <problem-badge :problem="problem" />

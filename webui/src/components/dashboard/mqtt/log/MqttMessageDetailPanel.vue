@@ -6,14 +6,13 @@ import Actions from '../../Actions.vue'
 import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
 import FailureBox from '../../log/FailureBox.vue'
-import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
 
 const props = defineProps<{ messageId: string }>()
 defineEmits<{ close: [] }>()
 
-const { event, data, isLoading, message: value, hasActions, topicMissing } = useMqttMessageEvent(() => props.messageId)
+const { event, data, state, retry, message: value, hasActions, topicMissing } = useMqttMessageEvent(() => props.messageId)
 
 const tabs = ['Value', 'Details'] as const
 // The sub tab belongs to the panel, not to the address: the next message opens on the same tab.
@@ -22,7 +21,7 @@ const activeTab = ref<typeof tabs[number]>('Value')
 
 <template>
     <log-detail-panel label="Message details" :full-view="{ name: getRouteName('mqttMessage').value, params: { id: messageId } }"
-        :not-found="!event && !isLoading ? 'MQTT message' : undefined"
+        :state="state" subject="MQTT message" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
             <failure-box v-if="event.failure" :failure="event.failure" />
@@ -57,6 +56,5 @@ const activeTab = ref<typeof tabs[number]>('Value')
                 </template>
             </div>
         </template>
-        <loading v-if="!event && isLoading" />
     </log-detail-panel>
 </template>

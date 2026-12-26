@@ -168,7 +168,7 @@ a dialog is open.
 The selected message is part of the address (`?message=<id>`). After a reload, the message opens
 again, and you can copy the address to share the message with a colleague. Mokapi only keeps
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
-"MQTT Message not found".
+"MQTT message not found".
 
 In a window with little room (less than 760 px right of the sidebar), the message is shown in the full width and the button
 back above it is called **Messages**, or `← sensors/12345/data` while the log is filtered by a topic. On a phone the time moves below the
@@ -259,7 +259,7 @@ it is called **Requests**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
-panel shows "MQTT Request not found".
+panel shows "MQTT request not found".
 
 A rejected CONNECT shows its reason code and the error in the **Response** sub tab, for example
 `last will is required by binding of server broker`. This also holds for MQTT 3.1.1 clients, which

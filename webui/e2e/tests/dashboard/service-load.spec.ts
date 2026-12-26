@@ -166,7 +166,7 @@ test.describe('Service view: a log and its request', () => {
         const alert = page.getByRole('alert')
         await expect(alert.getByRole('heading', { name: 'HTTP request could not be loaded' })).toBeVisible()
         await expect(alert).toContainText('the event is broken')
-        await expect(page.getByText('HTTP Request not found')).toHaveCount(0)
+        await expect(page.getByText('HTTP request not found')).toHaveCount(0)
 
         failing = false
         await alert.getByRole('button', { name: 'Try again' }).click()
@@ -174,4 +174,44 @@ test.describe('Service view: a log and its request', () => {
         await expect(page.getByRole('heading', { name: 'Response' })).toBeVisible()
         await expect(page.getByRole('alert')).toHaveCount(0)
     })
+})
+
+// The full views of an event of the other protocols tell a failed load from a missing event, like the HTTP request above.
+// One view per protocol stands for the panels and views of all of them (the panels and the other views are in `src/components/dashboard/event-load-failure.test.ts`).
+test.describe('Event view: a failed load', () => {
+    const views = [
+        { protocol: 'Kafka', url: '/dashboard/kafka/messages/5d549ffe-97cd-477d-8db6-27ed4963c08d', api: '/api/events/5d549ffe-97cd-477d-8db6-27ed4963c08d',
+            subject: 'Kafka message', notFound: 'Kafka message not found', loaded: 'Value' },
+        { protocol: 'MQTT', url: '/dashboard/mqtt/messages/9f8bd24d-1480-4d2d-a1b4-f022aeddeaf8', api: '/api/events/9f8bd24d-1480-4d2d-a1b4-f022aeddeaf8',
+            subject: 'MQTT message', notFound: 'MQTT message not found', loaded: 'Value' },
+        { protocol: 'WebSocket', url: '/dashboard/websocket/messages/0ea1241e-2468-4f58-9da0-4d0c08bdf6fb', api: '/api/events/0ea1241e-2468-4f58-9da0-4d0c08bdf6fb',
+            subject: 'WebSocket message', notFound: 'WebSocket message not found', loaded: 'Value' },
+        { protocol: 'LDAP', url: '/dashboard/ldap/ldap/requests/a1289b9b-aff7-4c53-92a0-808c7ce7d907', api: '/api/events/a1289b9b-aff7-4c53-92a0-808c7ce7d907',
+            subject: 'LDAP request', notFound: 'LDAP request not found', loaded: 'Request' },
+        { protocol: 'mail', url: '/dashboard/mail/mail/mails/20230223-084925.763-4196@mokapi.io', api: '/api/services/mail/messages/20230223-084925.763-4196@mokapi.io',
+            subject: 'Mail', notFound: 'Mail not found', loaded: 'Mail Body' },
+        { protocol: 'job', url: '/dashboard/jobs/7001', api: '/api/events/7001',
+            subject: 'Job', notFound: 'Job not found', loaded: 'Logs' },
+    ]
+
+    for (const view of views) {
+        test(`a ${view.protocol} view that cannot be loaded says so, Try again loads it`, async ({ page }) => {
+            let failing = true
+            await page.route(url => decodeURIComponent(url.pathname) === view.api, route => failing
+                ? route.fulfill({ status: 500, contentType: 'text/plain', body: 'the event is broken' })
+                : route.fallback())
+            await page.goto(view.url)
+
+            const alert = page.getByRole('alert')
+            await expect(alert.getByRole('heading', { name: `${view.subject} could not be loaded` })).toBeVisible()
+            await expect(alert).toContainText('the event is broken')
+            await expect(page.getByText(view.notFound)).toHaveCount(0)
+
+            failing = false
+            await alert.getByRole('button', { name: 'Try again' }).click()
+
+            await expect(page.getByRole('region', { name: view.loaded })).toBeVisible()
+            await expect(page.getByRole('alert')).toHaveCount(0)
+        })
+    }
 })

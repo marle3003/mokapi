@@ -15,7 +15,7 @@ defineProps<{
     <state-message :title="`${subject} not found`">
         <p v-if="event">
             Mokapi keeps only the latest events and loses them when it restarts.
-            <a :href="sitePath('/docs/configuration/static/mokapi#event-store-default-size')">Event store size</a>
+            <a :href="sitePath('/docs/configuration/static/cli-flags#event-store-default-size')">Event store size</a>
         </p>
         <p v-else>It may have been removed or renamed.</p>
     </state-message>

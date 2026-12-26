@@ -5,9 +5,7 @@ import HttpParameters from './HttpEventParameters.vue'
 import HttpBody from './HttpBody.vue'
 import HttpResponseBody from './HttpResponseBody.vue'
 import HttpHeader from './HttpEventHeader.vue'
-import Loading from '@/components/Loading.vue'
-import DetailNotFound from '../DetailNotFound.vue'
-import ServiceLoadNotice from '../ServiceLoadNotice.vue'
+import DetailLoadNotice from '../DetailLoadNotice.vue'
 import DetailSection from '../DetailSection.vue'
 import { computed } from 'vue'
 import HttpTrace from './HttpTrace.vue'
@@ -27,7 +25,7 @@ const hasRequestContent = computed(() => !!eventData.value?.request.parameters |
 </script>
 
 <template>
-    <service-load-notice v-if="state.status === 'failed'" :state="state" subject="HTTP request" :has-service="!!event" @retry="retry" />
+    <detail-load-notice :state="state" subject="HTTP request" :has-data="!!event" event @retry="retry" />
     <div v-if="event && eventData">
         <request-info-card :event="event"></request-info-card>
         <detail-section v-if="eventData.trace" title="Trace">
@@ -51,13 +49,4 @@ const hasRequestContent = computed(() => !!eventData.value?.request.parameters |
             <http-response-body :request-id="event.id" :content-type="responseContentType" :response="eventData.response"></http-response-body>
         </detail-section>
     </div>
-    <loading v-if="state.status === 'loading'"></loading>
-    <detail-not-found v-if="state.status === 'notFound'" subject="HTTP Request" event />
 </template>
-
-<style scoped>
-.spinner-border-sm {
-    --bs-spinner-width: 1.5rem;
-    --bs-spinner-height: 1.5rem;
-}
-</style>

@@ -964,6 +964,10 @@ a.search-result:focus-visible {
   gap: 0.5rem;
   margin-bottom: 0.5rem;
 }
+/* a failed reload keeps the event below the notice: a little air between the action row and the notice */
+.log-detail-notice {
+  margin-top: 1rem;
+}
 /* shown by a log whose panel covers it */
 .log-detail-actions .log-detail-back {
   display: none;

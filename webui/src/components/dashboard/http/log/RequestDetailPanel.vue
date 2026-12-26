@@ -7,7 +7,6 @@ import HttpResponseBody from '../HttpResponseBody.vue'
 import HttpEventHeader from '../HttpEventHeader.vue'
 import HttpTrace from '../HttpTrace.vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
-import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useHttpEvent } from '@/composables/http-event'
 import { initialRequestTab } from '@/composables/http-trace'
@@ -24,10 +23,6 @@ const props = defineProps<{
 defineEmits<{ close: [], neighbour: [direction: Neighbour] }>()
 
 const { event, eventData, state, retry, operation, responseContentType } = useHttpEvent(() => props.requestId)
-
-const failure = computed(() => state.value.status === 'failed'
-    ? { subject: 'HTTP request', reason: state.value.reason, hasData: !!event.value }
-    : undefined)
 
 // Webhook calls and requests without an operation have no trace.
 const tabs = computed<RequestTab[]>(() => eventData.value?.trace ? ['Response', 'Request', 'Headers', 'Trace'] : ['Response', 'Request', 'Headers'])
@@ -48,8 +43,8 @@ const requestHeaders = computed(() => Object.fromEntries(
 </script>
 
 <template>
-    <log-detail-panel label="Request details" :full-view="failure && !failure.hasData ? undefined : { name: getRouteName('httpRequest').value, params: { id: requestId } }"
-        :not-found="state.status === 'notFound' ? 'HTTP request' : undefined" :failure="failure"
+    <log-detail-panel label="Request details" :full-view="{ name: getRouteName('httpRequest').value, params: { id: requestId } }"
+        :state="state" subject="HTTP request" :has-data="!!event"
         :neighbours="neighbours" :back="back" :back-narrow-only="backNarrowOnly" @neighbour="direction => $emit('neighbour', direction)"
         @retry="retry" @close="$emit('close')">
 
@@ -83,6 +78,5 @@ const requestHeaders = computed(() => Object.fromEntries(
                 </template>
             </div>
         </template>
-        <loading v-if="state.status === 'loading'" />
     </log-detail-panel>
 </template>

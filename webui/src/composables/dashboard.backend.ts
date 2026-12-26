@@ -31,6 +31,31 @@ function operationsResult(response: ReturnType<typeof useFetch>) {
     return { operations, isLoading, error, refresh: response.refresh, close: response.close }
 }
 
+// An object (service, event, mail) of an answer. A failed reload empties the response, the object that is shown
+// stays unless Mokapi says it is gone (404, which is no error).
+function objectResult<T>(response: ReturnType<typeof useFetch>) {
+    const object = ref<T | null>(null)
+    const isLoading = ref<boolean>(true)
+    const error = ref<string | null>(null)
+    const notFound = ref<boolean>(false)
+
+    watchEffect(() => {
+        isLoading.value = response.isLoading
+        if (response.data) {
+            object.value = response.data
+            error.value = null
+            notFound.value = false
+        } else if (response.error) {
+            notFound.value = response.status === 404
+            error.value = notFound.value ? null : response.error
+            if (notFound.value) {
+                object.value = null
+            }
+        }
+    })
+    return { object, isLoading, error, notFound, refresh: response.refresh, close: response.close }
+}
+
 export const dashboard: Dashboard = {
 
     getAppInfo() {
@@ -54,28 +79,8 @@ export const dashboard: Dashboard = {
     },
 
     getService(name, type) {
-        const response = useFetch(`/api/services/${type}/${name}`)
-        const service = ref<Service | null>(null)
-        const isLoading = ref<boolean>(true)
-        const error = ref<string | null>(null)
-        const notFound = ref<boolean>(false)
-
-        watchEffect(() => {
-            isLoading.value = response.isLoading
-            if (response.data) {
-                service.value = response.data
-                error.value = null
-                notFound.value = false
-            } else if (response.error) {
-                // a failed reload empties the response, the service that is shown stays unless it is gone
-                notFound.value = response.status === 404
-                error.value = notFound.value ? null : response.error
-                if (notFound.value) {
-                    service.value = null
-                }
-            }
-        })
-        return { service, isLoading, error, notFound, refresh: response.refresh, close: response.close }
+        const { object: service, ...state } = objectResult<Service>(useFetch(`/api/services/${type}/${name}`))
+        return { service, ...state }
     },
 
     getHttpOperations(serviceName: string, path?: string, method?: string) {
@@ -221,27 +226,8 @@ export const dashboard: Dashboard = {
     },
 
     getEvent(id: string){
-        const event = ref<ServiceEvent | null>(null)
-        const isLoading = ref<boolean>(true)
-        const error = ref<string | null>(null)
-        const notFound = ref<boolean>(false)
-        const response = useFetch(`/api/events/${id}`)
-        watchEffect(() =>{
-            isLoading.value = response.isLoading
-            if (response.data) {
-                event.value = response.data
-                error.value = null
-                notFound.value = false
-            } else if (response.error) {
-                // a failed reload empties the response, the event that is shown stays unless it is gone
-                notFound.value = response.status === 404
-                error.value = notFound.value ? null : response.error
-                if (notFound.value) {
-                    event.value = null
-                }
-            }
-        })
-        return {event, isLoading, error, notFound, refresh: response.refresh, close: response.close}
+        const { object: event, ...state } = objectResult<ServiceEvent>(useFetch(`/api/events/${id}`))
+        return { event, ...state }
     },
 
     getMetrics(type?: string) {
@@ -310,17 +296,15 @@ export const dashboard: Dashboard = {
     },
 
     getMail(messageId: string) {
+        // A mail is not reloaded, so useFetch keeps the answer for good, also a failed one: ask again for that.
         const response = useFetch(`/api/services/mail/messages/${messageId}`, undefined, false)
-        const mail = ref<Message | null>(null)
-        const isLoading = ref<boolean>(true)
-
-        watchEffect(() => {
-            mail.value = response.data ? response.data : null
-            isLoading.value = response.isLoading
-        })
-        return { mail, isLoading }
+        if (response.error) {
+            response.refresh()
+        }
+        const { object: mail, ...state } = objectResult<Message>(response)
+        return { mail, ...state }
     },
-    
+
     getAttachmentUrl(messageId: string, name: string): string {
         return transformPath(`/api/services/mail/messages/${messageId}/attachments/${name}`)
     },

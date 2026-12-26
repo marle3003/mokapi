@@ -879,7 +879,7 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toBeVisible()
         await expect(log.panel.element).toContainText('Mokapi keeps only the latest events and loses them when it restarts.')
         await expect(log.panel.element.getByRole('link', { name: 'Event store size' }))
-            .toHaveAttribute('href', '/docs/configuration/static/mokapi#event-store-default-size')
+            .toHaveAttribute('href', '/docs/configuration/static/cli-flags#event-store-default-size')
         await expect(log.panel.fullDetails).toHaveCount(0)
         await expect(log.rows).toHaveCount(12)
     })

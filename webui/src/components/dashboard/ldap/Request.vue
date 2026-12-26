@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import DetailNotFound from '../DetailNotFound.vue'
-import Loading from '@/components/Loading.vue'
+import DetailLoadNotice from '../DetailLoadNotice.vue'
 import { useRequestEvent } from '@/composables/request-event'
 import RequestLayout from '../RequestLayout.vue'
 import Actions from '../Actions.vue'
@@ -11,13 +10,14 @@ import { ldapRequestTypes } from './requests/request-types'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute()
-const { event, data, isLoading } = useRequestEvent<LdapEventData>(() => route.params.id as string)
+const { event, data, state, retry } = useRequestEvent<LdapEventData>(() => route.params.id as string)
 useBreadcrumb(() => event.value ? eventBreadcrumb('ldap', event.value.traits, route, 'Request') : [])
 const type = computed(() => data.value ? ldapRequestTypes[data.value.request.operation] : undefined)
 const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 </script>
 
 <template>
+    <detail-load-notice :state="state" subject="LDAP request" :has-data="!!event" event @retry="retry" />
     <div v-if="event && data">
         <request-layout>
             <template #head>
@@ -35,6 +35,4 @@ const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
         </request-layout>
     </div>
 
-    <loading v-if="!event && isLoading"></loading>
-    <detail-not-found v-if="!event && !isLoading" subject="LDAP Request" event />
 </template>

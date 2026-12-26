@@ -126,7 +126,7 @@ describe('Request', () => {
   it('shows a message for an unknown request', async () => {
     const { view } = await mountRequest('00000000-0000-4000-8000-000000000000')
 
-    expect(text(view)).toContain('LDAP Request not found')
+    expect(text(view)).toContain('LDAP request not found')
   })
 
   it('shows the service and Request as breadcrumb tail', async () => {

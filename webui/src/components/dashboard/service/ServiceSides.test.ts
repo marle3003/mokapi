@@ -80,7 +80,7 @@ const SmallLog = defineComponent({
         'data-event-id': id, 'aria-selected': id === selection.selectedId.value ? 'true' : undefined, onClick: (e: MouseEvent) => selection.onRowClick(e, id),
       }, h('td', h('a', { href: `/requests/${id}`, onClick: selection.onLinkClick }, id)))))),
       panel: () => selection.selectedId.value
-        ? h(LogDetailPanel, { label: 'Request details', back: props.calls ? (props.entry ? 'updated' : 'Webhooks') : props.entry ? '/pet' : 'Requests', backNarrowOnly: !props.calls && !props.entry, onClose: selection.close },
+        ? h(LogDetailPanel, { label: 'Request details', state: { status: 'ready' }, subject: 'Request', back: props.calls ? (props.entry ? 'updated' : 'Webhooks') : props.entry ? '/pet' : 'Requests', backNarrowOnly: !props.calls && !props.entry, onClose: selection.close },
           () => `request ${selection.selectedId.value}`)
         : null,
     })

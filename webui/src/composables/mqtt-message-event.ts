@@ -1,6 +1,7 @@
-import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import { computed, shallowRef, watch, type MaybeRefOrGetter } from 'vue'
 import { findChannel } from '@/composables/channel'
 import { useDashboard } from '@/composables/dashboard'
+import { useRequestEvent } from '@/composables/request-event'
 import { messageValue, unmatchedMessage } from '@/composables/message-value'
 
 // A recorded MQTT message by id, with the value shown the way its message configuration (content
@@ -8,17 +9,7 @@ import { messageValue, unmatchedMessage } from '@/composables/message-value'
 export function useMqttMessageEvent(id: MaybeRefOrGetter<string>) {
     const { dashboard } = useDashboard()
 
-    const res = shallowRef<ReturnType<typeof dashboard.value.getEvent>>()
-    const event = computed(() => res.value?.event.value)
-    const isLoading = computed(() => res.value?.isLoading.value ?? true)
-
-    watch([dashboard, () => toValue(id)], ([db, eventId], _, onCleanup) => {
-        const r = db.getEvent(eventId)
-        res.value = r
-        onCleanup(() => r.close())
-    }, { immediate: true })
-
-    const data = computed(() => event.value ? <MqttMessageData>event.value.data : undefined)
+    const { event, data, state, retry } = useRequestEvent<MqttMessageData>(id)
 
     const serviceRes = shallowRef<ReturnType<typeof dashboard.value.getService>>()
     watch(
@@ -80,5 +71,5 @@ export function useMqttMessageEvent(id: MaybeRefOrGetter<string>) {
 
     const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 
-    return { event, data, isLoading, topic, message, hasActions, topicMissing }
+    return { event, data, state, retry, topic, message, hasActions, topicMissing }
 }

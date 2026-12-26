@@ -1,28 +1,26 @@
-import { computed, shallowRef, watch, type MaybeRefOrGetter } from 'vue'
-import { useDashboard } from '@/composables/dashboard'
+import { computed } from 'vue'
+import type { MaybeRefOrGetter } from 'vue'
 import { useRequestEvent } from '@/composables/request-event'
+import { useMail } from '@/composables/use-mail'
 import { mailStatus } from '@/composables/mail'
+import type { ServiceLoadState } from '@/composables/service'
 
-// A recorded mail event by id and, for an accepted mail, the mail it names. The mail is gone when it is
-// not (or no longer) in a mailbox store; the event still tells what happened. Used by the detail panel
-// of the mail log.
+// A recorded mail event by id and, for an accepted mail, the mail it names. The content of the mail
+// has a load state of its own (`contentState`): the mail is gone when it is not (or no longer) in a mailbox
+// store, and it can fail to load while the event is there. The event still tells what happened. Used by the
+// detail panel of the mail log.
 export function useMailEvent(id: MaybeRefOrGetter<string>) {
-    const { dashboard } = useDashboard()
-    const { event, data, isLoading: eventLoading } = useRequestEvent<SmtpEventData>(id)
+    const { event, data, state, retry } = useRequestEvent<SmtpEventData>(id)
 
     const rejected = computed(() => !!data.value && mailStatus(data.value) === 'Rejected')
     const messageId = computed(() => rejected.value ? undefined : data.value?.messageId)
+    const { mail, state: mailState, retry: retryContent } = useMail(messageId)
 
-    const mailRes = shallowRef<ReturnType<typeof dashboard.value.getMail>>()
-    watch([dashboard, messageId], ([db, mailId]) => {
-        // getMail isn't reactive to the id, so every id gets its own request
-        mailRes.value = mailId ? db.getMail(mailId) : undefined
-    }, { immediate: true })
+    // A rejected mail has no content. An accepted one without message id names no mail to ask for.
+    const contentState = computed<ServiceLoadState | undefined>(() => {
+        if (!data.value || rejected.value) return undefined
+        return messageId.value ? mailState.value : { status: 'notFound' }
+    })
 
-    const mail = computed(() => mailRes.value?.mail.value ?? null)
-    const mailLoading = computed(() => mailRes.value?.isLoading.value ?? false)
-    const mailGone = computed(() => !!data.value && !rejected.value && !mail.value && !mailLoading.value)
-    const isLoading = computed(() => eventLoading.value || mailLoading.value)
-
-    return { event, data, mail, rejected, mailGone, isLoading }
+    return { event, data, state, retry, mail, rejected, contentState, retryContent }
 }

@@ -87,6 +87,6 @@ describe('MqttRequest', () => {
   it('shows a message for an unknown request', async () => {
     const { view } = await mountRequest('unknown')
 
-    expect(text(view)).toContain('MQTT Request not found')
+    expect(text(view)).toContain('MQTT request not found')
   })
 })

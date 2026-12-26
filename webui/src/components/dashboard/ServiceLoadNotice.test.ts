@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import type { ServiceLoadState } from '@/composables/service'
 import ServiceLoadNotice from './ServiceLoadNotice.vue'
 
-function mountNotice(state: ServiceLoadState, props: { hasService?: boolean, subject?: string } = {}) {
+function mountNotice(state: ServiceLoadState, props: { hasService?: boolean, compact?: boolean, subject?: string } = {}) {
     return mount(ServiceLoadNotice, { props: { state, serviceName: 'Petstore', ...props } })
 }
 
@@ -43,6 +43,21 @@ describe('ServiceLoadNotice', () => {
 
         expect(withData.text()).toContain('The service below shows the data of the last successful load.')
         expect(withoutData.text()).not.toContain('last successful load')
+    })
+
+    describe('compact, for a notice with facts below it that are not old data', () => {
+        const failed: ServiceLoadState = { status: 'failed', reason: 'boom' }
+
+        it('is left aligned beside a bar like the notice above old data, but does not call what follows old data', () => {
+            const wrapper = mountNotice(failed, { subject: 'mail content', compact: true })
+
+            expect(wrapper.get('[role="alert"]').classes()).toContain('with-service')
+            expect(wrapper.text()).not.toContain('last successful load')
+        })
+
+        it('is centered by default', () => {
+            expect(mountNotice(failed, { subject: 'mail content' }).get('[role="alert"]').classes()).not.toContain('with-service')
+        })
     })
 
     describe('for something else than a service (subject)', () => {

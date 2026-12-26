@@ -5,20 +5,19 @@ import Actions from '../../Actions.vue'
 import FailureBox from '../../log/FailureBox.vue'
 import EventSummary from '../event/EventSummary.vue'
 import EventDetails from '../event/EventDetails.vue'
-import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useRequestEvent } from '@/composables/request-event'
 
 const props = defineProps<{ service: WebsocketService, eventId: string }>()
 defineEmits<{ close: [] }>()
 
-const { event, data, isLoading } = useRequestEvent<WebsocketConnectionLog>(() => props.eventId)
+const { event, data, state, retry } = useRequestEvent<WebsocketConnectionLog>(() => props.eventId)
 const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 </script>
 
 <template>
     <log-detail-panel label="Request details" :full-view="{ name: getRouteName('websocketEvent').value, params: { service: service.name, id: eventId } }"
-        :not-found="!event && !isLoading ? 'WebSocket event' : undefined"
+        :state="state" subject="WebSocket event" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
             <failure-box v-if="event.failure" :failure="event.failure" />
@@ -34,6 +33,5 @@ const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
                 <actions :actions="data.actions" />
             </template>
         </template>
-        <loading v-if="!event && isLoading" />
     </log-detail-panel>
 </template>

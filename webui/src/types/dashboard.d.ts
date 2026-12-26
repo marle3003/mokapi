@@ -164,8 +164,16 @@ export interface MailboxMessagesResult {
 }
 
 export interface MailResult {
+    // stays after a failed reload, is null once Mokapi doesn't have the mail anymore
     mail: Ref<Message | null>
     isLoading: Ref<boolean>
+    // why the latest request failed, null again once one succeeds. Not set for an unknown mail, see notFound
+    error: Ref<string | null>
+    // the mail doesn't exist (HTTP 404, or not in the recording of the demo)
+    notFound: Ref<boolean>
+    // asks again, e.g. after a failed request
+    refresh(): void
+    close(): void
 }
 
 export interface JobsResult {

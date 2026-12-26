@@ -342,3 +342,162 @@ describe('dashboard backend getEvent', () => {
     expect(response.refresh).toHaveBeenCalledOnce()
   })
 })
+
+describe('dashboard backend getMail', () => {
+  type FakeResponse = { data: unknown, error: string | null, status?: number, isLoading: boolean, refresh: () => void, close: () => void }
+  const received = { service: 'Mail Testserver', data: { messageId: 'm1' } }
+  let response: FakeResponse
+
+  beforeEach(() => {
+    useFetch.mockReset()
+    response = reactive({ data: null, error: null, status: undefined, isLoading: true, refresh: vi.fn(), close: vi.fn() })
+    useFetch.mockReturnValue(response)
+  })
+
+  async function getMail() {
+    const { dashboard } = await import('./dashboard.backend')
+    return dashboard.getMail('m1')
+  }
+
+  function succeed() {
+    response.data = received
+    response.error = null
+    response.status = undefined
+    response.isLoading = false
+  }
+
+  function fail(status: number | undefined, error: string) {
+    response.data = null
+    response.error = error
+    response.status = status
+    response.isLoading = false
+  }
+
+  it('asks for the mail once, without reloading it', async () => {
+    await getMail()
+
+    expect(useFetch).toHaveBeenCalledWith('/api/services/mail/messages/m1', undefined, false)
+  })
+
+  it('has neither mail nor failure while the first request runs', async () => {
+    const result = await getMail()
+
+    expect(result.mail.value).toBeNull()
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+    expect(result.isLoading.value).toBe(true)
+  })
+
+  it('has the mail once it arrived', async () => {
+    const result = await getMail()
+
+    succeed()
+    await nextTick()
+
+    expect(result.mail.value).toEqual(received)
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+  })
+
+  it('is not found for a mail Mokapi doesn\'t have (404), which is no error', async () => {
+    const result = await getMail()
+
+    fail(404, 'Not Found: ')
+    await nextTick()
+
+    expect(result.notFound.value).toBe(true)
+    expect(result.error.value).toBeNull()
+    expect(result.mail.value).toBeNull()
+  })
+
+  it('has the reason when the request failed (500)', async () => {
+    const result = await getMail()
+
+    fail(500, 'Internal Server Error: boom')
+    await nextTick()
+
+    expect(result.error.value).toBe('Internal Server Error: boom')
+    expect(result.notFound.value).toBe(false)
+    expect(result.mail.value).toBeNull()
+    expect(result.isLoading.value).toBe(false)
+  })
+
+  it('requests the mail again on refresh and clears the failure on success', async () => {
+    const result = await getMail()
+    fail(500, 'Internal Server Error: boom')
+    await nextTick()
+
+    result.refresh()
+    expect(response.refresh).toHaveBeenCalledOnce()
+
+    succeed()
+    await nextTick()
+    expect(result.mail.value).toEqual(received)
+    expect(result.error.value).toBeNull()
+  })
+
+  describe('when the mail is opened again', () => {
+    it('asks again if the cached answer is a failure, useFetch keeps it for good', async () => {
+      fail(500, 'Internal Server Error: boom')
+
+      await getMail()
+
+      expect(response.refresh).toHaveBeenCalledOnce()
+    })
+
+    it('does not ask again for a mail that is loaded', async () => {
+      succeed()
+
+      await getMail()
+
+      expect(response.refresh).not.toHaveBeenCalled()
+    })
+
+    it('does not ask again while the first request runs', async () => {
+      await getMail()
+
+      expect(response.refresh).not.toHaveBeenCalled()
+    })
+  })
+})
+
+describe('dashboard backend requests', () => {
+  beforeEach(() => {
+    useFetch.mockReset()
+    useFetch.mockReturnValue(reactive({ data: null, error: null, isLoading: true, refresh: vi.fn(), close: vi.fn() }))
+  })
+
+  async function backend() {
+    return (await import('./dashboard.backend')).dashboard
+  }
+
+  it('asks for the app info', async () => {
+    ;(await backend()).getAppInfo()
+
+    expect(useFetch).toHaveBeenCalledWith('/api/info')
+  })
+
+  it.each<[string | undefined, string]>([[undefined, '/api/metrics'], ['http', '/api/metrics/http']])('asks for the metrics of %s', async (type, path) => {
+    ;(await backend()).getMetrics(type as string)
+
+    expect(useFetch).toHaveBeenCalledWith(path)
+  })
+
+  it('links the attachment of a mail', async () => {
+    expect((await backend()).getAttachmentUrl('m1', 'foo.txt')).toBe('/api/services/mail/messages/m1/attachments/foo.txt')
+  })
+
+  it('has the jobs once they arrived', async () => {
+    const jobs = (await backend()).getJobs()
+    expect(useFetch).toHaveBeenCalledWith('/api/jobs')
+    expect(jobs.data.value).toBeNull()
+
+    const response = useFetch.mock.results[0].value
+    response.data = [{ name: 'sync' }]
+    response.isLoading = false
+    await nextTick()
+
+    expect(jobs.data.value).toEqual([{ name: 'sync' }])
+    expect(jobs.isLoading.value).toBe(false)
+  })
+})

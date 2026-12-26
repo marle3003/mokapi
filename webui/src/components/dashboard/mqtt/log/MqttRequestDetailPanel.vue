@@ -5,14 +5,13 @@ import LogTabs from '../../log/LogTabs.vue'
 import FailureBox from '../../log/FailureBox.vue'
 import RequestHead from '../requests/RequestHead.vue'
 import { mqttRequestTypes } from '../requests/request-types'
-import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useRequestEvent } from '@/composables/request-event'
 
 const props = defineProps<{ service: string, requestId: string }>()
 defineEmits<{ close: [] }>()
 
-const { event, data, isLoading } = useRequestEvent<MqttRequestLog>(() => props.requestId)
+const { event, data, state, retry } = useRequestEvent<MqttRequestLog>(() => props.requestId)
 const type = computed(() => data.value ? mqttRequestTypes[data.value.type] : undefined)
 
 type Tab = 'Request' | 'Response'
@@ -28,7 +27,7 @@ const activeTab = computed({
 
 <template>
     <log-detail-panel label="Request details" :full-view="{ name: getRouteName('mqttRequest').value, params: { service, id: requestId } }"
-        :not-found="!event && !isLoading ? 'MQTT request' : undefined"
+        :state="state" subject="MQTT request" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
             <failure-box v-if="event.failure" :failure="event.failure" />
@@ -51,6 +50,5 @@ const activeTab = computed({
                 </div>
             </template>
         </template>
-        <loading v-if="!event && isLoading" />
     </log-detail-panel>
 </template>

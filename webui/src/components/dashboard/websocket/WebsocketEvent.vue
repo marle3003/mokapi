@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import Loading from '@/components/Loading.vue'
 import DetailHeader from '../DetailHeader.vue'
-import DetailNotFound from '../DetailNotFound.vue'
+import DetailLoadNotice from '../DetailLoadNotice.vue'
 import DetailSection from '../DetailSection.vue'
 import { useRoute } from '@/router'
 import { computed } from 'vue'
@@ -16,12 +15,13 @@ const props = defineProps<{
 }>()
 
 const route = useRoute()
-const { event, data, isLoading } = useRequestEvent<WebsocketConnectionLog>(() => route.params.id as string)
+const { event, data, state, retry } = useRequestEvent<WebsocketConnectionLog>(() => route.params.id as string)
 useBreadcrumb(() => event.value ? eventBreadcrumb('websocket', event.value.traits, route, 'Event') : [])
 const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 </script>
 
 <template>
+    <detail-load-notice :state="state" subject="WebSocket event" :has-data="!!event" event @retry="retry" />
     <div v-if="event && data">
         <detail-header>
             <event-summary :event="event" :data="data" />
@@ -32,6 +32,4 @@ const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
             <actions :actions="data.actions" />
         </detail-section>
     </div>
-    <loading v-if="!event && isLoading"></loading>
-    <detail-not-found v-if="!event && !isLoading" subject="WebSocket Event" event />
 </template>

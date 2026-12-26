@@ -83,6 +83,15 @@ describe('Mail', () => {
     expect(mail.text()).toContain('Mail not found')
   })
 
+  it('shows the spinner and no "Mail not found" while the mail loads', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
+
+    const { mail } = await mountMail(testMail.messageId)
+
+    expect(mail.find('.spinner-border').exists()).toBe(true)
+    expect(mail.text()).not.toContain('not found')
+  })
+
   it('shows the service and Mail as breadcrumb tail', async () => {
     const { withBreadcrumb, tailOf, tailTexts } = await import('@/test-support/breadcrumb-host')
     const { wrapper } = await api.mountAt(withBreadcrumb(Mail), {}, { name: 'smtpMail', params: { id: testMail.messageId } })

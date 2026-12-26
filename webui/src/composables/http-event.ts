@@ -1,6 +1,6 @@
-import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import { computed, shallowRef, watch, type MaybeRefOrGetter } from 'vue'
 import { useDashboard } from '@/composables/dashboard'
-import type { ServiceLoadState } from '@/composables/service'
+import { useRequestEvent } from '@/composables/request-event'
 
 // A recorded HTTP request by id, with the OpenAPI operation that handled it or, for a webhook call,
 // the webhook operation (when it is still known), and the load state to tell a failed load from a missing
@@ -8,29 +8,7 @@ import type { ServiceLoadState } from '@/composables/service'
 export function useHttpEvent(id: MaybeRefOrGetter<string>) {
     const { dashboard } = useDashboard()
 
-    const res = shallowRef<ReturnType<typeof dashboard.value.getEvent>>()
-    const event = computed(() => res.value?.event.value)
-
-    // Like a service view: a failed reload keeps the request that is shown, the view puts the failure beside it.
-    const state = computed<ServiceLoadState>(() => {
-        if (res.value?.notFound.value) return { status: 'notFound' }
-        if (res.value?.error.value) return { status: 'failed', reason: res.value.error.value }
-        return event.value ? { status: 'ready' } : { status: 'loading' }
-    })
-    const retry = () => res.value?.refresh()
-
-    watch([dashboard, () => toValue(id)], ([db, eventId], _, onCleanup) => {
-        const r = db.getEvent(eventId)
-        res.value = r
-        onCleanup(() => r.close())
-    }, { immediate: true })
-
-    const eventData = computed(() => {
-        if (!event.value) {
-            return undefined
-        }
-        return <HttpEventData>event.value.data
-    })
+    const { event, data: eventData, state, retry } = useRequestEvent<HttpEventData>(id)
 
     const opsRes = shallowRef<ReturnType<typeof dashboard.value.getHttpOperations>>()
 

@@ -114,7 +114,7 @@ describe('http Request breadcrumb', () => {
   it('shows the not found state for a request that is gone', async () => {
     const view = await mountForTail(Request, { name: 'httpRequest', params: { id: 'unknown' } })
 
-    expect(view.text()).toContain('HTTP Request not found')
+    expect(view.text()).toContain('HTTP request not found')
   })
 
   it('is empty while the event is not loaded', async () => {
@@ -408,7 +408,7 @@ describe('http Request load state', () => {
   it('says that the request is not found, with the note on the event store, if the answer is a 404', async () => {
     const view = await mountView('00000000-0000-4000-8000-000000000000')
 
-    expect(view.get('h3').text()).toBe('HTTP Request not found')
+    expect(view.get('h3').text()).toBe('HTTP request not found')
     expect(view.text()).toContain('Mokapi keeps only the latest events')
     expect(view.find('[role="alert"]').exists()).toBe(false)
   })

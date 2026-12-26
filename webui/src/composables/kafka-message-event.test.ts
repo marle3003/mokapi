@@ -4,6 +4,9 @@ import { mount } from '@vue/test-utils'
 
 const event = ref<unknown>(null)
 const isLoading = ref(true)
+const error = ref<string | null>(null)
+const notFound = ref(false)
+const refreshEvent = vi.fn()
 const channel = ref<unknown>(null)
 const closeEvent = vi.fn()
 const closeChannel = vi.fn()
@@ -41,10 +44,12 @@ function mountUseKafkaMessageEvent(id: Ref<string>) {
 describe('useKafkaMessageEvent', () => {
     beforeEach(() => {
         event.value = null
+        error.value = null
+        notFound.value = false
         isLoading.value = true
         channel.value = null
         vi.clearAllMocks()
-        getEvent.mockImplementation(() => ({ event, isLoading, close: closeEvent }))
+        getEvent.mockImplementation(() => ({ event, isLoading, error, notFound, refresh: refreshEvent, close: closeEvent }))
         getKafkaChannel.mockImplementation(() => ({ channel, close: closeChannel }))
     })
 
@@ -52,13 +57,27 @@ describe('useKafkaMessageEvent', () => {
         const { result } = mountUseKafkaMessageEvent(ref('e1'))
 
         expect(getEvent).toHaveBeenCalledWith('e1')
-        expect(result.isLoading.value).toBe(true)
+        expect(result.state.value).toEqual({ status: 'loading' })
         expect(result.event.value).toBeNull()
         expect(result.data.value).toBeUndefined()
         expect(result.message.value).toBeUndefined()
         expect(getKafkaChannel).not.toHaveBeenCalled()
     })
 
+
+    it('passes on the load state of the event and Try again', async () => {
+        const { result } = mountUseKafkaMessageEvent(ref('e1'))
+        event.value = recorded()
+        isLoading.value = false
+        await nextTick()
+
+        error.value = 'Internal Server Error: boom'
+        await nextTick()
+        result.retry()
+
+        expect(result.state.value).toEqual({ status: 'failed', reason: 'Internal Server Error: boom' })
+        expect(refreshEvent).toHaveBeenCalledOnce()
+    })
     it('looks up the topic of the message in its cluster', async () => {
         const { result } = mountUseKafkaMessageEvent(ref('e1'))
 
@@ -68,7 +87,7 @@ describe('useKafkaMessageEvent', () => {
 
         expect(getKafkaChannel).toHaveBeenCalledWith('Kafka World', 'orders')
         expect(result.data.value).toEqual(recorded().data)
-        expect(result.isLoading.value).toBe(false)
+        expect(result.state.value).toEqual({ status: 'ready' })
     })
 
     it('shows the value formatted for the content type, and the key type', async () => {
@@ -105,6 +124,17 @@ describe('useKafkaMessageEvent', () => {
         await nextTick()
 
         expect(result.message.value).toBeUndefined()
+    })
+
+    it('has no message and logs it when an accepted message names no configuration', async () => {
+        const { result } = mountUseKafkaMessageEvent(ref('e1'))
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+        event.value = recorded({ messageId: '' })
+        channel.value = { messages: { order: json } }
+        await nextTick()
+
+        expect(result.message.value).toBeUndefined()
+        expect(error).toHaveBeenCalledWith('missing messageId in Kafka event log')
     })
 
     it('tells whether event handlers ran', async () => {

@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { useRoute } from '@/router'
 import SourceView from '../SourceView.vue'
-import Loading from '@/components/Loading.vue'
 import DetailHeader from '../DetailHeader.vue'
-import DetailNotFound from '../DetailNotFound.vue'
+import DetailLoadNotice from '../DetailLoadNotice.vue'
 import DetailSection from '../DetailSection.vue'
 import Actions from '../Actions.vue'
 import MessageSummary from './message/MessageSummary.vue'
@@ -13,11 +12,12 @@ import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute()
-const { event, data, isLoading, message, hasActions, topicMissing } = useMqttMessageEvent(() => route.params.id as string)
+const { event, data, state, retry, message, hasActions, topicMissing } = useMqttMessageEvent(() => route.params.id as string)
 useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, route, 'Message', topicMissing.value) : [])
 </script>
 
 <template>
+  <detail-load-notice :state="state" subject="MQTT message" :has-data="!!event" event @retry="retry" />
   <div v-if="event && data">
     <detail-header label="Meta">
       <message-summary :event="event" :data="data" :topic-missing="topicMissing" />
@@ -35,6 +35,4 @@ useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, ro
         :content-type-title="message.contentTypeTitle" />
     </detail-section>
   </div>
-  <loading v-if="!event && isLoading"></loading>
-  <detail-not-found v-else-if="!event && !isLoading" subject="MQTT Message" event />
 </template>

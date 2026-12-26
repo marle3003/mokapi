@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
+import ServiceLoadNotice from '../../ServiceLoadNotice.vue'
 import LogTabs from '../../log/LogTabs.vue'
 import FailureBox from '../../log/FailureBox.vue'
 import Actions from '../../Actions.vue'
@@ -20,13 +21,17 @@ const props = defineProps<{ eventId: string }>()
 defineEmits<{ close: [] }>()
 
 const { duration } = usePrettyDates()
-const { event, data, mail, rejected, mailGone, isLoading } = useMailEvent(() => props.eventId)
+const { event, data, state, retry, mail, rejected, contentState, retryContent } = useMailEvent(() => props.eventId)
 const hasActions = computed(() => (data.value?.actions?.length ?? 0) > 0)
 
-// a rejected mail has no mail to show, so no full view either
-const fullView = computed(() => data.value && !rejected.value
+// A rejected mail has no mail to show, so no full view either. Neither has one whose content failed to load:
+// the full view would make the same request. A mail that is gone keeps it, the full view says so in its own words.
+const fullView = computed(() => data.value && !rejected.value && contentState.value?.status !== 'failed'
     ? { name: getRouteName('smtpMail').value, params: { id: data.value.messageId } }
     : undefined)
+
+// the facts of the event are all there is to show of a mail that is gone or could not be loaded
+const contentMissing = computed(() => contentState.value?.status === 'notFound' || contentState.value?.status === 'failed')
 
 const tabs = computed(() => data.value ? mailTabs(data.value, mail.value) : [])
 // The sub tab belongs to the panel, not to the mail: the next mail opens on the same tab if it has it.
@@ -39,7 +44,7 @@ const activeTab = computed({
 
 <template>
     <log-detail-panel label="Mail details" :full-view="fullView"
-        :not-found="!event && !isLoading ? 'Mail' : undefined"
+        :state="state" subject="Mail" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
             <failure-box v-if="event.failure" :failure="event.failure" />
@@ -52,9 +57,11 @@ const activeTab = computed({
 
             <log-tabs v-model="activeTab" :tabs="tabs" />
             <div class="log-detail-content" role="tabpanel">
+                <service-load-notice v-if="contentState?.status === 'failed'" :state="contentState" subject="mail content"
+                    :has-service="!!mail" :compact="activeTab === 'Details'" @retry="retryContent" />
                 <template v-if="activeTab !== 'Details'">
-                    <loading v-if="isLoading" />
-                    <message v-else-if="mailGone" message="Mail content is no longer available" />
+                    <loading v-if="contentState?.status === 'loading'" />
+                    <message v-else-if="contentState?.status === 'notFound'" message="Mail content is no longer available" />
                     <template v-else-if="mail">
                         <mail-body v-if="activeTab === 'Body'" :message-id="mail.data.messageId" :body="mail.data.body"
                             :content-type="mail.data.contentType" />
@@ -79,7 +86,7 @@ const activeTab = computed({
                             <mail-details :content-type="mail.data.contentType" :encoding="mail.data.contentTransferEncoding"
                                 :message-id="mail.data.messageId" :in-reply-to="mail.data.inReplyTo" />
                         </template>
-                        <mail-details v-else-if="mailGone" :message-id="data.messageId" />
+                        <mail-details v-else-if="contentMissing" :message-id="data.messageId" />
                         <template v-if="hasActions">
                             <p class="label mt-3">Event Handlers</p>
                             <actions :actions="data.actions" />
@@ -88,6 +95,5 @@ const activeTab = computed({
                 </div>
             </div>
         </template>
-        <loading v-if="!event && isLoading" />
     </log-detail-panel>
 </template>

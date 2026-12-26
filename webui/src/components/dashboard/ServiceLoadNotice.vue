@@ -10,6 +10,9 @@ const props = defineProps<{
     serviceName?: string
     // a failed reload keeps the old service on screen, the notice then sits above it
     hasService?: boolean
+    // facts that are no old data follow the notice (e.g. the facts of an event beside its failed content): it is
+    // left aligned beside a bar like above old data, without saying that what follows is old
+    compact?: boolean
     // what else is loaded than the service itself, e.g. `the operations of "/pet"`
     subject?: string
 }>()
@@ -31,7 +34,7 @@ const oldData = computed(() => props.subject ? 'What is shown below is the data 
     </state-message>
 
     <state-message v-else-if="state.status === 'failed'" :title="failedTitle"
-        role="alert" class="service-failed" :class="{ 'with-service': hasService }">
+        role="alert" class="service-failed" :class="{ 'with-service': hasService || compact }">
         <p>{{ state.reason }}</p>
         <p v-if="hasService">{{ oldData }}</p>
         <button type="button" class="btn btn-outline-secondary btn-compact" @click="$emit('retry')">Try again</button>

@@ -8,14 +8,13 @@ import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
 import ValidationErrorsTable from '../message/ValidationErrorsTable.vue'
 import FailureBox from '../../log/FailureBox.vue'
-import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useWebsocketMessageEvent } from '@/composables/websocket-message-event'
 
 const props = defineProps<{ messageId: string }>()
 defineEmits<{ close: [] }>()
 
-const { event, data, isLoading, channel, message: messageConfig, value, hasActions, isClientAvailable } = useWebsocketMessageEvent(() => props.messageId)
+const { event, data, state, retry, channel, message: messageConfig, value, hasActions, isClientAvailable } = useWebsocketMessageEvent(() => props.messageId)
 
 type Tab = 'Value' | 'Details' | 'Validation'
 // Only an invalid message has validation errors.
@@ -30,7 +29,7 @@ const activeTab = computed({
 
 <template>
     <log-detail-panel label="Message details" :full-view="{ name: getRouteName('websocketMessage').value, params: { id: messageId } }"
-        :not-found="!event && !isLoading ? 'WebSocket message' : undefined"
+        :state="state" subject="WebSocket message" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
             <failure-box v-if="event.failure" :failure="event.failure" />
@@ -66,6 +65,5 @@ const activeTab = computed({
                 </div>
             </div>
         </template>
-        <loading v-if="!event && isLoading" />
     </log-detail-panel>
 </template>

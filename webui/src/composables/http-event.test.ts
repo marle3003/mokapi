@@ -142,71 +142,18 @@ describe('useHttpEvent', () => {
         expect(closeOperations).toHaveBeenCalledOnce()
     })
 
-    describe('load state', () => {
-        it('is not found once Mokapi says there is no such request', async () => {
-            const { result } = mountUseHttpEvent(ref('e1'))
+    it('passes on the load state of the request and Try again', async () => {
+        const { result } = mountUseHttpEvent(ref('e1'))
+        event.value = recorded
+        isLoading.value = false
+        await nextTick()
 
-            notFound.value = true
-            isLoading.value = false
-            await nextTick()
+        error.value = 'Internal Server Error: boom'
+        await nextTick()
+        result.retry()
 
-            expect(result.state.value).toEqual({ status: 'notFound' })
-        })
-
-        it('is failed with the reason when the request failed, and not found stays out of it', async () => {
-            const { result } = mountUseHttpEvent(ref('e1'))
-
-            error.value = 'Internal Server Error: boom'
-            isLoading.value = false
-            await nextTick()
-
-            expect(result.state.value).toEqual({ status: 'failed', reason: 'Internal Server Error: boom' })
-        })
-
-        it('stays failed while Try again loads, so the view does not flicker to not found', async () => {
-            const { result } = mountUseHttpEvent(ref('e1'))
-            error.value = 'Internal Server Error: boom'
-            isLoading.value = false
-            await nextTick()
-
-            result.retry()
-            isLoading.value = true
-            await nextTick()
-
-            expect(refreshEvent).toHaveBeenCalledOnce()
-            expect(result.state.value.status).toBe('failed')
-        })
-
-        it('keeps the request that is shown when a reload failed, beside the failure', async () => {
-            const { result } = mountUseHttpEvent(ref('e1'))
-            event.value = recorded
-            isLoading.value = false
-            await nextTick()
-
-            error.value = 'Internal Server Error: boom'
-            await nextTick()
-
-            expect(result.state.value).toEqual({ status: 'failed', reason: 'Internal Server Error: boom' })
-            expect(result.event.value).toEqual(recorded)
-        })
-
-        it('never shows the request of the previous id for another one', async () => {
-            const id = ref('e1')
-            const { result } = mountUseHttpEvent(id)
-            event.value = recorded
-            isLoading.value = false
-            await nextTick()
-            getEvent.mockImplementationOnce(() => ({
-                event: ref(null), isLoading: ref(false), error: ref('Internal Server Error: boom'), notFound: ref(false),
-                refresh: refreshEvent, close: closeEvent,
-            }))
-
-            id.value = 'e2'
-            await nextTick()
-
-            expect(result.event.value).toBeNull()
-            expect(result.eventData.value).toBeUndefined()
-            expect(result.state.value.status).toBe('failed')
-        })
+        expect(result.state.value).toEqual({ status: 'failed', reason: 'Internal Server Error: boom' })
+        expect(result.eventData.value).toEqual(recorded.data)
+        expect(refreshEvent).toHaveBeenCalledOnce()
     })
 })

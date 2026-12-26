@@ -7,14 +7,13 @@ import MessageHeaderTable from '../MessageHeaderTable.vue'
 import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
 import FailureBox from '../../log/FailureBox.vue'
-import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useKafkaMessageEvent } from '@/composables/kafka-message-event'
 
 const props = defineProps<{ messageId: string }>()
 defineEmits<{ close: [] }>()
 
-const { event, data, isLoading, message: value, hasActions, topicMissing } = useKafkaMessageEvent(() => props.messageId)
+const { event, data, state, retry, message: value, hasActions, topicMissing } = useKafkaMessageEvent(() => props.messageId)
 
 const tabs = ['Value', 'Headers', 'Details'] as const
 // The sub tab belongs to the panel, not to the address: the next message opens on the same tab.
@@ -23,7 +22,7 @@ const activeTab = ref<typeof tabs[number]>('Value')
 
 <template>
     <log-detail-panel label="Message details" :full-view="{ name: getRouteName('kafkaMessage').value, params: { id: messageId } }"
-        :not-found="!event && !isLoading ? 'Kafka message' : undefined"
+        :state="state" subject="Kafka message" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
             <failure-box v-if="event.failure" :failure="event.failure" />
@@ -61,6 +60,5 @@ const activeTab = ref<typeof tabs[number]>('Value')
                 </template>
             </div>
         </template>
-        <loading v-if="!event && isLoading" />
     </log-detail-panel>
 </template>

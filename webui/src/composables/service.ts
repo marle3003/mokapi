@@ -18,6 +18,16 @@ export type ServiceLoadState =
   | { status: 'notFound' }
   | { status: 'failed', reason: string }
 
+/**
+ * The load state of anything that is fetched: a service, an event or a mail. A 404 wins over an error, data
+ * without either is ready. `hasData` stays true while a reload fails, so a failed state may still have data to show.
+ */
+export function loadStateOf(result: { notFound?: boolean, error?: string | null }, hasData: boolean): ServiceLoadState {
+  if (result.notFound) return { status: 'notFound' }
+  if (result.error) return { status: 'failed', reason: result.error }
+  return hasData ? { status: 'ready' } : { status: 'loading' }
+}
+
 export function useService<S>(type: ServiceType) {
   const route = useRoute()
   const { dashboard } = useDashboard()
@@ -36,12 +46,7 @@ export function useService<S>(type: ServiceType) {
 
   const service = computed(() => (result.value?.service ?? undefined) as S | undefined)
 
-  const loadState = computed<ServiceLoadState>(() => {
-    const { error, notFound, service } = result.value ?? {}
-    if (notFound) return { status: 'notFound' }
-    if (error) return { status: 'failed', reason: error }
-    return service ? { status: 'ready' } : { status: 'loading' }
-  })
+  const loadState = computed(() => loadStateOf(result.value ?? {}, !!result.value?.service))
 
   const retry = () => result.value?.refresh()
 

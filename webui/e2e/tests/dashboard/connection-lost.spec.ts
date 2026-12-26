@@ -142,7 +142,7 @@ test.describe('Connection lost', () => {
 
         await expect(dashboard.connectionLostBanner).toBeVisible()
         await expect(loadingSpinner(page)).toBeVisible()
-        await expect(page.getByText('HTTP Request not found')).toHaveCount(0)
+        await expect(page.getByText('HTTP request not found')).toHaveCount(0)
     })
 
     test('reconnect hides the banner and reloads the page data', async ({ page, dashboard }) => {
@@ -177,7 +177,7 @@ test.describe('Connection lost', () => {
         await reconnect(page)
 
         await expect(dashboard.connectionLostBanner).toHaveCount(0)
-        await expect(page.getByText('HTTP Request not found')).toBeVisible()
+        await expect(page.getByText('HTTP request not found')).toBeVisible()
     })
 
     test('list page without data shows the loading spinner instead of an empty table', async ({ page, dashboard }) => {

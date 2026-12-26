@@ -123,7 +123,7 @@ describe('Request', () => {
   it('shows a message for an unknown request', async () => {
     const { view } = await mountRequest('unknown')
 
-    expect(text(view)).toContain('Kafka Request not found')
+    expect(text(view)).toContain('Kafka request not found')
   })
 
   it('shows only Request as breadcrumb tail, the service is in the base of the service view', async () => {

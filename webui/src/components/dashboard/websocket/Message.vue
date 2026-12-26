@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { useRoute } from "@/router";
 import SourceView from '../SourceView.vue'
-import Loading from '@/components/Loading.vue'
 import DetailHeader from '../DetailHeader.vue'
-import DetailNotFound from '../DetailNotFound.vue'
+import DetailLoadNotice from '../DetailLoadNotice.vue'
 import DetailSection from '../DetailSection.vue'
 import Actions from '../Actions.vue'
 import WebsocketValidationErrors from "./WebsocketValidationErrors.vue";
@@ -13,11 +12,12 @@ import { useWebsocketMessageEvent } from '@/composables/websocket-message-event'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
 const route = useRoute();
-const { event, data, isLoading, channel, message, value, hasActions, isClientAvailable } = useWebsocketMessageEvent(() => route.params.id as string)
+const { event, data, state, retry, channel, message, value, hasActions, isClientAvailable } = useWebsocketMessageEvent(() => route.params.id as string)
 useBreadcrumb(() => event.value ? eventBreadcrumb('websocket', event.value.traits, route, 'Message') : [])
 </script>
 
 <template>
+  <detail-load-notice :state="state" subject="WebSocket message" :has-data="!!event" event @retry="retry" />
   <div v-if="event && data">
     <detail-header label="Meta">
       <message-summary :event="event" :data="data" />
@@ -36,6 +36,4 @@ useBreadcrumb(() => event.value ? eventBreadcrumb('websocket', event.value.trait
         :content-type-title="value.contentTypeTitle" :hide-content-type="value.hideContentType" />
     </detail-section>
   </div>
-  <loading v-if="!event && isLoading"></loading>
-  <detail-not-found v-else-if="!event && !isLoading" subject="WebSocket Message" event />
 </template>

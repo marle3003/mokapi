@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import Loading from '@/components/Loading.vue';
-import DetailNotFound from '../DetailNotFound.vue';
+import DetailLoadNotice from '../DetailLoadNotice.vue'
 import { useRoute } from '@/router';
 import { useRequestEvent } from '@/composables/request-event';
 import RequestLayout from '../RequestLayout.vue';
@@ -10,12 +9,13 @@ import { mqttRequestTypes } from './requests/request-types';
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb';
 
 const route = useRoute();
-const { event, data, isLoading } = useRequestEvent<MqttRequestLog>(() => route.params.id as string)
+const { event, data, state, retry } = useRequestEvent<MqttRequestLog>(() => route.params.id as string)
 useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, route, 'Request') : [])
 const type = computed(() => data.value ? mqttRequestTypes[data.value.type] : undefined)
 </script>
 
 <template>
+    <detail-load-notice :state="state" subject="MQTT request" :has-data="!!event" event @retry="retry" />
     <div v-if="event && data">
         <request-layout>
             <template #head>
@@ -29,6 +29,4 @@ const type = computed(() => data.value ? mqttRequestTypes[data.value.type] : und
             </template>
         </request-layout>
     </div>
-    <loading v-if="!event && isLoading"></loading>
-    <detail-not-found v-if="!event && !isLoading" subject="MQTT Request" event />
 </template>

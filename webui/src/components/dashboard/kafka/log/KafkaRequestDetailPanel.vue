@@ -4,14 +4,13 @@ import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import LogTabs from '../../log/LogTabs.vue'
 import RequestHead from '../requests/RequestHead.vue'
 import { kafkaRequestTypes } from '../requests/request-types'
-import Loading from '@/components/Loading.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useRequestEvent } from '@/composables/request-event'
 
 const props = defineProps<{ service: string, requestId: string }>()
 defineEmits<{ close: [] }>()
 
-const { event, data, isLoading } = useRequestEvent<KafkaRequestLog>(() => props.requestId)
+const { event, data, state, retry } = useRequestEvent<KafkaRequestLog>(() => props.requestId)
 const type = computed(() => data.value ? kafkaRequestTypes[data.value.header.requestKey] : undefined)
 
 type Tab = 'Request' | 'Response'
@@ -22,7 +21,7 @@ const activeTab = ref<Tab>('Request')
 
 <template>
     <log-detail-panel label="Request details" :full-view="{ name: getRouteName('kafkaRequest').value, params: { service, id: requestId } }"
-        :not-found="!event && !isLoading ? 'Kafka request' : undefined"
+        :state="state" subject="Kafka request" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
             <div class="card">
@@ -45,6 +44,5 @@ const activeTab = ref<Tab>('Request')
                 </div>
             </template>
         </template>
-        <loading v-if="!event && isLoading" />
     </log-detail-panel>
 </template>

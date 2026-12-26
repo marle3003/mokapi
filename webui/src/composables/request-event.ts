@@ -1,14 +1,19 @@
 import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useDashboard } from '@/composables/dashboard'
+import { loadStateOf } from '@/composables/service'
 
-// A recorded protocol request (Kafka, MQTT) by id, with its data typed by the protocol. Used by the
-// full view of a request and by the detail panel of the request log.
+// A recorded event (request, message, job run, mail) by id, with its data typed by the protocol and the
+// load state to tell a failed load from a missing event. Used by the full view of an event and by the
+// detail panel of its log.
 export function useRequestEvent<T>(id: MaybeRefOrGetter<string>) {
     const { dashboard } = useDashboard()
 
     const res = shallowRef<ReturnType<typeof dashboard.value.getEvent>>()
     const event = computed(() => res.value?.event.value)
-    const isLoading = computed(() => res.value?.isLoading.value ?? true)
+
+    // Like a service view: a failed reload keeps the event that is shown, the view puts the failure beside it.
+    const state = computed(() => loadStateOf({ error: res.value?.error.value, notFound: res.value?.notFound.value }, !!event.value))
+    const retry = () => res.value?.refresh()
 
     watch([dashboard, () => toValue(id)], ([db, eventId], _, onCleanup) => {
         const r = db.getEvent(eventId)
@@ -18,5 +23,5 @@ export function useRequestEvent<T>(id: MaybeRefOrGetter<string>) {
 
     const data = computed(() => event.value ? event.value.data as T : undefined)
 
-    return { event, data, isLoading }
+    return { event, data, state, retry }
 }

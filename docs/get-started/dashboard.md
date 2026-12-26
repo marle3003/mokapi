@@ -334,6 +334,9 @@ the same content on the right side of the [service view](#logs-of-a-service) ins
 
 The keys are ignored while you type in an input or a dialog is open.
 
+If Mokapi can't load an event, the panel and the full view show for example "Kafka message could not be loaded"
+with the reason and a **Try again** button, above the last data if there is any.
+
 A log hides columns to keep the main text readable while the panel takes room beside it, see
 [Sub tabs and tables](#sub-tabs-and-tables). The reason of a failure and the time stay visible.
 

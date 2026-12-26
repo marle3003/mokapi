@@ -45,7 +45,7 @@ const service = computed(() => websocketService.value?.service.value as Websocke
 </script>
 
 <template>
-    <log-detail-panel v-if="!event" label="Event details" not-found="Event" :back="back" @close="$emit('close')" />
+    <log-detail-panel v-if="!event" label="Event details" :state="{ status: 'notFound' }" subject="Event" :back="back" @close="$emit('close')" />
     <request-detail-panel v-else-if="kind === 'http'" :request-id="event.id" :back="back" @close="$emit('close')" />
     <kafka-message-detail-panel v-else-if="kind === 'kafka-message'" :message-id="event.id" :back="back" @close="$emit('close')" />
     <kafka-request-detail-panel v-else-if="kind === 'kafka-request'" :service="event.traits.name" :request-id="event.id" :back="back" @close="$emit('close')" />

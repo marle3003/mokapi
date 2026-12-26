@@ -9,6 +9,25 @@ export function useDemoDashboard() {
 
     const db = useFetch('/demo/dashboard.json', undefined, false);
 
+    // An object (service, event, mail) of the recording, not found when the recording doesn't have it.
+    function recordedObject<T>(find: () => T | null | undefined) {
+        const object = ref<T | null>(null)
+        const isLoading = ref<boolean>(true)
+        const error = ref<string | null>(null)
+        const notFound = ref<boolean>(false)
+
+        watchEffect(() => {
+            isLoading.value = db.isLoading
+            error.value = db.error
+            if (!db.data) {
+                return
+            }
+            object.value = find() ?? null
+            notFound.value = !object.value
+        })
+        return { object, isLoading, error, notFound, refresh: () => db.refresh(), close: () => {} }
+    }
+
     const dashboard: Dashboard = {
 
         getAppInfo() {
@@ -61,21 +80,8 @@ export function useDemoDashboard() {
         },
 
         getService(name) {
-            const service = ref<Service | null>(null)
-            const isLoading = ref<boolean>(true)
-            const error = ref<string | null>(null)
-            const notFound = ref<boolean>(false)
-
-            watchEffect(() => {
-                isLoading.value = db.isLoading
-                error.value = db.error
-                if (!db.data) {
-                    return
-                }
-                service.value = db.data['service_' + name] ?? null
-                notFound.value = !service.value
-            })
-            return { service, isLoading, error, notFound, refresh: () => db.refresh(), close: () => {} }
+            const { object: service, ...state } = recordedObject<Service>(() => db.data['service_' + name])
+            return { service, ...state }
         },
 
         getHttpOperations(serviceName: string, path?: string, method?: string) {
@@ -209,21 +215,8 @@ export function useDemoDashboard() {
         },
 
         getEvent(id: string) {
-            const event = ref<ServiceEvent | null>(null)
-            const isLoading = ref<boolean>(true)
-            const error = ref<string | null>(null)
-            const notFound = ref<boolean>(false)
-
-            watchEffect(() => {
-                isLoading.value = db.isLoading
-                error.value = db.error
-                if (!db.data) {
-                    return
-                }
-                event.value = db.data['event_'+id] ?? null
-                notFound.value = !event.value
-            })
-            return { event, isLoading, error, notFound, refresh: () => db.refresh(), close: () => {} }
+            const { object: event, ...state } = recordedObject<ServiceEvent>(() => db.data['event_' + id])
+            return { event, ...state }
         },
 
         getMetrics() {
@@ -298,17 +291,8 @@ export function useDemoDashboard() {
         },
 
         getMail(messageId: string) {
-            const mail = ref<Message | null>(null)
-            const isLoading = ref<boolean>(true)
-
-            watchEffect(() => {
-                if (!db.data) {
-                    return
-                }
-                mail.value = db.data['mails'].find((x: Message) => x.data.messageId === messageId);
-                isLoading.value = db.isLoading
-            })
-            return { mail, isLoading, close: () => {} }
+            const { object: mail, ...state } = recordedObject<Message>(() => db.data['mails'].find((x: Message) => x.data.messageId === messageId))
+            return { mail, ...state }
         },
 
         getAttachmentUrl(messageId: string, name: string): string {

@@ -169,7 +169,7 @@ a dialog is open.
 The selected message is part of the address (`?message=<id>`). After a reload, the message opens
 again, and you can copy the address to share the message with a colleague. Mokapi only keeps
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
-"WebSocket Message not found".
+"WebSocket message not found".
 
 In a window with little room (less than 760 px right of the sidebar), the message is shown in the full width and the button
 back above it is called **Messages**, or `← /chats/general` while the log is filtered by a channel. On a phone the log hides the client address
@@ -253,7 +253,7 @@ button back to it is called **Events**.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
 again, and you can copy the address to share the request. If Mokapi has dropped the request, the
-panel shows "WebSocket Event not found".
+panel shows "WebSocket event not found".
 
 A client view has two logs but only one panel: selecting a request closes the message panel and selecting a
 message closes the request panel. **Pause** and **Resume** work as described in

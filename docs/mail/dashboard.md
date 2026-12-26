@@ -173,6 +173,9 @@ Mokapi keeps the mails in the mailbox store, which can be smaller than the log. 
 longer in the store, for example because it was deleted, the head and the Details sub tab still
 show what the event knows. The Body sub tab shows "Mail content is no longer available".
 
+If Mokapi can't load the content because of an error, the sub tabs Body and Details show "Mail content could not
+be loaded" with the reason and a **Try again** button.
+
 Click **Full details** to show the mail in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
 on an accepted row does the same without selecting the row. A rejected mail has no **Full details**

@@ -4,6 +4,9 @@ import { mount } from '@vue/test-utils'
 
 const event = ref<unknown>(null)
 const isLoading = ref(true)
+const error = ref<string | null>(null)
+const notFound = ref(false)
+const refreshEvent = vi.fn()
 const service = ref<unknown>(null)
 const closeEvent = vi.fn()
 const closeService = vi.fn()
@@ -42,10 +45,12 @@ function mountUseMqttMessageEvent(id: Ref<string>) {
 describe('useMqttMessageEvent', () => {
     beforeEach(() => {
         event.value = null
+        error.value = null
+        notFound.value = false
         isLoading.value = true
         service.value = null
         vi.clearAllMocks()
-        getEvent.mockImplementation(() => ({ event, isLoading, close: closeEvent }))
+        getEvent.mockImplementation(() => ({ event, isLoading, error, notFound, refresh: refreshEvent, close: closeEvent }))
         getService.mockImplementation(() => ({ service, close: closeService }))
     })
 
@@ -53,7 +58,7 @@ describe('useMqttMessageEvent', () => {
         const { result } = mountUseMqttMessageEvent(ref('e1'))
 
         expect(getEvent).toHaveBeenCalledWith('e1')
-        expect(result.isLoading.value).toBe(true)
+        expect(result.state.value).toEqual({ status: 'loading' })
         expect(result.event.value).toBeNull()
         expect(result.data.value).toBeUndefined()
         expect(result.topic.value).toBeUndefined()
@@ -61,6 +66,20 @@ describe('useMqttMessageEvent', () => {
         expect(getService).not.toHaveBeenCalled()
     })
 
+
+    it('passes on the load state of the event and Try again', async () => {
+        const { result } = mountUseMqttMessageEvent(ref('e1'))
+        event.value = recorded()
+        isLoading.value = false
+        await nextTick()
+
+        error.value = 'Internal Server Error: boom'
+        await nextTick()
+        result.retry()
+
+        expect(result.state.value).toEqual({ status: 'failed', reason: 'Internal Server Error: boom' })
+        expect(refreshEvent).toHaveBeenCalledOnce()
+    })
     it('looks up the cluster and the topic of the message', async () => {
         const { result } = mountUseMqttMessageEvent(ref('e1'))
 
@@ -72,7 +91,7 @@ describe('useMqttMessageEvent', () => {
         expect(getService).toHaveBeenCalledWith('MQTT World', 'mqtt')
         expect(result.data.value).toEqual(recorded().data)
         expect(result.topic.value).toEqual(sensors)
-        expect(result.isLoading.value).toBe(false)
+        expect(result.state.value).toEqual({ status: 'ready' })
     })
 
     it('has no topic when the cluster has no topic of that name', async () => {
@@ -151,6 +170,17 @@ describe('useMqttMessageEvent', () => {
         expect(result.message.value?.source.preview?.content).toBe('not json')
         expect(result.message.value?.contentType).toBe('text/plain')
         expect(error).not.toHaveBeenCalled()
+    })
+
+    it('has no message and logs it when an accepted message names no configuration', async () => {
+        const { result } = mountUseMqttMessageEvent(ref('e1'))
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+        event.value = recorded({ messageId: '' })
+        service.value = { topics: [sensors] }
+        await nextTick()
+
+        expect(result.message.value).toBeUndefined()
+        expect(error).toHaveBeenCalledWith('missing messageId in MQTT event log')
     })
 
     it('tells whether event handlers ran', async () => {

@@ -113,7 +113,7 @@ test.describe('Request log in the demo dashboard', () => {
         const log = new HttpRequestLogModel(page)
         await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toBeVisible()
         await expect(log.panel.element.getByRole('link', { name: 'Event store size' }))
-            .toHaveAttribute('href', '/docs/configuration/static/mokapi#event-store-default-size')
+            .toHaveAttribute('href', '/docs/configuration/static/cli-flags#event-store-default-size')
         await expect(log.panel.fullDetails).toHaveCount(0)
     })
 
