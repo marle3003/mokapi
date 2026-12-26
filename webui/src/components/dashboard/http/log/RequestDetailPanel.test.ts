@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { answerBefore } from '@/test-support/dashboard-api'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { content, openTab, selectedTab, tabNames } from '@/test-support/dom-queries'
 
@@ -466,5 +467,61 @@ describe('http RequestDetailPanel summary', () => {
 
       expect(wrapper.emitted('neighbour')).toEqual([['older']])
     })
+  })
+})
+
+describe('http RequestDetailPanel load state', () => {
+  beforeEach(async () => {
+    api = await loadHttpDashboard()
+    RequestDetailPanel = (await import('./RequestDetailPanel.vue')).default
+  })
+
+  afterEach(resetDashboard)
+
+  const eventUrl = (url: URL) => url.pathname === `/api/events/${booksPost}`
+  const tryAgain = (panel: Awaited<ReturnType<typeof mountPanel>>) => panel.findAll('button').find(b => b.text() === 'Try again')
+
+  it('says that the request could not be loaded, with the reason of Mokapi, if the answer is a 500', async () => {
+    answerBefore(url => eventUrl(url) ? new Response('the event is broken', { status: 500 }) : undefined)
+
+    const panel = await mountPanel(booksPost)
+
+    const alert = panel.get('[role="alert"]')
+    expect(alert.get('h3').text()).toBe('HTTP request could not be loaded')
+    expect(alert.text()).toContain('the event is broken')
+    expect(panel.text()).not.toContain('not found')
+    expect(tabNames(panel)).toEqual([])
+  })
+
+  it('loads the request again with Try again', async () => {
+    let failing = true
+    answerBefore(url => failing && eventUrl(url) ? new Response('the event is broken', { status: 500 }) : undefined)
+    const panel = await mountPanel(booksPost)
+
+    failing = false
+    await tryAgain(panel)!.trigger('click')
+    await flushPromises()
+
+    expect(panel.find('[role="alert"]').exists()).toBe(false)
+    expect(tabNames(panel)).toEqual(['Response', 'Request', 'Headers', 'Trace'])
+  })
+
+  it('leaves out Full details, which would fail too, and keeps Newer and Older', async () => {
+    answerBefore(url => eventUrl(url) ? new Response('the event is broken', { status: 500 }) : undefined)
+
+    const { wrapper } = await api.mountAt(RequestDetailPanel,
+      { requestId: booksPost, neighbours: { newer: true, older: true } }, '/http/log/Books API')
+
+    expect(wrapper.text()).not.toContain('Full details')
+    expect(wrapper.findAll('button').map(b => b.text())).toEqual(expect.arrayContaining(['Newer', 'Older']))
+  })
+
+  it('says that the request is not found, with the note on the event store, if the answer is a 404', async () => {
+    const panel = await mountPanel('00000000-0000-4000-8000-000000000000')
+
+    expect(panel.get('h2').text()).toBe('HTTP request not found')
+    expect(panel.text()).toContain('Mokapi keeps only the latest events')
+    expect(panel.find('[role="alert"]').exists()).toBe(false)
+    expect(tryAgain(panel)).toBeUndefined()
   })
 })

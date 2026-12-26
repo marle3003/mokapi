@@ -4,6 +4,9 @@ import { mount } from '@vue/test-utils'
 
 const event = ref<unknown>(null)
 const isLoading = ref(true)
+const error = ref<string | null>(null)
+const notFound = ref(false)
+const refreshEvent = vi.fn()
 const operations = ref<unknown[] | null>(null)
 const closeEvent = vi.fn()
 const closeOperations = vi.fn()
@@ -38,9 +41,11 @@ describe('useHttpEvent', () => {
     beforeEach(() => {
         event.value = null
         isLoading.value = true
+        error.value = null
+        notFound.value = false
         operations.value = null
         vi.clearAllMocks()
-        getEvent.mockImplementation(() => ({ event, isLoading, close: closeEvent }))
+        getEvent.mockImplementation(() => ({ event, isLoading, error, notFound, refresh: refreshEvent, close: closeEvent }))
         getHttpOperations.mockImplementation(() => ({ operations, close: closeOperations }))
         getHttpWebhooks.mockImplementation(() => ({ operations, close: closeOperations }))
     })
@@ -49,7 +54,7 @@ describe('useHttpEvent', () => {
         const { result } = mountUseHttpEvent(ref('e1'))
 
         expect(getEvent).toHaveBeenCalledWith('e1')
-        expect(result.isLoading.value).toBe(true)
+        expect(result.state.value).toEqual({ status: 'loading' })
         expect(result.event.value).toBeNull()
         expect(result.eventData.value).toBeUndefined()
     })
@@ -63,7 +68,7 @@ describe('useHttpEvent', () => {
 
         expect(result.eventData.value).toEqual(recorded.data)
         expect(result.responseContentType.value).toBe('application/json')
-        expect(result.isLoading.value).toBe(false)
+        expect(result.state.value).toEqual({ status: 'ready' })
     })
 
     it('has an empty content type without a request or without the header', async () => {
@@ -135,5 +140,73 @@ describe('useHttpEvent', () => {
 
         expect(closeEvent).toHaveBeenCalledOnce()
         expect(closeOperations).toHaveBeenCalledOnce()
+    })
+
+    describe('load state', () => {
+        it('is not found once Mokapi says there is no such request', async () => {
+            const { result } = mountUseHttpEvent(ref('e1'))
+
+            notFound.value = true
+            isLoading.value = false
+            await nextTick()
+
+            expect(result.state.value).toEqual({ status: 'notFound' })
+        })
+
+        it('is failed with the reason when the request failed, and not found stays out of it', async () => {
+            const { result } = mountUseHttpEvent(ref('e1'))
+
+            error.value = 'Internal Server Error: boom'
+            isLoading.value = false
+            await nextTick()
+
+            expect(result.state.value).toEqual({ status: 'failed', reason: 'Internal Server Error: boom' })
+        })
+
+        it('stays failed while Try again loads, so the view does not flicker to not found', async () => {
+            const { result } = mountUseHttpEvent(ref('e1'))
+            error.value = 'Internal Server Error: boom'
+            isLoading.value = false
+            await nextTick()
+
+            result.retry()
+            isLoading.value = true
+            await nextTick()
+
+            expect(refreshEvent).toHaveBeenCalledOnce()
+            expect(result.state.value.status).toBe('failed')
+        })
+
+        it('keeps the request that is shown when a reload failed, beside the failure', async () => {
+            const { result } = mountUseHttpEvent(ref('e1'))
+            event.value = recorded
+            isLoading.value = false
+            await nextTick()
+
+            error.value = 'Internal Server Error: boom'
+            await nextTick()
+
+            expect(result.state.value).toEqual({ status: 'failed', reason: 'Internal Server Error: boom' })
+            expect(result.event.value).toEqual(recorded)
+        })
+
+        it('never shows the request of the previous id for another one', async () => {
+            const id = ref('e1')
+            const { result } = mountUseHttpEvent(id)
+            event.value = recorded
+            isLoading.value = false
+            await nextTick()
+            getEvent.mockImplementationOnce(() => ({
+                event: ref(null), isLoading: ref(false), error: ref('Internal Server Error: boom'), notFound: ref(false),
+                refresh: refreshEvent, close: closeEvent,
+            }))
+
+            id.value = 'e2'
+            await nextTick()
+
+            expect(result.event.value).toBeNull()
+            expect(result.eventData.value).toBeUndefined()
+            expect(result.state.value.status).toBe('failed')
+        })
     })
 })

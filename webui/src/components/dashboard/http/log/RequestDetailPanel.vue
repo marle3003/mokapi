@@ -23,7 +23,11 @@ const props = defineProps<{
 }>()
 defineEmits<{ close: [], neighbour: [direction: Neighbour] }>()
 
-const { event, eventData, isLoading, operation, responseContentType } = useHttpEvent(() => props.requestId)
+const { event, eventData, state, retry, operation, responseContentType } = useHttpEvent(() => props.requestId)
+
+const failure = computed(() => state.value.status === 'failed'
+    ? { subject: 'HTTP request', reason: state.value.reason, hasData: !!event.value }
+    : undefined)
 
 // Webhook calls and requests without an operation have no trace.
 const tabs = computed<RequestTab[]>(() => eventData.value?.trace ? ['Response', 'Request', 'Headers', 'Trace'] : ['Response', 'Request', 'Headers'])
@@ -44,9 +48,10 @@ const requestHeaders = computed(() => Object.fromEntries(
 </script>
 
 <template>
-    <log-detail-panel label="Request details" :full-view="{ name: getRouteName('httpRequest').value, params: { id: requestId } }"
-        :not-found="!event && !isLoading ? 'HTTP request' : undefined"
-        :neighbours="neighbours" :back="back" :back-narrow-only="backNarrowOnly" @neighbour="direction => $emit('neighbour', direction)" @close="$emit('close')">
+    <log-detail-panel label="Request details" :full-view="failure && !failure.hasData ? undefined : { name: getRouteName('httpRequest').value, params: { id: requestId } }"
+        :not-found="state.status === 'notFound' ? 'HTTP request' : undefined" :failure="failure"
+        :neighbours="neighbours" :back="back" :back-narrow-only="backNarrowOnly" @neighbour="direction => $emit('neighbour', direction)"
+        @retry="retry" @close="$emit('close')">
 
         <template v-if="event && eventData">
             <request-summary :event="event" />
@@ -78,6 +83,6 @@ const requestHeaders = computed(() => Object.fromEntries(
                 </template>
             </div>
         </template>
-        <loading v-if="!event && isLoading" />
+        <loading v-if="state.status === 'loading'" />
     </log-detail-panel>
 </template>

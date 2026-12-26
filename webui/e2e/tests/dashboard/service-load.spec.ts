@@ -135,11 +135,43 @@ test.describe('Service view: a log and its request', () => {
 
     test('a request that cannot be loaded is told on the right, the log stays on the left', async ({ page }) => {
         const log = new HttpRequestLogModel(page)
-        await page.route(/\/api\/events\/[^?]+$/, route => route.fulfill({ status: 500, contentType: 'text/plain', body: 'the event is broken' }))
+        let failing = true
+        await page.route(/\/api\/events\/[^?]+$/, route => failing
+            ? route.fulfill({ status: 500, contentType: 'text/plain', body: 'the event is broken' })
+            : route.fallback())
         await page.goto(withRequest)
 
-        await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toBeVisible()
+        const alert = log.panel.element.getByRole('alert')
+        await expect(alert.getByRole('heading', { name: 'HTTP request could not be loaded' })).toBeVisible()
+        await expect(alert).toContainText('the event is broken')
+        await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toHaveCount(0)
         await expect(log.rows).toHaveCount(12)
         await expect(log.log.getByRole('alert')).toHaveCount(0)
+
+        failing = false
+        await alert.getByRole('button', { name: 'Try again' }).click()
+
+        await expect(log.panel.element.getByRole('tab', { name: 'Response' })).toBeVisible()
+        await expect(log.panel.element.getByRole('alert')).toHaveCount(0)
+        await expect(log.rows).toHaveCount(12)
+    })
+
+    test('the full view of a request that cannot be loaded says so, Try again loads it', async ({ page }) => {
+        let failing = true
+        await page.route(/\/api\/events\/[^?]+$/, route => failing
+            ? route.fulfill({ status: 500, contentType: 'text/plain', body: 'the event is broken' })
+            : route.fallback())
+        await page.goto(`/dashboard/http/requests/${request}`)
+
+        const alert = page.getByRole('alert')
+        await expect(alert.getByRole('heading', { name: 'HTTP request could not be loaded' })).toBeVisible()
+        await expect(alert).toContainText('the event is broken')
+        await expect(page.getByText('HTTP Request not found')).toHaveCount(0)
+
+        failing = false
+        await alert.getByRole('button', { name: 'Try again' }).click()
+
+        await expect(page.getByRole('heading', { name: 'Response' })).toBeVisible()
+        await expect(page.getByRole('alert')).toHaveCount(0)
     })
 })

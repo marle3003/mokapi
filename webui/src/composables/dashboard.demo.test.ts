@@ -202,3 +202,38 @@ describe('demo dashboard getHttpOperations', () => {
     expect((await operations('/unknown')).operations.value).toEqual([])
   })
 })
+
+describe('demo dashboard getEvent', () => {
+  const recording = { 'event_e1': { id: 'e1', traits: { namespace: 'http' } } }
+
+  beforeEach(() => {
+    vi.resetModules()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(recording), { headers: { 'Content-Type': 'application/json' } })))
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function getEvent(id: string) {
+    const { useDemoDashboard } = await import('./dashboard.demo')
+    const result = useDemoDashboard().getEvent(id)
+    await vi.waitFor(() => expect(result.isLoading.value).toBe(false))
+    await nextTick()
+    return result
+  }
+
+  it('returns the recorded event', async () => {
+    const result = await getEvent('e1')
+
+    expect(result.event.value).toEqual(recording['event_e1'])
+    expect(result.notFound.value).toBe(false)
+    expect(result.error.value).toBeFalsy()
+  })
+
+  it('is not found when the recording has no such event', async () => {
+    const result = await getEvent('e2')
+
+    expect(result.event.value).toBeNull()
+    expect(result.notFound.value).toBe(true)
+  })
+})

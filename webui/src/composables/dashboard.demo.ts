@@ -211,15 +211,19 @@ export function useDemoDashboard() {
         getEvent(id: string) {
             const event = ref<ServiceEvent | null>(null)
             const isLoading = ref<boolean>(true)
+            const error = ref<string | null>(null)
+            const notFound = ref<boolean>(false)
 
             watchEffect(() => {
+                isLoading.value = db.isLoading
+                error.value = db.error
                 if (!db.data) {
                     return
                 }
-                event.value = db.data['event_'+id];
-                isLoading.value = db.isLoading
+                event.value = db.data['event_'+id] ?? null
+                notFound.value = !event.value
             })
-            return { event, isLoading, close: () => {} }
+            return { event, isLoading, error, notFound, refresh: () => db.refresh(), close: () => {} }
         },
 
         getMetrics() {

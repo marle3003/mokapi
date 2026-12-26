@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
-import type { MockEvent } from '@/test-support/dashboard-api'
+import { answerBefore, type MockEvent } from '@/test-support/dashboard-api'
+import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
+import { flushPromises } from '@vue/test-utils'
 
 // the response body is shown through SourceView, which pulls in ace
 vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
@@ -361,5 +363,53 @@ describe('http Request trace', () => {
       const handler = view.findAll('ol > li[data-kind="handler"]').find(li => li.text().includes('"status"'))!
       expect(handler.findAll('.diff .line.added').map(l => l.text().replace(/^[+-]/, '').trim())).toEqual(['"statusCode": 201,'])
     })
+  })
+})
+
+describe('http Request load state', () => {
+  // POST /books of the mock dashboard API (e2e/mocks/http.ts)
+  const booksPost = 'dd000011-0000-4000-8000-000000000011'
+  let api: typeof import('@/test-support/http-dashboard-api')
+
+  beforeEach(async () => {
+    api = await loadHttpDashboard()
+    Request = (await import('./Request.vue')).default
+  })
+
+  afterEach(resetDashboard)
+
+  const mountView = (id: string) => api.mountAt(Request, {}, `/http/requests/${id}`).then(({ wrapper }) => wrapper)
+  const eventUrl = (url: URL) => url.pathname === `/api/events/${booksPost}`
+
+  it('says that the request could not be loaded, with the reason, if the answer is a 500', async () => {
+    answerBefore(url => eventUrl(url) ? new Response('the event is broken', { status: 500 }) : undefined)
+
+    const view = await mountView(booksPost)
+
+    const alert = view.get('[role="alert"]')
+    expect(alert.get('h3').text()).toBe('HTTP request could not be loaded')
+    expect(alert.text()).toContain('the event is broken')
+    expect(view.text()).not.toContain('not found')
+  })
+
+  it('shows the request after Try again', async () => {
+    let failing = true
+    answerBefore(url => failing && eventUrl(url) ? new Response('the event is broken', { status: 500 }) : undefined)
+    const view = await mountView(booksPost)
+
+    failing = false
+    await view.findAll('button').find(b => b.text() === 'Try again')!.trigger('click')
+    await flushPromises()
+
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+    expect(view.text()).toContain('Response')
+  })
+
+  it('says that the request is not found, with the note on the event store, if the answer is a 404', async () => {
+    const view = await mountView('00000000-0000-4000-8000-000000000000')
+
+    expect(view.get('h3').text()).toBe('HTTP Request not found')
+    expect(view.text()).toContain('Mokapi keeps only the latest events')
+    expect(view.find('[role="alert"]').exists()).toBe(false)
   })
 })

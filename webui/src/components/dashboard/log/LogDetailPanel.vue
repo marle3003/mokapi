@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from 'vue-router'
 import { sitePath } from '@/composables/site-base'
+import ServiceLoadNotice from '../ServiceLoadNotice.vue'
 import type { Neighbour, Neighbours } from '@/composables/log-selection'
 
 // The shell of the detail panel beside a log: the protocol puts its content into the slot.
@@ -11,6 +12,10 @@ defineProps<{
     fullView?: RouteLocationRaw
     // the subject of the selected row when its event is gone, e.g. "HTTP request"
     notFound?: string
+    // the load of the row failed: what could not be loaded and why. `hasData` if the slot still shows
+    // what an earlier load brought, the notice then sits above it. Leave out `fullView` if there is no data,
+    // it would fail too.
+    failure?: { subject: string, reason: string, hasData: boolean }
     // whether there is a newer and an older row, a log without them has no buttons for it
     neighbours?: Neighbours
     // where the panel covers its log or came from: the text of the button that leads back to it
@@ -18,7 +23,7 @@ defineProps<{
     // the log is beside the panel unless there is little room: the button back is shown only then
     backNarrowOnly?: boolean
 }>()
-const emit = defineEmits<{ close: [], neighbour: [direction: Neighbour] }>()
+const emit = defineEmits<{ close: [], neighbour: [direction: Neighbour], retry: [] }>()
 
 const stepButtons: { direction: Neighbour, text: string, title: string }[] = [
     { direction: 'newer', text: 'Newer', title: 'Newer (arrow up)' },
@@ -51,6 +56,10 @@ const stepButtons: { direction: Neighbour, text: string, title: string }[] = [
                 <a :href="sitePath('/docs/configuration/static/mokapi#event-store-default-size')">Event store size</a>
             </p>
         </div>
-        <slot v-else />
+        <template v-else>
+            <service-load-notice v-if="failure" :state="{ status: 'failed', reason: failure.reason }" :subject="failure.subject"
+                :has-service="failure.hasData" @retry="emit('retry')" />
+            <slot />
+        </template>
     </section>
 </template>

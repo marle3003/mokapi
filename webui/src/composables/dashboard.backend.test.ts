@@ -220,3 +220,125 @@ describe('dashboard backend getService', () => {
     expect(response.refresh).toHaveBeenCalledOnce()
   })
 })
+
+describe('dashboard backend getEvent', () => {
+  type FakeResponse = { data: ServiceEvent | null, error: string | null, status?: number, isLoading: boolean, refresh: () => void, close: () => void }
+  const recorded = { id: 'e1', traits: { namespace: 'http' } } as unknown as ServiceEvent
+  let response: FakeResponse
+
+  beforeEach(() => {
+    useFetch.mockReset()
+    response = reactive({ data: null, error: null, status: undefined, isLoading: true, refresh: vi.fn(), close: vi.fn() })
+    useFetch.mockReturnValue(response)
+  })
+
+  async function getEvent() {
+    const { dashboard } = await import('./dashboard.backend')
+    return dashboard.getEvent('e1')
+  }
+
+  function succeed() {
+    response.data = recorded
+    response.error = null
+    response.status = undefined
+    response.isLoading = false
+  }
+
+  function fail(status: number | undefined, error: string) {
+    response.data = null
+    response.error = error
+    response.status = status
+    response.isLoading = false
+  }
+
+  it('has neither event nor failure while the first request runs', async () => {
+    const result = await getEvent()
+
+    expect(result.event.value).toBeNull()
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+    expect(result.isLoading.value).toBe(true)
+  })
+
+  it('has the event once it arrived', async () => {
+    const result = await getEvent()
+
+    succeed()
+    await nextTick()
+
+    expect(result.event.value).toEqual(recorded)
+    expect(result.error.value).toBeNull()
+    expect(result.notFound.value).toBe(false)
+  })
+
+  it('is not found for an event Mokapi doesn\'t have (404), which is no error', async () => {
+    const result = await getEvent()
+
+    fail(404, 'Not Found: ')
+    await nextTick()
+
+    expect(result.notFound.value).toBe(true)
+    expect(result.error.value).toBeNull()
+    expect(result.event.value).toBeNull()
+  })
+
+  it('has the reason when the request failed (500)', async () => {
+    const result = await getEvent()
+
+    fail(500, 'Internal Server Error: boom')
+    await nextTick()
+
+    expect(result.error.value).toBe('Internal Server Error: boom')
+    expect(result.notFound.value).toBe(false)
+    expect(result.event.value).toBeNull()
+    expect(result.isLoading.value).toBe(false)
+  })
+
+  it('keeps the event after a failed reload and clears the failure on the next success', async () => {
+    const result = await getEvent()
+    succeed()
+    await nextTick()
+
+    fail(500, 'Internal Server Error: boom')
+    await nextTick()
+    expect(result.event.value).toEqual(recorded)
+    expect(result.error.value).toBe('Internal Server Error: boom')
+
+    succeed()
+    await nextTick()
+    expect(result.event.value).toEqual(recorded)
+    expect(result.error.value).toBeNull()
+  })
+
+  it('drops the event when it is gone (404) after it was shown', async () => {
+    const result = await getEvent()
+    succeed()
+    await nextTick()
+
+    fail(404, 'Not Found: ')
+    await nextTick()
+
+    expect(result.event.value).toBeNull()
+    expect(result.notFound.value).toBe(true)
+  })
+
+  it('is no longer not found once the event is back', async () => {
+    const result = await getEvent()
+    fail(404, 'Not Found: ')
+    await nextTick()
+
+    succeed()
+    await nextTick()
+
+    expect(result.notFound.value).toBe(false)
+    expect(result.event.value).toEqual(recorded)
+  })
+
+  it('requests the event again on refresh', async () => {
+    const result = await getEvent()
+
+    result.refresh()
+
+    expect(response.refresh).toHaveBeenCalledOnce()
+  })
+})

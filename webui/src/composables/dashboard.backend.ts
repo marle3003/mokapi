@@ -223,12 +223,25 @@ export const dashboard: Dashboard = {
     getEvent(id: string){
         const event = ref<ServiceEvent | null>(null)
         const isLoading = ref<boolean>(true)
+        const error = ref<string | null>(null)
+        const notFound = ref<boolean>(false)
         const response = useFetch(`/api/events/${id}`)
         watchEffect(() =>{
-            event.value = response.data ? response.data : null
             isLoading.value = response.isLoading
+            if (response.data) {
+                event.value = response.data
+                error.value = null
+                notFound.value = false
+            } else if (response.error) {
+                // a failed reload empties the response, the event that is shown stays unless it is gone
+                notFound.value = response.status === 404
+                error.value = notFound.value ? null : response.error
+                if (notFound.value) {
+                    event.value = null
+                }
+            }
         })
-        return {event, isLoading, close: response.close}
+        return {event, isLoading, error, notFound, refresh: response.refresh, close: response.close}
     },
 
     getMetrics(type?: string) {

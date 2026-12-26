@@ -7,6 +7,7 @@ import HttpResponseBody from './HttpResponseBody.vue'
 import HttpHeader from './HttpEventHeader.vue'
 import Loading from '@/components/Loading.vue'
 import DetailNotFound from '../DetailNotFound.vue'
+import ServiceLoadNotice from '../ServiceLoadNotice.vue'
 import DetailSection from '../DetailSection.vue'
 import { computed } from 'vue'
 import HttpTrace from './HttpTrace.vue'
@@ -15,7 +16,7 @@ import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 import { streamFormat } from '../../../../lib/http-stream'
 
 const route = useRoute()
-const { event, eventData, isLoading, operation, responseContentType } = useHttpEvent(() => route.params.id as string)
+const { event, eventData, state, retry, operation, responseContentType } = useHttpEvent(() => route.params.id as string)
 
 useBreadcrumb(() => event.value ? eventBreadcrumb('http', event.value.traits, route, 'Request') : [])
 
@@ -26,6 +27,7 @@ const hasRequestContent = computed(() => !!eventData.value?.request.parameters |
 </script>
 
 <template>
+    <service-load-notice v-if="state.status === 'failed'" :state="state" subject="HTTP request" :has-service="!!event" @retry="retry" />
     <div v-if="event && eventData">
         <request-info-card :event="event"></request-info-card>
         <detail-section v-if="eventData.trace" title="Trace">
@@ -49,8 +51,8 @@ const hasRequestContent = computed(() => !!eventData.value?.request.parameters |
             <http-response-body :request-id="event.id" :content-type="responseContentType" :response="eventData.response"></http-response-body>
         </detail-section>
     </div>
-    <loading v-if="!event && isLoading"></loading>
-    <detail-not-found v-if="!event && !isLoading" subject="HTTP Request" event />
+    <loading v-if="state.status === 'loading'"></loading>
+    <detail-not-found v-if="state.status === 'notFound'" subject="HTTP Request" event />
 </template>
 
 <style scoped>

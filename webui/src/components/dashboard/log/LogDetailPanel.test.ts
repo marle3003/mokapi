@@ -4,7 +4,7 @@ import LogDetailPanel from './LogDetailPanel.vue'
 
 const RouterLinkStub = { props: ['to'], template: '<a><slot /></a>' }
 
-function mountPanel(props: { notFound?: string, neighbours?: { newer: boolean, older: boolean }, back?: string, backNarrowOnly?: boolean } = {}) {
+function mountPanel(props: { fullView?: { name: string }, notFound?: string, failure?: { subject: string, reason: string, hasData: boolean }, neighbours?: { newer: boolean, older: boolean }, back?: string, backNarrowOnly?: boolean } = {}) {
   return mount(LogDetailPanel, {
     props: { label: 'Request details', fullView: { name: 'any' }, ...props },
     slots: { default: '<p>panel content</p>' },
@@ -112,6 +112,54 @@ describe('LogDetailPanel', () => {
       await panel.get('button[aria-label="Close"]').trigger('click')
 
       expect(panel.emitted('close')).toHaveLength(1)
+    })
+  })
+
+  describe('failure', () => {
+    const failure = { subject: 'HTTP request', reason: 'Internal Server Error: boom', hasData: false }
+    const button = (panel: ReturnType<typeof mountPanel>, text: string) => panel.findAll('button').find(b => b.text() === text)
+
+    it('says that the subject could not be loaded, with the reason, as an alert', () => {
+      const panel = mountPanel({ failure, fullView: undefined })
+
+      const alert = panel.get('[role="alert"]')
+      expect(alert.get('h3').text()).toBe('HTTP request could not be loaded')
+      expect(alert.text()).toContain('Internal Server Error: boom')
+      expect(panel.find('.log-detail-not-found').exists()).toBe(false)
+      expect(panel.text()).not.toContain('not found')
+      expect(panel.text()).not.toContain('Full details')
+    })
+
+    it('asks the owner to load again with Try again', async () => {
+      const panel = mountPanel({ failure })
+
+      await button(panel, 'Try again')!.trigger('click')
+
+      expect(panel.emitted('retry')).toHaveLength(1)
+    })
+
+    it('keeps Close and the button back', async () => {
+      const panel = mountPanel({ failure, back: '/pet' })
+
+      expect(panel.get('.log-detail-back').text()).toBe('/pet')
+      await panel.get('.btn-close').trigger('click')
+      expect(panel.emitted('close')).toHaveLength(1)
+    })
+
+    it('keeps Newer and Older, because another request may load', async () => {
+      const panel = mountPanel({ failure, neighbours: { newer: true, older: true } })
+
+      await button(panel, 'Older')!.trigger('click')
+
+      expect(panel.emitted('neighbour')).toEqual([['older']])
+    })
+
+    it('shows the content it has beside the failure and says that it is old', () => {
+      const panel = mountPanel({ failure: { ...failure, hasData: true } })
+
+      expect(panel.text()).toContain('panel content')
+      expect(panel.get('[role="alert"]').text()).toContain('What is shown below is the data of the last successful load.')
+      expect(panel.text()).toContain('Full details')
     })
   })
 })

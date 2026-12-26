@@ -55,6 +55,16 @@ export function stubFetch(events: MockEvent[], extra: (url: URL) => Promise<Resp
   }))
 }
 
+// Lets `answer` reply first to what the stubbed fetch is asked, for a case the mock API doesn't have
+// (e.g. a 500). It returns undefined for the requests that the stub answers as before.
+export function answerBefore(answer: (url: URL) => Response | undefined) {
+  const stubbed = globalThis.fetch
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const response = answer(new URL(String(input), 'http://localhost'))
+    return response ? Promise.resolve(response) : stubbed(input, init)
+  }))
+}
+
 const emptyPage = defineComponent({ render: () => null })
 
 // Route records without a view: enough for `router-link` and `useRoute` to work.
