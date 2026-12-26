@@ -160,9 +160,7 @@ function isServiceAvailable(service: string): boolean {
         <job />
     </div>
 
-    <div v-if="$route.name === getRouteName('timeline').value" class="card-group">
-        <timeline />
-    </div>
+    <timeline v-if="$route.name === getRouteName('timeline').value" />
 
     <div v-if="$route.name === getRouteName('configs').value">
         <div class="card-group">

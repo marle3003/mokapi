@@ -99,12 +99,19 @@ const getStarted: Shot[] = [
     url: `${dashboard}/timeline`,
     viewport: wide,
     steps: async (page) => {
-      // the chains only: the order request of the Petstore script with its two Kafka messages, the jobs
-      // with the messages they produce
-      await page.getByRole('switch', { name: 'Only chains' }).check()
-      await page.getByRole('table', { name: 'Timeline' }).locator('tbody tr[data-depth="1"]').first().waitFor()
+      // the chains with effects, the order chain open: the order request of the Petstore script with its two Kafka messages
+      await page.getByRole('region', { name: 'Timeline', exact: true }).getByRole('button', { name: 'With effects' }).click()
+      const entry = page
+        .getByRole('table', { name: 'Chains' })
+        .locator('tbody tr')
+        .filter({ hasText: '/store/order' })
+        .filter({ hasText: 'Kafka' })
+        .first()
+      await entry.getByRole('cell').first().click()
+      const chain = page.getByRole('region', { name: 'Chain', exact: true })
+      await chain.getByRole('list', { name: 'Events of the chain' }).getByRole('listitem').nth(2).waitFor()
+      await page.waitForLoadState('networkidle') // the details of the selected event load
     },
-    clip: async () => ({ x: 0, y: 0, width: 1600, height: 680 }),
   },
   {
     name: 'jobs-log-panel',

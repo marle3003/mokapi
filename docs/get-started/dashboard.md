@@ -141,7 +141,7 @@ through the entries without the tab changing. Ctrl+click, Cmd+click and middle c
 entry still open a new tab, see [Service view](#service-view). The same goes for the rows of the logs of a service: a click
 selects the row and shows the request, message or mail on the right side of the view, see
 [Logs of a service](#logs-of-a-service). The rows of the [problems list](#problems), the [jobs log](#jobs), the
-[Timeline](#timeline), the log of all services of a protocol and the logs of a Kafka group or client select the row too and show its
+log of all services of a protocol and the logs of a Kafka group or client select the row too and show its
 details in the [detail panel](#detail-panel).
 
 The dashboard keeps at most 10 tabs. If you open another tab, or the tab doesn't fit into the
@@ -321,14 +321,14 @@ hides columns the same way.
 Click a row of a log to open its details in the detail panel. The panel is docked at the right edge of
 the view, 440 px wide and as high as the view. It has its own scroll bar, so the log stays beside it and
 keeps its scroll position and the selected row. The panel is used by the [jobs log](#runs-tab), the
-[problems list](#problems), the events of the [Timeline](#timeline), the log of all services of a protocol,
+[problems list](#problems), the log of all services of a protocol,
 the logs of a Kafka group or client and the pages that **Open as tab** leads to. The logs of a service show
 the same content on the right side of the [service view](#logs-of-a-service) instead.
 
 | Control           | Description                                                                              |
 |-------------------|------------------------------------------------------------------------------------------|
-| Newer, Older      | Select the row above or below on the current page. The buttons are disabled at the first and last row. The problems list and the Timeline have no such buttons. |
-| Up, Down          | The arrow keys select the row above or below, also in the problems list and the Timeline |
+| Newer, Older      | Select the row above or below on the current page. The buttons are disabled at the first and last row. The problems list has no such buttons. |
+| Up, Down          | The arrow keys select the row above or below, also in the problems list                                                                |
 | Full details      | Opens the full view of the row, if it has one                                            |
 | Close, `Escape`   | Closes the panel                                                                         |
 
@@ -609,34 +609,74 @@ publishes to MQTT, sends a webhook or calls another API with [`mokapi/http`](/do
 Mokapi records that event as an effect of the event that ran the handler. Open the page with the Timeline icon of
 the activity bar, which is always shown.
 
-The page lists chains, newest first. A chain starts with a root event, for example an HTTP request, and lists
-below it everything that came out of it, indented by depth. The root shows its time to the millisecond. Each
-effect shows its offset to the root, such as `+4 ms` or `+2.0 s`, and the name of the script that caused it. The
-Chain column of the root shows how many events the chain has. An effect that starts later, for example after a
-`setTimeout` or an `await` of [delay](/docs/javascript-api/mokapi/delay.md), stays in the chain of its root.
-The same applies to a `setInterval` callback, so such a chain keeps growing at its old root.
+A chain is a root event, for example an HTTP request, with everything that came out of it. An event without effects is
+a chain with one event. The list on the left has one entry per chain, newest first. Like the logs of a service, the page has
+the list on the left and the selected chain on the right.
 
-Click a row to open the event in the [detail panel](#detail-panel), the same panel as in the log of its protocol.
-If the panel covers the view, the button back is called **Timeline**. Click the title, or use Ctrl+click, Cmd+click or middle click on it, to open the full view as described in
-[Tabs](#tabs). Log lines and the single messages of an HTTP stream aren't part of the Timeline.
+<img src="/docs/get-started/dashboard-timeline.png" width="700" alt="The Timeline with the chains on the left and the order request of the Petstore on the right, with its two Kafka messages and the response of the request" />
+
+#### List of chains
+
+An entry shows the time, the badge of the protocol, the title and the status of the root. The line below it shows the first
+that applies:
+
+1. The reason of the first failed event of the chain, in the color of the failure. If an effect failed, the protocol of the
+   effect comes first, for example `HTTP→: dial tcp ...`.
+2. `caused by an event that is no longer kept`
+3. The effects by protocol, for example `→ Kafka 2, Mail`.
+4. The service of the root. A job without effects has none.
 
 | Control      | Description                                                                                  |
 |--------------|----------------------------------------------------------------------------------------------|
-| Protocols    | Shows only the chains whose root belongs to the selected protocols. Without a selection, all are shown. |
-| Only chains  | Hides events that have no effects.                                                           |
-| Pause        | Shown while [auto refresh](#auto-refresh) is on. Stops reloading the Timeline.               |
+| Only failed  | Shows the chains in which any event failed. The number counts chains and respects the other filters. |
+| With effects | Hides chains that have a single event.                                                       |
+| Protocols    | Shows the chains in which any event belongs to one of the selected protocols. Without a selection, all are shown. |
+| Pause        | Shown while [auto refresh](#auto-refresh) is on. Stops reloading the Timeline. It stays on if you change the page or a filter. |
 
-Requests that a script sends with `mokapi/http` and webhooks have the badge `HTTP→`.
+A filter never splits a chain. The list is paged like the logs, and a new chain appears at the top without changing
+your page, your selection or the filters.
+
+#### Selected chain
+
+A click on an entry shows its chain on the right: time, service and number of effects, the title of the root and one row
+per event. A row shows the offset to the root (`start` for the root, `+4 ms` or `+2.0 s` for an effect), the badge, the title, the
+status and the name of the script that caused the event. An arrow marks an effect, indented below the event that caused it, and a failed event has the reason
+in its row. An effect that starts later, for example after a `setTimeout` or an `await` of
+[delay](/docs/javascript-api/mokapi/delay.md), stays in the chain of its root. The same applies to a `setInterval`
+callback, so such a chain keeps growing at its old root.
+
+Below the chain are the details of one event, the same content as the [detail panel](#detail-panel) of its protocol. A click on an entry
+selects the first failed event of the chain, or the root if nothing failed. Click another row of the chain to see its details.
+**Full details** opens the full view of the event. Ctrl+click, Cmd+click or middle click on a title, in the list or in the chain,
+opens the full view in a new tab, see [Tabs](#tabs). A rejected mail has no full view.
+
+| Action                         | Result                                                                                  |
+|--------------------------------|-----------------------------------------------------------------------------------------|
+| **Newer**, **Older**, Up, Down | Select the chain above or below in the list, also on another page. The buttons are disabled if a filter hides the open chain |
+| `Escape`                       | Closes the Protocols menu if it is open, otherwise the chain. The list stays            |
+| **Timeline** (button)          | Only with little room: leads back to the list with its scroll position                  |
+
+The keys are ignored while you type in an input or a dialog is open. Below 760 px of room the Timeline shows one side at a
+time, like a [service](#little-room): the list first, the chain in the full width after a click. The selected event is part of the
+address (`?event=<id>`). It can name a root or an effect and opens its chain, so you can share it. A click replaces the
+step in the history.
+
+If you hide the open chain with a filter, it stays on the right and no entry is marked. Without chains the page says
+"No events yet". If a filter matches nothing it says "No chain matches the filter" with **Clear filter**, and
+"Nothing failed" with **Show all chains** if **Only failed** is the only filter. If Mokapi can't load the events, the page
+shows "Timeline could not be loaded" with the reason and **Try again**. A failed reload keeps the chains and shows the notice above them.
+
+Requests that a script sends with `mokapi/http` and webhooks have the badge `HTTP→`. Log lines and the single messages of
+an HTTP stream aren't part of the Timeline.
 
 Mokapi links an event to its cause by the id of the cause. If the cause is no longer in the event store, the event
 becomes a root and shows "caused by an event that is no longer kept". The Timeline reads at most the latest
 1000 events, and each store keeps only as many events as its size allows, 100 per API by default, see
 [`--event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size). Older events, and the
-chains they belong to, drop out of the view. Increase the store size if chains are incomplete.
+chains they belong to, drop out of the view. If the chain you opened has dropped out, the right side says "Event not found".
+Increase the store size if chains are incomplete.
 
 Effects of handlers written in Lua don't appear in a chain.
-
-<img src="/docs/get-started/dashboard-timeline.png" width="700" alt="The Timeline with the order request of the Petstore and the two Kafka messages its handler produced, and job runs with their messages" />
 
 ### Faker
 

@@ -20,7 +20,14 @@ export interface FailureReason {
 // What a row says below a failed entry. A status column already names the status, only a script
 // error is named as well, because the column can say success then. Undefined if there is nothing to
 // add to the column.
-export function failureReason({ status, reason }: EventFailure, hasStatusColumn: boolean): FailureReason | undefined {
+// `failedIn` is the protocol of an effect that failed while its root did not: it stands in front, the column
+// belongs to the root and says nothing about the effect. A failure is never invisible then, without a reason
+// the status takes its place.
+export function failureReason({ status, reason }: EventFailure, hasStatusColumn: boolean, failedIn?: string): FailureReason | undefined {
+    if (failedIn) {
+        const named = reason && status !== scriptErrorStatus ? failedIn : `${failedIn}: ${status}`
+        return reason ? { prefix: `${named}:`, text: reason } : { prefix: named, text: '' }
+    }
     if (hasStatusColumn && status !== scriptErrorStatus) {
         return reason ? { text: reason } : undefined
     }

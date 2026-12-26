@@ -5,6 +5,7 @@ import { HttpRequestLogModel } from '../models/http'
 import { layoutLocators } from '../models/layout'
 import { MailLogModel } from '../models/mail'
 import { ProtocolMetricsModel } from '../models/protocol-metrics'
+import { TimelineModel } from '../models/timeline'
 import { clickOnPausedClock, pauseClock } from '../helpers/clock'
 
 const heartbeatInterval = 5000
@@ -495,5 +496,27 @@ test.describe('Connection lost: refresh progress bar', () => {
 
         await expect(dashboard.connectionLostBanner).toHaveCount(0)
         await expect(progressBar).toBeAttached()
+    })
+})
+
+test.describe('Connection lost: Timeline', () => {
+    const books = 'dd000011-0000-4000-8000-000000000011'
+
+    test('the chains and the chain stay visible and are dimmed, the details are not, and a failed reload says nothing', async ({ page, dashboard }) => {
+        const timeline = new TimelineModel(page)
+        await page.addInitScript(() => localStorage.setItem('page_size', '1000'))
+        await openAndPauseClock(page, `/dashboard/timeline?event=${books}&refresh=1`)
+        await expect(timeline.steps).toHaveCount(4)
+        const entries = await timeline.entries.count()
+
+        await page.route('**/api/events?*', connectionRefused)
+        await page.clock.runFor(1000)
+
+        await expect(dashboard.connectionLostBanner).toBeVisible()
+        await expect(timeline.entries).toHaveCount(entries)
+        await expect(timeline.steps).toHaveCount(4)
+        await expectDimmed(timeline.table, timeline.chain)
+        await expectNotDimmed(timeline.panel('Request details'))
+        await expect(page.getByRole('alert').filter({ hasText: 'could not be loaded' })).toHaveCount(0)
     })
 })

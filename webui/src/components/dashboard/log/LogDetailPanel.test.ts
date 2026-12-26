@@ -8,7 +8,7 @@ const RouterLinkStub = { props: ['to'], template: '<a><slot /></a>' }
 const failed: ServiceLoadState = { status: 'failed', reason: 'Internal Server Error: boom' }
 const notFound: ServiceLoadState = { status: 'notFound' }
 
-function mountPanel(props: { fullView?: { name: string }, state?: ServiceLoadState, hasData?: boolean, neighbours?: { newer: boolean, older: boolean }, back?: string, backNarrowOnly?: boolean } = {}) {
+function mountPanel(props: { fullView?: { name: string }, state?: ServiceLoadState, hasData?: boolean, neighbours?: { newer: boolean, older: boolean }, back?: string, backNarrowOnly?: boolean, embedded?: boolean } = {}) {
   return mount(LogDetailPanel, {
     props: { label: 'Request details', fullView: { name: 'any' }, state: { status: 'ready' }, subject: 'HTTP request', ...props },
     slots: { default: '<p>panel content</p>' },
@@ -43,6 +43,42 @@ describe('LogDetailPanel', () => {
     it('can be marked as needed only where the log is out of sight, so that the stylesheet shows it there', () => {
       expect(mountPanel({ back: 'Requests', backNarrowOnly: true }).get('.log-detail-back').classes()).toContain('narrow-only')
       expect(mountPanel({ back: 'Requests' }).get('.log-detail-back').classes()).not.toContain('narrow-only')
+    })
+  })
+
+  describe('embedded', () => {
+    it('has Full details and nothing else: no Close, button back, Newer and Older', () => {
+      const panel = mountPanel({ embedded: true, back: '/pet', neighbours: { newer: true, older: true } })
+
+      expect(panel.findAll('.log-detail-actions > *').map(e => e.text())).toEqual(['Full details'])
+      expect(panel.get('.log-detail-panel').classes()).toContain('is-embedded')
+      expect(panel.text()).toContain('panel content')
+    })
+
+    it('is not docked without it', () => {
+      expect(mountPanel().get('.log-detail-panel').classes()).not.toContain('is-embedded')
+    })
+
+    it('comes as a fallthrough attribute of the component that has the shell as its root', () => {
+      const Protocol = { components: { LogDetailPanel }, template: '<log-detail-panel label="Request details" :state="{ status: \'ready\' }" subject="HTTP request"><p>x</p></log-detail-panel>' }
+      const panel = mount(Protocol, { attrs: { embedded: '' }, global: { stubs: { RouterLink: RouterLinkStub } } })
+
+      expect(panel.get('.log-detail-panel').classes()).toContain('is-embedded')
+    })
+
+    it('has no row of actions where Full details is left out', () => {
+      const panel = mountPanel({ embedded: true, fullView: undefined })
+
+      expect(panel.find('.log-detail-actions').exists()).toBe(false)
+    })
+
+    it.each([['not found', notFound], ['failed without data', failed]])('has no row of actions when the event is %s', (_, state) => {
+      expect(mountPanel({ embedded: true, state }).find('.log-detail-actions').exists()).toBe(false)
+    })
+
+    it('still shows loading, a failure and not found', () => {
+      expect(mountPanel({ embedded: true, state: notFound }).get('h2').text()).toBe('HTTP request not found')
+      expect(mountPanel({ embedded: true, state: failed, hasData: true }).get('[role="alert"]').text()).toContain('could not be loaded')
     })
   })
 

@@ -99,6 +99,36 @@ describe('EventTable', () => {
         expect(wrapper.get('.log-reason').classes()).toContain('warning')
     })
 
+    describe('with the effect that failed (failedIn)', () => {
+        const effect = (failure: EventFailure) => mountTable([row({ status: '201', failure, failedIn: 'HTTP→' })], { statusColumn: 'Status' })
+
+        it('puts the protocol of the effect in front of the reason', () => {
+            const wrapper = effect({ status: '500 Internal Server Error', reason: 'dial tcp: refused' })
+
+            const line = wrapper.get('.log-reason')
+            expect(line.get('b').text()).toBe('HTTP→:')
+            expect(line.element.textContent).toBe('HTTP→: dial tcp: refused')
+            expect(line.classes()).toContain('error')
+            expect(wrapper.find('.log-detail').exists()).toBe(false)
+        })
+
+        it('leaves the status of the root without a color', () => {
+            const wrapper = effect({ status: '500 Internal Server Error', reason: 'dial tcp: refused' })
+
+            expect(cell(wrapper, 'status').classes()).toEqual(['log-status'])
+        })
+
+        it('says the status of an effect without a reason', () => {
+            const wrapper = effect({ status: 'Busy', reason: '' })
+
+            expect(wrapper.get('.log-reason').element.textContent).toBe('HTTP→: Busy')
+        })
+
+        it('marks a client error of the effect as warning', () => {
+            expect(effect({ status: '404 Not Found', reason: 'no' }).get('.log-reason').classes()).toContain('warning')
+        })
+    })
+
     describe('with a status column', () => {
         const mountStatus = (status: string, failure?: EventFailure) =>
             mountTable([row({ status, failure })], { statusColumn: 'Status' })

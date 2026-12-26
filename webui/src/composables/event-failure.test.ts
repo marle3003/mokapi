@@ -32,6 +32,23 @@ describe('failureReason', () => {
     })
   })
 
+  describe('of an effect (failedIn)', () => {
+    it('puts the protocol of the effect in front of the reason, without the status', () => {
+      expect(failureReason(failure('Error', 'dial tcp 10.2.0.7:443: refused'), true, 'HTTP→'))
+        .toEqual({ prefix: 'HTTP→:', text: 'dial tcp 10.2.0.7:443: refused' })
+    })
+
+    it('names the status after the protocol of an effect without a reason, also with a status column', () => {
+      expect(failureReason(failure('Busy', ''), true, 'LDAP')).toEqual({ prefix: 'LDAP: Busy', text: '' })
+      expect(failureReason(failure('Busy', ''), false, 'LDAP')).toEqual({ prefix: 'LDAP: Busy', text: '' })
+    })
+
+    it('names the script error of an effect, the status of the root can say success', () => {
+      expect(failureReason(failure(scriptErrorStatus, 'boom'), true, 'Kafka')).toEqual({ prefix: 'Kafka: Script error:', text: 'boom' })
+      expect(failureReason(failure(scriptErrorStatus, ''), true, 'Kafka')).toEqual({ prefix: 'Kafka: Script error', text: '' })
+    })
+  })
+
   it('keeps all lines of a reason, the row cuts them off and the tooltip shows them', () => {
     expect(failureReason(failure('Rejected', 'error count 2:\n\t#/id: missing'), false)?.text)
       .toBe('error count 2:\n\t#/id: missing')

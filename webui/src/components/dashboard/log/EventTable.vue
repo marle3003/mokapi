@@ -9,6 +9,9 @@ export interface EventRow {
     // the full view. Without one the first line is a button that selects the row.
     to?: RouteLocationRaw
     failure?: EventFailure
+    // the protocol of an effect (`HTTP→`) if `failure` is its failure and not the one of the entry: it stands in front of
+    // the reason, and the status of the entry stays uncolored
+    failedIn?: string
     // the values of the columns that the log has
     service?: string
     status?: string
@@ -20,9 +23,10 @@ export interface EventRow {
 
 <script setup lang="ts" generic="Row extends EventRow">
 import { computed, useId, type Ref } from 'vue'
-import { failedStatusTone, failureReason, failureTone, reasonLine } from '@/composables/event-failure'
+import { failedStatusTone, failureReason, failureTone } from '@/composables/event-failure'
 import { formatClock, formatDuration, usePrettyDates } from '@/composables/usePrettyDate'
 import { useNow } from '@/composables/use-now'
+import LogReason from './LogReason.vue'
 
 // The table of a log with two lines per entry: what it is about, and below it either more of it or
 // why it failed. The reason takes the place of the second line.
@@ -60,7 +64,7 @@ const entries = computed(() => props.rows.map(row => ({
     row,
     time: formatClock(row.time, now.value),
     date: format(row.time),
-    reason: row.failure && failureReason(row.failure, props.statusColumn !== undefined),
+    reason: row.failure && failureReason(row.failure, props.statusColumn !== undefined, row.failedIn),
     tone: row.failure && failureTone(row.failure.status),
 })))
 
@@ -97,15 +101,12 @@ function words(status: string): string[] {
                     <button v-else type="button" class="log-entry" :aria-describedby="reason ? `${idPrefix}-${row.id}` : undefined">
                         <slot name="lead" :row="row" />
                     </button>
-                    <div v-if="reason" :id="`${idPrefix}-${row.id}`" class="log-reason" :class="tone"
-                        :title="reasonLine(reason)">
-                        <b v-if="reason.prefix">{{ reason.prefix }}</b>{{ reason.prefix && reason.text ? ' ' : '' }}{{ reason.text }}
-                    </div>
+                    <log-reason v-if="reason" :id="`${idPrefix}-${row.id}`" :reason="reason" :tone="tone" />
                     <div v-else class="log-detail"><slot name="detail" :row="row" /></div>
                     <div class="log-time-below">{{ time }}</div>
                 </td>
                 <td v-if="serviceColumn" class="log-service" :title="row.service">{{ row.service }}</td>
-                <td v-if="statusColumn" class="log-status" :class="failedStatusTone(row.failure)">
+                <td v-if="statusColumn" class="log-status" :class="row.failedIn ? undefined : failedStatusTone(row.failure)">
                     <template v-for="(word, i) in words(row.status ?? '')" :key="i"><wbr v-if="i > 0">{{ word }}</template>
                 </td>
                 <td v-if="durationColumn" class="log-duration">{{ row.duration === undefined ? '' : formatDuration(row.duration) }}</td>

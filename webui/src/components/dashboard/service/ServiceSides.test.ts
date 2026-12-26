@@ -170,13 +170,13 @@ describe('ServiceSides', () => {
       expect(tabNames(wrapper)).toEqual(['Paths 3', 'Webhooks', 'Servers'])
       expect(has(wrapper, '.sides-left .paths-list')).toBe(true)
       expect(wrapper.get('.detail-side .overview').text()).toBe('overview of the service')
-      expect(wrapper.get('.service-sides').classes()).toContain('is-split')
+      expect(wrapper.get('.two-sides').classes()).toContain('is-split')
       expect(has(wrapper, '.detail-back')).toBe(false)
     })
 
     it('gives the list as wide as 38 % of the room, at least 320 and at most 520 px', async () => {
       const { wrapper } = await mountFrame(petstore)
-      const width = () => (wrapper.get('.service-sides').element as HTMLElement).style.getPropertyValue('--list-width')
+      const width = () => (wrapper.get('.two-sides').element as HTMLElement).style.getPropertyValue('--list-width')
 
       expect(width()).toBe('456px')
       room = 800
@@ -327,7 +327,7 @@ describe('ServiceSides', () => {
       expect(selectedTab(wrapper)).toBe('Servers')
       expect(wrapper.get('.sides-left .servers-table').text()).toBe('servers')
       expect(has(wrapper, '.detail-side')).toBe(false)
-      expect(wrapper.get('.service-sides').classes()).not.toContain('is-split')
+      expect(wrapper.get('.two-sides').classes()).not.toContain('is-split')
     })
 
     it('lead from an entry to the service with that tab, as a step in the history', async () => {
@@ -510,7 +510,7 @@ describe('ServiceSides', () => {
         expect(has(wrapper, '.sides-left .entry-chip')).toBe(false)
         expect(wrapper.get('.detail-side .overview').text()).toBe('overview of the service')
         expect(has(wrapper, '.log-detail-panel')).toBe(false)
-        expect(wrapper.get('.service-sides').classes()).toContain('is-split')
+        expect(wrapper.get('.two-sides').classes()).toContain('is-split')
       })
 
       it('shows the request on the right, in the place of the panel, while the overview stays behind it', async () => {

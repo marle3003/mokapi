@@ -30,12 +30,13 @@ const overflowing = (page: Page) => page.evaluate(() => {
     return { viewport, scrollWidth: document.documentElement.scrollWidth, sticksOut: sticksOut.slice(0, 8) }
 })
 
-// The list and the right side of a service scroll vertically, on their own. `overflowing` takes them for a scroll area that
-// holds whatever sticks out, so this names the one that would have to scroll sideways. The view of a tab in the full width
+// The list and the right side of a service scroll vertically, on their own, so do the chains of the Timeline on the left and the
+// chain on the right. `overflowing` takes them for a scroll area that holds whatever sticks out, so this names the one that would
+// have to scroll sideways. The view of a tab in the full width
 // is left out, it scrolled as it did before (a table of its own that is wider than the view). The rows of Bootstrap reach
 // 12 px out of their tab into the padding of the side, which is no scrolling.
 const scrollingSideways = (page: Page) => page.evaluate(() => {
-    const areas = Array.from(document.querySelectorAll('.entry-scroll, .detail-scroll, .detail-panel-place'))
+    const areas = Array.from(document.querySelectorAll('.entry-scroll, .detail-scroll, .detail-panel-place, .sides-left .log-layout, .chain-steps'))
     return areas.filter(area => area.scrollWidth > area.clientWidth + 1).map(area => `${area.tagName.toLowerCase()}.${area.className.trim().split(/\s+/).join('.')} scrollWidth=${area.scrollWidth} clientWidth=${area.clientWidth}`)
 })
 
@@ -132,6 +133,14 @@ const withSelection: View[] = [
     view('LDAP requests with a request', `${ldap}?request=a1289b9b-aff7-4c53-92a0-808c7ce7d907`, panelOf),
 ]
 
+// The Timeline (spec dashboard-timeline-chains): the chains on the left, the chain on the right, or only one of them below 760 px.
+// The books request is a chain of four events, the first of them has effects of effects.
+const booksChain = 'dd000011-0000-4000-8000-000000000011'
+const timeline: View[] = [
+    view('Timeline', '/dashboard/timeline'),
+    view('Timeline with a chain', `/dashboard/timeline?event=${booksChain}`, page => page.getByRole('list', { name: 'Events of the chain' })),
+]
+
 // The frame of the flat design (spec dashboard-base-design): hairlines and spacing separate header, tabs,
 // tables and logs. A card is only an independent tile of the metrics grid, so a `.card` anywhere else is a
 // card around something (header, tabs, tables, logs, facts) or inside another card. Dialogs aren't part of a
@@ -155,7 +164,7 @@ const cardViolations = (page: Page) => page.evaluate(() => {
 const widths = [1600, 1400, 1000, 768, 700, 390]
 
 test.describe('Dashboard views', () => {
-    for (const { name, path, ready } of [...pages, ...withSelection]) {
+    for (const { name, path, ready } of [...pages, ...withSelection, ...timeline]) {
         test(`${name} is flat and does not scroll horizontally`, async ({ page }) => {
             await page.setViewportSize({ width: widths[0]!, height: 800 })
             await page.goto(path)

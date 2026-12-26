@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useRouter } from '@/router'
 import ServiceLoadNotice from '@/components/dashboard/ServiceLoadNotice.vue'
 import ServiceTabs from '@/components/dashboard/ServiceTabs.vue'
+import TwoSides from '@/components/dashboard/TwoSides.vue'
 import DetailSide from './DetailSide.vue'
 import LogRoleScope from './LogRoleScope.vue'
 import ServiceHeader from './ServiceHeader.vue'
@@ -11,7 +12,6 @@ import { serviceRoute } from '@/composables/breadcrumb'
 import type { LogRole } from '@/composables/log-role'
 import { logTabOfEntry, sidesOf, type ListPosition } from '@/composables/service-sides'
 import { activeTabId, tabHash, type ServiceTab } from '@/composables/service-tabs'
-import { listWidth, useSidesRoom } from '@/composables/sides-room'
 import { useCoveredDetail } from '@/composables/use-covering-panel'
 import type { ServiceLoadState } from '@/composables/service'
 
@@ -52,8 +52,7 @@ defineEmits<{ retry: [] }>()
 
 const route = useRoute()
 const router = useRouter()
-const frame = useTemplateRef<HTMLElement>('frame')
-const { room } = useSidesRoom(frame)
+const frame = useTemplateRef<InstanceType<typeof TwoSides>>('frame')
 
 const sides = computed(() => sidesOf(route))
 const owns = (tab: string | undefined) => tab !== undefined && !!props.logTabs?.includes(tab)
@@ -74,15 +73,12 @@ watch(() => [sides.value?.entry, activeId.value], () => { asked.value = undefine
 const tabSide = computed(() => asked.value !== 'service' && activeId.value !== undefined && props.idleLabels?.[activeId.value] !== undefined)
 const idleLabel = computed(() => tabSide.value ? props.idleLabels![activeId.value!]! : 'Overview')
 
-const single = computed(() => room.value !== undefined && room.value < 760)
 const showEntry = computed(() => hasEntry.value && asked.value === undefined)
 const rightWanted = computed(() => hasEntry.value || asked.value !== undefined || selectedRequest.value !== undefined)
-const showDetail = computed(() => isSideTab.value && (!single.value || rightWanted.value))
-const showList = computed(() => !isSideTab.value || !single.value || !rightWanted.value)
 
 // The log on the left owns the open request, so it stays mounted below 760 px, where the left side is hidden: it owns the
 // panel on the right and the keys.
-const keepList = computed(() => showList.value || selectedRequest.value !== undefined)
+const keepList = computed(() => selectedRequest.value !== undefined)
 
 // the logs in what the right side shows: an entry with a log of its own, or the calls that a tab has without a selection
 const detailRole = computed<LogRole | undefined>(() => {
@@ -91,7 +87,7 @@ const detailRole = computed<LogRole | undefined>(() => {
 })
 
 // Closing the request leads back to the scroll position and the row in the entry that its panel covered.
-useCoveredDetail(frame, selectedRequest)
+useCoveredDetail(computed(() => frame.value?.$el ?? null), selectedRequest)
 
 // A tab of the service leaves an entry through the route of the service, see `useServiceTabs`
 const serviceTarget = computed(() => props.service && sides.value
@@ -128,37 +124,33 @@ function onListClick(event: MouseEvent) {
 </script>
 
 <template>
-    <div ref="frame" class="service-sides" :class="{ 'is-split': isSideTab, 'is-single': single }"
-        :style="{ '--list-width': room === undefined ? undefined : `${listWidth(room)}px` }">
-        <!-- the room is measured when the frame is mounted: nothing is mounted twice for the wrong width -->
-        <template v-if="room !== undefined">
-            <div v-if="loadState.status !== 'ready'" class="sides-notice">
-                <service-load-notice :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="$emit('retry')" />
-            </div>
-
-            <div v-if="service" class="sides-body">
-                <section v-if="keepList" v-show="showList" class="sides-left" :aria-label="service.name" @click="onListClick">
-                    <service-header :type="typeLabel" :name="service.name" overview-link @overview="openOverview" />
-                    <service-tabs :tabs="tabs" :selection-key="selectionKey" :active="logTab ?? sides?.tab"
-                        :service-route="hasEntry ? serviceTarget : undefined" @select="asked = undefined">
-                        <template v-for="tab in tabs" :key="tab.id" #[tab.id]>
-                            <button v-if="single && sideTabs.includes(tab.id)" type="button" class="overview-link" @click="asked = 'tab'">
-                                {{ idleLabels?.[tab.id] ?? 'Overview' }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                            </button>
-                            <log-role-scope :role="owns(tab.id) ? 'owner' : undefined">
-                                <slot :name="tab.id" :position="positions[tab.id]!" />
-                            </log-role-scope>
-                        </template>
-                    </service-tabs>
-                </section>
-
-                <detail-side v-if="showDetail" :label="showEntry ? (entryKey ?? 'Entry') : idleLabel" :entry-key="showEntry ? entryKey : undefined"
-                    :back-label="single ? activeLabel : undefined" :log-role="detailRole" @back="back">
-                    <slot v-if="showEntry" name="entry" />
-                    <slot v-else-if="tabSide" name="idle" />
-                    <slot v-else name="overview" />
-                </detail-side>
-            </div>
+    <two-sides ref="frame" :split="isSideTab" :detail-wanted="rightWanted" :keep-list="keepList" :list-label="service?.name ?? ''" @list-click="onListClick">
+        <template v-if="loadState.status !== 'ready'" #notice>
+            <service-load-notice :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="$emit('retry')" />
         </template>
-    </div>
+
+        <template v-if="service" #list="{ single }">
+            <service-header :type="typeLabel" :name="service.name" overview-link @overview="openOverview" />
+            <service-tabs :tabs="tabs" :selection-key="selectionKey" :active="logTab ?? sides?.tab"
+                :service-route="hasEntry ? serviceTarget : undefined" @select="asked = undefined">
+                <template v-for="tab in tabs" :key="tab.id" #[tab.id]>
+                    <button v-if="single && sideTabs.includes(tab.id)" type="button" class="overview-link" @click="asked = 'tab'">
+                        {{ idleLabels?.[tab.id] ?? 'Overview' }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </button>
+                    <log-role-scope :role="owns(tab.id) ? 'owner' : undefined">
+                        <slot :name="tab.id" :position="positions[tab.id]!" />
+                    </log-role-scope>
+                </template>
+            </service-tabs>
+        </template>
+
+        <template v-if="service" #detail="{ single }">
+            <detail-side :label="showEntry ? (entryKey ?? 'Entry') : idleLabel" :entry-key="showEntry ? entryKey : undefined"
+                :back-label="single ? activeLabel : undefined" :log-role="detailRole" @back="back">
+                <slot v-if="showEntry" name="entry" />
+                <slot v-else-if="tabSide" name="idle" />
+                <slot v-else name="overview" />
+            </detail-side>
+        </template>
+    </two-sides>
 </template>

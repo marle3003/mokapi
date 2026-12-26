@@ -22,7 +22,6 @@ export const timelineProtocols: { id: TimelineProtocol, label: string }[] = [
 
 export interface TimelineStatus {
     text: string
-    tone: 'success' | 'warning' | 'error'
 }
 
 // A line of the timeline: a root or one of its effects.
@@ -53,13 +52,15 @@ export interface TimelineRow {
 export interface TimelineChain {
     root: TimelineRow
     effects: TimelineRow[]
-    // the root and its effects
-    count: number
 }
 
+// A chain matches if any of its events matches, it always stays whole.
 export interface TimelineFilter {
-    onlyChains: boolean
-    // empty shows all protocols
+    // any event of the chain failed
+    onlyFailed: boolean
+    // the chain has effects, not only a root
+    withEffects: boolean
+    // any event belongs to one of them, empty shows all protocols
     protocols: TimelineProtocol[]
 }
 
@@ -111,14 +112,72 @@ export function buildTimeline(events: ServiceEvent[]): TimelineChain[] {
             }
         }
         walk(root.event.id, 1)
-        return { root: rootRow, effects, count: 1 + effects.length }
+        return { root: rootRow, effects }
     })
 }
 
+// The root and its effects in the order they are shown.
+export function chainEvents(chain: TimelineChain): TimelineRow[] {
+    return [chain.root, ...chain.effects]
+}
+
+// The first failed event in the order shown (depth first), not the earliest by time.
+export function firstFailed(chain: TimelineChain): TimelineRow | undefined {
+    return chainEvents(chain).find(row => row.event.failure)
+}
+
+// The event whose details a click on the chain shows: the first failed one, else the root.
+export function defaultEvent(chain: TimelineChain): TimelineRow {
+    return firstFailed(chain) ?? chain.root
+}
+
+// What a root says whose cause is not among the loaded events.
+export const missingCauseNote = 'caused by an event that is no longer kept'
+
+// The failure that a list shows for a chain: the first failed event, and where it failed if that is an effect
+// and not the root (the label of its protocol).
+export function chainFailure(chain: TimelineChain): { failure: EventFailure, failedIn?: string } | undefined {
+    const failed = firstFailed(chain)
+    return failed && { failure: failed.event.failure!, failedIn: failed === chain.root ? undefined : failed.label }
+}
+
+// The chain that has the event, a root or an effect.
+export function chainOf(chains: TimelineChain[], eventId: string): TimelineChain | undefined {
+    return chains.find(chain => chainEvents(chain).some(row => row.event.id === eventId))
+}
+
+// The effects of a chain by protocol in the order they first appear, e.g. `Kafka 2, Mail, MQTT`. A request
+// of a script (`HTTP→`) is not told apart from the others by its protocol but stays apart from `HTTP`.
+export function effectsByProtocol(chain: TimelineChain): string {
+    const counts = new Map<string, number>()
+    for (const { label } of chain.effects) {
+        counts.set(label, (counts.get(label) ?? 0) + 1)
+    }
+    return [...counts].map(([label, count]) => count > 1 ? `${label} ${count}` : label).join(', ')
+}
+
+// The line below a chain in a list when nothing failed with a reason: the missing cause, the effects by protocol,
+// the service. A job without effects has no service.
+export function chainDetail(chain: TimelineChain): string | undefined {
+    if (chain.root.missingCause) {
+        return missingCauseNote
+    }
+    return chain.effects.length > 0 ? `→ ${effectsByProtocol(chain)}` : chain.root.service
+}
+
+function matches(chain: TimelineChain, filter: TimelineFilter): boolean {
+    return (!filter.onlyFailed || !!firstFailed(chain)) &&
+        (!filter.withEffects || chain.effects.length > 0) &&
+        (filter.protocols.length === 0 || chainEvents(chain).some(row => filter.protocols.includes(row.protocol)))
+}
+
 export function filterChains(chains: TimelineChain[], filter: TimelineFilter): TimelineChain[] {
-    return chains.filter(chain =>
-        (!filter.onlyChains || chain.effects.length > 0) &&
-        (filter.protocols.length === 0 || filter.protocols.includes(chain.root.protocol)))
+    return chains.filter(chain => matches(chain, filter))
+}
+
+// The number of **Only failed**: the failed chains among those that the other filters leave.
+export function countFailedChains(chains: TimelineChain[], filter: TimelineFilter): number {
+    return filterChains(chains, { ...filter, onlyFailed: true }).length
 }
 
 // The roots of a page (1-based).
@@ -228,10 +287,9 @@ function requestTitle(method: string, target: string) {
 
 function httpStatus(data: HttpEventData): TimelineStatus | undefined {
     if (!data.response) {
-        return data.error ? { text: 'Error', tone: 'error' } : undefined
+        return data.error ? { text: 'Error' } : undefined
     }
-    const code = data.response.statusCode
-    return { text: `${code}`, tone: code >= 500 ? 'error' : code >= 400 ? 'warning' : 'success' }
+    return { text: `${data.response.statusCode}` }
 }
 
 function kafkaRow(event: ServiceEvent): RowParts {
@@ -255,7 +313,7 @@ export function kafkaKey(data: KafkaMessageData): string | undefined {
 
 // A rejected message was not delivered; an accepted one has no status.
 function rejectedStatus(error: string | undefined): TimelineStatus | undefined {
-    return error ? { text: 'Rejected', tone: 'error' } : undefined
+    return error ? { text: 'Rejected' } : undefined
 }
 
 function mqttRow(event: ServiceEvent): RowParts {
@@ -285,7 +343,7 @@ function ldapRow(event: ServiceEvent): RowParts {
     const status = data.response?.status
     return {
         title: head ? `${data.request.operation} ${head}` : data.request.operation,
-        status: status ? { text: status, tone: status === 'Success' ? 'success' : 'error' } : undefined,
+        status: status ? { text: status } : undefined,
     }
 }
 
@@ -295,7 +353,7 @@ function mailRow(event: ServiceEvent): RowParts {
     return {
         // a mail rejected before its content has neither
         title: data.subject || data.from || '(no subject)',
-        status: { text: rejected ? 'Rejected' : 'Accepted', tone: rejected ? 'error' : 'success' },
+        status: { text: rejected ? 'Rejected' : 'Accepted' },
     }
 }
 
@@ -304,10 +362,9 @@ const interval = /^(\d+(\.\d+)?(ns|us|µs|ms|s|m|h))+$/
 
 function jobRow(event: ServiceEvent): RowParts {
     const data = event.data as JobExecution
-    const status = jobStatus(data)
     const schedule = interval.test(data.schedule) ? `every ${data.schedule}` : data.schedule
     return {
         title: `${data.tags.name} (${schedule})`,
-        status: { text: status, tone: status === 'Error' ? 'error' : status === 'Warning' ? 'warning' : 'success' },
+        status: { text: jobStatus(data) },
     }
 }

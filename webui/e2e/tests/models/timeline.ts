@@ -1,55 +1,76 @@
 import type { Locator, Page } from '@playwright/test'
 
-// The Timeline of the dashboard: region "Timeline", its table of roots and effects, and the detail
-// panel of the selected row, which is the panel of the row's protocol (its name is passed to `panel`).
-// The columns are Time, Protocol, Event, Status, Source and Chain.
+// The Timeline of the dashboard: the list of chains on the left (region "Timeline", its table "Chains") and on the right the
+// selected chain (region "Chain") with the details of one of its events, which are the panel of the event's protocol (its name is
+// passed to `panel`). An entry of the list is a chain, shown by its root. A step is an event of the chain.
 export class TimelineModel {
-    readonly region: Locator
+    readonly left: Locator
     readonly table: Locator
-    readonly rows: Locator
-    readonly roots: Locator
-    readonly selectedRow: Locator
+    readonly entries: Locator
+    readonly selectedEntry: Locator
+    readonly onlyFailed: Locator
+    readonly withEffects: Locator
     readonly protocols: Locator
-    readonly onlyChains: Locator
     readonly pause: Locator
     readonly resume: Locator
     readonly paused: Locator
     readonly paging: Locator
+    readonly right: Locator
+    readonly chain: Locator
+    readonly steps: Locator
+    readonly currentStep: Locator
+    readonly newer: Locator
+    readonly older: Locator
+    readonly back: Locator
 
     constructor(private page: Page) {
-        this.region = page.getByRole('region', { name: 'Timeline' })
-        this.table = this.region.getByRole('table', { name: 'Timeline' })
-        this.rows = this.table.locator('tbody tr')
-        this.roots = this.table.locator('tbody tr[data-depth="0"]')
-        this.selectedRow = this.table.getByRole('row', { selected: true })
-        this.protocols = this.region.getByRole('button', { name: /^Protocols/ })
-        this.onlyChains = this.region.getByRole('switch', { name: 'Only chains' })
-        this.pause = this.region.getByRole('button', { name: 'Pause', exact: true })
-        this.resume = this.region.getByRole('button', { name: 'Resume', exact: true })
-        this.paused = this.region.getByText('Paused', { exact: true })
-        this.paging = this.region.getByText(/Showing \d+ of \d+ root events/)
+        this.left = page.getByRole('region', { name: 'Timeline', exact: true })
+        this.table = this.left.getByRole('table', { name: 'Chains' })
+        this.entries = this.table.locator('tbody tr')
+        this.selectedEntry = this.table.getByRole('row', { selected: true })
+        this.onlyFailed = this.left.getByRole('button', { name: /^Only failed/ })
+        this.withEffects = this.left.getByRole('button', { name: 'With effects' })
+        this.protocols = this.left.getByRole('button', { name: /^Protocols/ })
+        this.pause = this.left.getByRole('button', { name: 'Pause', exact: true })
+        this.resume = this.left.getByRole('button', { name: 'Resume', exact: true })
+        this.paused = this.left.getByText('Paused', { exact: true })
+        this.paging = this.left.getByText(/Showing \d+ of \d+ chains/)
+        this.right = page.getByRole('region', { name: 'Chain', exact: true })
+        this.chain = this.right.getByRole('list', { name: 'Events of the chain' })
+        this.steps = this.chain.getByRole('listitem')
+        this.currentStep = this.chain.locator('[aria-current="true"]')
+        this.newer = this.right.getByRole('button', { name: 'Newer' })
+        this.older = this.right.getByRole('button', { name: 'Older' })
+        this.back = this.right.getByRole('button', { name: 'Timeline' })
     }
 
-    // The row of an event, found by the link to its full view.
-    row(href: string): Locator {
-        return this.rows.filter({ has: this.page.locator(`a[href$="${href}"]`) })
+    // The entry of a chain, found by the link to the full view of its root.
+    entry(href: string): Locator {
+        return this.entries.filter({ has: this.page.locator(`a[href$="${href}"]`) })
     }
 
-    // The next `count` rows below a root: its effects, as long as the chain has that many.
-    effects(root: Locator, count: number): Locator {
-        return root.locator(`xpath=following-sibling::tr[position() <= ${count}]`)
+    // The step of an event, found by the link to its full view.
+    step(href: string): Locator {
+        return this.steps.filter({ has: this.page.locator(`a[href$="${href}"]`) })
     }
 
-    cells(row: Locator): Locator {
-        return row.getByRole('cell')
+    // The line below the first line of an entry or a step: why it failed, or what it is.
+    secondLine(row: Locator): Locator {
+        return row.locator('.log-reason, .log-detail')
     }
 
     // The group of checkboxes of the Protocols menu.
     protocolMenu(): Locator {
-        return this.region.getByRole('group', { name: 'Protocols' })
+        return this.left.getByRole('group', { name: 'Protocols' })
     }
 
+    // The details of the selected event.
     panel(name: string): Locator {
-        return this.page.getByRole('region', { name })
+        return this.right.getByRole('region', { name })
+    }
+
+    // The scroll area of the right side.
+    get rightScroll(): Locator {
+        return this.page.locator('.detail-scroll')
     }
 }

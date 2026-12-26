@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { useCoveredDetail, useCoveringPanel } from '@/composables/use-covering-panel'
+import { useCoveredDetail, useCoveredList, useCoveringPanel } from '@/composables/use-covering-panel'
 import { panelSlotId } from '@/composables/panel-slot'
 
 // A log in the dashboard view, its panel in the place beside the view. `narrow` stands for the width
@@ -148,7 +148,7 @@ describe('useCoveringPanel', () => {
 function mountFrame() {
     const selected = ref<string>()
     const frame = document.createElement('div')
-    frame.className = 'service-sides'
+    frame.className = 'two-sides'
     document.body.append(frame)
     let scrollTop = 0
     const Frame = defineComponent({
@@ -236,6 +236,118 @@ describe('useCoveredDetail', () => {
         area.scrollTop = 120
         await select('a')
         area.style.display = ''
+        area.scrollTop = 150
+
+        await select(undefined)
+
+        expect(area.scrollTop).toBe(150)
+    })
+})
+
+// The Timeline: the list side on the left owns the selection, the chain with its embedded panel on the right. The
+// rows carry the id of the root of the chain, the selection can be an effect. Below 760 px the list side is hidden
+// (display: none on the parent of the scroll area), which resets its scroll position.
+function mountTimeline() {
+    const selected = ref<string>()
+    const frame = document.createElement('div')
+    document.body.append(frame)
+    let scrollTop = 0
+    const Timeline = defineComponent({
+        setup() {
+            const sides = useTemplateRef<HTMLElement>('sides')
+            const rootOf: Record<string, string> = { root: 'root', effect: 'root', other: 'other' }
+            useCoveredList(sides, selected, id => rootOf[id])
+            watch(selected, () => {
+                sides.value!.querySelector<HTMLElement>('.sides-left')!.style.display = selected.value ? 'none' : ''
+                if (selected.value) {
+                    scrollTop = 0
+                }
+            }, { flush: 'post' })
+            return { selected }
+        },
+        template: `
+            <div ref="sides">
+                <section class="sides-left">
+                    <div class="log-layout">
+                        <p data-event-id="root"><a href="/events/root">root</a></p>
+                        <p data-event-id="other"><button type="button">other</button></p>
+                    </div>
+                </section>
+                <section class="detail-side">
+                    <button class="detail-back">Timeline</button>
+                    <!-- the chain has its panel whenever it is open -->
+                    <section v-if="selected" class="log-detail-panel"></section>
+                </section>
+            </div>`,
+    })
+    const wrapper = mount(Timeline, { attachTo: frame })
+    const area = frame.querySelector<HTMLElement>('.log-layout')!
+    Object.defineProperty(area, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value } })
+    const select = async (id: string | undefined) => {
+        selected.value = id
+        await nextTick()
+        await nextTick()
+    }
+    return { wrapper, frame, area, select, row: (id: string) => frame.querySelector<HTMLElement>(`[data-event-id="${id}"] :is(a, button)`)! }
+}
+
+describe('useCoveredList', () => {
+    let mounted: ReturnType<typeof mountTimeline> | undefined
+    afterEach(() => {
+        mounted?.wrapper.unmount()
+        mounted?.frame.remove()
+    })
+
+    it('focuses the button back of the chain when a click in the list hides the list', async () => {
+        const { row, select } = mounted = mountTimeline()
+        row('root').focus()
+
+        await select('root')
+
+        expect(document.activeElement?.textContent).toBe('Timeline')
+    })
+
+    it('leaves the focus alone for a direct link, nothing in the list had it', async () => {
+        const { select } = mounted = mountTimeline()
+
+        await select('effect')
+
+        expect(document.activeElement).toBe(document.body)
+    })
+
+    it('restores the scroll position and focuses the row of the chain of a selected effect, although its embedded panel is still in the document', async () => {
+        const { area, row, select } = mounted = mountTimeline()
+        area.scrollTop = 120
+        row('root').focus()
+        await select('root')
+        expect(area.scrollTop).toBe(0)
+        await select('effect')
+
+        document.querySelector<HTMLElement>('.detail-back')!.blur()
+        await select(undefined)
+
+        expect(area.scrollTop).toBe(120)
+        expect(document.activeElement).toBe(row('root'))
+    })
+
+    it('has no row for a selection that the list does not have', async () => {
+        const { row, select } = mounted = mountTimeline()
+        row('root').focus()
+        await select('root')
+        document.querySelector<HTMLElement>('.detail-back')!.blur()
+
+        await select('gone')
+        await select(undefined)
+
+        expect(document.activeElement).toBe(document.body)
+    })
+
+    it('leaves scroll position and focus alone where the list is beside the chain', async () => {
+        const { area, select, frame } = mounted = mountTimeline()
+        area.scrollTop = 120
+        const list = frame.querySelector<HTMLElement>('.sides-left')!
+        await select('root')
+        list.style.display = ''
         area.scrollTop = 150
 
         await select(undefined)

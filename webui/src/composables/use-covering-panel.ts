@@ -3,8 +3,8 @@ import { panelSlotId } from '@/composables/panel-slot'
 
 // Where there is too little room for the dashboard view and the detail panel beside it, the stylesheet
 // hides the whole view behind the panel. The right side of a service does the same with its own scroll
-// area, whatever the room is. Closing the panel leads back to the scroll position of that area and the row
-// the user came from.
+// area, whatever the room is. The list of the Timeline is the third place: below 760 px it is hidden while a
+// chain is open. Closing the panel leads back to the scroll position of that area and the row the user came from.
 
 // What differs between the places a panel can cover.
 interface Covering {
@@ -12,13 +12,22 @@ interface Covering {
     mounted: () => boolean
     // the scroll area that the panel hides
     area: () => HTMLElement | null | undefined
+    // the element that is hidden (display: none), the area itself if left out. A hidden parent of the area works too.
+    hidden?: () => HTMLElement | null | undefined
     // where the rows are that the focus goes back to
     rows: () => HTMLElement | null | undefined
-    // where the panel is shown
-    panelPlace: () => HTMLElement | null | undefined
+    // the id of the row (`data-event-id`) that a selected id belongs to, the id itself if left out: the row of a
+    // chain carries the id of its root, the selection can be an effect
+    rowId?: (selectedId: string) => string | undefined
+    // the button back in the panel that the focus goes to
+    backButton: () => HTMLElement | null | undefined
+    // two logs can share a view: whether the panel of another log is still open and took the selection over
+    anotherPanelOpen: () => boolean
     // whether the panel takes the focus when it opens: the row that had it may be gone with the area
     takesFocus: (area: HTMLElement | null | undefined) => boolean
 }
+
+const logPanelOpen = () => !!document.querySelector('.log-detail-panel')
 
 // `selectedId` opens the panel.
 function restoreAfterPanel(selectedId: Ref<string | undefined>, covering: Covering) {
@@ -26,8 +35,8 @@ function restoreAfterPanel(selectedId: Ref<string | undefined>, covering: Coveri
 
     // a hidden view loses its scroll position
     function isCovering(): boolean {
-        const scroller = covering.area()
-        return !!scroller && getComputedStyle(scroller).display === 'none'
+        const hidden = covering.hidden?.() ?? covering.area()
+        return !!hidden && getComputedStyle(hidden).display === 'none'
     }
 
     watch(selectedId, async (id, previous) => {
@@ -44,11 +53,11 @@ function restoreAfterPanel(selectedId: Ref<string | undefined>, covering: Coveri
         }
         if (id) {
             if (focusInside && isCovering()) {
-                covering.panelPlace()?.querySelector<HTMLElement>('.log-detail-back')?.focus({ preventScroll: true })
+                covering.backButton()?.focus({ preventScroll: true })
             }
-        // two logs can share a view: a panel that is still open took the selection over, so the
-        // scroll position and the focus are its business
-        } else if (wasCovering && !document.querySelector('.log-detail-panel')) {
+        // a panel of another log that is still open took the selection over, so the scroll position and the
+        // focus are its business
+        } else if (wasCovering && !covering.anotherPanelOpen()) {
             const scroller = covering.area()
             if (scroller && position !== undefined) {
                 scroller.scrollTop = position
@@ -56,7 +65,8 @@ function restoreAfterPanel(selectedId: Ref<string | undefined>, covering: Coveri
             // what has the focus keeps it: the log from which the request was opened is beside the panel
             if (!document.activeElement || document.activeElement === document.body) {
                 const rows = [...covering.rows()?.querySelectorAll<HTMLElement>('[data-event-id]') ?? []]
-                const row = rows.find(r => r.dataset.eventId === previous)
+                const rowId = previous && (covering.rowId ? covering.rowId(previous) : previous)
+                const row = rows.find(r => r.dataset.eventId === rowId)
                 // the row itself can't have the focus, its link or button can
                 row?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true })
             }
@@ -72,7 +82,8 @@ export function useCoveringPanel(log: Ref<HTMLElement | null>, selectedId: Ref<s
         area: () => log.value?.closest<HTMLElement>('.dashboard-view'),
         rows: () => log.value,
         // the panel is in its place beside the view, without the layout (a log mounted alone) it is in the log
-        panelPlace: () => document.querySelector<HTMLElement>(`#${panelSlotId}`) ?? log.value,
+        backButton: () => (document.querySelector<HTMLElement>(`#${panelSlotId}`) ?? log.value)?.querySelector<HTMLElement>('.log-detail-back'),
+        anotherPanelOpen: logPanelOpen,
         takesFocus: () => true,
     })
 }
@@ -85,8 +96,34 @@ export function useCoveredDetail(frame: Ref<HTMLElement | null>, selectedId: Ref
         mounted: () => !!frame.value,
         area,
         rows: area,
-        panelPlace: () => frame.value?.querySelector<HTMLElement>('.detail-panel-place'),
+        backButton: () => frame.value?.querySelector<HTMLElement>('.detail-panel-place .log-detail-back'),
+        anotherPanelOpen: logPanelOpen,
         // a click in the entry hides the row that has the focus, one in the log on the left doesn't
         takesFocus: scroller => !!scroller?.contains(document.activeElement),
+    })
+}
+
+// The Timeline: the list on the left owns the selection, the chain on the right replaces it below 760 px, where the
+// stylesheet hides the whole list side (a hidden element loses its scroll position). A row carries the id of the root
+// of its chain, `rowId` maps the selected event, which can be an effect, to it. The chain is not a panel: its embedded
+// detail panel (`.log-detail-panel`) is there whenever a chain is open, so it doesn't count as another open panel.
+// `frame` is the frame with both sides: `.sides-left` is hidden, with the rows and the scroll area `.log-layout` inside,
+// `.detail-side` has the button back (`.detail-back`).
+export function useCoveredList(
+    frame: Ref<HTMLElement | null>,
+    selectedId: Ref<string | undefined>,
+    rowId: (selectedId: string) => string | undefined,
+) {
+    const list = () => frame.value?.querySelector<HTMLElement>('.sides-left')
+    restoreAfterPanel(selectedId, {
+        mounted: () => !!frame.value,
+        area: () => list()?.querySelector<HTMLElement>('.log-layout'),
+        hidden: list,
+        rows: list,
+        rowId,
+        backButton: () => frame.value?.querySelector<HTMLElement>('.detail-side .detail-back'),
+        // a click in the list hides the row that has the focus, a direct link doesn't
+        takesFocus: scroller => !!scroller?.contains(document.activeElement),
+        anotherPanelOpen: () => false,
     })
 }

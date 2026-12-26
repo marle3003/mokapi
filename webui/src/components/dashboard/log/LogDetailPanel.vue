@@ -6,6 +6,7 @@ import ServiceLoadNotice from '../ServiceLoadNotice.vue'
 import Loading from '@/components/Loading.vue'
 import type { ServiceLoadState } from '@/composables/service'
 import type { Neighbour, Neighbours } from '@/composables/log-selection'
+import NeighbourButtons from './NeighbourButtons.vue'
 
 // The shell of the detail panel beside a log: the protocol puts its content into the slot.
 const props = defineProps<{
@@ -26,34 +27,26 @@ const props = defineProps<{
     back?: string
     // the log is beside the panel unless there is little room: the button back is shown only then
     backNarrowOnly?: boolean
+    // the panel is part of a view and not beside a log: only Full details, no Close, button back, docked width, padding or background.
+    // A protocol panel has this shell as its root, so the attribute falls through to this prop.
+    embedded?: boolean
 }>()
 const emit = defineEmits<{ close: [], neighbour: [direction: Neighbour], retry: [] }>()
 
 const canOpenFullView = computed(() => props.state.status !== 'notFound' && !(props.state.status === 'failed' && !props.hasData))
-
-const stepButtons: { direction: Neighbour, text: string, title: string }[] = [
-    { direction: 'newer', text: 'Newer', title: 'Newer (arrow up)' },
-    { direction: 'older', text: 'Older', title: 'Older (arrow down)' },
-]
+const fullViewShown = computed(() => !!props.fullView && canOpenFullView.value)
 </script>
 
 <template>
-    <section class="log-detail-panel" :aria-label="label">
-        <div class="log-detail-actions">
-            <button v-if="back" type="button" class="btn btn-outline-secondary btn-compact log-detail-back" :class="{ 'narrow-only': backNarrowOnly }"
+    <section class="log-detail-panel" :class="{ 'is-embedded': embedded }" :aria-label="label">
+        <div v-if="!embedded || fullViewShown" class="log-detail-actions">
+            <button v-if="back && !embedded" type="button" class="btn btn-outline-secondary btn-compact log-detail-back" :class="{ 'narrow-only': backNarrowOnly }"
                 @click="$emit('close')">
                 <i class="bi bi-arrow-left" aria-hidden="true"></i> {{ back }}
             </button>
-            <template v-if="neighbours && state.status !== 'notFound'">
-                <!-- not `disabled`: the button keeps the keyboard focus at the end of the list -->
-                <button v-for="step in stepButtons" :key="step.direction" type="button" class="btn btn-outline-secondary btn-compact"
-                    :class="{ disabled: !neighbours[step.direction] }" :aria-disabled="neighbours[step.direction] ? undefined : 'true'"
-                    :title="step.title" @click="neighbours[step.direction] && emit('neighbour', step.direction)">
-                    {{ step.text }}
-                </button>
-            </template>
-            <router-link v-if="fullView && canOpenFullView" :to="fullView">Full details</router-link>
-            <button type="button" class="btn-close" aria-label="Close" @click="$emit('close')"></button>
+            <neighbour-buttons v-if="neighbours && !embedded && state.status !== 'notFound'" :neighbours="neighbours" @neighbour="emit('neighbour', $event)" />
+            <router-link v-if="fullViewShown" :to="fullView!">Full details</router-link>
+            <button v-if="!embedded" type="button" class="btn-close" aria-label="Close" @click="$emit('close')"></button>
         </div>
         <div v-if="state.status === 'notFound'" class="log-detail-not-found">
             <h2>{{ subject }} not found</h2>

@@ -705,7 +705,7 @@ a.search-result:focus-visible {
 }
 
 /* Flat surface: the content of a view lies on the plain background of the view. Rows are separated by
-   hairlines, the headers are small and muted. The views that keep their cards (overview, timeline, jobs, configs,
+   hairlines, the headers are small and muted. The views that keep their cards (overview, jobs, configs,
    faker, search) keep the look of their tables, so a table in a card stays as it is. */
 .dashboard-view {
   background-color: var(--layout-content-background);
@@ -807,14 +807,6 @@ a.search-result:focus-visible {
 .log-layout > :is(.card, .log-list) {
   flex: 1 1 0;
   min-width: 0;
-}
-/* beside the panel the table has little room: its cells wrap instead of widening it */
-.log-layout.has-panel > :is(.card, .log-list) .table-responsive table.dataTable th,
-.log-layout.has-panel > :is(.card, .log-list) .table-responsive table.dataTable td {
-  white-space: normal;
-}
-.log-layout.has-panel table.dataTable th[class*="col"] {
-  width: auto;
 }
 .log-layout table.dataTable tr[aria-selected="true"] td {
   background-color: var(--layout-row-selected-background);
@@ -957,6 +949,16 @@ a.search-result:focus-visible {
   /* its own width decides how the content wraps, whether docked or covering the view */
   container: log-detail / inline-size;
 }
+/* part of a view (the chain of the Timeline) and not docked: it takes the width, the padding and the background of its place */
+.log-detail-panel.is-embedded {
+  flex: none;
+  align-self: auto;
+  width: auto;
+  overflow-y: visible;
+  padding: 0;
+  border-left: 0;
+  background: none;
+}
 .log-detail-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1044,7 +1046,8 @@ a.search-result:focus-visible {
   color: var(--color-text-light);
   font-size: 0.8rem;
 }
-.only-failed {
+.only-failed,
+.filter-toggle {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1056,15 +1059,18 @@ a.search-result:focus-visible {
   color: var(--color-text-light);
   font-size: 0.8rem;
 }
-.only-failed:hover {
+.only-failed:hover,
+.filter-toggle:hover {
   background-color: var(--layout-hover-background);
 }
-.only-failed[aria-pressed="true"] {
+.only-failed[aria-pressed="true"],
+.filter-toggle[aria-pressed="true"] {
   border-color: var(--layout-accent);
   background-color: var(--layout-chip-background);
   color: var(--layout-text);
 }
 .only-failed:focus-visible,
+.filter-toggle:focus-visible,
 .request-link:focus-visible,
 .log-entry:focus-visible {
   outline: 2px solid var(--layout-accent);
@@ -1871,7 +1877,7 @@ a.search-result:focus-visible {
    Opacity compounds, so only leaf values are dimmed: the value after a label is skipped when it
    holds a table, source view, code or buttons, those are dimmed (or left alone) by their own selector. */
 /* The detail panel is not dimmed: it shows one recorded event, which doesn't change. */
-main.connection-lost :is(table, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane, .detail-header, .detail-section) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header .service-name, .detail-description, .entry-link, .service-facts .service-description, .failed-last-list, .failed-note):not(.log-detail-panel *) {
+main.connection-lost :is(table, .chain-steps, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane, .detail-header, .detail-section) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header .service-name, .detail-description, .entry-link, .service-facts .service-description, .failed-last-list, .failed-note):not(.log-detail-panel *) {
   opacity: 0.5;
 }
 /* The dialogs of a parameter and of a header are in the body (the path view is a container, which would hold a
@@ -2383,35 +2389,35 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
 /* The frame of a service (ServiceSides.vue): header, tabs and list on the left, the entry or the overview on the
    right. A tab with a list shows both sides: the view doesn't scroll and has no padding, each side scrolls on its
    own. The other tabs show their content in the full width and the view scrolls as it always did. */
-.dashboard-view:has(.service-sides.is-split) {
+.dashboard-view:has(.two-sides.is-split) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
   padding: 0;
 }
-.service-sides.is-split {
+.two-sides.is-split {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.service-sides.is-split .sides-notice {
+.two-sides.is-split .sides-notice {
   flex: none;
   padding: 1rem 1.5rem 0;
 }
-.service-sides.is-split .sides-body {
+.two-sides.is-split .sides-body {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
 }
 /* a tab in the full width starts where the header and the tabs of the sides are, so that they don't move */
-.dashboard-view:has(.service-sides:not(.is-split)) {
+.dashboard-view:has(.two-sides:not(.is-split)) {
   padding: .875rem;
 }
-.service-sides .service-tabs {
+.two-sides .service-tabs {
   margin-top: .5rem;
 }
-.service-sides.is-split .sides-left {
+.two-sides.is-split .sides-left {
   --service-tab-pane-gap: .5rem;
   flex: 0 0 var(--list-width);
   min-width: 0;
@@ -2422,17 +2428,17 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   /* a hairline separates the sides, there are no cards */
   border-right: 1px solid var(--layout-border);
 }
-.service-sides.is-split.is-single .sides-left {
+.two-sides.is-split.is-single .sides-left {
   flex: 1 1 auto;
   border-right: 0;
 }
-.service-sides.is-split .service-tabs {
+.two-sides.is-split .service-tabs {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.service-sides.is-split .service-tab-pane {
+.two-sides.is-split .service-tab-pane {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -2440,7 +2446,7 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
 }
 /* The link to the overview (or to the calls), where there is room for one side only. A plain link in the line of
    the filter, not a button: the filter below it is what the user came for. */
-.service-sides .overview-link {
+.two-sides .overview-link {
   align-self: flex-start;
   margin: -.125rem 0 .375rem;
   padding: 0;
@@ -2450,10 +2456,10 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   font-size: .85rem;
   line-height: 1.4;
 }
-.service-sides .overview-link:hover {
+.two-sides .overview-link:hover {
   text-decoration: underline;
 }
-.service-sides .overview-link:focus-visible {
+.two-sides .overview-link:focus-visible {
   outline: 2px solid var(--layout-accent);
   outline-offset: 2px;
   border-radius: 4px;
@@ -2556,24 +2562,194 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
 
 /* The log of a tab on the left of a service (the frame owns it, see LogRole): toolbar and chip stand above the rows, which
    scroll on their own. The panel is on the right, so nothing on the left moves while a request is selected. */
-.service-sides.is-split .sides-left .event-log {
+.two-sides.is-split .sides-left .event-log {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
-.service-sides.is-split .sides-left .event-log .log-toolbar {
+.two-sides.is-split .sides-left .event-log .log-toolbar {
   flex: none;
+  /* at a window of 1400 px the left side is 375 px wide: Only failed, With effects, Protocols and Pause just fit */
+  gap: 0.375rem;
   margin: 0 0 0.5rem;
 }
-.service-sides.is-split .sides-left .event-log .log-layout {
+.two-sides.is-split .sides-left .event-log .log-notice {
+  flex: none;
+}
+.two-sides.is-split .sides-left .event-log .log-layout {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+}
+/* The Bootstrap row of the paging reaches 12 px beyond the edge of the list, which made it scroll sideways. Its content
+   has the same place without the gutter. */
+.two-sides.is-split .sides-left .event-log .log-list > .row {
+  margin-inline: 0;
+}
+.two-sides.is-split .sides-left .event-log .log-list > .row > * {
+  padding-inline: 0;
 }
 /* In a log tab the request has no button back where both sides are shown, below 760 px the log is out of sight. */
 .detail-side .log-detail-actions .log-detail-back.narrow-only {
   display: none;
 }
-.service-sides.is-single .detail-side .log-detail-actions .log-detail-back.narrow-only {
+.two-sides.is-single .detail-side .log-detail-actions .log-detail-back.narrow-only {
   display: inline-block;
+}
+
+/* The chain of the Timeline (ChainView.vue): the right side shows the whole chain, one row per event on a line with a dot,
+   below it the details of the selected event (an embedded detail panel). A long chain scrolls on its own above about
+   45 % of the right side, so that the details stay in view while the user steps through the events. */
+.chain-view {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--layout-border);
+}
+.chain-head {
+  margin-top: 0.25rem;
+}
+.chain-facts {
+  color: var(--layout-text-subtle);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.chain-title {
+  margin: 0.1rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chain-steps {
+  max-height: 40vh;
+  min-height: 0;
+  margin: 0.875rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.chain-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4rem 14px minmax(0, 1fr) auto;
+  gap: 0 10px;
+  padding: 6px 8px 6px 0;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.chain-step:hover {
+  background-color: var(--layout-table-hover-background);
+}
+.chain-step.is-selected {
+  background-color: var(--layout-row-selected-background);
+}
+.chain-offset {
+  color: var(--layout-text-subtle);
+  font-size: 0.8rem;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+/* the dot sits on a line that joins the rows. A failed event has a square, the shape tells it without its color. */
+.chain-dot {
+  position: relative;
+}
+.chain-dot::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 7px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--layout-text-subtle);
+}
+.chain-dot.error::before,
+.chain-dot.warning::before {
+  border-radius: 2px;
+}
+.chain-dot.error::before {
+  background-color: var(--layout-status-error);
+}
+.chain-dot.warning::before {
+  background-color: var(--layout-status-other);
+}
+.chain-dot::after {
+  content: "";
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  left: 6px;
+  border-left: 1.5px solid var(--layout-input-border);
+}
+.chain-step:first-child .chain-dot::after {
+  top: 11px;
+}
+.chain-step:last-child .chain-dot::after {
+  bottom: auto;
+  height: 18px;
+}
+.chain-step:only-child .chain-dot::after {
+  display: none;
+}
+/* An effect of an effect is one level deeper. The arrow stands in the indent, below the badge of the cause, so that the lines
+   below the title start at the badge. */
+.chain-main {
+  --indent: 1.4rem;
+  min-width: 0;
+  padding-left: calc(var(--depth) * var(--indent));
+}
+.chain-cause {
+  position: absolute;
+  left: calc(-1 * var(--indent));
+  padding-left: 0.2rem;
+  color: var(--layout-text-subtle);
+}
+.chain-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.chain-line .badge {
+  flex: none;
+}
+.chain-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chain-name:hover {
+  text-decoration: underline;
+}
+.chain-name:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+.chain-status {
+  color: var(--layout-text-muted);
+  line-height: 1.7;
+  text-align: right;
+  white-space: nowrap;
+}
+.chain-status.error {
+  color: var(--layout-status-error);
+  font-weight: 600;
+}
+.chain-status.warning {
+  color: var(--layout-status-other);
+  font-weight: 600;
 }

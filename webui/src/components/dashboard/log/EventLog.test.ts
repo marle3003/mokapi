@@ -287,6 +287,83 @@ describe('EventLog', () => {
         return { wrapper: mount(scope, { global: { stubs: { RouterLink: RouterLinkStub } } }), log }
     }
 
+    describe('texts of a log of other entries', () => {
+        const mountChains = (log: ReturnType<typeof logModel>, extra: Record<string, unknown> = {}, slots: Record<string, unknown> = {}) => mount(EventLog, {
+            props: { log, noun: 'chain', title: 'Timeline', subject: 'Timeline', emptyTitle: 'No events yet', ...extra },
+            slots: { empty: () => h('p', 'Events show up here.'), table: () => h('table'), ...slots },
+        })
+
+        it('names its subject where the entries are not what failed to load', () => {
+            const wrapper = mountChains(logModel({ state: 'failed' }))
+
+            expect(wrapper.get('[role="alert"]').text()).toContain('Timeline could not be loaded')
+        })
+
+        it('says what is missing in the words of its entries', async () => {
+            const wrapper = mountChains(logModel({ state: 'loading' }))
+            expect(wrapper.get('[role="status"]').text()).toBe('Loading chains...')
+
+            const nothingFailed = mountChains(logModel({ state: 'nothing-failed' }))
+            expect(nothingFailed.text()).toContain('Show all chains')
+
+            const noMatch = mountChains(logModel({ state: 'no-match' }))
+            expect(noMatch.text()).toContain('No chain matches the filter')
+        })
+
+        it('has its own title for an empty log', () => {
+            const wrapper = mountChains(logModel({ state: 'empty' }))
+
+            expect(wrapper.text()).toContain('No events yet')
+            expect(wrapper.text()).toContain('Events show up here.')
+        })
+
+        it('counts its entries in the paging', () => {
+            expect(mountChains(logModel({ total: 30 })).text()).toContain('of 30 chains')
+        })
+
+        it('shows a notice above the rows and not instead of them, outside the area that scrolls', () => {
+            const wrapper = mountChains(logModel(), {}, { notice: () => h('p', { class: 'the-notice' }, 'Reload failed') })
+
+            const html = wrapper.html()
+            expect(html.indexOf('the-notice')).toBeGreaterThan(-1)
+            expect(html.indexOf('the-notice')).toBeLessThan(html.indexOf('<table'))
+            expect(wrapper.find('.log-layout .the-notice').exists()).toBe(false)
+        })
+
+        it('shows no notice where the log is loading, failed or empty', () => {
+            const notice = { notice: () => h('p', { class: 'the-notice' }, 'x') }
+            for (const state of ['loading', 'failed', 'empty', 'no-match'] as const) {
+                expect(mountChains(logModel({ state }), {}, notice).find('.the-notice').exists()).toBe(false)
+            }
+        })
+
+        it('has no place for a panel without a panel slot', async () => {
+            const slot = document.createElement('div')
+            slot.id = panelSlotId
+            document.body.append(slot)
+            const log = logModel()
+            log.selectedId.value = 'a'
+            const wrapper = mount(EventLog, {
+                props: { log, noun: 'chain', title: 'Timeline' },
+                slots: { table: () => h('table') },
+                global: { provide: { [panelSlotKey as symbol]: `#${panelSlotId}` } },
+            })
+            await nextTick()
+
+            expect(slot.children).toHaveLength(0)
+            expect(wrapper.find('.dashboard-panel-slot').exists()).toBe(false)
+            slot.remove()
+        })
+
+        it('keeps the texts of the other logs without them', () => {
+            const failed = mountLog(logModel({ state: 'failed' }))
+            expect(failed.get('[role="alert"]').text()).toContain('Messages could not be loaded')
+
+            const empty = mountLog(logModel({ state: 'empty' }))
+            expect(empty.text()).toContain('No messages yet')
+        })
+    })
+
     describe('chip of the entry', () => {
         const entry = 'Path: POST /pet'
 

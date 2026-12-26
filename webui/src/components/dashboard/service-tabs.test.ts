@@ -62,7 +62,7 @@ describe('tabs of the service views', () => {
     })
     await router.push({ name: getRouteName(route).value, params: { service: service.name, ...params } })
     // shallow: only the tabs of the view matter, not the content of the panes
-    const wrapper = mount(component, { props, shallow: true, global: { plugins: [router], stubs: { ServiceTabs: false, ServiceSides: false } } })
+    const wrapper = mount(component, { props, shallow: true, global: { plugins: [router], stubs: { ServiceTabs: false, ServiceSides: false, TwoSides: false } } })
     await flushPromises()
 
     expect(tabNames(wrapper)).toEqual(tabs)
