@@ -62,7 +62,8 @@ export default defineConfig(({ mode, isSsrBuild }) => {
       fs: { allow: ['.', '../npm/go-mokapi/types'] },
       proxy: {
         // MOKAPI_DASHBOARD_API: used by scripts/docs-screenshots to point the dashboard at a live Mokapi
-        '/api': process.env.MOKAPI_DASHBOARD_API ?? 'http://localhost:8090'
+        // An IP address and not localhost: Vite resolves a name for every request, and a lookup can get stuck for seconds
+        '/api': process.env.MOKAPI_DASHBOARD_API ?? 'http://127.0.0.1:8090'
       }
     },
     test: {

@@ -29,7 +29,7 @@ async function startVite(onSpawn: (stop: () => void) => void) {
   const vite = spawn('./node_modules/.bin/vite', ['--mode', 'dashboard', '--port', `${vitePort}`, '--strictPort'], {
     cwd: webuiDir,
     stdio: 'ignore',
-    env: { ...process.env, MOKAPI_DASHBOARD_API: 'http://localhost:8080' },
+    env: { ...process.env, MOKAPI_DASHBOARD_API: 'http://127.0.0.1:8080' },
   })
   onSpawn(() => vite.kill('SIGTERM')) // registered before the wait, so a failing start doesn't leak Vite
   const exited = new Promise<never>((_, reject) =>

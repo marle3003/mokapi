@@ -14,7 +14,10 @@ import { devices } from '@playwright/test'
 // `vite preview` server on 5173 serves the dashboard build, locally `vite dev` (all modes enabled
 // by .env) is joined by a second dev server in dashboard mode.
 const dashboardPort = process.env.CI ? 5173 : 5174
-const dashboardURL = `http://localhost:${dashboardPort}`
+// An IP address and not localhost: `route.fetch()` resolves a name for every request, and a lookup can get stuck for seconds
+const host = '127.0.0.1'
+const websiteURL = `http://${host}:5173`
+const dashboardURL = `http://${host}:${dashboardPort}`
 
 const config: PlaywrightTestConfig = {
   testDir: './e2e/tests',
@@ -42,7 +45,7 @@ const config: PlaywrightTestConfig = {
     actionTimeout: 10 * 1000,
     navigationTimeout: 15 * 1000,
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: 'http://localhost:5173',
+    baseURL: websiteURL,
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
@@ -59,7 +62,7 @@ const config: PlaywrightTestConfig = {
           cookies: [],
           origins: [
             {
-              origin: 'http://localhost:5173',
+              origin: websiteURL,
               localStorage: [
                 {
                   name: 'theme', value: 'dark'
@@ -100,7 +103,7 @@ const config: PlaywrightTestConfig = {
           cookies: [],
           origins: [
             {
-              origin: 'http://localhost:5173',
+              origin: websiteURL,
               localStorage: [
                 {
                   name: 'theme', value: 'dark'
@@ -190,16 +193,16 @@ const config: PlaywrightTestConfig = {
        * Use the preview server on CI for more realistic testing.
       Playwright will re-use the local server if there is already a dev-server running.
        */
-      command: process.env.CI ? 'vite preview --port 5173' : 'vite dev',
-      port: 5173,
+      command: `${process.env.CI ? 'vite preview' : 'vite dev'} --host ${host} --port 5173`,
+      url: websiteURL,
       reuseExistingServer: !process.env.CI
     },
     ...(process.env.CI
       ? []
       : [
           {
-            command: `vite dev --mode dashboard --port ${dashboardPort}`,
-            port: dashboardPort,
+            command: `vite dev --mode dashboard --host ${host} --port ${dashboardPort}`,
+            url: dashboardURL,
             reuseExistingServer: true
           }
         ])
