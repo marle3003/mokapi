@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
+vi.mock('@/router', () => ({ default: { replace: vi.fn() } }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ fullPath: '/dashboard' }),
   useRouter: () => ({ resolve: () => ({ fullPath: '/dashboard/result' }) }),

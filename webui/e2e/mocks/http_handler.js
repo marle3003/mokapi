@@ -21,6 +21,9 @@ export default async function() {
                     case 'many':
                         response.data = getManySearchResults(request.query)
                         break
+                    case 'chat':
+                        response.data = getChatSearchResults(request.query)
+                        break
                     default:
                         response.data = getSearchResults()
                         break
@@ -218,6 +221,50 @@ function getSearchResults() {
             type: [{value: 'HTTP', count: 3}, {value: 'Kafka', count: 2}, {value: 'Mail', count: 1}, {value: 'Event', count: 2}, {value: 'Config', count: 1}]
         },
         total: 15
+    }
+}
+
+// q=chat: MQTT and Websocket results and the events of both (the ids are those of e2e/mocks/mqtt.ts and
+// websocket.ts, so a click opens a page with data). Like api/handler_search.go it is restricted by the facet `type`,
+// and the facet counts ignore that restriction.
+function getChatSearchResults(query) {
+    const time = '2026-02-13T09:52:30.000000+01:00'
+    const mqtt = 'MQTT Temperature Sensor API'
+    const websocket = 'WebSocket Chat API'
+    const event = (domain, title, traits, id) => ({
+        type: 'Event', domain, title, fragments: ['<mark>chat</mark> event'], time,
+        params: { type: 'event', ...Object.fromEntries(Object.entries(traits).map(([k, v]) => [`traits.${k}`, v])), id }
+    })
+    const all = [
+        { type: 'MQTT', title: mqtt, fragments: ['<mark>chat</mark> sensors'], params: { type: 'mqtt', service: mqtt, topics: '2' } },
+        {
+            type: 'MQTT', domain: mqtt, title: 'Topic home/livingroom/temperature', fragments: ['<mark>chat</mark> temperature'],
+            params: { type: 'mqtt', service: mqtt, topic: 'home/livingroom/temperature' }
+        },
+        { type: 'Websocket', title: websocket, fragments: ['<mark>chat</mark> server'], params: { type: 'websocket', service: websocket, channels: '2' } },
+        {
+            type: 'Websocket', domain: websocket, title: 'Channel /chat', fragments: ['<mark>chat</mark> room'],
+            params: { type: 'websocket', service: websocket, channel: '/chat' }
+        },
+        event(mqtt, 'home/livingroom/temperature', { namespace: 'mqtt', name: mqtt, type: 'message', topic: 'home/livingroom/temperature' }, '9f8bd24d-1480-4d2d-a1b4-f022aeddeaf8'),
+        event(mqtt, 'Connect', { namespace: 'mqtt', name: mqtt, type: 'request' }, '93834ead-6c61-47eb-8068-c269fb3f606b'),
+        event(websocket, '/chat', { namespace: 'websocket', name: websocket, type: 'message', channel: '/chat' }, 'a1b2c3d4-0005-4d2d-a1b4-f022aeddeaf8'),
+        event(websocket, 'Connect to /chats/1234', { namespace: 'websocket', name: websocket, type: 'connection', channel: '/chats/1234' }, '9ab700fa-0002-4c32-9c53-8cd3926dacc4'),
+        event(websocket, 'Close /chats/1234', { namespace: 'websocket', name: websocket, type: 'connection', channel: '/chats/1234' }, '9ab700fa-0003-4c32-9c53-8cd3926dacc4'),
+        event('Kafka World', 'Fetch', { namespace: 'kafka', name: 'Kafka World', type: 'request', clientId: 'consumer' }, '84490626-b806-4420-898c-d6b28d1f4ab1'),
+        {
+            type: 'Config', domain: 'FILE', title: 'file://root/path/to/chat-mail.yml', fragments: ['<mark>chat</mark> mail'],
+            params: { type: 'config', id: 'chat-mail', source: 'Mail' }
+        },
+    ]
+    const types = ['MQTT', 'Websocket', 'Event', 'Config']
+    const limit = query.limit ? parseInt(query.limit) : 10
+    const index = query.index ? parseInt(query.index) : 0
+    const matching = query.type ? all.filter(r => r.type === query.type) : all
+    return {
+        results: matching.slice(index * limit, (index + 1) * limit),
+        facets: { type: types.map(value => ({ value, count: all.filter(r => r.type === value).length })) },
+        total: matching.length
     }
 }
 

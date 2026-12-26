@@ -103,7 +103,7 @@ type LogValue struct {
 }
 
 func (l *MessageLog) Title() string {
-	return ""
+	return l.Channel
 }
 
 func messageLog(c *Channel, data []byte, messageId string, client *Client, direction Direction) *MessageLog {
@@ -189,7 +189,7 @@ func closeLog(c *Channel, client *Client, reason, closedBy string) *CloseLog {
 }
 
 func (l *CloseLog) Title() string {
-	return fmt.Sprintf("Connect to %s", l.Channel)
+	return fmt.Sprintf("Close %s", l.Channel)
 }
 
 // Failure returns why the close handler failed, nil if it did not. A connection that the server

@@ -4,6 +4,7 @@ import { useDashboardLayout } from '@/composables/dashboard-layout'
 import { facetTitle, fullSearchLocation, searchTotalLabel } from '@/composables/search'
 import { useSearchPanel } from '@/composables/search-panel'
 import SearchTips from '@/components/dashboard/SearchTips.vue'
+import AsyncApiRow from '@/components/dashboard/search/AsyncApiRow.vue'
 import ConfigRow from '@/components/dashboard/search/ConfigRow.vue'
 import EventRow from '@/components/dashboard/search/EventRow.vue'
 import HttpRow from '@/components/dashboard/search/HttpRow.vue'
@@ -12,7 +13,8 @@ import LdapRow from '@/components/dashboard/search/LdapRow.vue'
 import MailRow from '@/components/dashboard/search/MailRow.vue'
 
 const rowByType: { [type: string]: Component } = {
-    http: HttpRow, kafka: KafkaRow, mail: MailRow, ldap: LdapRow, config: ConfigRow, event: EventRow,
+    http: HttpRow, kafka: KafkaRow, mqtt: AsyncApiRow, websocket: AsyncApiRow, mail: MailRow, ldap: LdapRow, config: ConfigRow,
+    event: EventRow,
 }
 
 const { queryText, facets, result, errorMessage, loading, hasMore, searchNow, loadMore } = useSearchPanel()

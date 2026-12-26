@@ -69,4 +69,25 @@ test.describe('Dashboard search view', () => {
         await expect(emptyTitle).toHaveCount(0)
         await expect(error).toHaveCount(0)
     })
+
+    test('shows a card for MQTT, Websocket and their events and opens them', async ({ page }) => {
+        const { total, typeFacet } = useSearchView(page)
+        const cards = page.locator('.result-card')
+        await page.goto('/dashboard/search?q=chat')
+
+        await expect(total).toHaveText('Showing 10 of 11 results')
+        await expect(page.getByText('Search Result Item not defined')).toHaveCount(0)
+        await expect(cards).toHaveCount(10)
+        await expect(cards.nth(1)).toContainText('Topic home/livingroom/temperature')
+        await expect(cards.nth(2)).toContainText('Channels 2')
+        await expect(cards.nth(3)).toContainText('Channel /chat')
+        await expect(cards.nth(4)).toContainText('Message')
+        await expect(cards.nth(5)).toContainText('Request received')
+        await expect(cards.nth(7)).toContainText('Connection')
+        await expect(typeFacet.locator('option')).toHaveText(['Type', 'MQTT (2)', 'Websocket (2)', 'Event (6)', 'Config (1)'])
+
+        await cards.nth(8).getByRole('link').click()
+
+        await expect(page).toHaveURL(/\/dashboard\/websocket\/service\/WebSocket%20Chat%20API\/events\/9ab700fa-0003-4c32-9c53-8cd3926dacc4/)
+    })
 })

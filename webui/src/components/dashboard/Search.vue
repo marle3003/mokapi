@@ -6,6 +6,7 @@ import { facetTitle, searchTotalLabel, useSearch, type SearchFacets } from '@/co
 import Http from './search/Http.vue';
 import Kafka from './search/Kafka.vue';
 import Event from './search/Event.vue';
+import AsyncApi from './search/AsyncApi.vue';
 import Ldap from './search/Ldap.vue';
 import Mail from './search/Mail.vue';
 import Config from './search/Config.vue';
@@ -194,6 +195,8 @@ function pageIndex_click(index: number) {
                 <Http :item="item" v-if="item.params.type === 'http'" />
 
                 <Kafka :item="item" v-else-if="item.params.type === 'kafka'" />
+
+                <AsyncApi :item="item" v-else-if="item.params.type === 'mqtt' || item.params.type === 'websocket'" />
 
                 <Ldap :item="item" v-else-if="item.params.type === 'ldap'" />
 

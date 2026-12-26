@@ -12,6 +12,7 @@ import (
 )
 
 type config struct {
+	Type          string `json:"type"`
 	Discriminator string `json:"discriminator"`
 	Provider      string `json:"provider"`
 	Name          string `json:"name"`
@@ -22,6 +23,7 @@ type config struct {
 
 func (a *App) addConfigToIndex(cfg *dynamic.Config) {
 	data := config{
+		Type:          "config",
 		Discriminator: "config",
 		Provider:      cfg.Info.Provider,
 		Name:          cfg.Info.Path(),
@@ -37,7 +39,7 @@ func (a *App) addConfigToIndex(cfg *dynamic.Config) {
 	case *directory.Config:
 		data.Source = "LDAP"
 	case *mail.Config:
-		data.Source = "LDAP"
+		data.Source = "Mail"
 	default:
 		ext := filepath.Ext(cfg.Info.Path())
 		switch ext {

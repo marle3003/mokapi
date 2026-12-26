@@ -36,6 +36,9 @@ import (
 var fieldsNotIncludedInAll = []string{"api"}
 var SupportedFacets = []string{"type"}
 
+// typeFacetSize is the number of types getTypeFacet knows. A smaller size leaves out the types with the fewest results.
+const typeFacetSize = 8
+
 type SearchIndex struct {
 	cfg static.Search
 	// idx needs no lock: start() writes it before the worker starts and before
@@ -401,7 +404,7 @@ func (s *SearchIndex) Search(r search.Request) (search.Result, error) {
 	q = bleve.NewConjunctionQuery(qFacetsValues...)
 	sr = bleve.NewSearchRequest(q)
 	sr.Size = 0
-	sr.AddFacet("type", bleve.NewFacetRequest("type", 6))
+	sr.AddFacet("type", bleve.NewFacetRequest("type", typeFacetSize))
 	searchResult, err = s.idx.Search(sr)
 	if err != nil {
 		return result, err
@@ -487,6 +490,8 @@ func getTypeFacet(term *bleveSearch.TermFacet) search.FacetValue {
 		facet.Value = "MQTT"
 	case "websocket":
 		facet.Value = "Websocket"
+	case "ldap":
+		facet.Value = "LDAP"
 	case "mail":
 		facet.Value = "Mail"
 	case "event":

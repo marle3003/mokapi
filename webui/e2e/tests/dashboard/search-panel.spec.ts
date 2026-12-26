@@ -435,6 +435,87 @@ test.describe('Dashboard search panel: results', () => {
     })
 })
 
+// The mock answers `q=chat` with 11 results: MQTT and Websocket services, a topic and a channel, the events of both
+// and a Kafka request, a configuration of a mail server.
+test.describe('Dashboard search panel: MQTT and Websocket', () => {
+    const mqtt = '/dashboard/mqtt/service/MQTT Temperature Sensor API'
+    const websocket = '/dashboard/websocket/service/WebSocket Chat API'
+    const opens = [
+        { name: 'an MQTT service', row: 0, path: mqtt },
+        { name: 'an MQTT topic', row: 1, path: `${mqtt}/topics/home/livingroom/temperature` },
+        { name: 'a Websocket service', row: 2, path: websocket },
+        { name: 'a Websocket channel', row: 3, path: `${websocket}/channels//chat` },
+        { name: 'an MQTT message', row: 4, path: '/dashboard/mqtt/messages/9f8bd24d-1480-4d2d-a1b4-f022aeddeaf8' },
+        { name: 'an MQTT request', row: 5, path: `${mqtt}/requests/93834ead-6c61-47eb-8068-c269fb3f606b` },
+        { name: 'a Websocket message', row: 6, path: '/dashboard/websocket/messages/a1b2c3d4-0005-4d2d-a1b4-f022aeddeaf8' },
+        { name: 'a Websocket connect event', row: 7, path: `${websocket}/events/9ab700fa-0002-4c32-9c53-8cd3926dacc4` },
+        { name: 'a Websocket close event', row: 8, path: `${websocket}/events/9ab700fa-0003-4c32-9c53-8cd3926dacc4` },
+        { name: 'a Kafka request', row: 9, path: '/dashboard/kafka/service/Kafka World/requests/84490626-b806-4420-898c-d6b28d1f4ab1' },
+    ]
+    const pathOf = (page: Page) => decodeURIComponent(new URL(page.url()).pathname)
+
+    test('shows a row for every result of the count', async ({ page }) => {
+        const { results, count } = useSearchPanel(page)
+        await openPanel(page)
+        await searchFor(page, 'chat')
+
+        await expect(count).toHaveText('Showing 11 results')
+        await expect(results).toHaveCount(11)
+        await expect(results.nth(0)).toContainText('MQTT Temperature Sensor API')
+        await expect(results.nth(1)).toContainText('Topic home/livingroom/temperature')
+        await expect(results.nth(2)).toContainText('Websocket')
+        await expect(results.nth(2)).toContainText('WebSocket Chat API')
+        await expect(results.nth(3)).toContainText('Channel /chat')
+        await expect(results.nth(6)).toContainText('Event')
+        await expect(results.nth(6)).toContainText('/chat')
+        await expect(results.nth(7)).toContainText('Connect to /chats/1234')
+        await expect(results.nth(8)).toContainText('Close /chats/1234')
+    })
+
+    test('the type filter offers every type of the results and restricts the rows', async ({ page }) => {
+        const { typeFacet, count, results } = useSearchPanel(page)
+        await openPanel(page)
+        await searchFor(page, 'chat')
+        await expect(typeFacet.locator('option')).toHaveText(['Type', 'MQTT (2)', 'Websocket (2)', 'Event (6)', 'Config (1)'])
+
+        await typeFacet.selectOption('Websocket')
+
+        await expect(count).toHaveText('Showing 2 results')
+        await expect(results).toHaveCount(2)
+
+        await typeFacet.selectOption('Config')
+
+        await expect(count).toHaveText('Showing 1 result')
+        await expect(results.first()).toContainText('file://root/path/to/chat-mail.yml')
+    })
+
+    for (const { name, row, path } of opens) {
+        test(`${name} opens its page`, async ({ page }) => {
+            const { results } = useSearchPanel(page)
+            await openPanel(page)
+            await searchFor(page, 'chat')
+
+            await results.nth(row).getByRole('link').click()
+
+            await expect.poll(() => pathOf(page)).toBe(path)
+        })
+    }
+
+    test('highlights the topic and the channel that are open in the active tab', async ({ page }) => {
+        const { results, panel } = useSearchPanel(page)
+        await openPanel(page)
+        await searchFor(page, 'chat')
+
+        await results.nth(1).getByRole('link').click()
+        await expect(results.nth(1).getByRole('link')).toHaveAttribute('aria-current', 'page')
+        await expect(panel.locator('[aria-current="page"]')).toHaveCount(1)
+
+        await results.nth(3).getByRole('link').click()
+        await expect(results.nth(3).getByRole('link')).toHaveAttribute('aria-current', 'page')
+        await expect(panel.locator('[aria-current="page"]')).toHaveCount(1)
+    })
+})
+
 test.describe('Dashboard search panel: status color', () => {
     const themes = [
         { name: 'dark', theme: undefined, amber: 'rgb(245, 165, 36)', red: 'rgb(255, 122, 140)' },

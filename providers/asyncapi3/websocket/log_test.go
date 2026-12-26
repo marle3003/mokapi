@@ -155,3 +155,9 @@ func TestMessageLog_Title(t *testing.T) {
 
 	require.Equal(t, "/chats/general", l.Title())
 }
+
+func TestConnectionLog_Title(t *testing.T) {
+	// the search shows both events of a connection, they must be told apart
+	require.Equal(t, "Connect to /chats/general", (&websocket.ConnectLog{Channel: "/chats/general"}).Title())
+	require.Equal(t, "Close /chats/general", (&websocket.CloseLog{Channel: "/chats/general"}).Title())
+}

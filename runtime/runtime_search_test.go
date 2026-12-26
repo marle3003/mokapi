@@ -8,6 +8,8 @@ import (
 	"mokapi/config/static"
 	"mokapi/engine/enginetest"
 	"mokapi/providers/asyncapi3/asyncapi3test"
+	"mokapi/providers/directory"
+	"mokapi/providers/mail"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
 	"mokapi/runtime"
@@ -65,6 +67,30 @@ func TestIndex_Config(t *testing.T) {
 						},
 					},
 					r.Results[0])
+			},
+		},
+		{
+			name: "source of a config by its kind",
+			test: func(t *testing.T, app *runtime.App) {
+				for name, data := range map[string]any{"mailconfig": &mail.Config{}, "ldapconfig": &directory.Config{}} {
+					app.UpdateConfig(dynamic.ConfigEvent{
+						Config: dynamictest.NewConfig(data, dynamictest.WithInfo(dynamictest.NewConfigInfo(dynamictest.WithUrl("file://"+name+".yml"))), dynamictest.WithRaw([]byte(`{"name":"`+name+`"}`))),
+						Event:  dynamic.Create,
+					})
+				}
+
+				sourceOf := func(name string) string {
+					var r search.Result
+					waitSearchIndex(t, func() bool {
+						var err error
+						r, err = app.Search(search.Request{QueryText: name, Limit: 10})
+						require.NoError(t, err)
+						return len(r.Results) == 1
+					})
+					return r.Results[0].Params["source"]
+				}
+				require.Equal(t, "Mail", sourceOf("mailconfig"))
+				require.Equal(t, "LDAP", sourceOf("ldapconfig"))
 			},
 		},
 		{
