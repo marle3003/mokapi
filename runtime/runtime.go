@@ -66,12 +66,12 @@ func New(cfg *static.Config, reader dynamic.Reader) *App {
 		Monitor:     m,
 		Events:      em,
 		Configs:     map[string]*dynamic.Config{},
-		Http:        &HttpStore{cfg: cfg, index: index, events: em, reader: reader},
-		Kafka:       &KafkaStore{monitor: m, cfg: cfg, index: index, events: em, reader: reader},
-		Mqtt:        &MqttStore{monitor: m, cfg: cfg, index: index, events: em, reader: reader},
-		Websocket:   &WebsocketStore{monitor: m, cfg: cfg, index: index, events: em, reader: reader},
-		Ldap:        &LdapStore{cfg: cfg, events: em, index: index},
-		Mail:        &MailStore{cfg: cfg, sm: em, index: index},
+		Http:        &HttpStore{cfg: cfg, index: newServiceDocuments(index), events: em, reader: reader},
+		Kafka:       &KafkaStore{monitor: m, cfg: cfg, index: newServiceDocuments(index), events: em, reader: reader},
+		Mqtt:        &MqttStore{monitor: m, cfg: cfg, index: newServiceDocuments(index), events: em, reader: reader},
+		Websocket:   &WebsocketStore{monitor: m, cfg: cfg, index: newServiceDocuments(index), events: em, reader: reader},
+		Ldap:        &LdapStore{cfg: cfg, events: em, index: newServiceDocuments(index)},
+		Mail:        &MailStore{cfg: cfg, sm: em, index: newServiceDocuments(index)},
 		Playground:  &PlaygroundStore{},
 		cfg:         cfg,
 		searchIndex: index,
@@ -111,7 +111,9 @@ func (a *App) UpdateConfig(e dynamic.ConfigEvent) {
 
 	if a.cfg.Api.Search.Enabled {
 		a.removeConfigFromIndex(e.Config)
-		a.addConfigToIndex(e.Config)
+		if e.Event != dynamic.Delete {
+			a.addConfigToIndex(e.Config)
+		}
 	}
 }
 

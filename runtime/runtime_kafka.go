@@ -11,7 +11,6 @@ import (
 	"mokapi/providers/asyncapi3/kafka/store"
 	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
-	"mokapi/runtime/search"
 	"sync"
 
 	log "github.com/sirupsen/logrus"
@@ -22,7 +21,7 @@ type KafkaStore struct {
 	monitor *monitor.Monitor
 	cfg     *static.Config
 	events  *events.StoreManager
-	index   search.Index
+	index   *serviceDocuments
 	m       sync.RWMutex
 	reader  dynamic.Reader
 }
@@ -113,7 +112,7 @@ func (s *KafkaStore) Add(c *dynamic.Config, emitter common.KafkaEventEmitter) (*
 	ki.afterPublish(ki.add(c, mergeKafkaConfigs(s.reader)))
 
 	if s.cfg.Api.Search.Enabled {
-		s.addToIndex(ki.Config())
+		s.index.replace(name, kafkaDocuments(ki.Config()))
 	}
 
 	return ki, nil
@@ -141,16 +140,14 @@ func (s *KafkaStore) Remove(c *dynamic.Config) {
 		return
 	}
 
-	if s.cfg.Api.Search.Enabled {
-		s.removeFromIndex(ki.Config())
-	}
 	ki.afterPublish(ki.remove(c, mergeKafkaConfigs(s.reader)))
+	if s.cfg.Api.Search.Enabled {
+		s.index.replace(name, kafkaDocuments(ki.Config()))
+	}
 
-	if remaining := ki.Config(); remaining == nil {
+	if ki.Config() == nil {
 		delete(s.infos, name)
 		s.events.ResetStores(events.NewTraits().WithNamespace("kafka").WithName(name))
-	} else if s.cfg.Api.Search.Enabled {
-		s.addToIndex(remaining)
 	}
 }
 

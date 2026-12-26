@@ -9,7 +9,6 @@ import (
 	"mokapi/providers/directory"
 	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
-	"mokapi/runtime/search"
 	"sync"
 	"time"
 
@@ -21,7 +20,7 @@ type LdapStore struct {
 	cfg    *static.Config
 	events *events.StoreManager
 	m      sync.RWMutex
-	index  search.Index
+	index  *serviceDocuments
 }
 
 // LdapInfo publishes the merged config as an immutable snapshot. A reload replaces the whole
@@ -87,7 +86,7 @@ func (s *LdapStore) Add(c *dynamic.Config, emitter common.EventEmitter) *LdapInf
 	}
 
 	if s.cfg.Api.Search.Enabled {
-		s.addToIndex(li.Config())
+		s.index.replace(name, ldapDocuments(li.Config()))
 	}
 
 	return li
@@ -114,17 +113,14 @@ func (s *LdapStore) Remove(c *dynamic.Config) {
 	if li == nil {
 		return
 	}
-	if cfg := li.Config(); cfg != nil && s.cfg.Api.Search.Enabled {
-		s.removeFromIndex(cfg)
+	li.remove(c, mergeLdapConfigs)
+	if s.cfg.Api.Search.Enabled {
+		s.index.replace(name, ldapDocuments(li.Config()))
 	}
 
-	li.remove(c, mergeLdapConfigs)
-
-	if remaining := li.Config(); remaining == nil {
+	if li.Config() == nil {
 		delete(s.infos, name)
 		s.events.ResetStores(events.NewTraits().WithNamespace("ldap").WithName(name))
-	} else if s.cfg.Api.Search.Enabled {
-		s.addToIndex(remaining)
 	}
 }
 

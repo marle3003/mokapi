@@ -8,7 +8,6 @@ import (
 	"mokapi/providers/openapi"
 	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
-	"mokapi/runtime/search"
 	"net/http"
 	"sync"
 
@@ -19,7 +18,7 @@ type HttpStore struct {
 	infos  map[string]*HttpInfo
 	cfg    *static.Config
 	m      sync.RWMutex
-	index  search.Index
+	index  *serviceDocuments
 	events *events.StoreManager
 	reader dynamic.Reader
 }
@@ -100,9 +99,6 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 		s.events.ResetStores(httpApiTraits(name))
 		s.events.SetStore(size, openapi.NewRequestTraits().WithName(name))
 	}
-	if s.cfg.Api.Search.Enabled {
-		s.removeFromIndex(cfg)
-	}
 	hc.add(c, mergeHttpConfigs(s.reader))
 	hc.feeds.CloseUnlessIn(hc.Config())
 	hc.overrides.RemoveUnlessIn(name, hc.Config())
@@ -128,7 +124,7 @@ func (s *HttpStore) Add(c *dynamic.Config) *HttpInfo {
 	}
 
 	if s.cfg.Api.Search.Enabled {
-		s.addToIndex(hc.Config())
+		s.index.replace(name, httpDocuments(hc.Config()))
 	}
 
 	return hc
@@ -160,12 +156,9 @@ func (s *HttpStore) Remove(c *dynamic.Config) {
 		return
 	}
 
-	if old := hc.Config(); old != nil && s.cfg.Api.Search.Enabled {
-		s.removeFromIndex(old)
-	}
 	hc.remove(c, mergeHttpConfigs(s.reader))
 	if s.cfg.Api.Search.Enabled {
-		s.addToIndex(hc.Config())
+		s.index.replace(name, httpDocuments(hc.Config()))
 	}
 
 	if remaining := hc.Config(); remaining != nil {

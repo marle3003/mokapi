@@ -9,7 +9,6 @@ import (
 	"mokapi/providers/mail"
 	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
-	"mokapi/runtime/search"
 	"mokapi/smtp"
 	"sync"
 	"sync/atomic"
@@ -35,7 +34,7 @@ type MailStore struct {
 	m     sync.RWMutex
 	cfg   *static.Config
 	sm    *events.StoreManager
-	index search.Index
+	index *serviceDocuments
 }
 
 // MailInfo publishes the merged config as an immutable snapshot, so a reader takes one snapshot
@@ -95,7 +94,7 @@ func (s *MailStore) Add(c *dynamic.Config) *MailInfo {
 	}
 
 	if s.cfg.Api.Search.Enabled {
-		s.addToIndex(mi.Config())
+		s.index.replace(name, mailDocuments(mi.Config()))
 	}
 
 	return mi
@@ -122,17 +121,14 @@ func (s *MailStore) Remove(c *dynamic.Config) {
 	if mi == nil {
 		return
 	}
-	if cfg := mi.Config(); cfg != nil && s.cfg.Api.Search.Enabled {
-		s.removeFromIndex(cfg)
+	mi.afterPublish(mi.remove(c, mergeMailConfigs))
+	if s.cfg.Api.Search.Enabled {
+		s.index.replace(name, mailDocuments(mi.Config()))
 	}
 
-	mi.afterPublish(mi.remove(c, mergeMailConfigs))
-
-	if remaining := mi.Config(); remaining == nil {
+	if mi.Config() == nil {
 		delete(s.infos, name)
 		s.sm.ResetStores(events.NewTraits().WithNamespace("mail").WithName(name))
-	} else if s.cfg.Api.Search.Enabled {
-		s.addToIndex(remaining)
 	}
 }
 

@@ -32,10 +32,12 @@ type ldapSearchIndexAttribute struct {
 	Values []string `json:"values"`
 }
 
-func (s *LdapStore) addToIndex(cfg *directory.Config) {
+func ldapDocuments(cfg *directory.Config) documents {
 	if cfg == nil || cfg.Info.Name == "" {
-		return
+		return nil
 	}
+
+	var docs documents
 
 	c := ldapSearchIndexData{
 		Type:          "ldap",
@@ -50,7 +52,7 @@ func (s *LdapStore) addToIndex(cfg *directory.Config) {
 		},
 	}
 
-	s.index.Add(fmt.Sprintf("ldap_%s", cfg.Info.Name), c)
+	docs.add(fmt.Sprintf("ldap_%s", cfg.Info.Name), c)
 
 	for _, e := range cfg.Entries.Entries() {
 		se := ldapSearchIndexEntry{
@@ -65,8 +67,10 @@ func (s *LdapStore) addToIndex(cfg *directory.Config) {
 				Values: values,
 			})
 		}
-		s.index.Add(fmt.Sprintf("ldap_%s_%s", cfg.Info.Name, e.Dn), se)
+		docs.add(fmt.Sprintf("ldap_%s_%s", cfg.Info.Name, e.Dn), se)
 	}
+
+	return docs
 }
 
 func getLdapSearchResult(fields map[string]string, discriminator []string) (search.ResultItem, error) {
@@ -102,12 +106,4 @@ func getLdapSearchResult(fields map[string]string, discriminator []string) (sear
 		return result, fmt.Errorf("unsupported search result: %s", strings.Join(discriminator, "_"))
 	}
 	return result, nil
-}
-
-func (s *LdapStore) removeFromIndex(cfg *directory.Config) {
-	s.index.Delete(fmt.Sprintf("ldap_%s", cfg.Info.Name))
-
-	for _, e := range cfg.Entries.Entries() {
-		s.index.Delete(fmt.Sprintf("ldap_%s_%s", cfg.Info.Name, e.Dn))
-	}
 }

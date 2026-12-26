@@ -10,7 +10,6 @@ import (
 	"mokapi/providers/asyncapi3/mqtt/store"
 	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
-	"mokapi/runtime/search"
 	"sync"
 )
 
@@ -20,7 +19,7 @@ type MqttStore struct {
 	cfg     *static.Config
 	m       sync.RWMutex
 	events  *events.StoreManager
-	index   search.Index
+	index   *serviceDocuments
 	reader  dynamic.Reader
 }
 
@@ -110,7 +109,7 @@ func (s *MqttStore) Add(c *dynamic.Config, emitter common.EventEmitter) (*MqttIn
 	ki.afterPublish(ki.add(c, mergeMqttConfigs(s.reader)))
 
 	if s.cfg.Api.Search.Enabled {
-		s.addToIndex(ki.Config())
+		s.index.replace(name, mqttDocuments(ki.Config()))
 	}
 
 	return ki, nil
@@ -141,17 +140,14 @@ func (s *MqttStore) Remove(c *dynamic.Config) {
 		return
 	}
 
+	mi.afterPublish(mi.remove(c, mergeMqttConfigs(s.reader)))
 	if s.cfg.Api.Search.Enabled {
-		s.removeFromIndex(mi.Config())
+		s.index.replace(name, mqttDocuments(mi.Config()))
 	}
 
-	mi.afterPublish(mi.remove(c, mergeMqttConfigs(s.reader)))
-
-	if remaining := mi.Config(); remaining == nil {
+	if mi.Config() == nil {
 		delete(s.infos, name)
 		s.events.ResetStores(events.NewTraits().WithNamespace("mqtt").WithName(name))
-	} else if s.cfg.Api.Search.Enabled {
-		s.addToIndex(remaining)
 	}
 }
 

@@ -52,10 +52,12 @@ type websocketMessageSearchIndexData struct {
 	Payload     *schema.IndexData `json:"payload"`
 }
 
-func (s *WebsocketStore) addToIndex(cfg *asyncapi3.Config) {
+func websocketDocuments(cfg *asyncapi3.Config) documents {
 	if cfg == nil || cfg.Info.Name == "" {
-		return
+		return nil
 	}
+
+	var docs documents
 
 	c := websocketSearchIndexData{
 		Type:          "websocket",
@@ -84,7 +86,7 @@ func (s *WebsocketStore) addToIndex(cfg *asyncapi3.Config) {
 		})
 	}
 
-	s.index.Add(fmt.Sprintf("websocket_%s", cfg.Info.Name), c)
+	docs.add(fmt.Sprintf("websocket_%s", cfg.Info.Name), c)
 
 	for name, ch := range cfg.Channels {
 		if ch == nil || ch.Value == nil {
@@ -129,8 +131,10 @@ func (s *WebsocketStore) addToIndex(cfg *asyncapi3.Config) {
 			})
 		}
 		id := fmt.Sprintf("websocket_%s_%s", cfg.Info.Name, name)
-		s.index.Add(id, t)
+		docs.add(id, t)
 	}
+
+	return docs
 }
 
 func getWebsocketSearchResult(fields map[string]string, discriminator []string) (search.ResultItem, error) {
@@ -173,12 +177,4 @@ func getWebsocketSearchResult(fields map[string]string, discriminator []string) 
 		return result, fmt.Errorf("unsupported search result: %s", strings.Join(discriminator, "_"))
 	}
 	return result, nil
-}
-
-func (s *WebsocketStore) removeFromIndex(cfg *asyncapi3.Config) {
-	s.index.Delete(fmt.Sprintf("websocket_%s", cfg.Info.Name))
-
-	for name := range cfg.Channels {
-		s.index.Delete(fmt.Sprintf("websocket_%s_%s", cfg.Info.Name, name))
-	}
 }

@@ -74,10 +74,12 @@ type httpResponseSearchIndexData struct {
 	Schema      *schema.IndexData `json:"schema"`
 }
 
-func (s *HttpStore) addToIndex(cfg *openapi.Config) {
+func httpDocuments(cfg *openapi.Config) documents {
 	if cfg == nil || cfg.Info.Name == "" {
-		return
+		return nil
 	}
+
+	var docs documents
 
 	c := httpSearchIndexData{
 		Type:          "http",
@@ -91,10 +93,10 @@ func (s *HttpStore) addToIndex(cfg *openapi.Config) {
 		Servers:       cfg.Servers,
 	}
 
-	s.index.Add(fmt.Sprintf("http_%s", cfg.Info.Name), c)
+	docs.add(fmt.Sprintf("http_%s", cfg.Info.Name), c)
 
 	if cfg.Paths == nil {
-		return
+		return docs
 	}
 
 	for it := cfg.Paths.Iter(); it.Next(); {
@@ -131,7 +133,7 @@ func (s *HttpStore) addToIndex(cfg *openapi.Config) {
 		methods := slices.Collect(maps.Keys(p.Value.Operations()))
 		pathData.Meta["methods"] = strings.Join(methods, ",")
 
-		s.index.Add(fmt.Sprintf("http_%s_%s", cfg.Info.Name, path), pathData)
+		docs.add(fmt.Sprintf("http_%s_%s", cfg.Info.Name, path), pathData)
 
 		for method, op := range p.Value.Operations() {
 			id := fmt.Sprintf("http_%s_%s_%s", cfg.Info.Name, path, method)
@@ -199,7 +201,7 @@ func (s *HttpStore) addToIndex(cfg *openapi.Config) {
 						Responses:      responses,
 					}
 
-					s.index.Add(fmt.Sprintf("%s_%d", id, statusCode), opData)
+					docs.add(fmt.Sprintf("%s_%d", id, statusCode), opData)
 				}
 			} else {
 				opData := httpOperationSearchIndexData{
@@ -215,10 +217,12 @@ func (s *HttpStore) addToIndex(cfg *openapi.Config) {
 					Parameters:    params,
 					RequestBodies: requestBodies,
 				}
-				s.index.Add(id, opData)
+				docs.add(id, opData)
 			}
 		}
 	}
+
+	return docs
 }
 
 func getHttpSearchResult(fields map[string]string, discriminator []string) (search.ResultItem, error) {
@@ -264,22 +268,6 @@ func getHttpSearchResult(fields map[string]string, discriminator []string) (sear
 		return result, fmt.Errorf("unsupported search result: %s", strings.Join(discriminator, "_"))
 	}
 	return result, nil
-}
-
-func (s *HttpStore) removeFromIndex(cfg *openapi.Config) {
-	s.index.Delete(fmt.Sprintf("http_%s", cfg.Info.Name))
-	if cfg.Paths == nil {
-		return
-	}
-
-	for it := cfg.Paths.Iter(); it.Next(); {
-		path := it.Key()
-		p := it.Value()
-		s.index.Delete(fmt.Sprintf("http_%s_%s", cfg.Info.Name, path))
-		for method := range p.Value.Operations() {
-			s.index.Delete(fmt.Sprintf("http_%s_%s_%s", cfg.Info.Name, path, method))
-		}
-	}
 }
 
 func AddMappings(m *mapping.DocumentMapping) {

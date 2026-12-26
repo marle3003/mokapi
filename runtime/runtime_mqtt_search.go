@@ -53,10 +53,12 @@ type mqttMessageSearchIndexData struct {
 	Payload     *schema.IndexData `json:"payload"`
 }
 
-func (s *MqttStore) addToIndex(cfg *asyncapi3.Config) {
+func mqttDocuments(cfg *asyncapi3.Config) documents {
 	if cfg == nil || cfg.Info.Name == "" {
-		return
+		return nil
 	}
+
+	var docs documents
 
 	c := mqttSearchIndexData{
 		Type:          "mqtt",
@@ -85,7 +87,7 @@ func (s *MqttStore) addToIndex(cfg *asyncapi3.Config) {
 		})
 	}
 
-	s.index.Add(fmt.Sprintf("mqtt_%s", cfg.Info.Name), c)
+	docs.add(fmt.Sprintf("mqtt_%s", cfg.Info.Name), c)
 
 	for name, topic := range cfg.Channels {
 		if topic == nil || topic.Value == nil {
@@ -135,8 +137,10 @@ func (s *MqttStore) addToIndex(cfg *asyncapi3.Config) {
 			})
 		}
 		id := fmt.Sprintf("mqtt_%s_%s", cfg.Info.Name, name)
-		s.index.Add(id, t)
+		docs.add(id, t)
 	}
+
+	return docs
 }
 
 func getMqttSearchResult(fields map[string]string, discriminator []string) (search.ResultItem, error) {
@@ -179,12 +183,4 @@ func getMqttSearchResult(fields map[string]string, discriminator []string) (sear
 		return result, fmt.Errorf("unsupported search result: %s", strings.Join(discriminator, "_"))
 	}
 	return result, nil
-}
-
-func (s *MqttStore) removeFromIndex(cfg *asyncapi3.Config) {
-	s.index.Delete(fmt.Sprintf("mqtt_%s", cfg.Info.Name))
-
-	for name := range cfg.Channels {
-		s.index.Delete(fmt.Sprintf("mqtt_%s_%s", cfg.Info.Name, name))
-	}
 }

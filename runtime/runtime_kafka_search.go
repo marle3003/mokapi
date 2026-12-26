@@ -55,10 +55,12 @@ type kafkaMessageSearchIndexData struct {
 	Payload     *schema.IndexData `json:"payload"`
 }
 
-func (s *KafkaStore) addToIndex(cfg *asyncapi3.Config) {
+func kafkaDocuments(cfg *asyncapi3.Config) documents {
 	if cfg == nil || cfg.Info.Name == "" {
-		return
+		return nil
 	}
+
+	var docs documents
 
 	c := kafkaSearchIndexData{
 		Type:          "kafka",
@@ -87,7 +89,7 @@ func (s *KafkaStore) addToIndex(cfg *asyncapi3.Config) {
 		})
 	}
 
-	s.index.Add(fmt.Sprintf("kafka_%s", cfg.Info.Name), c)
+	docs.add(fmt.Sprintf("kafka_%s", cfg.Info.Name), c)
 
 	for name, topic := range cfg.Channels {
 		if topic == nil || topic.Value == nil {
@@ -137,8 +139,10 @@ func (s *KafkaStore) addToIndex(cfg *asyncapi3.Config) {
 			})
 		}
 		id := fmt.Sprintf("kafka_%s_%s", cfg.Info.Name, name)
-		s.index.Add(id, t)
+		docs.add(id, t)
 	}
+
+	return docs
 }
 
 func getKafkaSearchResult(fields map[string]string, discriminator []string) (search.ResultItem, error) {
@@ -201,13 +205,5 @@ func getSchema(ref *asyncapi3.SchemaRef) (*schema.IndexData, error) {
 		return schema.NewIndexData(openapi.ConvertToJsonSchema(v)), nil
 	default:
 		return nil, fmt.Errorf("unsupported schema type: %T", v)
-	}
-}
-
-func (s *KafkaStore) removeFromIndex(cfg *asyncapi3.Config) {
-	s.index.Delete(fmt.Sprintf("kafka_%s", cfg.Info.Name))
-
-	for name := range cfg.Channels {
-		s.index.Delete(fmt.Sprintf("kafka_%s_%s", cfg.Info.Name, name))
 	}
 }

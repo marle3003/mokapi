@@ -9,7 +9,6 @@ import (
 	"mokapi/providers/asyncapi3/websocket"
 	"mokapi/runtime/events"
 	"mokapi/runtime/monitor"
-	"mokapi/runtime/search"
 	"net/http"
 	"sync"
 )
@@ -20,7 +19,7 @@ type WebsocketStore struct {
 	cfg     *static.Config
 	m       sync.RWMutex
 	events  *events.StoreManager
-	index   search.Index
+	index   *serviceDocuments
 	reader  dynamic.Reader
 }
 
@@ -107,7 +106,7 @@ func (s *WebsocketStore) Add(c *dynamic.Config, emitter common.WebsocketEventEmi
 	wi.afterPublish(wi.add(c, mergeWebsocketConfigs(s.reader)))
 
 	if s.cfg.Api.Search.Enabled {
-		s.addToIndex(wi.Config())
+		s.index.replace(name, websocketDocuments(wi.Config()))
 	}
 
 	return wi, nil
@@ -138,17 +137,14 @@ func (s *WebsocketStore) Remove(c *dynamic.Config) {
 		return
 	}
 
+	mi.afterPublish(mi.remove(c, mergeWebsocketConfigs(s.reader)))
 	if s.cfg.Api.Search.Enabled {
-		s.removeFromIndex(mi.Config())
+		s.index.replace(name, websocketDocuments(mi.Config()))
 	}
 
-	mi.afterPublish(mi.remove(c, mergeWebsocketConfigs(s.reader)))
-
-	if remaining := mi.Config(); remaining == nil {
+	if mi.Config() == nil {
 		delete(s.infos, name)
 		s.events.ResetStores(events.NewTraits().WithNamespace("websocket").WithName(name))
-	} else if s.cfg.Api.Search.Enabled {
-		s.addToIndex(remaining)
 	}
 }
 

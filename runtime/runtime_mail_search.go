@@ -40,10 +40,12 @@ type mailSearchIndexFolder struct {
 	Flags []string `json:"flags"`
 }
 
-func (s *MailStore) addToIndex(cfg *mail.Config) {
+func mailDocuments(cfg *mail.Config) documents {
 	if cfg == nil || cfg.Info.Name == "" {
-		return
+		return nil
 	}
+
+	var docs documents
 
 	c := mailSearchIndexData{
 		Type:          "mail",
@@ -64,7 +66,7 @@ func (s *MailStore) addToIndex(cfg *mail.Config) {
 		})
 	}
 
-	s.index.Add(fmt.Sprintf("mail_%s", cfg.Info.Name), c)
+	docs.add(fmt.Sprintf("mail_%s", cfg.Info.Name), c)
 
 	for name, mb := range cfg.Mailboxes {
 		mbi := mailSearchIndexMailbox{
@@ -79,8 +81,10 @@ func (s *MailStore) addToIndex(cfg *mail.Config) {
 		for n, f := range mb.Folders {
 			mbi.Folders = append(mbi.Folders, getMailboxFolders(f, n)...)
 		}
-		s.index.Add(fmt.Sprintf("mail_%s_%s", cfg.Info.Name, name), mbi)
+		docs.add(fmt.Sprintf("mail_%s_%s", cfg.Info.Name, name), mbi)
 	}
+
+	return docs
 }
 
 func getMailSearchResult(fields map[string]string, discriminator []string) (search.ResultItem, error) {
@@ -110,14 +114,6 @@ func getMailSearchResult(fields map[string]string, discriminator []string) (sear
 		return result, fmt.Errorf("unsupported search result: %s", strings.Join(discriminator, "_"))
 	}
 	return result, nil
-}
-
-func (s *MailStore) removeFromIndex(cfg *mail.Config) {
-	s.index.Delete(fmt.Sprintf("mail_%s", cfg.Info.Name))
-
-	for name := range cfg.Mailboxes {
-		s.index.Delete(fmt.Sprintf("mail_%s_%s", cfg.Info.Name, name))
-	}
 }
 
 func getMailboxFolders(f *mail.FolderConfig, name string) []mailSearchIndexFolder {
