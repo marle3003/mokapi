@@ -5,6 +5,7 @@ import (
 	"mokapi/ldap"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 type EntryError struct {
@@ -93,4 +94,10 @@ func (e *Entry) getInt(attr string) int {
 	}
 	i, _ := strconv.Atoi(vals[0])
 	return i
+}
+
+// IsPasswordAttribute is true for userPassword, in any case and with options (userPassword;x-foo).
+func IsPasswordAttribute(name string) bool {
+	name, _, _ = strings.Cut(name, ";")
+	return strings.EqualFold(name, "userPassword")
 }

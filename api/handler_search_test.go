@@ -42,7 +42,7 @@ func TestHandler_SearchQuery(t *testing.T) {
 			response: []try.ResponseCondition{
 				try.HasStatusCode(200),
 				try.HasHeader("Content-Type", "application/json"),
-				try.HasBody(`{"results":[{"type":"HTTP","title":"foo","params":{"service":"foo","type":"http"}}],"facets":{"type":[{"value":"HTTP","count":1}]},"total":1}`),
+				try.HasBody(`{"results":[{"type":"HTTP","title":"foo","params":{"service":"foo","type":"http"}}],"facets":{"group":[{"value":"recorded","count":0},{"value":"defined","count":1},{"value":"files","count":0}],"protocol":[{"value":"http","count":1}],"type":[{"value":"HTTP","count":1}]},"total":1}`),
 			},
 			app: func() *runtime.App {
 				app := runtime.New(&static.Config{Api: static.Api{Search: static.Search{
@@ -62,7 +62,7 @@ func TestHandler_SearchQuery(t *testing.T) {
 			response: []try.ResponseCondition{
 				try.HasStatusCode(200),
 				try.HasHeader("Content-Type", "application/json"),
-				try.HasBody(`{"results":[{"type":"HTTP","title":"foo","fragments":["<mark>foo</mark>"],"params":{"service":"foo","type":"http"}}],"facets":{"type":[{"value":"HTTP","count":1}]},"total":1}`),
+				try.HasBody(`{"results":[{"type":"HTTP","title":"foo","fragments":["<mark>foo</mark>"],"params":{"service":"foo","type":"http"}}],"facets":{"group":[{"value":"recorded","count":0},{"value":"defined","count":1},{"value":"files","count":0}],"protocol":[{"value":"http","count":1}],"type":[{"value":"HTTP","count":1}]},"total":1}`),
 			},
 			app: func() *runtime.App {
 				app := runtime.New(&static.Config{Api: static.Api{Search: static.Search{
@@ -82,7 +82,7 @@ func TestHandler_SearchQuery(t *testing.T) {
 			response: []try.ResponseCondition{
 				try.HasStatusCode(200),
 				try.HasHeader("Content-Type", "application/json"),
-				try.HasBody(`{"results":[{"type":"HTTP","title":"foo","fragments":["<mark>foo</mark>"],"params":{"service":"foo","type":"http"}}],"facets":{"type":[{"value":"HTTP","count":1}]},"total":1}`),
+				try.HasBody(`{"results":[{"type":"HTTP","title":"foo","fragments":["<mark>foo</mark>"],"params":{"service":"foo","type":"http"}}],"facets":{"group":[{"value":"recorded","count":0},{"value":"defined","count":1},{"value":"files","count":0}],"protocol":[{"value":"http","count":1}],"type":[{"value":"HTTP","count":1}]},"total":1}`),
 			},
 			app: func() *runtime.App {
 				app := runtime.New(&static.Config{Api: static.Api{Search: static.Search{
@@ -130,7 +130,7 @@ func TestHandler_SearchQuery(t *testing.T) {
 					var result search.Result
 					err := json.Unmarshal([]byte(body), &result)
 					require.NoError(t, err)
-					require.Len(t, result.Facets, 1)
+					require.Len(t, result.Facets, 3)
 					require.Equal(t, []search.FacetValue{{Value: "HTTP", Count: 1}, {Value: "Kafka", Count: 1}}, result.Facets["type"])
 					require.Len(t, result.Results, 1)
 					require.Equal(t, result.Results[0].Type, "Kafka")
@@ -161,7 +161,7 @@ func TestHandler_SearchQuery(t *testing.T) {
 					var result search.Result
 					err := json.Unmarshal([]byte(body), &result)
 					require.NoError(t, err)
-					require.Len(t, result.Facets, 1)
+					require.Len(t, result.Facets, 3)
 					require.Equal(t, []search.FacetValue{{Value: "HTTP", Count: 1}, {Value: "Kafka", Count: 1}}, result.Facets["type"])
 					require.Len(t, result.Results, 2)
 				}),

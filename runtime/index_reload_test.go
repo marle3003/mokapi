@@ -224,7 +224,7 @@ func itemsApiReloaded(ops ...operation) *openapi.Config {
 	return cfg
 }
 
-// indexedOperations lists the operation documents of /items as "METHOD statusCode".
+// indexedOperations lists the operation documents of /items as "METHOD".
 func indexedOperations(t *testing.T, app *runtime.App) []string {
 	t.Helper()
 	r, err := app.Search(search.Request{QueryText: "items", Limit: 50})
@@ -232,7 +232,7 @@ func indexedOperations(t *testing.T, app *runtime.App) []string {
 	var ops []string
 	for _, item := range r.Results {
 		if item.Params["method"] != "" {
-			ops = append(ops, strings.TrimSpace(item.Params["method"]+" "+item.Params["statusCode"]))
+			ops = append(ops, item.Params["method"])
 		}
 	}
 	sort.Strings(ops)
@@ -271,13 +271,7 @@ func TestIndex_Reload_Http_DeletedOperation(t *testing.T) {
 			name:   "method with responses",
 			before: []operation{{method: "get", statuses: []int{200}}, {method: "post", statuses: []int{201}}},
 			after:  []operation{{method: "get", statuses: []int{200}}},
-			want:   []string{"GET 200"},
-		},
-		{
-			name:   "response status",
-			before: []operation{{method: "get", statuses: []int{200, 404}}},
-			after:  []operation{{method: "get", statuses: []int{200}}},
-			want:   []string{"GET 200"},
+			want:   []string{"GET"},
 		},
 	}
 
@@ -289,12 +283,7 @@ func TestIndex_Reload_Http_DeletedOperation(t *testing.T) {
 			app.Http.Add(reloadedFile(itemsApi(tc.before...), url))
 			var all []string
 			for _, op := range tc.before {
-				if len(op.statuses) == 0 {
-					all = append(all, strings.ToUpper(op.method))
-				}
-				for _, status := range op.statuses {
-					all = append(all, fmt.Sprintf("%s %d", strings.ToUpper(op.method), status))
-				}
+				all = append(all, strings.ToUpper(op.method))
 			}
 			sort.Strings(all)
 			awaitIndexedOperations(t, app, all...)
@@ -307,13 +296,29 @@ func TestIndex_Reload_Http_DeletedOperation(t *testing.T) {
 	}
 }
 
-// TestIndex_Reload_Http_RemovedServiceWithResponses: the operation documents of an operation that
-// documents responses are stored per status code, they must go with the service.
+// TestIndex_Reload_Http_DeletedResponse: an operation is found by the status codes it documents
+// now, not by those it documented before the reload.
+func TestIndex_Reload_Http_DeletedResponse(t *testing.T) {
+	app := newReloadApp(t)
+	url := "file:///reload/items.yml"
+	app.Http.Add(reloadedFile(itemsApi(operation{method: "get", statuses: []int{200, 404}}), url))
+	awaitFound(t, app, "statusCode:404", true)
+
+	app.Http.Add(reloadedFile(itemsApiReloaded(operation{method: "get", statuses: []int{200}}), url))
+	awaitFound(t, app, "reloaded", true)
+
+	awaitFound(t, app, "statusCode:404", false)
+	awaitFound(t, app, "statusCode:200", true)
+}
+
+// TestIndex_Reload_Http_RemovedServiceWithResponses: the document of an operation that documents
+// responses must go with the service.
 func TestIndex_Reload_Http_RemovedServiceWithResponses(t *testing.T) {
 	app := newReloadApp(t)
 	cfg := reloadedFile(itemsApi(operation{method: "get", statuses: []int{200, 404}}), "file:///reload/items.yml")
 	app.Http.Add(cfg)
-	awaitIndexedOperations(t, app, "GET 200", "GET 404")
+	awaitIndexedOperations(t, app, "GET")
+	awaitFound(t, app, "statusCode:404", true)
 
 	app.Http.Remove(cfg)
 

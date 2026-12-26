@@ -75,7 +75,12 @@ func (s *SearchIndex) start(pool *safe.Pool) {
 
 	docMapping := bleve.NewDocumentMapping()
 	docMapping.AddFieldMappingsAt("_title", disableIndex)
-	docMapping.AddFieldMappingsAt("_time", disableIndex)
+
+	// _time is a date with nanoseconds: it sorts the recorded events, text would only sort by second
+	timeField := bleve.NewDateTimeFieldMapping()
+	timeField.Store = true
+	timeField.Index = true
+	docMapping.AddFieldMappingsAt("_time", timeField)
 	docMapping.AddFieldMappingsAt("discriminator", disableIndex)
 
 	metaMapping := bleve.NewDocumentMapping()
@@ -303,44 +308,22 @@ func (s *SearchIndex) Search(r search.Request) (search.Result, error) {
 		return result, &search.ErrNotEnabled{}
 	}
 
-	queryText, params := parseQuery(r.QueryText)
-
-	var clauses []query.Query
-	if queryText == "" {
-		clauses = append(clauses, bleve.NewMatchAllQuery())
-	} else {
-		q := bleve.NewQueryStringQuery(queryText)
-		clauses = append(clauses, q)
+	clauses, err := queryClauses(r.QueryText)
+	if err != nil {
+		return result, err
 	}
-
-	for _, p := range params {
-		term := bleve.NewMatchPhraseQuery(p.value)
-		term.SetField(p.key)
-		bq := bleve.NewBooleanQuery()
-		switch p.operator {
-		case "+":
-			bq.AddMust(term)
-		case "-":
-			bq.AddMustNot(term)
-		default:
-			bq.AddShould(term)
-		}
-		clauses = append(clauses, bq)
+	facetClauses := slices.Clone(clauses)
+	filters, err := requestFilters(r)
+	if err != nil {
+		return result, err
 	}
-
-	qFacetsValues := make([]query.Query, len(clauses))
-	copy(qFacetsValues, clauses)
-	for name, val := range r.Facets {
-		facet := bleve.NewMatchPhraseQuery(val)
-		facet.SetField(name)
-		clauses = append(clauses, facet)
-	}
+	clauses = append(clauses, filters...)
 
 	q := bleve.NewConjunctionQuery(clauses...)
 	sr := bleve.NewSearchRequest(q)
 	sr.Size = r.Limit
 	sr.From = r.Limit * r.Index
-	sr.SortBy([]string{"-_score", "_id"})
+	sr.SortByCustom(sortOrder(r.Group))
 	sr.Highlight = bleve.NewHighlightWithStyle(html.Name)
 
 	searchResult, err := s.idx.Search(sr)
@@ -389,27 +372,14 @@ func (s *SearchIndex) Search(r search.Request) (search.Result, error) {
 			continue
 		}
 
-		c := 0
-		for _, fragments := range hit.Fragments {
-			if c > 3 {
-				break
-			}
-			c++
-			item.Fragments = append(item.Fragments, fragments...)
-		}
+		item.Fragments = matchedText(hit.Fragments)
 		result.Results = append(result.Results, item)
 	}
 
-	// get facet values
-	q = bleve.NewConjunctionQuery(qFacetsValues...)
-	sr = bleve.NewSearchRequest(q)
-	sr.Size = 0
-	sr.AddFacet("type", bleve.NewFacetRequest("type", typeFacetSize))
-	searchResult, err = s.idx.Search(sr)
+	result.Facets, err = s.searchFacets(facetClauses, r.Protocol)
 	if err != nil {
 		return result, err
 	}
-	result.Facets = getFacets(searchResult)
 
 	return result, nil
 }
@@ -422,6 +392,9 @@ func getSearchFields(doc index.Document) map[string]string {
 		case index.NumericField:
 			v, _ := f.Number()
 			value = fmt.Sprintf("%v", v)
+		case index.DateTimeField:
+			t, _, _ := f.DateTime()
+			value = t.UTC().Format(time.RFC3339)
 		default:
 			value = string(field.Value())
 		}
@@ -434,6 +407,38 @@ type param struct {
 	key      string
 	value    string
 	operator string
+}
+
+// queryClauses returns the clauses of the query text, an invalid text is an ErrInvalidRequest.
+func queryClauses(text string) ([]query.Query, error) {
+	queryText, params := parseQuery(text)
+
+	var clauses []query.Query
+	if queryText == "" {
+		clauses = append(clauses, bleve.NewMatchAllQuery())
+	} else {
+		q := bleve.NewQueryStringQuery(quoteUrls(queryText))
+		if _, err := q.Parse(); err != nil {
+			return nil, &search.ErrInvalidRequest{Message: fmt.Sprintf("the query can't be read: %v", err)}
+		}
+		clauses = append(clauses, q)
+	}
+
+	for _, p := range params {
+		term := bleve.NewMatchPhraseQuery(p.value)
+		term.SetField(p.key)
+		bq := bleve.NewBooleanQuery()
+		switch p.operator {
+		case "+":
+			bq.AddMust(term)
+		case "-":
+			bq.AddMustNot(term)
+		default:
+			bq.AddShould(term)
+		}
+		clauses = append(clauses, bq)
+	}
+	return clauses, nil
 }
 
 func parseQuery(query string) (string, []param) {
@@ -455,28 +460,6 @@ func parseQuery(query string) (string, []param) {
 
 	s = strings.TrimSpace(s)
 	return s, params
-}
-
-func getFacets(sr *bleve.SearchResult) map[string][]search.FacetValue {
-	if sr.Facets == nil {
-		return nil
-	}
-
-	m := make(map[string][]search.FacetValue)
-	for name, facet := range sr.Facets {
-		var selectFunc func(*bleveSearch.TermFacet) search.FacetValue
-		switch name {
-		case "type":
-			selectFunc = getTypeFacet
-		default:
-			log.Warnf("unknown facet: %s", name)
-			continue
-		}
-		for _, term := range facet.Terms.Terms() {
-			m[name] = append(m[name], selectFunc(term))
-		}
-	}
-	return m
 }
 
 func getTypeFacet(term *bleveSearch.TermFacet) search.FacetValue {

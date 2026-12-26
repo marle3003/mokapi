@@ -9,6 +9,7 @@ import (
 	"mokapi/runtime/runtimetest"
 	"mokapi/try"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -141,5 +142,80 @@ func TestHandler_Ldap_ConfigRemoved(t *testing.T) {
 			"",
 			New(app, static.Api{}),
 			try.HasStatusCode(404))
+	})
+}
+
+func TestHandler_Ldap_Entry(t *testing.T) {
+	const alice = "cn=alice,ou=people,dc=example,dc=com"
+
+	newApp := func() *runtime.App {
+		entries := directory.NewEntryStore()
+		entries.Set(alice, directory.Entry{Dn: alice, Attributes: map[string][]string{
+			"cn":                 {"alice", "Alice A"},
+			"userPassword":       {"secret", "other"},
+			"USERPASSWORD;x-foo": {"secret2"},
+			"description":        {"userPassword is not here"},
+		}})
+		entries.Set("", directory.Entry{Dn: "", Attributes: map[string][]string{"objectClass": {"top"}}})
+		return runtimetest.NewApp(runtimetest.WithLdap(&directory.Config{Info: directory.Info{Name: "foo"}, Entries: entries}))
+	}
+	get := func(t *testing.T, app *runtime.App, path string, conditions ...try.ResponseCondition) {
+		try.Handler(t, http.MethodGet, "http://foo.api/api/services/ldap/"+path, nil, "", New(app, static.Api{}), conditions...)
+	}
+
+	t.Run("attributes with several values, passwords are masked in any case and with options", func(t *testing.T) {
+		get(t, newApp(), "foo/entry?dn="+url.QueryEscape(alice),
+			try.HasStatusCode(200),
+			try.HasHeader("Content-Type", "application/json"),
+			try.HasBody(`{"dn":"cn=alice,ou=people,dc=example,dc=com","attributes":{"USERPASSWORD;x-foo":["********"],"cn":["alice","Alice A"],"description":["userPassword is not here"],"userPassword":["********","********"]}}`))
+	})
+
+	t.Run("DN is compared like the directory does: case and spaces", func(t *testing.T) {
+		get(t, newApp(), "foo/entry?dn="+url.QueryEscape("CN=Alice, OU=People ,dc=Example,DC=com"),
+			try.HasStatusCode(200),
+			try.AssertBody(func(t *testing.T, body string) {
+				require.Contains(t, body, `"dn":"cn=alice,ou=people,dc=example,dc=com"`)
+			}))
+	})
+
+	t.Run("the root entry has an empty DN", func(t *testing.T) {
+		get(t, newApp(), "foo/entry?dn=",
+			try.HasStatusCode(200),
+			try.HasBody(`{"dn":"","attributes":{"objectClass":["top"]}}`))
+	})
+
+	t.Run("unknown DN", func(t *testing.T) {
+		get(t, newApp(), "foo/entry?dn="+url.QueryEscape("cn=bob,dc=example,dc=com"), try.HasStatusCode(404))
+	})
+
+	t.Run("unknown service", func(t *testing.T) {
+		get(t, newApp(), "bar/entry?dn="+url.QueryEscape(alice), try.HasStatusCode(404))
+	})
+
+	t.Run("without parameter dn", func(t *testing.T) {
+		get(t, newApp(), "foo/entry",
+			try.HasStatusCode(400),
+			try.HasBody(`{"message":"missing query parameter 'dn'"}`))
+	})
+
+	t.Run("a service without config snapshot", func(t *testing.T) {
+		app := runtimetest.NewApp(runtimetest.WithLdapInfo("foo", &runtime.LdapInfo{}))
+		get(t, app, "foo/entry?dn=", try.HasStatusCode(404))
+	})
+
+	t.Run("an entry changed by a client", func(t *testing.T) {
+		app := newApp()
+		get(t, app, "foo/entry?dn="+url.QueryEscape(alice), try.HasStatusCode(200))
+
+		store := app.Ldap.Get("foo").Config().Entries
+		store.Set(alice, directory.Entry{Dn: alice, Attributes: map[string][]string{"cn": {"alice"}, "mail": {"alice@example.com"}}})
+
+		get(t, app, "foo/entry?dn="+url.QueryEscape(alice),
+			try.HasStatusCode(200),
+			try.HasBody(`{"dn":"cn=alice,ou=people,dc=example,dc=com","attributes":{"cn":["alice"],"mail":["alice@example.com"]}}`))
+	})
+
+	t.Run("the service is still served", func(t *testing.T) {
+		get(t, newApp(), "foo", try.HasStatusCode(200))
 	})
 }

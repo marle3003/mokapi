@@ -40,6 +40,18 @@ func (s *store) Push(e Event) *Event {
 	return removed
 }
 
+// ids returns the ids of all stored events.
+func (s *store) ids() []string {
+	s.m.RLock()
+	defer s.m.RUnlock()
+
+	ids := make([]string, len(s.events))
+	for i, e := range s.events {
+		ids[i] = e.Id
+	}
+	return ids
+}
+
 func (s *store) Events(traits Traits) []Event {
 	s.m.RLock()
 	defer s.m.RUnlock()

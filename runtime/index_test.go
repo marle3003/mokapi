@@ -50,7 +50,7 @@ func TestIndex(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Len(t, result.Results, 4)
-	require.Len(t, result.Facets, 1)
+	require.Len(t, result.Facets, 3)
 	require.Contains(t, result.Facets, "type")
 	require.Equal(t, []search.FacetValue{{Value: "HTTP", Count: 3}, {Value: "Event", Count: 1}}, result.Facets["type"])
 
@@ -64,7 +64,7 @@ func TestIndex(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Len(t, result.Results, 3)
-	require.Len(t, result.Facets, 1)
+	require.Len(t, result.Facets, 3)
 	require.Contains(t, result.Facets, "type")
 	require.Equal(t, []search.FacetValue{{Value: "HTTP", Count: 3}, {Value: "Event", Count: 1}}, result.Facets["type"])
 }

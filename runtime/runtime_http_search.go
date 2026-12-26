@@ -46,18 +46,20 @@ type httpParameterSearchIndexData struct {
 }
 
 type httpOperationSearchIndexData struct {
-	Type           string                           `json:"type"`
-	Discriminator  string                           `json:"discriminator"`
-	Api            string                           `json:"api"`
-	Path           string                           `json:"path"`
-	Method         string                           `json:"method"`
-	Summary        string                           `json:"summary"`
-	Description    string                           `json:"description"`
-	OperationId    string                           `json:"operationId"`
-	Tags           []string                         `json:"tags"`
-	Parameters     []httpParameterSearchIndexData   `json:"parameters"`
-	StatusCode     int                              `json:"statusCode"`
-	StatusCodeText string                           `json:"statusCodeText"`
+	Type          string                         `json:"type"`
+	Discriminator string                         `json:"discriminator"`
+	Api           string                         `json:"api"`
+	Path          string                         `json:"path"`
+	Method        string                         `json:"method"`
+	Summary       string                         `json:"summary"`
+	Description   string                         `json:"description"`
+	OperationId   string                         `json:"operationId"`
+	Tags          []string                       `json:"tags"`
+	Parameters    []httpParameterSearchIndexData `json:"parameters"`
+	// StatusCode lists the documented codes, so statusCode:404 and ranges find the operation.
+	// Keys like 4XX and default have no number, they are only in StatusCodeText.
+	StatusCode     []int                            `json:"statusCode"`
+	StatusCodeText []string                         `json:"statusCodeText"`
 	RequestBodies  []httpRequestBodySearchIndexData `json:"requestBodies"`
 	Responses      []httpResponseSearchIndexData    `json:"responses"`
 }
@@ -163,62 +165,41 @@ func httpDocuments(cfg *openapi.Config) documents {
 				}
 			}
 
-			if op.Responses != nil && op.Responses.Len() > 0 {
+			opData := httpOperationSearchIndexData{
+				Type:          "http",
+				Discriminator: "http_operation",
+				Api:           cfg.Info.Name,
+				Path:          path,
+				Method:        method,
+				Summary:       op.Summary,
+				Description:   op.Description,
+				OperationId:   op.OperationId,
+				Tags:          op.Tags,
+				Parameters:    params,
+				RequestBodies: requestBodies,
+			}
+			if op.Responses != nil {
 				for it := op.Responses.Iter(); it.Next(); {
 					v := it.Value().Value
 					if v == nil {
 						continue
 					}
-					statusCode := 0
-					if i, err := strconv.Atoi(it.Key()); err == nil {
-						statusCode = i
+					if code, err := strconv.Atoi(it.Key()); err == nil {
+						opData.StatusCode = append(opData.StatusCode, code)
 					}
+					opData.StatusCodeText = append(opData.StatusCodeText, it.Key())
 
-					var responses []httpResponseSearchIndexData
 					for ct, mt := range v.Content {
 						rs := openApiSchema.ConvertToJsonSchema(mt.Schema)
-						responses = append(responses, httpResponseSearchIndexData{
+						opData.Responses = append(opData.Responses, httpResponseSearchIndexData{
 							Description: v.Description,
 							ContentType: ct,
 							Schema:      schema.NewIndexData(rs),
 						})
 					}
-
-					opData := httpOperationSearchIndexData{
-						Type:           "http",
-						Discriminator:  "http_operation",
-						Api:            cfg.Info.Name,
-						Path:           path,
-						Method:         method,
-						Summary:        op.Summary,
-						Description:    op.Description,
-						OperationId:    op.OperationId,
-						Tags:           op.Tags,
-						Parameters:     params,
-						StatusCode:     statusCode,
-						StatusCodeText: it.Key(),
-						RequestBodies:  requestBodies,
-						Responses:      responses,
-					}
-
-					docs.add(fmt.Sprintf("%s_%d", id, statusCode), opData)
 				}
-			} else {
-				opData := httpOperationSearchIndexData{
-					Type:          "http",
-					Discriminator: "http_operation",
-					Api:           cfg.Info.Name,
-					Path:          path,
-					Method:        method,
-					Summary:       op.Summary,
-					Description:   op.Description,
-					OperationId:   op.OperationId,
-					Tags:          op.Tags,
-					Parameters:    params,
-					RequestBodies: requestBodies,
-				}
-				docs.add(id, opData)
 			}
+			docs.add(id, opData)
 		}
 	}
 
@@ -260,9 +241,6 @@ func getHttpSearchResult(fields map[string]string, discriminator []string) (sear
 			"service": result.Domain,
 			"path":    fields["path"],
 			"method":  strings.ToUpper(fields["method"]),
-		}
-		if s, ok := fields["statusCode"]; ok && s != "0" {
-			result.Params["statusCode"] = s
 		}
 	default:
 		return result, fmt.Errorf("unsupported search result: %s", strings.Join(discriminator, "_"))

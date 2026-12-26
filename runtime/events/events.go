@@ -123,6 +123,16 @@ func (m *StoreManager) Update(data EventData) {
 	}
 }
 
+// removeFromIndex deletes the documents of the events in the store, they have no service anymore.
+func (m *StoreManager) removeFromIndex(s *store) {
+	if m.index == nil || !s.indexed() {
+		return
+	}
+	for _, id := range s.ids() {
+		m.index.Delete(id)
+	}
+}
+
 func (m *StoreManager) SetStore(size int, traits Traits) {
 	m.m.Lock()
 	defer m.m.Unlock()
@@ -220,6 +230,7 @@ func (m *StoreManager) ResetStores(traits Traits) {
 			i++
 		} else {
 			log.Debugf("reset store %s", traits.String())
+			m.removeFromIndex(s)
 		}
 	}
 	// Prevent memory leak by erasing truncated values

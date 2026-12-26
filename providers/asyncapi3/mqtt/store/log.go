@@ -68,6 +68,15 @@ func (l *LogMessage) Title() string {
 	return l.Topic
 }
 
+// IndexFields makes the payload searchable. A message without text is searched by its bytes, like
+// in a Kafka record.
+func (l *LogMessage) IndexFields() map[string]any {
+	if l.Message == nil {
+		return map[string]any{"message": ""}
+	}
+	return map[string]any{"message": events.IndexPayload(l.Message.Value, l.Message.Binary)}
+}
+
 // Failure returns why the message was rejected or its handler failed, nil if neither.
 func (l *LogMessage) Failure() *events.Failure {
 	if l.Error != "" {

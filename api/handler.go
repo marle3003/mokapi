@@ -428,14 +428,14 @@ func getPageInfo(r *http.Request) (index int, limit int, err error) {
 	if sIndex != "" {
 		index, err = strconv.Atoi(sIndex)
 		if err != nil {
-			err = fmt.Errorf("invalid query parameter 'index': must be a number")
+			return 0, 0, fmt.Errorf("invalid query parameter 'index': must be a number")
 		}
 	}
 	sLimit := getQueryParamInsensitive(r.URL.Query(), searchLimit)
 	if sLimit != "" {
 		limit, err = strconv.Atoi(sLimit)
 		if err != nil {
-			err = fmt.Errorf("invalid query parameter 'limit': must be a number")
+			return 0, 0, fmt.Errorf("invalid query parameter 'limit': must be a number")
 		}
 	}
 	return

@@ -66,6 +66,15 @@ func (l *MessageLog) MarshalJSON() ([]byte, error) {
 	}{l.Channel, l.Message, l.MessageId, l.Direction, l.Client, l.Api, l.GetActions(), l.ValidationErrors, l.Script})
 }
 
+// IndexFields makes the payload searchable. A message without text is searched by its bytes, like
+// in a Kafka record.
+func (l *MessageLog) IndexFields() map[string]any {
+	if l.Message == nil {
+		return map[string]any{"message": ""}
+	}
+	return map[string]any{"message": events.IndexPayload(l.Message.Value, l.Message.Binary)}
+}
+
 // Failure returns why the message is invalid or its handler failed, nil if neither.
 func (l *MessageLog) Failure() *events.Failure {
 	if len(l.ValidationErrors) == 0 {

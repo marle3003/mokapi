@@ -62,6 +62,9 @@ func ldapDocuments(cfg *directory.Config) documents {
 			Dn:            e.Dn,
 		}
 		for name, values := range e.Attributes {
+			if directory.IsPasswordAttribute(name) {
+				continue
+			}
 			se.Attributes = append(se.Attributes, ldapSearchIndexAttribute{
 				Name:   name,
 				Values: values,
@@ -97,6 +100,9 @@ func getLdapSearchResult(fields map[string]string, discriminator []string) (sear
 	case "entry":
 		result.Domain = fields["api"]
 		result.Title = fields["dn"]
+		if result.Title == "" {
+			result.Title = "Root entry"
+		}
 		result.Params = map[string]string{
 			"type":    strings.ToLower(result.Type),
 			"service": result.Domain,

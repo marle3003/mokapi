@@ -368,41 +368,24 @@ func TestIndex_Http(t *testing.T) {
 				waitSearchIndex(t, func() bool {
 					r, err = app.Search(search.Request{QueryText: "method:get", Limit: 10})
 					require.NoError(t, err)
-					return len(r.Results) == 2
+					return len(r.Results) >= 1
 				})
-				require.Len(t, r.Results, 2)
-				require.Contains(t,
-					r.Results,
-					search.ResultItem{
+				// one result per operation, documented responses are no status of it
+				require.Equal(t,
+					[]search.ResultItem{{
 						Type:        "HTTP",
 						Domain:      "foo",
 						Title:       "/pets",
 						Description: `Summary value Description value`,
 						Fragments:   []string{"<mark>GET</mark>"},
 						Params: map[string]string{
-							"type":       "http",
-							"service":    "foo",
-							"path":       "/pets",
-							"method":     "GET",
-							"statusCode": "200",
+							"type":    "http",
+							"service": "foo",
+							"path":    "/pets",
+							"method":  "GET",
 						},
-					})
-				require.Contains(t,
-					r.Results,
-					search.ResultItem{
-						Type:        "HTTP",
-						Domain:      "foo",
-						Title:       "/pets",
-						Description: `Summary value Description value`,
-						Fragments:   []string{"<mark>GET</mark>"},
-						Params: map[string]string{
-							"type":       "http",
-							"service":    "foo",
-							"path":       "/pets",
-							"method":     "GET",
-							"statusCode": "403",
-						},
-					})
+					}},
+					r.Results)
 			},
 		},
 		{
@@ -591,9 +574,8 @@ func TestIndex_Http_Event(t *testing.T) {
 				require.Equal(t, "Event", r.Results[0].Type)
 				require.Equal(t, "Test HTTP Events", r.Results[0].Domain)
 				require.Equal(t, "http://localhost/foo", r.Results[0].Title)
-				require.Len(t, r.Results[0].Fragments, 2)
+				require.Len(t, r.Results[0].Fragments, 1)
 				require.Contains(t, r.Results[0].Fragments, "<mark>GET</mark>")
-				require.Contains(t, r.Results[0].Fragments, "<mark>event</mark>")
 				require.Len(t, r.Results[0].Params, 7)
 				require.Equal(t, "event", r.Results[0].Params["type"])
 				require.Equal(t, "http", r.Results[0].Params["traits.namespace"])
@@ -709,4 +691,125 @@ components:
 	}, 1)
 	require.NoError(t, err)
 	require.Equal(t, "Recursive schema repro", r.Results[0].Title)
+}
+
+// responseWithKey adds a response under a key that is no status code, e.g. "4XX" or "default".
+func responseWithKey(key string, opts ...openapitest.ResponseOptions) openapitest.OperationOptions {
+	return func(o *openapi.Operation) {
+		o.Responses.Set(key, &openapi.ResponseRef{Value: openapitest.NewResponse(opts...)})
+	}
+}
+
+func TestIndex_Http_OperationResponses(t *testing.T) {
+	newPetsApi := func(opts ...openapitest.OperationOptions) *dynamic.Config {
+		return dynamictest.NewConfig(
+			openapitest.NewConfig("3.0",
+				openapitest.WithInfo("foo", "", ""),
+				openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet, opts...)),
+				openapitest.WithPath("/owners", openapitest.WithOperation(http.MethodGet, openapitest.WithResponse(http.StatusOK))),
+			),
+			dynamictest.WithInfo(dynamictest.NewConfigInfo()))
+	}
+
+	testcases := []struct {
+		name  string
+		opts  []openapitest.OperationOptions
+		query string
+		// found is true if /pets is the only result
+		found bool
+		// fragment is the matched text, empty for a number
+		fragment string
+	}{
+		{
+			name:  "exact code",
+			opts:  []openapitest.OperationOptions{openapitest.WithResponse(http.StatusOK), openapitest.WithResponse(http.StatusNotFound)},
+			query: "statusCode:404",
+			found: true,
+		},
+		{
+			name:  "code that is not documented",
+			opts:  []openapitest.OperationOptions{openapitest.WithResponse(http.StatusOK), openapitest.WithResponse(http.StatusNotFound)},
+			query: "statusCode:500",
+		},
+		{
+			name:  "range of codes",
+			opts:  []openapitest.OperationOptions{openapitest.WithResponse(http.StatusOK), openapitest.WithResponse(http.StatusNotFound)},
+			query: "+statusCode:>=400",
+			found: true,
+		},
+		{
+			name:  "range of codes without such a response",
+			opts:  []openapitest.OperationOptions{openapitest.WithResponse(http.StatusOK), openapitest.WithResponse(http.StatusCreated)},
+			query: "+statusCode:>=400 +path:pets",
+		},
+		{
+			name:  "response key with X",
+			opts:  []openapitest.OperationOptions{openapitest.WithResponse(http.StatusOK), responseWithKey("4XX")},
+			query: "statusCodeText:4XX",
+			found: true,
+		},
+		{
+			name:  "default response",
+			opts:  []openapitest.OperationOptions{openapitest.WithResponse(http.StatusOK), responseWithKey("default")},
+			query: "statusCodeText:default",
+			found: true,
+		},
+		{
+			name: "text of the first response",
+			opts: []openapitest.OperationOptions{
+				openapitest.WithResponse(http.StatusOK,
+					openapitest.WithResponseDescription("Pet found"),
+					openapitest.WithContent("application/json")),
+				openapitest.WithResponse(http.StatusNotFound,
+					openapitest.WithResponseDescription("Owner unknown"),
+					openapitest.WithContent("application/json")),
+			},
+			query:    "found",
+			found:    true,
+			fragment: "Pet <mark>found</mark>",
+		},
+		{
+			name: "text of the last response",
+			opts: []openapitest.OperationOptions{
+				openapitest.WithResponse(http.StatusOK,
+					openapitest.WithResponseDescription("Pet found"),
+					openapitest.WithContent("application/json")),
+				openapitest.WithResponse(http.StatusNotFound,
+					openapitest.WithResponseDescription("Owner unknown"),
+					openapitest.WithContent("application/json")),
+			},
+			query:    "unknown",
+			found:    true,
+			fragment: "Owner <mark>unknown</mark>",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newReloadApp(t)
+			app.Http.Add(newPetsApi(tc.opts...))
+			// service, two paths and two operations
+			waitSearchIndex(t, func() bool {
+				r, err := app.Search(search.Request{QueryText: "api:foo", Limit: 10})
+				require.NoError(t, err)
+				return len(r.Results) == 5
+			})
+
+			query := tc.query
+			r, err := app.Search(search.Request{QueryText: query, Limit: 10})
+			require.NoError(t, err)
+
+			if !tc.found {
+				require.Empty(t, r.Results)
+				return
+			}
+			require.Len(t, r.Results, 1)
+			require.Equal(t, "/pets", r.Results[0].Title)
+			require.Equal(t, "GET", r.Results[0].Params["method"])
+			require.NotContains(t, r.Results[0].Params, "statusCode")
+			if tc.fragment != "" {
+				require.Equal(t, []string{tc.fragment}, r.Results[0].Fragments)
+			}
+		})
+	}
 }
