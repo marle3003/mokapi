@@ -789,6 +789,8 @@ test.describe('Dashboard tabs: several browser windows', () => {
     test('reloading a window restores the last saved state', async ({ page }) => {
         await page.goto('/dashboard')
         const other = await openSecondWindow(page, '/dashboard')
+        // the window saves its tabs when it has rendered them, a later save would replace the tabs of the first window
+        await expect(layoutLocators(other).tabs).toHaveText(['Overview'])
         const a = layoutLocators(page)
         await a.activityBar.getByRole('link', { name: 'Configs' }).click(newTab)
         await expect(a.tabs).toHaveText(['Overview', 'Configs'])

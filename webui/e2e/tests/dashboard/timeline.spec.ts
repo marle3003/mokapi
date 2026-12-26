@@ -358,14 +358,15 @@ test.describe('Timeline: selection', () => {
     test('a selection replaces the step in the history', async ({ page }) => {
         const { timeline } = useTimeline(page)
         await useBigPage(page)
-        await page.goto('/dashboard')
+        // not /dashboard: loaded again by goBack(), the start URL shows the last active tab, which is the Timeline
+        await page.goto('/dashboard/configs')
         await page.goto('/dashboard/timeline')
         await timeline.entry(requestOf(books)).getByRole('link').click()
         await expect(page).toHaveURL(/\?event=/)
 
         await page.goBack()
 
-        await expect(page).toHaveURL(/\/dashboard$/)
+        await expect(page).toHaveURL(/\/dashboard\/configs$/)
     })
 })
 

@@ -149,3 +149,9 @@ func TestLog_Failure(t *testing.T) {
 		})
 	}
 }
+
+func TestMessageLog_Title(t *testing.T) {
+	l := &websocket.MessageLog{Channel: "/chats/general"}
+
+	require.Equal(t, "/chats/general", l.Title())
+}

@@ -46,6 +46,26 @@ describe('resultRoute: mail', () => {
   })
 })
 
+describe('resultRoute: mqtt and websocket', () => {
+  it('opens the MQTT service', () => {
+    expect(resultRoute(item('MQTT', { service: 'M', topics: '1' }))).toMatchObject({ name: 'mqttService', params: { service: 'M' } })
+  })
+
+  it('opens the MQTT topic', () => {
+    expect(resultRoute(item('MQTT', { service: 'M', topic: 'sensors/{id}' })))
+      .toMatchObject({ name: 'mqttTopic', params: { service: 'M', topic: 'sensors/{id}' } })
+  })
+
+  it('opens the Websocket service', () => {
+    expect(resultRoute(item('Websocket', { service: 'W', channels: '1' }))).toMatchObject({ name: 'websocketService', params: { service: 'W' } })
+  })
+
+  it('opens the Websocket channel', () => {
+    expect(resultRoute(item('Websocket', { service: 'W', channel: '/chats/{id}' })))
+      .toMatchObject({ name: 'websocketChannel', params: { service: 'W', channel: '/chats/{id}' } })
+  })
+})
+
 describe('resultRoute: ldap and config', () => {
   it('opens the LDAP service', () => {
     expect(resultRoute(item('LDAP', { service: 'L' }))).toMatchObject({ name: 'ldapService', params: { service: 'L' } })
@@ -80,8 +100,31 @@ describe('resultRoute: event', () => {
     expect(resultRoute(event('ldap', { id: '1' }))).toMatchObject({ name: 'ldapRequest', params: { id: '1' } })
   })
 
+  it('opens a Kafka request in the service, not as a message', () => {
+    expect(resultRoute(event('kafka', { id: '1', 'traits.type': 'request', 'traits.name': 'K' })))
+      .toMatchObject({ name: 'kafkaRequest', params: { service: 'K', id: '1' } })
+  })
+
+  it('opens an MQTT message', () => {
+    expect(resultRoute(event('mqtt', { id: '1', 'traits.type': 'message' }))).toMatchObject({ name: 'mqttMessage', params: { id: '1' } })
+  })
+
+  it('opens an MQTT request in the service', () => {
+    expect(resultRoute(event('mqtt', { id: '1', 'traits.type': 'request', 'traits.name': 'M' })))
+      .toMatchObject({ name: 'mqttRequest', params: { service: 'M', id: '1' } })
+  })
+
+  it('opens a Websocket message', () => {
+    expect(resultRoute(event('websocket', { id: '1', 'traits.type': 'message' }))).toMatchObject({ name: 'websocketMessage', params: { id: '1' } })
+  })
+
+  it('opens a Websocket connection event in the service', () => {
+    expect(resultRoute(event('websocket', { id: '1', 'traits.type': 'connection', 'traits.name': 'W' })))
+      .toMatchObject({ name: 'websocketEvent', params: { service: 'W', id: '1' } })
+  })
+
   it('has no route for an unknown namespace', () => {
-    expect(resultRoute(event('mqtt'))).toBeUndefined()
+    expect(resultRoute(event('unknown'))).toBeUndefined()
   })
 })
 
