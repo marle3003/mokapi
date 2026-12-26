@@ -5,6 +5,82 @@ export default function () {
         .operation('serviceLdap', (req, res) => {
             res.data = servers.find(x => x.name === req.path['name']) ?? servers[0]
         })
+        .operation('ldapEntry', (req, res) => {
+            // req.query has null for a missing and for an empty parameter, but an empty dn is the root entry
+            if (!req.url.query.split('&').some(part => part.split('=')[0] === 'dn')) {
+                res.statusCode = 400
+                res.data = { message: "missing query parameter 'dn'" }
+                return
+            }
+            const entry = findLdapEntry(req.path['name'], req.query['dn'] ?? '')
+            if (!entry) {
+                res.rebuild(404)
+                return
+            }
+            res.data = entry
+        })
+}
+
+export interface LdapEntry {
+    dn: string
+    attributes: Record<string, string[]>
+}
+
+// The entries of the directories, as the search lists them and /api/services/ldap/{name}/entry answers them.
+export const entries: Record<string, LdapEntry[]> = {
+    'LDAP Testserver': [
+        { dn: '', attributes: { objectClass: ['top'], namingContexts: ['dc=mokapi,dc=io'] } },
+        { dn: 'dc=mokapi,dc=io', attributes: { objectClass: ['top', 'domain'], dc: ['mokapi'] } },
+        { dn: 'cn=users,dc=mokapi,dc=io', attributes: { objectClass: ['top', 'organizationalUnit'], cn: ['users'] } },
+        {
+            dn: 'cn=alice,cn=users,dc=mokapi,dc=io',
+            attributes: {
+                objectClass: ['top', 'person', 'inetOrgPerson'],
+                cn: ['alice'],
+                sn: ['Liddell'],
+                mail: ['alice@mokapi.io'],
+                userPassword: ['s3cret']
+            }
+        },
+        {
+            dn: 'cn=bob,cn=users,dc=mokapi,dc=io',
+            attributes: {
+                objectClass: ['top', 'person', 'inetOrgPerson'],
+                cn: ['bob'],
+                sn: ['Builder'],
+                mail: ['bob@mokapi.io', 'bob.builder@mokapi.io'],
+                'UserPassword;x-hash': ['4a7d1ed4', '9c2f6b1e']
+            }
+        }
+    ],
+    'LDAP Second Server': [
+        { dn: 'dc=second,dc=io', attributes: { objectClass: ['top', 'domain'], dc: ['second'] } },
+        { dn: 'cn=carol,dc=second,dc=io', attributes: { objectClass: ['top', 'person'], cn: ['carol'], sn: ['Singer'] } }
+    ]
+}
+
+// Mokapi is a development tool without a login: the dashboard shows an entry, but not the secrets of the directory.
+const maskedPassword = '********'
+
+// userPassword in any case and with options (userPassword;x-foo), like IsPasswordAttribute in providers/directory/entry.go
+export function isPasswordAttribute(name: string): boolean {
+    return name.split(';')[0]!.toLowerCase() === 'userpassword'
+}
+
+// The DN is compared like the directory does: case and spaces around the parts don't matter.
+const normalizedDn = (dn: string) => dn.split(',').map(part => part.split('=').map(x => x.trim()).join('=')).join(',').toLowerCase()
+
+// The entry with the password masked, undefined for an unknown service or DN.
+export function findLdapEntry(service: string, dn: string): LdapEntry | undefined {
+    const entry = (entries[service] ?? []).find(x => normalizedDn(x.dn) === normalizedDn(dn))
+    if (!entry) {
+        return undefined
+    }
+    const attributes: Record<string, string[]> = {}
+    for (const [name, values] of Object.entries(entry.attributes)) {
+        attributes[name] = isPasswordAttribute(name) ? values.map(() => maskedPassword) : values
+    }
+    return { dn: entry.dn, attributes }
 }
 
 export const servers = [

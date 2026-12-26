@@ -9,7 +9,7 @@ import NeighbourButtons from '../log/NeighbourButtons.vue'
 import ScriptName from '../ScriptName.vue'
 
 // The right side of the Timeline: the whole chain, one row per event with its offset to the root, below Newer and
-// Older and the head of the chain. The details of the selected event are below it (see `TimelineDetailPanel`).
+// Older and the head of the chain. The details of the selected event are below it (see `EventPanel`).
 // A row selects its event, the title of a row is a link to the full view of the event.
 const props = defineProps<{
     chain: TimelineChain

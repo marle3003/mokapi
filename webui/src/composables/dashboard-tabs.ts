@@ -55,7 +55,16 @@ function hashOf(fullPath: string): string | undefined {
 // while the user moves inside the service. Other routes follow the URL. The selected row is state
 // of the view, so selecting it must keep the view (and the log with its pause and filters, the Faker
 // tree with its filter) mounted.
+//
+// The search keeps one view for every address: text, filters and selection are state of the view, the address only
+// holds them for a link and for Back.
+const searchRouteName = 'search'
+const searchViewKey = 'search'
+
 export function viewKey(route: SidesRoute & Pick<RouteLocationNormalizedLoaded, 'fullPath'>): string {
+    if (typeof route.name === 'string' && route.name.replace(/-demo$/, '') === searchRouteName) {
+        return searchViewKey
+    }
     const sides = sidesOf(route)
     return sides ? `${sides.type}/${sides.service}` : keyOfUrl(route.fullPath)
 }
@@ -181,8 +190,17 @@ export function tabTitle(routeTitle: string): string {
 // The active tab if it shows the path, otherwise the most recently active tab that does.
 function findTabShowing(state: TabsState, fullPath: string): Tab | undefined {
     const path = tabIdentity(fullPath)
-    const showing = state.tabs.filter(t => t.path === path)
-    return showing.find(t => t.id === state.active) ?? (showing.length ? mostRecentlyActive(showing) : undefined)
+    return preferActive(state, state.tabs.filter(t => t.path === path))
+}
+
+// A tab on the page, whatever it shows of it (the text of a search, its filters): the active tab if it is on it,
+// otherwise the most recently active one. `pathname` is the path of the route without query and hash.
+export function findTabOnPage(state: TabsState, pathname: string): Tab | undefined {
+    return preferActive(state, state.tabs.filter(t => splitAt(t.path, '?')[0] === pathname))
+}
+
+function preferActive(state: TabsState, tabs: Tab[]): Tab | undefined {
+    return tabs.find(t => t.id === state.active) ?? (tabs.length ? mostRecentlyActive(tabs) : undefined)
 }
 
 function nextId(state: TabsState): number {

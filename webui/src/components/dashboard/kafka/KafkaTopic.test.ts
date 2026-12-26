@@ -13,8 +13,10 @@ let KafkaTopic: typeof import('./KafkaTopic.vue').default
 
 // The topics of the Kafka mock (e2e/mocks/kafka.ts): mokapi.shop.products has three partitions and a group,
 // orders.{region}.{eventType} is a template with the instance orders.us.created.
+// The view gets the name of the topic and doesn't read it from the route, so the search can show a topic beside its results:
+// the route here is the log of the service.
 async function mountTopic(topic: string, hash = '') {
-  const { wrapper } = await api.mountAt(KafkaTopic, { service: { name: 'Kafka World', topics: api.clusters[0].topics } }, { name: 'kafkaTopic', params: { service: 'Kafka World', topic }, hash })
+  const { wrapper } = await api.mountAt(KafkaTopic, { service: { name: 'Kafka World', topics: api.clusters[0].topics }, name: topic }, { name: 'kafkaServiceLog', params: { service: 'Kafka World' }, hash })
   return wrapper
 }
 

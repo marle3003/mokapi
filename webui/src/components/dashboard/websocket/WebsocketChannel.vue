@@ -7,15 +7,19 @@ import WebsocketChannelConfig from './WebsocketChannelConfig.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useChannel } from '@/composables/channel.ts'
 
-const props = defineProps<{ service?: WebsocketService }>()
+const props = defineProps<{
+  service?: WebsocketService,
+  // the name of the channel, or of an instance of a template
+  name: string,
+}>()
 
-const { data, channelName } = useChannel<WebsocketChannel, WebsocketService>(() => props.service)
+const { data } = useChannel<WebsocketChannel, WebsocketService>(() => props.service, () => props.name)
 </script>
 
 <template>
   <channel-view v-if="service && data"
     :channel="data.channel" :instance="data.instance"
-    :pin-to="{ name: getRouteName('websocketChannel').value, params: { service: service.name, channel: channelName } }"
+    :pin-to="{ name: getRouteName('websocketChannel').value, params: { service: service.name, channel: name } }"
     api-label="WebSocket" channel-label="Path" template-label="Path Template">
     <template #messages>
       <template v-if="data.channel.instances && !data.instance">
@@ -23,7 +27,7 @@ const { data, channelName } = useChannel<WebsocketChannel, WebsocketService>(() 
           :service-name="service.name" :channel="data.channel" :instances="data.channel.instances"
           instances-label="Paths" instance-label="Path" channel-route="websocketChannel">
         </channel-instance-view>
-        <websocket-messages :service="service" :address-name="channelName" />
+        <websocket-messages :service="service" :address-name="name" />
       </template>
       <websocket-messages v-else :service="service" :address-name="data.channel.name" :instance-name="data.instance?.name" />
     </template>
@@ -31,5 +35,5 @@ const { data, channelName } = useChannel<WebsocketChannel, WebsocketService>(() 
       <websocket-channel-config :channel="data.channel" />
     </template>
   </channel-view>
-  <detail-not-found v-else-if="service" :subject="`WebSocket channel &quot;${channelName}&quot;`" />
+  <detail-not-found v-else-if="service" :subject="`WebSocket channel &quot;${name}&quot;`" />
 </template>

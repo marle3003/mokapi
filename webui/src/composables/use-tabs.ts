@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useRouter } from '@/router'
 import { getRouteName, useDashboard } from '@/composables/dashboard'
@@ -6,8 +6,9 @@ import { routeTitle } from '@/composables/route-title'
 import { routeLabel, routeMethod } from '@/composables/route-label'
 import { useLocalStorage } from '@/composables/local-storage'
 import {
-    activateTab, closeTab, dashboardTabOf, emptyTabs, maxTabs, openTab, restoreTabs, showPath, tabIdentity, tabTarget, tabTitle, type Tab, type TabsState,
+    activateTab, closeTab, dashboardTabOf, emptyTabs, findTabOnPage, maxTabs, openTab, restoreTabs, showPath, tabIdentity, tabTarget, tabTitle, type Tab, type TabsState,
 } from '@/composables/dashboard-tabs'
+import { forgetClosedTabs } from '@/composables/search-memory'
 import { maxTabsThatFit } from '@/composables/tabs-fit'
 
 export interface PathInfo {
@@ -47,6 +48,9 @@ function createTabs() {
         void router.replace(tabTarget(activeTab.value))
     }
 
+    // what a Search tab remembers goes with the tab: closed, or evicted by a new one
+    watch(() => state.value.tabs.map(t => t.id), forgetClosedTabs, { immediate: true })
+
     router.afterEach((to, _from, failure) => {
         if (failure || !isDashboardRoute(to)) {
             return
@@ -63,6 +67,23 @@ function createTabs() {
     async function openInNewTab(path: string) {
         state.value = openTab(state.value, path, capacity.value)
         await router.push(path)
+    }
+
+    // Counts the requests to focus the input of the search, which the view answers whether it is mounted already or not.
+    const searchFocus = ref(0)
+
+    // The Search icon and `/`: an open Search tab is shown as it was left (text, filters, selection), otherwise a new tab
+    // starts empty. With two Search tabs the active one wins, then the one that was active last.
+    async function openSearch() {
+        const searchPath = router.resolve({ name: getRouteName('search').value }).path
+        const open = findTabOnPage(state.value, searchPath)
+        if (open) {
+            activate(open.id)
+            await router.push(tabTarget(open))
+        } else {
+            await openInNewTab(searchPath)
+        }
+        searchFocus.value++
     }
 
     // The tab's own link navigates, the state tells which of several tabs with that path is meant.
@@ -110,6 +131,8 @@ function createTabs() {
         activeId: computed(() => state.value.active),
         setRowWidth: (width: number) => { rowWidth.value = width },
         openInNewTab,
+        openSearch,
+        searchFocus,
         activate,
         close,
         dashboardPathOf,

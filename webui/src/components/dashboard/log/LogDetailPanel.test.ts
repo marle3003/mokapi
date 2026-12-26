@@ -8,7 +8,7 @@ const RouterLinkStub = { props: ['to'], template: '<a><slot /></a>' }
 const failed: ServiceLoadState = { status: 'failed', reason: 'Internal Server Error: boom' }
 const notFound: ServiceLoadState = { status: 'notFound' }
 
-function mountPanel(props: { fullView?: { name: string }, state?: ServiceLoadState, hasData?: boolean, neighbours?: { newer: boolean, older: boolean }, back?: string, backNarrowOnly?: boolean, embedded?: boolean } = {}) {
+function mountPanel(props: { fullView?: { name: string }, state?: ServiceLoadState, hasData?: boolean, neighbours?: { newer: boolean, older: boolean }, back?: string, backNarrowOnly?: boolean, embedded?: boolean, hideFullDetails?: boolean } = {}) {
   return mount(LogDetailPanel, {
     props: { label: 'Request details', fullView: { name: 'any' }, state: { status: 'ready' }, subject: 'HTTP request', ...props },
     slots: { default: '<p>panel content</p>' },
@@ -79,6 +79,22 @@ describe('LogDetailPanel', () => {
     it('still shows loading, a failure and not found', () => {
       expect(mountPanel({ embedded: true, state: notFound }).get('h2').text()).toBe('HTTP request not found')
       expect(mountPanel({ embedded: true, state: failed, hasData: true }).get('[role="alert"]').text()).toContain('could not be loaded')
+    })
+  })
+
+  describe('hideFullDetails', () => {
+    it('leaves out Full details but keeps the rest of the panel', () => {
+      const panel = mountPanel({ hideFullDetails: true, neighbours: { newer: true, older: true } })
+
+      expect(panel.findAll('.log-detail-actions > *').map(e => e.text() || e.attributes('aria-label'))).toEqual(['Newer', 'Older', 'Close'])
+      expect(panel.text()).toContain('panel content')
+    })
+
+    it('leaves out the whole row of an embedded panel, Full details was all it had', () => {
+      const panel = mountPanel({ embedded: true, hideFullDetails: true })
+
+      expect(panel.find('.log-detail-actions').exists()).toBe(false)
+      expect(panel.text()).toContain('panel content')
     })
   })
 

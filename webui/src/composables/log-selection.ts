@@ -123,6 +123,11 @@ function isOwnedByTarget(target: EventTarget | null): boolean {
         || element?.closest?.('.modal') != null
 }
 
+// A click that opens a new tab (Ctrl/Cmd, middle button) is not a click on the row: the link keeps its address.
+export function isPlainClick(e: MouseEvent): boolean {
+    return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey
+}
+
 type Location = { path: string, hash: string, query: LocationQuery }
 
 // Selecting, stepping through and closing rows replaces the address, but is not navigation: the

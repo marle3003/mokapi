@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nextTick, ref } from 'vue'
-import { operationBadgeClass, operationTitle, orderedMethods, resolveEndpoint, useSelectedMethod } from './http-path'
+import { operationBadgeClass, operationTitle, orderedMethods, pathErrors, resolveEndpoint, serviceErrors, useSelectedMethod } from './http-path'
 
 function path(p: string, ...methods: string[]): HttpPath {
     return { path: p, summary: '', description: '', status: 'valid', operations: methods.map(method => ({ method }) as HttpOperationInfo) }
@@ -169,4 +169,46 @@ describe('operationTitle', () => {
         expect(operationTitle({ summary: '' })).toBe('')
         expect(operationTitle({})).toBe('')
     })
+})
+
+describe('errors of the specification', () => {
+  const error = (message: string) => ({ message }) as Error
+  const invalid = (p: string, errors: Error[], operations: { method: string, status?: string, errors?: Error[] }[] = []) =>
+    ({ path: p, status: 'invalid', errors, operations }) as unknown as HttpPath
+
+  describe('pathErrors', () => {
+    it('lists the errors of the path, then those of its methods', () => {
+      const result = pathErrors(invalid('/pet', [error('path')], [
+        { method: 'get', status: 'invalid', errors: [error('get')] },
+        { method: 'post', status: 'valid', errors: [error('not shown')] },
+        { method: 'put', status: 'invalid', errors: [error('put 1'), error('put 2')] },
+      ]))
+
+      expect(result.map(x => x.message)).toEqual(['path', 'get', 'put 1', 'put 2'])
+    })
+
+    it('has none for a valid path, even one with errors', () => {
+      expect(pathErrors({ ...invalid('/pet', [error('old')]), status: 'valid' } as HttpPath)).toEqual([])
+    })
+
+    it('has none for an invalid path without a list of errors and for a path without operations', () => {
+      expect(pathErrors({ path: '/pet', status: 'invalid' } as HttpPath)).toEqual([])
+    })
+  })
+
+  describe('serviceErrors', () => {
+    it('lists the errors of every path in the order of the paths', () => {
+      const result = serviceErrors([
+        invalid('/a', [error('a')], [{ method: 'get', status: 'invalid', errors: [error('a get')] }]),
+        path('/b', 'get'),
+        invalid('/c', [error('c')]),
+      ])
+
+      expect(result.map(x => x.message)).toEqual(['a', 'a get', 'c'])
+    })
+
+    it('has none without paths', () => {
+      expect(serviceErrors(undefined)).toEqual([])
+    })
+  })
 })

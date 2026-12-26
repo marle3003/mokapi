@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
 import KafkaGroups from './KafkaGroups.vue'
 import KafkaMessages from './KafkaMessages.vue'
 import KafkaPartition from './KafkaPartition.vue'
@@ -16,11 +15,11 @@ import { useChannel } from '@/composables/kafka.ts'
 
 const props = defineProps<{
     service: KafkaService,
+    // the name of the topic, or of an instance of a template. It is read once, a view for another topic is mounted again.
+    name: string,
 }>()
 
-const route = useRoute();
-
-const topicName = route.params.topic?.toString()
+const topicName = props.name
 const { channel, topic, instance } = useChannel(() => props.service, topicName)
 // the service lists the topic as soon as it is loaded, the channel itself comes with its own request
 const listed = computed(() => findChannel(props.service.topics, topicName))

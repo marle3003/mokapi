@@ -22,7 +22,8 @@ The endpoints:
 | GET /api/events                   | Recorded events, newest first by default, in pages (`page`, `size`, `order`), see [Filter events](#filter-events) and [Failed events](#failed-events) |
 | GET /api/events/{id}              | One event                                                 |
 | GET /api/jobs                     | Scheduled jobs                                            |
-| GET /api/search/query?q=...       | Full-text search, see [Search panel](/docs/get-started/dashboard.md#search-panel)       |
+| GET /api/search/query?q=...       | Full-text search, see [Search](#search). The dashboard uses it for its [Search tab](/docs/get-started/dashboard.md#search) |
+| GET /api/services/ldap/{service}/entry?dn=... | One entry of an LDAP directory, see [LDAP entry](#ldap-entry) |
 | POST /api/services/http/validate  | Validate an HTTP request and response, see below          |
 | POST /api/services/websocket/validate | Validate a WebSocket message, see [Validate a WebSocket message](#validate-a-websocket-message) |
 | GET /api/services/http/{api}/override | The override of an HTTP operation, see [Override an operation](#override-an-operation) |
@@ -99,6 +100,99 @@ keeps:
 ```bash
 curl -g "http://localhost:8080/api/events?traits[namespace]=http&traits[name]=Petstore&failed=true&order=oldest&page=1&size=10"
 ```
+
+## Search
+
+`GET /api/search/query` searches what your services define, your configuration files and the events
+Mokapi recorded. It is the endpoint behind the [Search](/docs/get-started/dashboard.md#search) of the
+dashboard. Mokapi answers with `400` if you turned search off with
+[`--api-search-enabled`](/docs/configuration/static/cli-flags#api-search-enabled).
+
+| Parameter | Description                                                                              |
+|-----------|------------------------------------------------------------------------------------------|
+| q         | The text. Words are combined with OR. `+word` is required, `-word` excluded, `"two words"` is a phrase, `word*` the start of a word, and `field:value` searches one field, for example `+statusCode:>=400`. An empty text finds everything. A word that starts with `http://` or `https://` is searched as text. |
+| group     | `recorded` (events), `defined` (services, paths, operations, topics, channels, mailboxes and LDAP entries) or `files` (configuration files). Without it, all groups |
+| protocol  | `http`, `kafka`, `mqtt`, `websocket`, `ldap` or `mail`: only the definitions and events of that protocol. Another value finds nothing |
+| limit     | Results per page, default 10                                                             |
+| index     | Page number, starting at 0, default 0                                                    |
+
+This returns the first 20 recorded HTTP events with a status of 400 or higher. `--data-urlencode` takes care of
+the `+` and the `>=`:
+
+```bash
+curl -G 'http://localhost:8080/api/search/query' --data-urlencode 'q=+statusCode:>=400' \
+  -d group=recorded -d protocol=http -d limit=20
+```
+
+The answer has the results of the page, the number of all results in `total` and the `facets`:
+
+```json
+{
+  "results": [
+    {
+      "type": "Event",
+      "domain": "Swagger Petstore",
+      "title": "http://localhost/v2/user/login?username=ajohnson",
+      "params": { "type": "event", "id": "6affa2a3-5361-4a98-bfdf-4982ed96f35f", "traits.namespace": "http" },
+      "time": "2026-12-26T20:49:00Z",
+      "event": { "id": "6affa2a3-5361-4a98-bfdf-4982ed96f35f", "...": "..." }
+    }
+  ],
+  "facets": {
+    "group": [
+      { "value": "recorded", "count": 3 },
+      { "value": "defined", "count": 0 },
+      { "value": "files", "count": 0 }
+    ],
+    "protocol": [{ "value": "http", "count": 3 }]
+  },
+  "total": 3
+}
+```
+
+`results` is `null` if nothing matches. `params` identifies the result, `fragments` has the matched text
+with the matches in `<mark>`, and `time` is in UTC. A filter such as `type:event` gives no matched text.
+
+- **Order:** `recorded` results come newest first, all others by score.
+- **Operations:** an HTTP operation is one result, however many responses it documents. `statusCode:404`
+  finds it, but the result has no status, because a documented response isn't an event.
+- **`event`:** a recorded result has the event as `GET /api/events` returns it, with `failure` for a
+  failed one, see [Failed events](#failed-events). Some failures are only known after Mokapi indexed the
+  event, so read them from `event`. If Mokapi doesn't keep the event any more, the field is missing.
+- **`facets`:** `group` has the number of results of each group. It follows the text and the protocol.
+  `protocol` has the protocols with results and follows the text only, so you can switch the protocol
+  without losing the other options.
+
+| Status | Description                                                                              |
+|--------|------------------------------------------------------------------------------------------|
+| 200    | The results                                                                              |
+| 400    | The text can't be read (for example an open quote), an unknown `group`, a `limit` or `index` that isn't a number, or search is turned off |
+| 500    | Any other error of the search                                                            |
+
+Errors use the format `{ "message": "..." }`.
+
+### LDAP entry
+
+`GET /api/services/ldap/{service}/entry?dn=<dn>` returns one entry of the running directory,
+including changes that clients made since the start. The DN is compared without regard to case and
+spaces. An empty `dn=` is the root entry.
+
+```bash
+curl -g 'http://localhost:8080/api/services/ldap/HR%20Employee%20Directory/entry?dn=uid=ajohnson,ou=people,dc=hr,dc=example,dc=com'
+```
+
+```json
+{
+  "dn": "uid=ajohnson,ou=people,dc=hr,dc=example,dc=com",
+  "attributes": {
+    "cn": ["Alice Johnson"],
+    "userPassword": ["********"]
+  }
+}
+```
+
+Mokapi replaces every value of a password attribute (`userPassword`, with or without options) with
+`********`. A request without `dn` answers `400`, an unknown service or entry `404`.
 
 ## Override an operation
 

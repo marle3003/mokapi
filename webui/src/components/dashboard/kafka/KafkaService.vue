@@ -104,7 +104,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
         </template>
 
         <template #entry>
-            <kafka-topic v-if="service" :service="service" />
+            <kafka-topic v-if="service && sides?.entry" :service="service" :name="sides.entry" />
         </template>
         <template #overview>
             <service-overview type="kafka" :service="service!" />

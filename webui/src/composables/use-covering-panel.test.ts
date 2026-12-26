@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { useCoveredDetail, useCoveredList, useCoveringPanel } from '@/composables/use-covering-panel'
+import { useCoveredDetail, useCoveredList, useCoveredResults, useCoveringPanel } from '@/composables/use-covering-panel'
 import { panelSlotId } from '@/composables/panel-slot'
 
 // A log in the dashboard view, its panel in the place beside the view. `narrow` stands for the width
@@ -353,5 +353,89 @@ describe('useCoveredList', () => {
         await select(undefined)
 
         expect(area.scrollTop).toBe(150)
+    })
+})
+
+
+// The search: the list on the left owns the selection, the result on the right replaces it below 760 px, where the stylesheet hides
+// the whole list side. A row carries the key of its result (`data-search-key`), the scroll area is `.search-scroll`.
+function mountSearch() {
+    const selected = ref<string>()
+    const frame = document.createElement('div')
+    document.body.append(frame)
+    let scrollTop = 0
+
+    const Search = defineComponent({
+        setup() {
+            const sides = useTemplateRef<HTMLElement>('sides')
+            useCoveredResults(sides, selected)
+            watch(selected, () => {
+                sides.value!.querySelector<HTMLElement>('.sides-left')!.style.display = selected.value ? 'none' : ''
+                if (selected.value) {
+                    scrollTop = 0
+                }
+            }, { flush: 'post' })
+            return { selected }
+        },
+        template: `
+            <div ref="sides">
+                <section class="sides-left">
+                    <div class="search-scroll">
+                        <ul>
+                            <li data-search-key="event:http:a"><a href="/search?selected=a">a</a></li>
+                            <li data-search-key="kafka:Orders:topic"><a href="/search?selected=b">b</a></li>
+                        </ul>
+                    </div>
+                </section>
+                <section class="detail-side"><button class="detail-back">Results</button></section>
+            </div>`,
+    })
+    const wrapper = mount(Search, { attachTo: frame })
+    const area = frame.querySelector<HTMLElement>('.search-scroll')!
+    Object.defineProperty(area, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value } })
+    const select = async (key: string | undefined) => {
+        selected.value = key
+        await nextTick()
+        await nextTick()
+    }
+    return { wrapper, frame, area, select, row: (key: string) => frame.querySelector<HTMLElement>(`[data-search-key="${key}"] a`)! }
+}
+
+describe('useCoveredResults', () => {
+    let mounted: ReturnType<typeof mountSearch> | undefined
+    afterEach(() => {
+        mounted?.wrapper.unmount()
+        mounted?.frame.remove()
+    })
+
+    it('focuses the button back when a click in the list hides the list', async () => {
+        const { row, select } = mounted = mountSearch()
+        row('event:http:a').focus()
+
+        await select('event:http:a')
+
+        expect(document.activeElement?.textContent).toBe('Results')
+    })
+
+    it('restores the scroll position and focuses the row of the result that was open, whatever its key looks like', async () => {
+        const { area, row, select } = mounted = mountSearch()
+        area.scrollTop = 120
+        row('kafka:Orders:topic').focus()
+        await select('kafka:Orders:topic')
+        expect(area.scrollTop).toBe(0)
+
+        document.querySelector<HTMLElement>('.detail-back')!.blur()
+        await select(undefined)
+
+        expect(area.scrollTop).toBe(120)
+        expect(document.activeElement).toBe(row('kafka:Orders:topic'))
+    })
+
+    it('leaves the focus alone for a link to a result, nothing in the list had it', async () => {
+        const { select } = mounted = mountSearch()
+
+        await select('event:http:a')
+
+        expect(document.activeElement).toBe(document.body)
     })
 })

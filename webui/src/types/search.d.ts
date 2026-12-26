@@ -1,9 +1,3 @@
-interface SearchResult {
-    results: SearchItem[]
-    total: number
-    facets: { [name: string]: SearchFacet[] }
-}
-
 interface SearchItem {
     type: string
     domain?: string

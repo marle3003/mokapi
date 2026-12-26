@@ -13,9 +13,8 @@ import { useGithubStarHint } from '@/composables/github-star-hint'
 import { useConnection } from '@/composables/connection'
 import Loading from '@/components/Loading.vue'
 import Message from '@/components/Message.vue'
-import { useDashboardLayout } from '@/composables/dashboard-layout'
 import { sectionVisibility } from '@/composables/dashboard-sections'
-import { useNarrowWindow } from '@/composables/narrow-window'
+import { useTabs } from '@/composables/use-tabs'
 import TabbedLayout from '@/components/dashboard/layout/TabbedLayout.vue'
 
 const route = useRoute()
@@ -30,8 +29,6 @@ if (route.meta.mode) {
     setMode(route.meta.mode as 'live' | 'demo')
 }
 
-const { openSearch } = useDashboardLayout()
-const isNarrow = useNarrowWindow()
 const githubStarHint = useGithubStarHint()
 
 const appInfo = computed(() => {
@@ -44,7 +41,8 @@ const shortcutHandler = (e: KeyboardEvent) => {
         return
     }
     if (e.key === '/' && appInfo.value?.data && sectionVisibility(appInfo.value.data, getMode()).search) {
-        openSearch(isNarrow.value)
+        // the tabs exist once the layout is shown, which is when the app info has arrived
+        void useTabs().openSearch()
         e.preventDefault();
     }
 }

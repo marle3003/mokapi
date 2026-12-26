@@ -2,11 +2,9 @@ package api
 
 import (
 	"errors"
-	"mokapi/runtime"
 	"mokapi/runtime/search"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 )
 
@@ -15,12 +13,6 @@ const searchLimit = "limit"
 const searchIndex = "index"
 const searchGroup = "group"
 const searchProtocol = "protocol"
-
-var searchFacetExcludeQueryParams = map[string]bool{
-	queryText:   true,
-	searchLimit: true,
-	searchIndex: true,
-}
 
 // searchResponse is the answer of the search: the results of the index, a recorded one with its event.
 type searchResponse struct {
@@ -50,8 +42,6 @@ func (h *handler) getSearchResults(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err, http.StatusBadRequest)
 		return
 	}
-
-	sr.Facets = getFacets(r.URL.Query())
 
 	results, err := h.app.Search(sr)
 	if err != nil {
@@ -96,16 +86,4 @@ func getQueryParamInsensitive(values url.Values, key string) string {
 		}
 	}
 	return ""
-}
-
-func getFacets(query url.Values) map[string]string {
-	facets := make(map[string]string)
-	for key, values := range query {
-		if slices.Contains(runtime.SupportedFacets, key) {
-			if !searchFacetExcludeQueryParams[key] {
-				facets[key] = values[0]
-			}
-		}
-	}
-	return facets
 }

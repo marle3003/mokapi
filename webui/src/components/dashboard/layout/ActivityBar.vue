@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
+import { useRoute } from 'vue-router'
 import { getRouteName } from '@/composables/dashboard'
 import { useSectionVisibility } from '@/composables/dashboard-sections'
-import { useDashboardLayout, type SidebarMode } from '@/composables/dashboard-layout'
+import { useDashboardLayout } from '@/composables/dashboard-layout'
 import { useNarrowWindow } from '@/composables/narrow-window'
+import { useTabs } from '@/composables/use-tabs'
 import type { AppInfo } from '@/types/dashboard'
 
 const props = defineProps({
@@ -11,12 +13,13 @@ const props = defineProps({
 })
 
 const sections = useSectionVisibility(() => props.appInfo)
-const { isSidebarOpen, sidebarMode, selectSidebarMode } = useDashboardLayout()
+const { isSidebarOpen, toggleSidebar } = useDashboardLayout()
 const isNarrow = useNarrowWindow()
+const { openSearch } = useTabs()
 
-function isShown(mode: SidebarMode) {
-    return isSidebarOpen(isNarrow.value) && sidebarMode.value === mode
-}
+// The search is a tab like the other sections, the icon marks it while it is shown.
+const route = useRoute()
+const isSearchShown = computed(() => route.name === getRouteName('search').value)
 
 const links = computed(() => [
     { label: 'Timeline', icon: 'bi-list-nested', isVisible: true, to: { name: getRouteName('timeline').value } },
@@ -29,14 +32,14 @@ const links = computed(() => [
 
 <template>
     <nav class="activity-bar" aria-label="Activity bar">
-        <button type="button" class="activity-bar-item" :class="{ active: isShown('services') }"
-            aria-label="Services" title="Services" :aria-pressed="isShown('services')"
-            @click="selectSidebarMode('services', isNarrow)">
+        <button type="button" class="activity-bar-item" :class="{ active: isSidebarOpen(isNarrow) }"
+            aria-label="Services" title="Services" :aria-pressed="isSidebarOpen(isNarrow)"
+            @click="toggleSidebar(isNarrow)">
             <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
         </button>
-        <button v-if="sections.search" type="button" class="activity-bar-item" :class="{ active: isShown('search') }"
-            aria-label="Search" title="Search" :aria-pressed="isShown('search')"
-            @click="selectSidebarMode('search', isNarrow)">
+        <button v-if="sections.search" type="button" class="activity-bar-item" :class="{ active: isSearchShown }"
+            aria-label="Search" title="Search" :aria-current="isSearchShown ? 'page' : undefined"
+            @click="openSearch">
             <i class="bi bi-search" aria-hidden="true"></i>
         </button>
         <template v-for="link in links" :key="link.label">

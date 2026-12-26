@@ -84,6 +84,12 @@ export function useDemoDashboard() {
             return { service, ...state }
         },
 
+        // only the search shows an entry on its own, and the demo has no search
+        getLdapEntry() {
+            const { object: entry, ...state } = recordedObject<LdapEntry>(() => undefined)
+            return { entry, ...state }
+        },
+
         getHttpOperations(serviceName: string, path?: string, method?: string) {
             const operations = ref<HttpOperation[] | null>(null)
             const isLoading = ref<boolean>(true)

@@ -104,7 +104,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
         </template>
 
         <template #entry>
-            <websocket-channel v-if="service" :service="service" />
+            <websocket-channel v-if="service && sides?.entry" :service="service" :name="sides.entry" />
         </template>
         <template #overview>
             <service-overview type="websocket" :service="service!" />

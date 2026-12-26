@@ -12,9 +12,11 @@ let MqttTopic: typeof import('./MqttTopic.vue').default
 
 // The topics of the MQTT mock (e2e/mocks/mqtt.ts): home/livingroom/temperature has two operations,
 // sensors/{sensorId}/data is a template.
+// The view gets the name of the topic and doesn't read it from the route, so the search can show a topic beside its results:
+// the route here is the log of the service.
 async function mountTopic(topic: string, hash = '') {
   const service = { name: api.clusters[0].name, topics: api.clusters[0].topics }
-  const { wrapper } = await api.mountAt(MqttTopic, { service }, { name: 'mqttTopic', params: { service: service.name, topic }, hash })
+  const { wrapper } = await api.mountAt(MqttTopic, { service, name: topic }, { name: 'mqttServiceLog', params: { service: service.name }, hash })
   return wrapper
 }
 

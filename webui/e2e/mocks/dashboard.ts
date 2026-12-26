@@ -1,14 +1,16 @@
 import { app, sleep, type HttpResponse } from 'mokapi'
 import { get, post, fetch } from 'mokapi/http'
-import { clusters as kafkaClusters, events as kafkaEvents, configs as kafkaConfigs } from './kafka'
-import { apps as httpServices, events as httpEvents, eventsById as httpEventsById, configs as httpConfigs } from './http'
-import { services as mailServices, mailEvents } from './mail'
-import { servers as ldapServers, searches } from './ldap'
-import { clusters as mqttClusters, events as mqttEvents } from './mqtt'
-import { services as websocketServices, events as websocketEvents } from './websocket'
+import { clusters as kafkaClusters } from './kafka'
+import { apps as httpServices, eventsById as httpEventsById } from './http'
+import { services as mailServices } from './mail'
+import { servers as ldapServers } from './ldap'
+import { clusters as mqttClusters } from './mqtt'
+import { services as websocketServices } from './websocket'
 import { sum, max } from './metrics'
 import { getInfo } from './helpers'
-import { jobs, jobList, config as jobConfig } from './jobs'
+import { jobList } from './jobs'
+import { events, configs, unlistedConfigs } from './dashboard-data'
+import { logEntries } from './logs'
 import { tree as fakerTree, explain, fakeOfNode } from './faker'
 import { match, pageOfEvents, type Query } from '../../lib/events'
 
@@ -51,7 +53,7 @@ export default async function() {
             res.data = { items, page, size, total }
         })
         .operation('event', (req, res) => {
-            const event = [...events, ...httpEventsById].find(x => x.id === req.path['id'])
+            const event = [...events, ...httpEventsById, ...logEntries].find(x => x.id === req.path['id'])
             if (!event){
                 res.rebuild(404)
                 return
@@ -106,7 +108,7 @@ export default async function() {
             res.data = configs
         })
         .operation('config', (req, res) => {
-            const config = configs.find(x => x.id === req.path.id)
+            const config = [...configs, ...unlistedConfigs].find(x => x.id === req.path.id)
             if (!config) {
                 res.rebuild(404)
                 return
@@ -123,7 +125,7 @@ export default async function() {
             res.headers = config.headers
         })
 
-    for (const config of configs) {
+    for (const config of [...configs, ...unlistedConfigs]) {
         if (!config.data || !config.data.startsWith('http://localhost:8090')) {
             continue
         }
@@ -138,12 +140,6 @@ export default async function() {
         }
     }
 }
-
-const configs = [
-    ...Object.values(httpConfigs),
-    ...Object.values(kafkaConfigs),
-    ...Object.values(jobConfig)
-]
 
 const configData: Record<string, { data: string, headers: Record<string, string> }> = {}
 
@@ -258,16 +254,6 @@ function getChannelItems(channels: { name: string, tags?: { name: string }[] }[]
         ...(c.tags ? { tags: c.tags.map(t => t.name) } : {})
     }))
 }
-
-const events = [
-    ...httpEvents,
-    ...kafkaEvents,
-    ...mqttEvents,
-    ...websocketEvents,
-    ...mailEvents,
-    ...searches,
-    ...jobs
-]
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- nested query parameters are free-form, shape depends on the request
 function query(q: Record<string, any>): Query {

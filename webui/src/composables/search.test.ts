@@ -1,374 +1,450 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
+import { describe, expect, it } from 'vitest'
 import {
-  buildSearchPath,
-  facetTitle,
-  fullSearchLocation,
-  isOpenResult,
-  isSearchable,
-  searchStatusClass,
-  searchTotalLabel,
-  useSearch,
+  addressOf, allPerGroup, appendPage, chipsOf, exampleQueries, filterText, isSearchable, noResultsText, openAsTabLocation, pageSize, protocolOptions, queryOf, queryProblem,
+  resultsFrom, resultsKey, searchPath, searchState, sectionsOf, SearchFailure,
+  type SearchAddress, type SearchAnswer, type SearchResultItem, type SearchResults,
 } from './search'
 
+const address = (changes: Partial<SearchAddress> = {}): SearchAddress => ({ text: 'pet', group: '', protocol: '', ...changes })
+
+const item = (name: string, params: Record<string, string> = { type: 'kafka', service: 'Orders', topic: name }): SearchResultItem =>
+  ({ type: 'Kafka', title: name, fragments: [], params })
+
+const answer = (names: string[], total = names.length, group = 10, protocol = 4): SearchAnswer => ({
+  results: names.length ? names.map(n => item(n)) : null,
+  total,
+  facets: {
+    group: [{ value: 'recorded', count: group }, { value: 'defined', count: group + 1 }, { value: 'files', count: 0 }],
+    protocol: [{ value: 'http', count: protocol }, { value: 'kafka', count: 2 }],
+  },
+})
+
+describe('the address of the search', () => {
+  it('holds text, filters and selection', () => {
+    expect(addressOf({ q: 'pet', group: 'recorded', protocol: 'http', selected: 'event:http:e1' }))
+      .toEqual({ text: 'pet', group: 'recorded', protocol: 'http', selected: 'event:http:e1' })
+  })
+
+  it('is empty without parameters', () => {
+    expect(addressOf({})).toEqual({ text: '', group: '', protocol: '', selected: undefined })
+  })
+
+  it('opens an old link with its text only', () => {
+    expect(addressOf({ q: 'pet', type: 'Event', index: '3' })).toEqual({ text: 'pet', group: '', protocol: '', selected: undefined })
+  })
+
+  it('ignores a group that does not exist and takes the first of a repeated parameter', () => {
+    expect(addressOf({ q: ['a', 'b'], group: 'other' })).toMatchObject({ text: 'a', group: '' })
+    expect(addressOf({ group: ['files', 'defined'] })).toMatchObject({ group: 'files' })
+  })
+
+  it('is written without what is empty', () => {
+    expect(queryOf(address({ text: 'pet' }))).toEqual({ q: 'pet' })
+    expect(queryOf(address({ text: '' }))).toEqual({})
+    expect(queryOf(address({ group: 'files', protocol: 'ldap', selected: 'config:c1' })))
+      .toEqual({ q: 'pet', group: 'files', protocol: 'ldap', selected: 'config:c1' })
+  })
+
+  it('is read back as it is written', () => {
+    const full = address({ text: '"pet store" +statusCode:>=400', group: 'recorded', protocol: 'http', selected: 'http:A%3AB::%2Fx' })
+    expect(addressOf(queryOf(full))).toEqual(full)
+  })
+
+  it('asks for the same results while only the selection changes', () => {
+    expect(resultsKey(address({ selected: 'a' }))).toBe(resultsKey(address({ selected: 'b' })))
+    expect(resultsKey(address())).not.toBe(resultsKey(address({ text: 'pets' })))
+    expect(resultsKey(address())).not.toBe(resultsKey(address({ group: 'files' })))
+    expect(resultsKey(address())).not.toBe(resultsKey(address({ protocol: 'http' })))
+  })
+})
+
+describe('what the search sends', () => {
+  it('encodes the text and sets limit and index', () => {
+    expect(searchPath(address({ text: 'a b&c:"x"' }), { limit: 20, index: 0 })).toBe('/api/search/query?q=a%20b%26c%3A%22x%22&limit=20')
+    expect(searchPath(address(), { limit: 20, index: 2 })).toBe('/api/search/query?q=pet&limit=20&index=2')
+  })
+
+  it('names the group and the protocol', () => {
+    expect(searchPath(address({ protocol: 'kafka' }), { limit: 6, index: 0, group: 'files' })).toBe('/api/search/query?q=pet&limit=6&group=files&protocol=kafka')
+  })
+
+  it('pages as the plan says', () => {
+    expect(allPerGroup).toBe(6)
+    expect(pageSize).toBe(20)
+  })
+})
+
 describe('isSearchable', () => {
-  it('needs at least 3 characters', () => {
+  it('needs 3 characters', () => {
     expect(isSearchable('')).toBe(false)
-    expect(isSearchable('ab')).toBe(false)
-    expect(isSearchable('abc')).toBe(true)
+    expect(isSearchable('pe')).toBe(false)
+    expect(isSearchable('pet')).toBe(true)
   })
 
-  it('is false while a field name is typed without a value', () => {
-    expect(isSearchable('statusCode:')).toBe(false)
-    expect(isSearchable('statusCode:>=400')).toBe(true)
-  })
-})
-
-describe('buildSearchPath', () => {
-  it('encodes the text and sets the limit', () => {
-    expect(buildSearchPath('petstore statusCode:>=400', {}, { index: 0, limit: 20 }))
-      .toBe('/api/search/query?q=petstore%20statusCode%3A%3E%3D400&limit=20')
-  })
-
-  it('adds the page index only for a page after the first', () => {
-    expect(buildSearchPath('abc', {}, { index: 2, limit: 20 })).toBe('/api/search/query?q=abc&limit=20&index=2')
-  })
-
-  it('adds facets with a value and skips empty ones', () => {
-    expect(buildSearchPath('abc', { type: 'HTTP & more', other: '', unset: undefined }, { index: 0, limit: 10 }))
-      .toBe('/api/search/query?q=abc&limit=10&type=HTTP%20%26%20more')
+  it('is false for a text that cannot be read', () => {
+    expect(isSearchable('"pet')).toBe(false)
+    expect(isSearchable('+name:')).toBe(false)
   })
 })
 
-describe('facetTitle', () => {
-  it('names the type facet', () => {
-    expect(facetTitle('type')).toBe('Type')
+describe('exampleQueries', () => {
+  // they are clicked in the start state and have to work whatever the configuration is: no name of a service in them
+  it('are three that the search can read and starts', () => {
+    expect(exampleQueries).toHaveLength(3)
+    for (const { query } of exampleQueries) {
+      expect(isSearchable(query), query).toBe(true)
+    }
   })
 
-  it('says so for a facet without title', () => {
-    expect(facetTitle('color')).toBe("title for 'color' not defined")
-  })
-})
-
-describe('searchTotalLabel', () => {
-  it('names all results when everything is shown', () => {
-    expect(searchTotalLabel(1, 1)).toBe('Showing 1 result')
-    expect(searchTotalLabel(7, 7)).toBe('Showing 7 results')
-    expect(searchTotalLabel(0, 0)).toBe('Showing 0 results')
+  it('say what they find', () => {
+    for (const { hint } of exampleQueries) {
+      expect(hint.length).toBeGreaterThan(10)
+    }
   })
 
-  it('shows how many of all results are loaded', () => {
-    expect(searchTotalLabel(20, 57)).toBe('Showing 20 of 57 results')
+  it('name no service, topic or file of a configuration', () => {
+    expect(exampleQueries.map(x => x.query)).toEqual(['+statusCode:>=400 +type:event', 'method:GET', 'type:config'])
   })
 })
 
-describe('fullSearchLocation', () => {
-  it('opens the search view with the text and the facets with a value', () => {
-    expect(fullSearchLocation('abc', { type: 'Kafka', other: '' }))
-      .toEqual({ name: 'search', query: { q: 'abc', type: 'Kafka' } })
+describe('queryProblem', () => {
+  it('knows an open quote', () => {
+    expect(queryProblem('"pet store')?.title).toBe('A quote is not closed')
+    expect(queryProblem('pet "store" "x')?.title).toBe('A quote is not closed')
   })
 
-  it('has no location without text', () => {
-    expect(fullSearchLocation('', { type: 'Kafka' })).toBeUndefined()
-  })
-})
-
-describe('searchStatusClass', () => {
-  it('has no class below 400', () => {
-    expect(searchStatusClass('200')).toBe('')
-    expect(searchStatusClass('304')).toBe('')
-    expect(searchStatusClass('399')).toBe('')
+  it('knows a field without a value, at the end or inside', () => {
+    expect(queryProblem('name:')?.title).toBe('"name:" needs a value')
+    expect(queryProblem('pet traits.name:')?.title).toBe('"traits.name:" needs a value')
+    expect(queryProblem('+method: pet')?.title).toBe('"method:" needs a value')
+    expect(queryProblem('-name:')?.title).toBe('"name:" needs a value')
   })
 
-  it('is client-error from 400 to 499', () => {
-    expect(searchStatusClass('400')).toBe('client-error')
-    expect(searchStatusClass('499')).toBe('client-error')
+  it('says what to do', () => {
+    expect(queryProblem('"pet')?.hint).toBe('Close it with " or remove it. The search starts as soon as the query is complete.')
+    expect(queryProblem('name:')?.hint).toBe('Add what the field should contain, or remove it. The search starts as soon as the query is complete.')
   })
 
-  it('is error from 500', () => {
-    expect(searchStatusClass('500')).toBe('error')
-    expect(searchStatusClass('503')).toBe('error')
+  it('names the quote first if both are wrong', () => {
+    expect(queryProblem('name: "x')?.title).toBe('A quote is not closed')
   })
 
-  it('has no class without a number', () => {
-    expect(searchStatusClass('')).toBe('')
-    expect(searchStatusClass('n/a')).toBe('')
+  it.each([
+    'pet', '"pet store"', '"a:"', 'name:pet', '+statusCode:>=400', 'url:"http://localhost"', 'http://localhost:8080/a', 'pet*', '"say \\"hi\\""', '',
+  ])('finds nothing wrong with %s', text => {
+    expect(queryProblem(text)).toBeUndefined()
   })
 })
 
-describe('isOpenResult', () => {
-  it('is true for the same path', () => {
-    expect(isOpenResult('/dashboard/http/service/Petstore', '/dashboard/http/service/Petstore')).toBe(true)
+describe('the results of All', () => {
+  const answers = () => [
+    { group: 'recorded' as const, answer: answer(['a', 'b'], 9, 9) },
+    { group: 'defined' as const, answer: answer(['c'], 1, 9) },
+    { group: 'files' as const, answer: answer([], 0, 9) },
+  ]
+
+  it('has the three groups with their totals', () => {
+    const results = resultsFrom(answers())
+
+    expect(results.groups.recorded).toMatchObject({ total: 9, pages: 1 })
+    expect(results.groups.recorded!.items.map(i => i.title)).toEqual(['a', 'b'])
+    expect(results.groups.defined!.items.map(i => i.title)).toEqual(['c'])
+    expect(results.groups.files).toEqual({ items: [], total: 0, pages: 1 })
   })
 
-  it('ignores the refresh setting and the hash', () => {
-    expect(isOpenResult('/dashboard/kafka/service/K/topic/t', '/dashboard/kafka/service/K/topic/t?refresh=5#messages')).toBe(true)
+  it('takes the numbers of the facets', () => {
+    expect(resultsFrom(answers()).facets.group).toEqual([
+      { value: 'recorded', count: 9 }, { value: 'defined', count: 10 }, { value: 'files', count: 0 },
+    ])
   })
 
-  it('keeps other query parameters', () => {
-    expect(isOpenResult('/dashboard/x?a=1', '/dashboard/x?a=2')).toBe(false)
+  it('has no facets for an answer without any', () => {
+    expect(resultsFrom([{ group: 'recorded', answer: { results: null, total: 0 } }]).facets).toEqual({ group: [], protocol: [] })
   })
 
-  it('is false for another path', () => {
-    expect(isOpenResult('/dashboard/http/service/A', '/dashboard/http/service/B')).toBe(false)
+  it('keeps a result without a view out of the list', () => {
+    const results = resultsFrom([{ group: 'defined', answer: { results: [item('a'), item('?', { type: 'other' })], total: 2 } }])
+
+    expect(results.groups.defined!.items.map(i => i.title)).toEqual(['a'])
   })
 })
 
-function page(titles: string[], total: number, facets: SearchResult['facets'] = { type: [{ value: 'HTTP', count: total }] }): SearchResult {
-  return { results: titles.map(title => ({ type: 'HTTP', title, fragments: [], params: { type: 'http' } })), total, facets }
-}
+describe('the next page of a chip', () => {
+  const first = () => resultsFrom([{ group: 'recorded', answer: answer(['a', 'b'], 5) }])
 
-function json(body: unknown, status = 200) {
-  return Promise.resolve(new Response(JSON.stringify(body), { status }))
-}
+  it('is appended and counted', () => {
+    const results = appendPage(first(), 'recorded', answer(['c', 'd'], 5))
 
-describe('useSearch', () => {
-  let fetchMock: ReturnType<typeof vi.fn>
-  let search: ReturnType<typeof useSearch>
-
-  const requested = () => fetchMock.mock.calls.map(c => String(c[0]))
-  const lastRequest = () => requested()[requested().length - 1]
-
-  beforeEach(async () => {
-    vi.useFakeTimers()
-    fetchMock = vi.fn(() => json(page(['a'], 1)))
-    vi.stubGlobal('fetch', fetchMock)
-    search = useSearch({ limit: 20 })
+    expect(results.groups.recorded!.items.map(i => i.title)).toEqual(['a', 'b', 'c', 'd'])
+    expect(results.groups.recorded).toMatchObject({ total: 5, pages: 2 })
   })
 
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.unstubAllGlobals()
+  it('leaves out a result that is listed already, because new events move the pages', () => {
+    const results = appendPage(first(), 'recorded', answer(['b', 'c'], 6))
+
+    expect(results.groups.recorded!.items.map(i => i.title)).toEqual(['a', 'b', 'c'])
+    expect(results.groups.recorded!.total).toBe(6)
   })
 
-  async function type(text: string) {
-    search.queryText.value = text
-    await vi.advanceTimersByTimeAsync(0)
-  }
-
-  describe('trigger', () => {
-    it('searches 1 s after the last key press', async () => {
-      await type('abc')
-      await vi.advanceTimersByTimeAsync(999)
-      expect(fetchMock).not.toHaveBeenCalled()
-
-      await vi.advanceTimersByTimeAsync(1)
-
-      expect(requested()).toEqual(['/api/search/query?q=abc&limit=20'])
-    })
-
-    it('restarts the timer with every key press', async () => {
-      await type('abc')
-      await vi.advanceTimersByTimeAsync(600)
-      await type('abcd')
-      await vi.advanceTimersByTimeAsync(600)
-      expect(fetchMock).not.toHaveBeenCalled()
-
-      await vi.advanceTimersByTimeAsync(400)
-
-      expect(requested()).toEqual(['/api/search/query?q=abcd&limit=20'])
-    })
-
-    it('searches immediately on searchNow, e.g. Enter', async () => {
-      search.queryText.value = 'abc'
-
-      await search.searchNow()
-
-      expect(requested()).toEqual(['/api/search/query?q=abc&limit=20'])
-    })
-
-    it('does not search for less than 3 characters', async () => {
-      await type('ab')
-      await vi.advanceTimersByTimeAsync(2000)
-
-      expect(fetchMock).not.toHaveBeenCalled()
-    })
-
-    it('does not search while the text ends with a colon', async () => {
-      await type('statusCode:')
-      await vi.advanceTimersByTimeAsync(2000)
-
-      expect(fetchMock).not.toHaveBeenCalled()
-    })
-
-    it('drops a pending search when the text is no longer searchable', async () => {
-      await type('abc')
-      await vi.advanceTimersByTimeAsync(500)
-      await type('ab')
-      await vi.advanceTimersByTimeAsync(2000)
-
-      expect(fetchMock).not.toHaveBeenCalled()
-    })
-
-    it('does not search for the initial text', async () => {
-      const initial = useSearch({ limit: 10, queryText: ref('petstore') })
-
-      await vi.advanceTimersByTimeAsync(2000)
-
-      expect(initial.result.value).toBeUndefined()
-      expect(fetchMock).not.toHaveBeenCalled()
-    })
+  it('takes the numbers of the newer answer', () => {
+    expect(appendPage(first(), 'recorded', answer(['c'], 5, 77)).facets.group[0]).toEqual({ value: 'recorded', count: 77 })
   })
 
-  describe('result', () => {
-    it('keeps the results, total and facet options', async () => {
-      fetchMock.mockReturnValue(json(page(['a', 'b'], 5)))
-      search.queryText.value = 'abc'
+  it('does not change the results it was given', () => {
+    const before = first()
+    appendPage(before, 'recorded', answer(['c']))
 
-      await search.searchNow()
+    expect(before.groups.recorded!.items).toHaveLength(2)
+  })
+})
 
-      expect(search.result.value?.results.map(r => r.title)).toEqual(['a', 'b'])
-      expect(search.result.value?.total).toBe(5)
-      expect(Object.keys(search.result.value!.facets)).toEqual(['type'])
-    })
+describe('the chips', () => {
+  const results = (counts: [number, number, number]): SearchResults => ({
+    facets: {
+      group: [{ value: 'recorded', count: counts[0] }, { value: 'defined', count: counts[1] }, { value: 'files', count: counts[2] }],
+      protocol: [],
+    },
+    groups: {},
+  })
 
-    it('has an empty result for no match', async () => {
-      fetchMock.mockReturnValue(json({ results: [], total: 0 }))
-      search.queryText.value = 'abc'
+  it('show their numbers, All is the sum', () => {
+    expect(chipsOf(results([3, 10, 4]), '').map(c => [c.label, c.count])).toEqual([['All', 17], ['Recorded', 3], ['Defined', 10], ['Files', 4]])
+  })
 
-      await search.searchNow()
+  it('mark the selected one, which is All without a group', () => {
+    expect(chipsOf(results([3, 10, 4]), '').map(c => c.selected)).toEqual([true, false, false, false])
+    expect(chipsOf(results([3, 10, 4]), 'defined').map(c => c.selected)).toEqual([false, false, true, false])
+  })
 
-      expect(search.result.value?.total).toBe(0)
-      expect(search.errorMessage.value).toBeUndefined()
-    })
+  it('are disabled without results', () => {
+    expect(chipsOf(results([0, 10, 0]), '').map(c => [c.id, c.disabled])).toEqual([['', false], ['recorded', true], ['defined', false], ['files', true]])
+    expect(chipsOf(results([0, 0, 0]), 'files').filter(c => c.id !== 'files').every(c => c.disabled)).toBe(true)
+  })
 
-    it('shows the message of the API on an error', async () => {
-      fetchMock.mockReturnValue(json({ message: 'invalid query' }, 400))
-      search.queryText.value = 'abc'
+  it('stay usable while selected, so the filter can be left', () => {
+    expect(chipsOf(results([0, 10, 0]), 'recorded').find(c => c.id === 'recorded')!.disabled).toBe(false)
+  })
 
-      await search.searchNow()
+  it('have no number before the first answer', () => {
+    expect(chipsOf(undefined, '').map(c => c.count)).toEqual([undefined, undefined, undefined, undefined])
+    expect(chipsOf(undefined, '').some(c => c.disabled)).toBe(false)
+  })
+})
 
-      expect(search.errorMessage.value).toBe('invalid query')
-      expect(search.result.value).toBeUndefined()
-      expect(search.loading.isLoading.value).toBe(false)
-    })
+describe('the protocols', () => {
+  const results: SearchResults = { facets: { group: [], protocol: [{ value: 'http', count: 4 }, { value: 'mqtt', count: 1 }] }, groups: {} }
 
-    it('shows the message of a network error', async () => {
-      fetchMock.mockReturnValue(Promise.reject(new TypeError('Failed to fetch')))
-      search.queryText.value = 'abc'
+  it('are the protocols of the query with their labels and numbers', () => {
+    expect(protocolOptions(results, '')).toEqual([{ value: 'http', label: 'HTTP', count: 4 }, { value: 'mqtt', label: 'MQTT', count: 1 }])
+  })
 
-      await search.searchNow()
+  it('keep the selected protocol, also if the query has no result for it', () => {
+    expect(protocolOptions(results, 'kafka')).toEqual([
+      { value: 'http', label: 'HTTP', count: 4 }, { value: 'mqtt', label: 'MQTT', count: 1 }, { value: 'kafka', label: 'Kafka', count: 0 },
+    ])
+  })
 
-      expect(search.errorMessage.value).toBe('Failed to fetch')
-    })
+  it('are none before the first answer', () => {
+    expect(protocolOptions(undefined, '')).toEqual([])
+  })
+})
 
-    it('clears the error with the next search', async () => {
-      fetchMock.mockReturnValueOnce(json({ message: 'invalid query' }, 400))
-      search.queryText.value = 'abc'
-      await search.searchNow()
+describe('sectionsOf', () => {
+  const names = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => `${prefix}${i}`)
+  const all = () => resultsFrom([
+    { group: 'recorded', answer: answer(names(6, 'r'), 14) },
+    { group: 'defined', answer: answer(names(2, 'd'), 2) },
+    { group: 'files', answer: answer([], 0) },
+  ])
 
-      await search.searchNow()
+  it('lists the groups of All with their results, empty ones left out', () => {
+    const sections = sectionsOf(all(), '')
 
-      expect(search.errorMessage.value).toBeUndefined()
-      expect(search.result.value?.total).toBe(1)
-    })
+    expect(sections.map(s => [s.group, s.label, s.items.length, s.total])).toEqual([['recorded', 'Recorded', 6, 14], ['defined', 'Defined', 2, 2]])
+  })
 
-    it('is loading until the response arrived', async () => {
-      let respond: (r: Response) => void = () => {}
-      fetchMock.mockReturnValue(new Promise<Response>(resolve => { respond = resolve }))
-      search.queryText.value = 'abc'
+  it('offers all of a group that has more than All shows', () => {
+    const sections = sectionsOf(all(), '')
 
-      const pending = search.searchNow()
-      expect(search.loading.isLoading.value).toBe(true)
+    expect(sections.map(s => s.showAll)).toEqual([true, false])
+    expect(sections.every(s => !s.hasMore)).toBe(true)
+  })
 
-      respond(new Response(JSON.stringify(page(['a'], 1))))
-      await pending
+  it('lists one group for a chip, with more to load while not everything is there', () => {
+    const results = resultsFrom([{ group: 'recorded', answer: answer(names(20, 'r'), 45) }])
 
-      expect(search.loading.isLoading.value).toBe(false)
-    })
+    const [section] = sectionsOf(results, 'recorded')
 
-    it('ignores a response that arrives after a newer search', async () => {
-      let respondFirst: (r: Response) => void = () => {}
-      fetchMock.mockReturnValueOnce(new Promise<Response>(resolve => { respondFirst = resolve }))
-      fetchMock.mockReturnValueOnce(json(page(['new'], 1)))
-      search.queryText.value = 'abc'
+    expect(sectionsOf(results, 'recorded')).toHaveLength(1)
+    expect(section).toMatchObject({ group: 'recorded', total: 45, showAll: false, hasMore: true })
+    expect(section.items).toHaveLength(20)
+  })
 
-      const first = search.searchNow()
-      await search.searchNow()
-      respondFirst(new Response(JSON.stringify(page(['old'], 1))))
-      await first
+  it('has nothing more to load when all is there', () => {
+    const results = appendPage(resultsFrom([{ group: 'recorded', answer: answer(names(20, 'r'), 22) }]), 'recorded', answer(names(2, 'x'), 22))
 
-      expect(search.result.value?.results.map(r => r.title)).toEqual(['new'])
+    expect(sectionsOf(results, 'recorded')[0].hasMore).toBe(false)
+  })
+
+  it('is empty for a chip without results', () => {
+    expect(sectionsOf(resultsFrom([{ group: 'files', answer: answer([], 0) }]), 'files')).toEqual([])
+  })
+})
+
+describe('filterText', () => {
+  it('names the filters that have no result', () => {
+    expect(filterText(address({ protocol: 'http', group: 'recorded' }))).toBe('No HTTP result in Recorded')
+    expect(filterText(address({ protocol: 'ldap' }))).toBe('No LDAP result')
+    expect(filterText(address({ group: 'files' }))).toBe('No result in Files')
+  })
+
+  it('uses the name of an unknown protocol as it is', () => {
+    expect(filterText(address({ protocol: 'amqp' }))).toBe('No amqp result')
+  })
+})
+
+describe('noResultsText', () => {
+  it('says what was not found and how to find more', () => {
+    expect(noResultsText('invoice')).toEqual({
+      title: 'Nothing contains "invoice"',
+      suggestion: 'invoice*',
+      note: 'Only whole words are found. Older events are no longer kept.',
     })
   })
 
-  describe('facets', () => {
-    it('adds a selectable entry per returned facet', async () => {
-      search.queryText.value = 'abc'
+  it('suggests the first word without its operator', () => {
+    expect(noResultsText('+invoice paid').suggestion).toBe('invoice*')
+    expect(noResultsText('"pay now" x').suggestion).toBe('pay*')
+  })
 
-      await search.searchNow()
+  it.each(['name:abc', 'abc*', '-abc', '""', '+pet~'])('has no suggestion for %s', text => {
+    expect(noResultsText(text).suggestion).toBeUndefined()
+  })
+})
 
-      expect(search.facets.value).toEqual({ type: '' })
-    })
+describe('searchState', () => {
+  const results = (total = 3): SearchResults => resultsFrom([{ group: 'recorded', answer: answer(['a'], total) }])
+  const state = (changes: Partial<Parameters<typeof searchState>[0]> = {}) =>
+    searchState({ inputText: 'pet', address: address(), results: results(), loading: false, connected: true, ...changes })
 
-    it('sends the selected facet and starts again at the first page', async () => {
-      fetchMock.mockReturnValue(json(page(['a'], 40)))
-      search.queryText.value = 'abc'
-      await search.searchNow()
-      await search.loadMore()
+  it('starts empty: nothing typed, or too little', () => {
+    expect(state({ inputText: '', results: undefined }).kind).toBe('start')
+    expect(state({ inputText: 'pe', results: undefined }).kind).toBe('start')
+  })
 
-      search.facets.value.type = 'HTTP'
-      await search.searchNow()
+  it('names what is wrong with the text before anything is asked', () => {
+    expect(state({ inputText: '"pet', results: undefined })).toMatchObject({ kind: 'invalid', title: 'A quote is not closed' })
+    expect(state({ inputText: 'name:' })).toMatchObject({ kind: 'invalid', title: '"name:" needs a value' })
+  })
 
-      expect(lastRequest()).toBe('/api/search/query?q=abc&limit=20&type=HTTP')
+  it('is searching while the first answer is awaited', () => {
+    expect(state({ results: undefined, loading: true }).kind).toBe('searching')
+  })
+
+  it('keeps the last results while it searches, dimmed', () => {
+    expect(state({ loading: true })).toEqual({ kind: 'results', busy: true, dimmed: true })
+  })
+
+  it('is searching, not empty, while it asks for another text and the last results were empty', () => {
+    expect(state({ results: results(0), loading: true })).toEqual({ kind: 'searching' })
+  })
+
+  it('shows results', () => {
+    expect(state()).toEqual({ kind: 'results', busy: false, dimmed: false })
+  })
+
+  it('dims the results while the connection is lost', () => {
+    expect(state({ connected: false })).toEqual({ kind: 'results', busy: false, dimmed: true })
+  })
+
+  it('says that the query cannot be read after a 400 of the server', () => {
+    expect(state({ failure: new SearchFailure('bad', 400) })).toEqual({ kind: 'invalid', title: "The query can't be read" })
+  })
+
+  it('says that the search failed with the reason', () => {
+    expect(state({ failure: new SearchFailure('index closed', 500) })).toEqual({ kind: 'failed', reason: 'index closed' })
+    expect(state({ failure: new SearchFailure('Failed to fetch') })).toEqual({ kind: 'failed', reason: 'Failed to fetch' })
+  })
+
+  it('leaves the results while the connection is lost, the banner explains it', () => {
+    expect(state({ failure: new SearchFailure('Failed to fetch'), connected: false })).toEqual({ kind: 'results', busy: false, dimmed: true })
+  })
+
+  it('says that nothing contains the text', () => {
+    expect(state({ results: results(0), address: address({ text: 'invoice' }) })).toEqual({
+      kind: 'none', title: 'Nothing contains "invoice"', suggestion: 'invoice*', note: 'Only whole words are found. Older events are no longer kept.',
     })
   })
 
-  describe('load more', () => {
-    beforeEach(async () => {
-      fetchMock.mockImplementation((url: string) =>
-        json(url.includes('index=1') ? page(['c', 'd'], 3) : page(['a', 'b'], 3)))
-      search.queryText.value = 'abc'
-      await search.searchNow()
-    })
-
-    it('has more while not all results are loaded', () => {
-      expect(search.hasMore.value).toBe(true)
-    })
-
-    it('requests the next page and appends it', async () => {
-      await search.loadMore()
-
-      expect(lastRequest()).toBe('/api/search/query?q=abc&limit=20&index=1')
-      expect(search.result.value?.results.map(r => r.title)).toEqual(['a', 'b', 'c', 'd'])
-      expect(search.result.value?.total).toBe(3)
-    })
-
-    it('has no more once all results are loaded', async () => {
-      await search.loadMore()
-
-      expect(search.hasMore.value).toBe(false)
-    })
-
-    it('replaces the loaded results with the first page of a new text', async () => {
-      await search.loadMore()
-
-      search.queryText.value = 'abcd'
-      await search.searchNow()
-
-      expect(lastRequest()).toBe('/api/search/query?q=abcd&limit=20')
-      expect(search.result.value?.results.map(r => r.title)).toEqual(['a', 'b'])
-    })
-
-    it('keeps the loaded results when the next page fails', async () => {
-      fetchMock.mockReturnValue(json({ message: 'boom' }, 500))
-
-      await search.loadMore()
-
-      expect(search.result.value?.results.map(r => r.title)).toEqual(['a', 'b'])
-      expect(search.errorMessage.value).toBe('boom')
-    })
+  it('says which filter has no result', () => {
+    expect(state({ results: results(0), address: address({ protocol: 'http', group: 'recorded' }) }))
+      .toEqual({ kind: 'filtered', title: 'No HTTP result in Recorded' })
   })
 
-  describe('showPage', () => {
-    it('replaces the results with the requested page', async () => {
-      fetchMock.mockReturnValue(json(page(['x'], 30)))
-      search.queryText.value = 'abc'
+  it('counts every group of All', () => {
+    const all = resultsFrom([
+      { group: 'recorded', answer: answer([], 0) },
+      { group: 'defined', answer: answer(['x'], 1) },
+      { group: 'files', answer: answer([], 0) },
+    ])
 
-      await search.showPage(2)
+    expect(state({ results: all }).kind).toBe('results')
+  })
+})
 
-      expect(requested()).toEqual(['/api/search/query?q=abc&limit=20&index=2'])
-      expect(search.pageIndex.value).toBe(2)
-    })
+describe('openAsTabLocation', () => {
+  const event = (namespace: string, traits: Record<string, string> = {}, data: object = {}): ServiceEvent =>
+    ({ id: 'e1', time: '', traits: { namespace, ...traits }, data } as unknown as ServiceEvent)
+
+  it('is the full view of an event, the one the Timeline links to', () => {
+    expect(openAsTabLocation({ kind: 'event', namespace: 'http', id: 'e1' }, event('http', { type: 'request' }))).toEqual({ name: 'httpRequest', params: { id: 'e1' } })
+    expect(openAsTabLocation({ kind: 'event', namespace: 'kafka', id: 'e1' }, event('kafka', { type: 'message' }))).toEqual({ name: 'kafkaMessage', params: { id: 'e1' } })
+    expect(openAsTabLocation({ kind: 'event', namespace: 'kafka', id: 'e1' }, event('kafka', { type: 'request', name: 'Orders' })))
+      .toEqual({ name: 'kafkaRequest', params: { service: 'Orders', id: 'e1' } })
+    expect(openAsTabLocation({ kind: 'event', namespace: 'ldap', id: 'e1' }, event('ldap'))).toEqual({ name: 'ldapRequest', params: { id: 'e1' } })
+  })
+
+  it('is the job for a job run', () => {
+    expect(openAsTabLocation({ kind: 'event', namespace: 'job', id: 'e1' }, event('job'))).toEqual({ name: 'job', params: { id: 'e1' } })
+  })
+
+  it('is the mail by its message id', () => {
+    expect(openAsTabLocation({ kind: 'event', namespace: 'mail', id: 'e1' }, event('mail', {}, { messageId: 'm1' }))).toEqual({ name: 'smtpMail', params: { id: 'm1' } })
+  })
+
+  it('is none for a rejected mail, a log entry and an event that is no longer kept', () => {
+    expect(openAsTabLocation({ kind: 'event', namespace: 'mail', id: 'e1' }, event('mail', {}, { error: 'no' }))).toBeUndefined()
+    expect(openAsTabLocation({ kind: 'event', namespace: 'http', id: 'l1' }, event('http', { type: 'log' }))).toBeUndefined()
+    expect(openAsTabLocation({ kind: 'event', namespace: '', id: 'l1' }, event('', { type: 'log' }))).toBeUndefined()
+    expect(openAsTabLocation({ kind: 'event', namespace: 'http', id: 'e1' })).toBeUndefined()
+  })
+
+  it('is the file', () => {
+    expect(openAsTabLocation({ kind: 'config', id: 'c1' })).toEqual({ name: 'config', params: { id: 'c1' } })
+  })
+
+  it('is the service of every protocol', () => {
+    expect(openAsTabLocation({ kind: 'service', protocol: 'http', service: 'Petstore' })).toEqual({ name: 'httpService', params: { service: 'Petstore' } })
+    expect(openAsTabLocation({ kind: 'service', protocol: 'websocket', service: 'Chat' })).toEqual({ name: 'websocketService', params: { service: 'Chat' } })
+    expect(openAsTabLocation({ kind: 'service', protocol: 'mail', service: 'Mail' })).toEqual({ name: 'mailService', params: { service: 'Mail' } })
+  })
+
+  it('is the path in its service, or the operation', () => {
+    expect(openAsTabLocation({ kind: 'path', service: 'Petstore', path: '/pet/{petId}' }))
+      .toEqual({ name: 'httpEndpoint', params: { service: 'Petstore', endpoint: ['pet', '{petId}'] } })
+    expect(openAsTabLocation({ kind: 'path', service: 'Petstore', path: '/pet', method: 'POST' }))
+      .toEqual({ name: 'httpEndpoint', params: { service: 'Petstore', endpoint: ['pet', 'post'] } })
+  })
+
+  it('is the entry in its service', () => {
+    const entry = (protocol: 'kafka' | 'mqtt' | 'websocket' | 'mail' | 'ldap', name: string) => openAsTabLocation({ kind: 'entry', protocol, service: 'S', name })
+    expect(entry('kafka', 'orders')).toEqual({ name: 'kafkaTopic', params: { service: 'S', topic: 'orders' } })
+    expect(entry('mqtt', 'a/b')).toEqual({ name: 'mqttTopic', params: { service: 'S', topic: 'a/b' } })
+    expect(entry('websocket', '/chat')).toEqual({ name: 'websocketChannel', params: { service: 'S', channel: '/chat' } })
+    expect(entry('mail', 'a@b.c')).toEqual({ name: 'smtpMailbox', params: { service: 'S', name: 'a@b.c' } })
+  })
+
+  it('is the service for an LDAP entry, which has no page', () => {
+    expect(openAsTabLocation({ kind: 'entry', protocol: 'ldap', service: 'HR', name: 'cn=a' })).toEqual({ name: 'ldapService', params: { service: 'HR' } })
   })
 })

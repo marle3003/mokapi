@@ -214,17 +214,6 @@ test.describe('Connection lost: activity bar, sidebar and tabs', () => {
         await expectBannerOnTop(page, dashboard.connectionLostBanner, activityBar, tabBar)
     })
 
-    test('banner shows in search mode', async ({ page, dashboard }) => {
-        const { activityBar, searchPanel } = layoutLocators(page)
-        await openAndPauseClock(page)
-        await page.keyboard.press('/')
-        await expect(searchPanel).toBeVisible()
-
-        await disconnect(page)
-
-        await expectBannerOnTop(page, dashboard.connectionLostBanner, activityBar, searchPanel)
-    })
-
     test('banner shows above the overlay sidebar in a narrow window', async ({ page, dashboard }) => {
         await page.setViewportSize({ width: 600, height: 800 })
         const { activityBar, sidebar } = layoutLocators(page)

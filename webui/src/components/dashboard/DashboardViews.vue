@@ -170,9 +170,7 @@ function isServiceAvailable(service: string): boolean {
     <faker-explorer v-if="$route.name === getRouteName('faker').value" />
     <playground-view v-if="$route.name === getRouteName('playground').value" :enabled="appInfo.playground.enabled" />
 
-    <div v-if="$route.name === getRouteName('search').value">
-        <search v-if="$route.name === 'search'"></search>
-    </div>
+    <search v-if="$route.name === getRouteName('search').value" />
 
     <http-service v-if="$route.meta.service === 'http'" />
     <kafka-service v-if="$route.meta.service === 'kafka'" />
@@ -180,5 +178,5 @@ function isServiceAvailable(service: string): boolean {
     <websocket-service v-if="$route.meta.service === 'websocket'" />
     <mail-service v-if="$route.meta.service === 'mail'" />
     <ldap-service v-if="$route.meta.service === 'ldap'" />
-    <config v-if="$route.name === getRouteName('config').value"></config>
+    <config v-if="$route.name === getRouteName('config').value" :id="$route.params.id as string"></config>
 </template>

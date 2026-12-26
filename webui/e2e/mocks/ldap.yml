@@ -7,3 +7,14 @@ components:
           properties:
             server:
               type: string
+    LdapEntry:
+      type: object
+      properties:
+        dn:
+          type: string
+        attributes:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string

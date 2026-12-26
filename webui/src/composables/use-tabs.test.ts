@@ -21,6 +21,7 @@ function createTestRouter() {
       { path: '/dashboard/service/pet', name: 'pet', component: page, meta: live },
       { path: '/dashboard/service/store', name: 'store', component: page, meta: live },
       { path: '/dashboard/configs', name: 'configs', component: page, meta: live },
+      { path: '/dashboard/search', name: 'search', component: page, meta: live },
     ].map(r => ({ ...r, children: [], meta: r.meta })),
   })
 }
@@ -141,5 +142,122 @@ describe('useTabs', () => {
     expect(tabs.dashboardPathOf(link('/dashboard/configs?refresh=5'))).toBe('/dashboard/configs?refresh=5')
     expect(tabs.dashboardPathOf(link('https://mokapi.io/docs'))).toBeUndefined()
     expect(tabs.dashboardPathOf(Object.assign(link('/dashboard/configs'), { target: '_blank' }))).toBeUndefined()
+  })
+  describe('openSearch', () => {
+    const searchTabs = (tabs: Awaited<ReturnType<typeof useTabs>>) => tabs.tabs.value.filter(t => t.path.startsWith('/dashboard/search'))
+
+    it('opens a new tab with an empty search', async () => {
+      const tabs = await useTabs()
+
+      await tabs.openSearch()
+
+      expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service', '/dashboard/search'])
+      expect(tabs.activeId.value).toBe(tabs.tabs.value[1].id)
+      expect(router.currentRoute.value.fullPath).toBe('/dashboard/search')
+    })
+
+    it('activates an open Search tab with its text, filters and selection', async () => {
+      const tabs = await useTabs()
+      await tabs.openInNewTab('/dashboard/search?q=pet&group=recorded&selected=event%3Ahttp%3Ae1')
+      const search = tabs.activeId.value
+      await tabs.openInNewTab('/dashboard/configs')
+
+      await tabs.openSearch()
+
+      expect(tabs.activeId.value).toBe(search)
+      expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service', '/dashboard/search?q=pet&group=recorded&selected=event%3Ahttp%3Ae1', '/dashboard/configs'])
+      expect(router.currentRoute.value.fullPath).toBe('/dashboard/search?q=pet&group=recorded&selected=event%3Ahttp%3Ae1')
+    })
+
+    it('changes nothing in the Search tab that is shown, but asks to focus the input again', async () => {
+      const tabs = await useTabs()
+      await tabs.openSearch()
+      const focused = tabs.searchFocus.value
+
+      await tabs.openSearch()
+
+      expect(searchTabs(tabs)).toHaveLength(1)
+      expect(tabs.searchFocus.value).toBe(focused + 1)
+    })
+
+    it('asks to focus the input when it opens a tab and when it activates one', async () => {
+      const tabs = await useTabs()
+      expect(tabs.searchFocus.value).toBe(0)
+
+      await tabs.openSearch()
+      await tabs.openInNewTab('/dashboard/configs')
+      await tabs.openSearch()
+
+      expect(tabs.searchFocus.value).toBe(2)
+    })
+
+    it('takes the Search tab that was active last when there are two and another page is shown', async () => {
+      const tabs = await useTabs()
+      await tabs.openInNewTab('/dashboard/search?q=a')
+      const first = tabs.activeId.value
+      await tabs.openInNewTab('/dashboard/search?q=b')
+      const second = tabs.activeId.value
+      await tabs.openInNewTab('/dashboard/configs')
+
+      await tabs.openSearch()
+      expect(tabs.activeId.value).toBe(second)
+
+      tabs.activate(first!)
+      await router.push('/dashboard/search?q=a')
+      await router.push('/dashboard/configs')
+      await tabs.openSearch()
+      expect(tabs.activeId.value).toBe(first)
+    })
+
+    it('keeps the active Search tab when there are two', async () => {
+      const tabs = await useTabs()
+      await tabs.openInNewTab('/dashboard/search?q=a')
+      const first = tabs.activeId.value
+      await tabs.openInNewTab('/dashboard/search?q=b')
+      tabs.activate(first!)
+      await router.push('/dashboard/search?q=a')
+
+      await tabs.openSearch()
+
+      expect(tabs.activeId.value).toBe(first)
+      expect(searchTabs(tabs)).toHaveLength(2)
+    })
+
+    it('stays in its tab when the user searches for what another Search tab shows', async () => {
+      const tabs = await useTabs()
+      await tabs.openInNewTab('/dashboard/search?q=pet')
+      const other = tabs.activeId.value
+      await tabs.openInNewTab('/dashboard/search?q=order')
+      const mine = tabs.activeId.value!
+
+      await router.replace({ path: '/dashboard/search', query: { q: 'pet' }, state: { dashboardTab: mine } })
+
+      expect(tabs.activeId.value).toBe(mine)
+      expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service', '/dashboard/search?q=pet', '/dashboard/search?q=pet'])
+      expect(other).not.toBe(mine)
+    })
+
+    it('does not take a page of a service that is called search', async () => {
+      router.addRoute({ path: '/dashboard/http/services/search', name: 'searchService', component: page, meta: live })
+      const tabs = await useTabs()
+      await tabs.openInNewTab('/dashboard/http/services/search')
+
+      await tabs.openSearch()
+
+      expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service', '/dashboard/http/services/search', '/dashboard/search'])
+    })
+
+    it('forgets what the tab showed when the tab is closed', async () => {
+      const tabs = await useTabs()
+      const { rememberSearch, recallSearch } = await import('./search-memory')
+      await tabs.openSearch()
+      const id = tabs.activeId.value!
+      rememberSearch(id, { addressKey: 'pet', results: { facets: { group: [], protocol: [] }, groups: {} }, scrollTop: 10 })
+      expect(recallSearch(id, 'pet')).toBeDefined()
+
+      await tabs.close(id)
+
+      expect(recallSearch(id, 'pet')).toBeUndefined()
+    })
   })
 })

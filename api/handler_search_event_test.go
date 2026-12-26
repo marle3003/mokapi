@@ -133,7 +133,7 @@ func TestHandler_Search_Facets(t *testing.T) {
 	require.Equal(t, "recorded", answer.Facets["group"][0].Value)
 	require.Equal(t, 1, answer.Facets["group"][0].Count)
 	require.Equal(t, "kafka", answer.Facets["protocol"][0].Value)
-	require.Contains(t, answer.Facets, "type", "the old parameter type stays until the dashboard no longer uses it")
+	require.NotContains(t, answer.Facets, "type")
 }
 
 func TestHandler_Search_Errors(t *testing.T) {

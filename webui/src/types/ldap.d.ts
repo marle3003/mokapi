@@ -90,3 +90,9 @@ declare interface LdapCompareRequest {
 	attribute: string
     value: string
 }
+
+// An entry of the directory as `/api/services/ldap/{service}/entry` answers it. The values of a password are masked.
+declare interface LdapEntry {
+    dn: string
+    attributes: { [name: string]: string[] }
+}

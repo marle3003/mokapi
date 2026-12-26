@@ -39,7 +39,7 @@ const exportProps = { serviceName: 'Petstore' }
 
 const components = [
   ['Actions', Actions, { actions: [action] }],
-  ['Config', Config, {}],
+  ['Config', Config, { id: 'c1' }],
   ['JobOverview', JobOverview, {}],
   ['JobTags', JobTags, { tags: {} }],
   ['http export', HttpExport, exportProps],

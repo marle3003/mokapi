@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, type PropType } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import HttpOperation from './HttpOperation.vue'
 import MethodButtons from './MethodButtons.vue'
 import OperationLoadNotice from './OperationLoadNotice.vue'
@@ -9,6 +10,7 @@ import { useDashboard } from '@/composables/dashboard'
 import { httpOperationRoute, httpPathRoute } from '@/composables/breadcrumb'
 import { nameSegments } from '@/composables/entry-list'
 import { useOperationLoad } from '@/composables/http-operation-load'
+import { pathErrors } from '@/composables/http-path'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 
 // A path and its operations in one view: the buttons switch the method. The view loads the operations of
@@ -20,6 +22,9 @@ const props = defineProps({
     // the methods of the path in the order of the buttons, and the one that is shown
     methods: { type: Array as PropType<string[]>, required: true },
     selected: { type: String },
+    // where a button leads, by default the page of the method in its service. A view that shows the path inside of
+    // another page (the search) leads to itself.
+    methodTarget: { type: Function as PropType<(method: string) => RouteLocationRaw> },
 })
 
 const { dashboard } = useDashboard()
@@ -32,25 +37,13 @@ const infoOf = (method: string) => props.path.operations!.find(o => o.method ===
 const selectedInfo = computed(() => props.selected ? infoOf(props.selected) : undefined)
 const { operation, state, hasData, missing, retry } = useOperationLoad(result, () => props.selected)
 
-const route = (method: string) => httpOperationRoute(props.service.name, props.path.path, method)
+const route = (method: string) => props.methodTarget?.(method) ?? httpOperationRoute(props.service.name, props.path.path, method)
 
 const { formatLastOrNever, formatLastTitle } = usePrettyDates()
 
 const allOperationsDeprecated = computed(() => !!props.path.operations?.length && props.path.operations.every(o => o.deprecated))
 
-// the errors of the specification: of the path and of every method
-const errors = computed(() => {
-    const errors: Error[] = []
-    if (props.path.status !== 'valid' && props.path.errors) {
-        errors.push(...props.path.errors)
-    }
-    for (const op of props.path.operations ?? []) {
-        if (op.status !== 'valid' && op.errors) {
-            errors.push(...op.errors)
-        }
-    }
-    return errors
-})
+const errors = computed(() => pathErrors(props.path))
 </script>
 
 <template>

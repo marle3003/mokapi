@@ -1,13 +1,12 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
-import { useRoute } from 'vue-router'
 import type { ServiceTab } from '@/composables/service-tabs'
 
+// The channel or topic of a service that has a page under `name` (see `findChannel`). The name comes from the view
+// that shows it, so the view does not depend on a route.
 export function useChannel<C extends BaseChannel, S extends BaseChannelService<C> | BaseTopicService<C>>(
-  service: MaybeRefOrGetter<S | undefined>
+  service: MaybeRefOrGetter<S | undefined>,
+  name: MaybeRefOrGetter<string | undefined>
 ) {
-  const route = useRoute()
-  const channelName = computed(() => route.params.channel?.toString() ?? route.params.topic?.toString() )
-
   const channels = computed<C[]>(() => {
     const s = toValue(service)
     if (!s) {
@@ -22,9 +21,9 @@ export function useChannel<C extends BaseChannel, S extends BaseChannelService<C
     return []
   })
 
-  const data = computed(() => findChannel(channels.value, channelName.value))
+  const data = computed(() => findChannel(channels.value, toValue(name)))
 
-  return { data, channelName }
+  return { data }
 }
 
 // The channel or topic that has a page under `name`: its own or that of an instance of a template.

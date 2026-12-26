@@ -5,6 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export interface HttpRequest {
   operationId: string
+  url: { query: string }
   body: any
   path: Record<string, any>
   query: Record<string, any>
@@ -13,6 +14,7 @@ export interface HttpRequest {
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 export interface HttpResponse {
+  statusCode: number
   data: unknown
   headers: Record<string, string>
   rebuild(statusCode: number): void

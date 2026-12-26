@@ -57,8 +57,21 @@ function answerConfig(url: URL) {
   return config ? json(config) : notFound()
 }
 
+// The source of a config like the operation `configData` of e2e/mocks/dashboard.ts: with its file name in the header. The
+// mock sends the specification of the service, here it is a short text.
+function answerConfigData(url: URL) {
+  const id = url.pathname.match(/^\/api\/configs\/([^/]+)\/data$/)?.[1]
+  const config = configs[id as keyof typeof configs]
+  if (!config) {
+    return id ? notFound() : undefined
+  }
+  return Promise.resolve(new Response('{"openapi":"3.0.0"}', {
+    headers: { 'content-type': 'application/json', 'Content-Disposition': `inline; filename="${config.filename}"` },
+  }))
+}
+
 export function stubDashboardFetch(data: MockEvent[] = events as MockEvent[]) {
-  stubFetch(data, url => answerWebhooks(url) ?? answerOperations(url) ?? answerConfig(url))
+  stubFetch(data, url => answerWebhooks(url) ?? answerOperations(url) ?? answerConfig(url) ?? answerConfigData(url))
 }
 
 // The routes the HTTP views link to, as in src/router/index.ts.

@@ -10,15 +10,18 @@ import { useTabs } from '@/composables/use-tabs'
 import type { AppInfo } from '@/types/dashboard'
 import { useCoveringWidth } from '@/composables/covering-width'
 import { panelSlotId, panelSlotKey } from '@/composables/panel-slot'
-import { provide, useTemplateRef, type PropType } from 'vue'
+import { provide, useTemplateRef, watch, type PropType } from 'vue'
 
 defineProps({
     appInfo: { type: Object as PropType<AppInfo>, required: true },
 })
 
-const { isSidebarOpen } = useDashboardLayout()
+const { isSidebarOpen, closeOverlay } = useDashboardLayout()
 const isNarrow = useNarrowWindow()
-const { openInNewTab, dashboardPathOf } = useTabs()
+const { openInNewTab, dashboardPathOf, searchFocus } = useTabs()
+
+// The overlay of the sidebar in a narrow window would cover the search that the icon or `/` just opened.
+watch(searchFocus, closeOverlay)
 
 // The detail panel of a log is at the right edge of the view, outside of its scroll area: it has its own
 // scroll and, where there is too little room beside the view, it covers the whole view.

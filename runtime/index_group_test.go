@@ -147,6 +147,19 @@ func TestIndex_Protocol(t *testing.T) {
 	}
 }
 
+// the parameter group and a type in the text restrict the results together
+func TestIndex_GroupAndTypeInTheText(t *testing.T) {
+	app := newGroupApp(t)
+
+	r, err := app.Search(search.Request{QueryText: "+type:event", Group: search.GroupRecorded, Limit: 20})
+	require.NoError(t, err)
+	require.Equal(t, uint64(4), r.Total)
+
+	r, err = app.Search(search.Request{QueryText: "+type:event", Group: search.GroupDefined, Limit: 20})
+	require.NoError(t, err)
+	require.Equal(t, uint64(0), r.Total)
+}
+
 func TestIndex_UnknownGroup(t *testing.T) {
 	app := newGroupApp(t)
 

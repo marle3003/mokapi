@@ -24,7 +24,7 @@ const ace = vi.hoisted(() => {
   return { handlers, session, editor }
 })
 const router = vi.hoisted(() => ({ replace: vi.fn() }))
-const route = reactive({ hash: '', name: 'httpEndpoint', params: {} })
+const route = reactive({ hash: '', name: 'httpEndpoint', params: {}, query: {} as Record<string, string> })
 
 // ace needs a real layout, the stub only shows the theme it gets and hands over the fake editor.
 vi.mock('vue3-ace-editor', () => ({
@@ -57,6 +57,7 @@ describe('SourceView', () => {
     document.documentElement.setAttribute('data-theme', 'dark')
     localStorage.clear()
     route.hash = ''
+    route.query = {}
     router.replace.mockClear()
     ace.session.addMarker.mockClear()
     ace.session.removeMarker.mockClear()
@@ -99,6 +100,16 @@ describe('SourceView', () => {
 
       expect(router.replace).toHaveBeenCalledWith(expect.objectContaining({ hash: '#L3' }))
       expect(markedRows()).toEqual([[2, 2]])
+    })
+
+    // the search shows files and request bodies: its text and its selection are in the query
+    it('keeps the query of the address, a page that holds its state in it keeps it', async () => {
+      route.query = { q: 'pet', selected: 'config:1' }
+      await mountSourceView(json)
+
+      clickLine(2)
+
+      expect(router.replace).toHaveBeenCalledWith(expect.objectContaining({ hash: '#L3', query: { q: 'pet', selected: 'config:1' } }))
     })
 
     it('marks the line from the URL', async () => {

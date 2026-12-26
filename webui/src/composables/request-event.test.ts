@@ -20,7 +20,7 @@ type JoinGroupData = { header: { requestName: string } }
 
 const recorded = { id: 'e1', time: '2025-02-13T09:50:00+01:00', traits: { name: 'Kafka World' }, data: { header: { requestName: 'JoinGroup' } } }
 
-function mountUseRequestEvent(id: Ref<string>) {
+function mountUseRequestEvent(id: Ref<string | undefined>) {
     let result!: ReturnType<typeof useRequestEvent<JoinGroupData>>
     const wrapper = mount(defineComponent({
         setup() {
@@ -82,6 +82,23 @@ describe('useRequestEvent', () => {
 
         expect(getEvent).toHaveBeenLastCalledWith('e2')
         expect(closeEvent).toHaveBeenCalledOnce()
+    })
+
+    it('loads nothing without an id, a view that has the event already gives none', async () => {
+        const id = ref<string | undefined>(undefined)
+        const { result } = mountUseRequestEvent(id)
+
+        expect(getEvent).not.toHaveBeenCalled()
+        expect(result.event.value).toBeUndefined()
+
+        id.value = 'e1'
+        await nextTick()
+        expect(getEvent).toHaveBeenCalledWith('e1')
+
+        id.value = undefined
+        await nextTick()
+        expect(closeEvent).toHaveBeenCalledOnce()
+        expect(result.event.value).toBeUndefined()
     })
 
     it('closes the request when the view is removed', () => {

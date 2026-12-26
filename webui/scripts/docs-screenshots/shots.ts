@@ -69,16 +69,18 @@ const getStarted: Shot[] = [
     name: 'search',
     file: 'get-started/dashboard-search.png',
     url: dashboard,
-    viewport: { width: 1400, height: 1320 },
+    viewport: { width: 1400, height: 900 },
     steps: async (page) => {
-      // the overview is visible beside the search panel
+      // the failed requests, among them the login without a password that Mokapi rejected: its row says why
       await overviewLoaded(page)
       await page.getByRole('navigation', { name: 'Activity bar' }).getByRole('button', { name: 'Search' }).click()
-      const panel = page.getByRole('complementary', { name: 'Search' })
-      const input = panel.getByRole('textbox', { name: 'Search' })
-      await input.fill('pet')
+      const input = page.getByRole('textbox', { name: 'Search' })
+      await input.fill('+statusCode:>=400 +type:event')
       await input.press('Enter')
-      await panel.getByTestId('search-count').waitFor()
+      const recorded = page.getByRole('region', { name: 'Recorded' })
+      await recorded.getByRole('link').filter({ hasText: 'parameter is required' }).first().click()
+      await page.getByRole('region', { name: 'Request details' }).waitFor()
+      await page.waitForLoadState('networkidle') // the panel loads the details of the selected request
     },
   },
   {

@@ -1,4 +1,3 @@
-import Search from '@/components/dashboard/Search.vue'
 import { isOnlySelectionChange } from '@/composables/log-selection'
 import { getRouteName } from '@/composables/dashboard'
 import { httpOperationRoute, httpPathRoute } from '@/composables/breadcrumb'
@@ -63,7 +62,7 @@ function createDashboardRoute(mode: 'live' | 'demo'): RouteRecordRaw {
       {
         path: 'search',
         name: getRouteName('search'),
-        component: Search,
+        component: dashboardView,
         meta: { title: 'Dashboard - Search'}
       },
       {

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { sitePath } from '@/composables/site-base'
 import { computed, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { usePrettyLanguage } from '@/composables/usePrettyLanguage'
 import Loading from '@/components/Loading.vue'
@@ -12,7 +11,9 @@ import ScriptName from './ScriptName.vue'
 import { useDashboard } from '@/composables/dashboard'
 import { configLabel, useBreadcrumb } from '@/composables/breadcrumb'
 
-const configId = useRoute().params.id as string
+// The id of the config is read once, a view for another config is mounted again.
+const props = defineProps<{ id: string }>()
+const configId = props.id
 const { dashboard } = useDashboard()
 const { config, isLoading, close } = dashboard.value.getConfig(configId);
 const { data, isLoading: isDataLoading, filename, close: closeData } = dashboard.value.getConfigData(configId);

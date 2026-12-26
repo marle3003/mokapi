@@ -5,8 +5,8 @@ import { loadTimelineDashboard, resetDashboard } from '@/test-support/dashboard-
 import { labelled, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
-// the detail panel of the protocols is tested in TimelineDetailPanel.test.ts
-vi.mock('./TimelineDetailPanel.vue', async () => {
+// the detail panel of the protocols is tested in EventPanel.test.ts
+vi.mock('../log/EventPanel.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({

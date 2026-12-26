@@ -12,7 +12,7 @@ vi.mock('@/composables/dashboard', () => ({
   getRouteName: (name: string) => ({ value: name }),
 }))
 
-import { useService } from './service'
+import { useService, useServiceByName } from './service'
 
 function fakeResult() {
   const result = {
@@ -27,6 +27,71 @@ function fakeResult() {
 }
 
 const petstore = { name: 'Petstore', type: 'http' } as Service
+
+describe('useServiceByName', () => {
+  let result: ReturnType<typeof fakeResult>
+
+  beforeEach(() => {
+    route.params = { service: 'Petstore' }
+    result = fakeResult()
+    getService.mockReset()
+    getService.mockReturnValue(result)
+  })
+
+  it('asks the dashboard for the service of the name and not for the one of the route', () => {
+    useServiceByName<KafkaService>('kafka', () => 'Kafka World')
+
+    expect(getService).toHaveBeenCalledOnce()
+    expect(getService).toHaveBeenCalledWith('Kafka World', 'kafka')
+  })
+
+  it('has the service and its load state', async () => {
+    const { service, loadState, retry } = useServiceByName<HttpService>('http', () => 'Petstore')
+    expect(loadState.value).toEqual({ status: 'loading' })
+
+    result.service.value = petstore
+    await nextTick()
+    retry()
+
+    expect(service.value).toEqual(petstore)
+    expect(loadState.value).toEqual({ status: 'ready' })
+    expect(result.refresh).toHaveBeenCalledOnce()
+  })
+
+  it('starts over with another name and closes the first request', async () => {
+    const name = ref<string | undefined>('Petstore')
+    const { loadState } = useServiceByName<HttpService>('http', name)
+    result.service.value = petstore
+    await nextTick()
+    getService.mockReturnValue(fakeResult())
+
+    name.value = 'Books'
+    await nextTick()
+
+    expect(result.close).toHaveBeenCalledOnce()
+    expect(getService).toHaveBeenLastCalledWith('Books', 'http')
+    expect(loadState.value).toEqual({ status: 'loading' })
+  })
+
+  it('starts over with another type, a view for results of any protocol has one name for two services', async () => {
+    const type = ref<ServiceType>('kafka')
+    useServiceByName<KafkaService>(type, () => 'Orders')
+    getService.mockReturnValue(fakeResult())
+
+    type.value = 'mqtt'
+    await nextTick()
+
+    expect(result.close).toHaveBeenCalledOnce()
+    expect(getService).toHaveBeenLastCalledWith('Orders', 'mqtt')
+  })
+
+  it('asks for nothing without a name', () => {
+    const { service } = useServiceByName<HttpService>('http', () => undefined)
+
+    expect(getService).not.toHaveBeenCalled()
+    expect(service.value).toBeUndefined()
+  })
+})
 
 describe('useService', () => {
   let result: ReturnType<typeof fakeResult>

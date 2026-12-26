@@ -1,5 +1,5 @@
 // composables/service.ts
-import { computed, ref, watch } from 'vue'
+import { computed, ref, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useRoute } from 'vue-router'
 import { getRouteName, useDashboard } from '@/composables/dashboard'
 import type { ServiceResult } from '@/types/dashboard'
@@ -28,18 +28,18 @@ export function loadStateOf(result: { notFound?: boolean, error?: string | null 
   return hasData ? { status: 'ready' } : { status: 'loading' }
 }
 
-export function useService<S>(type: ServiceType) {
-  const route = useRoute()
+// The service with the name, loaded by the dashboard and closed again when the name changes or the view goes. A view
+// that is not tied to a route (the search shows a service beside its results) gives the name itself, and its type
+// as well if the view shows results of several protocols.
+export function useServiceByName<S>(type: MaybeRefOrGetter<ServiceType>, serviceName: MaybeRefOrGetter<string | undefined>) {
   const { dashboard } = useDashboard()
-
-  const serviceName = computed(() => route.params.service?.toString())
   const result = ref<ServiceResult | null>(null)
 
-  watch([dashboard, serviceName], ([db, name], _, onCleanup) => {
+  watch([dashboard, () => toValue(type), () => toValue(serviceName)], ([db, serviceType, name], _, onCleanup) => {
     result.value = null
     if (!name) return
 
-    const res = db.getService(name, type)
+    const res = db.getService(name, serviceType)
     result.value = res
     onCleanup(() => res.close())
   }, { immediate: true })
@@ -49,6 +49,15 @@ export function useService<S>(type: ServiceType) {
   const loadState = computed(() => loadStateOf(result.value ?? {}, !!result.value?.service))
 
   const retry = () => result.value?.refresh()
+
+  return { service, loadState, retry }
+}
+
+export function useService<S>(type: ServiceType) {
+  const route = useRoute()
+
+  const serviceName = computed(() => route.params.service?.toString())
+  const { service, loadState, retry } = useServiceByName<S>(type, serviceName)
 
   // The pages that show the service itself: its view, its log as a page of its own and (HTTP) its streams.
   // Other routes with the service in the URL (a path, a topic, ...) show what they bring.

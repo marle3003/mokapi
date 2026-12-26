@@ -8,7 +8,7 @@ import DetailSide from '../service/DetailSide.vue'
 import LogRoleScope from '../service/LogRoleScope.vue'
 import ChainList from './ChainList.vue'
 import ChainView from './ChainView.vue'
-import TimelineDetailPanel from './TimelineDetailPanel.vue'
+import EventPanel from '../log/EventPanel.vue'
 
 // The Timeline: the chains on the left, the selected chain with the details of one of its events on the right, in the frame of
 // a service (see `TwoSides`). Loading, no events and a failed load say so in the full width, there is no chain to show then.
@@ -52,7 +52,7 @@ watch(() => selectedChain.value?.root.event.id, async () => {
                 <template v-else>
                     <chain-view v-if="selectedChain" :chain="selectedChain" :selected-id="selectedId" :neighbours="neighbours" :script-of="scriptOf"
                         @select="onRowClick" @link="onLinkClick" @neighbour="selectNeighbour" />
-                    <timeline-detail-panel :event="selectedEvent" embedded />
+                    <event-panel :event="selectedEvent" embedded />
                 </template>
             </detail-side>
         </template>

@@ -115,8 +115,8 @@ Behind a reverse proxy that rewrites the Host header or terminates TLS, add the 
 var apiSearch = cli.FlagDoc{
 	Short: "Enable search functionality in the dashboard",
 	Long: `Enables search functionality in the web dashboard.
-When enabled, the dashboard shows the search panel (Search icon in the activity bar, or the / key). Users can search through mocked APIs, resources, configuration files and recorded events such as HTTP requests.
-When disabled, Mokapi doesn't index your APIs and the dashboard hides the Search icon and the panel.`,
+When enabled, the dashboard has a Search tab (Search icon in the activity bar, or the / key). Users can search through mocked APIs, resources, configuration files and recorded events such as HTTP requests.
+When disabled, Mokapi doesn't index your APIs and the dashboard hides the Search icon.`,
 	Examples: []cli.Example{
 		{
 			Codes: []cli.Code{

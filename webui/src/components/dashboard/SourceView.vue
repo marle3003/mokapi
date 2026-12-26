@@ -231,6 +231,8 @@ const onEditorInit = (e: typeof VAceEditor) => {
     router.replace({ 
       name: route.name,
       params: route.params,
+      // a page that holds its state in the query (the search, a log with a selected row) keeps it
+      query: route.query,
       hash
     })
     updateSelectionDirect(from, to)

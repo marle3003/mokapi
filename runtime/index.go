@@ -25,7 +25,6 @@ import (
 	"github.com/blevesearch/bleve/v2/analysis/token/porter"
 	"github.com/blevesearch/bleve/v2/analysis/tokenizer/unicode"
 	"github.com/blevesearch/bleve/v2/mapping"
-	bleveSearch "github.com/blevesearch/bleve/v2/search"
 	"github.com/blevesearch/bleve/v2/search/query"
 	index "github.com/blevesearch/bleve_index_api"
 	log "github.com/sirupsen/logrus"
@@ -34,9 +33,9 @@ import (
 )
 
 var fieldsNotIncludedInAll = []string{"api"}
-var SupportedFacets = []string{"type"}
 
-// typeFacetSize is the number of types getTypeFacet knows. A smaller size leaves out the types with the fewest results.
+// typeFacetSize is the number of document types (http, kafka, mqtt, websocket, ldap, mail, event, config). A smaller
+// size leaves out the types with the fewest results, which the numbers of the groups and the protocols need.
 const typeFacetSize = 8
 
 type SearchIndex struct {
@@ -460,30 +459,4 @@ func parseQuery(query string) (string, []param) {
 
 	s = strings.TrimSpace(s)
 	return s, params
-}
-
-func getTypeFacet(term *bleveSearch.TermFacet) search.FacetValue {
-	facet := search.FacetValue{Count: term.Count}
-	switch term.Term {
-	case "http":
-		facet.Value = "HTTP"
-	case "kafka":
-		facet.Value = "Kafka"
-	case "mqtt":
-		facet.Value = "MQTT"
-	case "websocket":
-		facet.Value = "Websocket"
-	case "ldap":
-		facet.Value = "LDAP"
-	case "mail":
-		facet.Value = "Mail"
-	case "event":
-		facet.Value = "Event"
-	case "config":
-		facet.Value = "Config"
-	default:
-		log.Errorf("unknown facet type: %s", term.Term)
-		facet.Value = term.Term
-	}
-	return facet
 }

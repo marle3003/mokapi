@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Router } from 'vue-router'
-import { isOnlySelectionChange, isStepBefore, openedPage, pageState, withoutSelection, adjacentId, isShadowedSelection, logKeyAction, neighbourId, selectedLogId, selectionKeys, withSelection } from './log-selection'
+import { isPlainClick, isOnlySelectionChange, isStepBefore, openedPage, pageState, withoutSelection, adjacentId, isShadowedSelection, logKeyAction, neighbourId, selectedLogId, selectionKeys, withSelection } from './log-selection'
 
 function keyEvent(key: string, init: KeyboardEventInit = {}, target?: Element): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
@@ -346,5 +346,19 @@ describe('openedPage', () => {
 
   it.each([undefined, 0, -1, '2', NaN])('is none for the page %s', (page) => {
     expect(openedPage(routerWith({ back: '/pet', logPage: page }), { request: 'a' }, '')).toBeUndefined()
+  })
+})
+
+describe('isPlainClick', () => {
+  const click = (init: MouseEventInit) => new MouseEvent('click', { button: 0, ...init })
+
+  it('is the primary button without a modifier', () => {
+    expect(isPlainClick(click({}))).toBe(true)
+  })
+
+  it.each([
+    ['Ctrl', { ctrlKey: true }], ['Cmd', { metaKey: true }], ['Shift', { shiftKey: true }], ['Alt', { altKey: true }], ['the middle button', { button: 1 }],
+  ])('is not a click with %s, which opens a new tab', (_, init) => {
+    expect(isPlainClick(click(init))).toBe(false)
   })
 })

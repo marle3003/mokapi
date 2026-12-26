@@ -24,7 +24,7 @@ import { httpPathRoute, httpWebhookRoute, provideBreadcrumb, serviceBreadcrumb }
 import { useService } from '@/composables/service.ts'
 import type { ServiceTab } from '@/composables/service-tabs'
 import { hasStreamingOperations } from '@/composables/http-stream-events'
-import { orderedMethods, resolveEndpoint, useSelectedMethod } from '@/composables/http-path'
+import { orderedMethods, resolveEndpoint, serviceErrors, useSelectedMethod } from '@/composables/http-path'
 import { httpTags, pathEntries, useEntryList, webhookEntries, type ListEntry } from '@/composables/entry-list'
 import { sidesOf } from '@/composables/service-sides'
 
@@ -115,21 +115,7 @@ function endpointSegments(): string[] {
     return typeof param === 'string' ? param.split('/') : param
 }
 
-// the errors of the specification: of its paths and of their operations
-const errors = computed(() => {
-    const errors: Error[] = []
-    for (const path of service.value?.paths ?? []) {
-        if (path.status !== 'valid' && path.errors) {
-            errors.push(...path.errors)
-        }
-        for (const op of path.operations ?? []) {
-            if (op.status !== 'valid' && op.errors) {
-                errors.push(...op.errors)
-            }
-        }
-    }
-    return errors
-})
+const errors = computed(() => serviceErrors(service.value?.paths))
 
 useToolbarItem(
     {

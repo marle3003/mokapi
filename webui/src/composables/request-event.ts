@@ -4,8 +4,8 @@ import { loadStateOf } from '@/composables/service'
 
 // A recorded event (request, message, job run, mail) by id, with its data typed by the protocol and the
 // load state to tell a failed load from a missing event. Used by the full view of an event and by the
-// detail panel of its log.
-export function useRequestEvent<T>(id: MaybeRefOrGetter<string>) {
+// detail panel of its log. A view that has the event already (the search lists it) gives no id and loads nothing.
+export function useRequestEvent<T>(id: MaybeRefOrGetter<string | undefined>) {
     const { dashboard } = useDashboard()
 
     const res = shallowRef<ReturnType<typeof dashboard.value.getEvent>>()
@@ -16,6 +16,10 @@ export function useRequestEvent<T>(id: MaybeRefOrGetter<string>) {
     const retry = () => res.value?.refresh()
 
     watch([dashboard, () => toValue(id)], ([db, eventId], _, onCleanup) => {
+        res.value = undefined
+        if (!eventId) {
+            return
+        }
         const r = db.getEvent(eventId)
         res.value = r
         onCleanup(() => r.close())

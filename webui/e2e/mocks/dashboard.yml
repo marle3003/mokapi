@@ -316,6 +316,33 @@ paths:
             application/json:
               schema:
                 $ref: 'ldap.yml#/components/schemas/LdapInfo'
+  /api/services/ldap/{name}/entry:
+    get:
+      summary: Entry of the ldap directory, the password is masked
+      operationId: ldapEntry
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: dn
+          in: query
+          description: an empty dn is the root entry. Not required here, because the mock answers a missing dn with its own 400.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: the entry
+          content:
+            application/json:
+              schema:
+                $ref: 'ldap.yml#/components/schemas/LdapEntry'
+        "400":
+          description: missing query parameter dn
+          $ref: '#/components/responses/Error'
+        "404":
+          description: no such service or entry
   /api/services/mail/{name}/mailboxes:
     get:
       summary: Retrieve mailboxes for given mail server
@@ -944,7 +971,13 @@ paths:
           schema:
             type: integer
         - in: query
-          name: type
+          name: group
+          description: recorded, defined or files, all groups if omitted
+          schema:
+            type: string
+        - in: query
+          name: protocol
+          description: http, kafka, mqtt, websocket, ldap or mail, all protocols if omitted
           schema:
             type: string
       responses:
@@ -956,6 +989,9 @@ paths:
                 $ref: '#/components/schemas/SearchResult'
         "400":
           description: bad search request
+          $ref: '#/components/responses/Error'
+        "500":
+          description: search failed
           $ref: '#/components/responses/Error'
 
 components:
@@ -1130,7 +1166,8 @@ components:
       type: object
       properties:
         results:
-          type: array
+          type: [array, 'null']
+          description: null without a result, like the Go slice
           items:
             $ref: '#/components/schemas/SearchItem'
         facets:
@@ -1150,6 +1187,8 @@ components:
           type: [ string, 'null' ]
         title:
           type: string
+        description:
+          type: string
         fragments:
           type: [ array, 'null' ]
           items:
@@ -1161,6 +1200,9 @@ components:
         time:
           type: [ string, 'null' ]
           format: date-time
+        event:
+          description: the event of a recorded result, an item of /api/events. Missing for another result.
+          $ref: 'events.yaml#/components/schemas/Event'
     SearchFacet:
       type: object
       properties:

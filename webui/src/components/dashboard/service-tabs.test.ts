@@ -45,7 +45,7 @@ const views: { view: string, component: Component, route: string, params?: Recor
   { view: 'HTTP service', component: HttpService, route: 'httpService', tabs: ['Paths 1', 'Webhooks', 'Requests', 'Streaming', 'Servers', 'Configs'] },
   { view: 'Kafka service', component: KafkaService, route: 'kafkaService', tabs: ['Topics 0', 'Messages', 'Groups', 'Servers', 'Clients', 'Configs'] },
   // the tabs of a topic come from the service, so the service lists it
-  { view: 'Kafka topic', component: KafkaTopic, route: 'kafkaTopic', params: { topic: 'orders' }, props: { service: { ...service, topics: [{ name: 'orders' }] } }, tabs: ['Messages', 'Partitions', 'Groups', 'Configs'] },
+  { view: 'Kafka topic', component: KafkaTopic, route: 'kafkaTopic', params: { topic: 'orders' }, props: { service: { ...service, topics: [{ name: 'orders' }] }, name: 'orders' }, tabs: ['Messages', 'Partitions', 'Groups', 'Configs'] },
   { view: 'MQTT service', component: MqttService, route: 'mqttService', tabs: ['Topics 0', 'Messages', 'Servers', 'Clients', 'Configs'] },
   { view: 'WebSocket service', component: WebsocketService, route: 'websocketService', tabs: ['Channels 0', 'Messages', 'Servers', 'Clients', 'Configs'] },
   { view: 'mail service', component: MailService, route: 'mailService', tabs: ['Mailboxes 0', 'Mails', 'Servers', 'Rules', 'Settings', 'Configs'] },

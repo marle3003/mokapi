@@ -30,11 +30,13 @@ const props = defineProps<{
     // the panel is part of a view and not beside a log: only Full details, no Close, button back, docked width, padding or background.
     // A protocol panel has this shell as its root, so the attribute falls through to this prop.
     embedded?: boolean
+    // a view that has its own way to open the page of the event, e.g. the search with Open as tab
+    hideFullDetails?: boolean
 }>()
 const emit = defineEmits<{ close: [], neighbour: [direction: Neighbour], retry: [] }>()
 
 const canOpenFullView = computed(() => props.state.status !== 'notFound' && !(props.state.status === 'failed' && !props.hasData))
-const fullViewShown = computed(() => !!props.fullView && canOpenFullView.value)
+const fullViewShown = computed(() => !!props.fullView && canOpenFullView.value && !props.hideFullDetails)
 </script>
 
 <template>

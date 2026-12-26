@@ -544,16 +544,17 @@ test.describe('Dashboard tabs: history', () => {
 })
 
 test.describe('Dashboard tabs: search shortcut', () => {
-    test('/ opens the search panel and leaves the tabs alone', async ({ page }) => {
-        const { tabs, searchPanel } = layoutLocators(page)
+    test('/ opens the Search tab beside the open tabs, which stay as they are', async ({ page }) => {
+        const { tabs, activeTab } = layoutLocators(page)
         await page.goto('/dashboard')
         await expect(tabs).toHaveText(['Overview'])
 
         await page.keyboard.press('/')
 
-        await expect(searchPanel).toBeVisible()
-        await expect(page).toHaveURL(/\/dashboard$/)
-        await expect(tabs).toHaveText(['Overview'])
+        await expect(page).toHaveURL(/\/dashboard\/search$/)
+        await expect(tabs).toHaveText(['Overview', 'Search'])
+        await expect(activeTab).toHaveText('Search')
+        await expect(tabs.first().getByRole('link')).toHaveAttribute('href', /\/dashboard$/)
     })
 })
 

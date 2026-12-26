@@ -28,15 +28,16 @@ The icons of the activity bar open the main areas:
 | Icon     | Description                                                                         |
 |----------|-------------------------------------------------------------------------------------|
 | Services | Shows the sidebar. Click it again to collapse or expand the sidebar.                |
-| Search   | Shows the search panel in the sidebar. Click it again to collapse or expand the sidebar. Shown only if search is enabled, not in the demo. |
+| Search   | Opens the [Search](#search) as a tab, or shows it if it's open already. Shown only if search is enabled, not in the demo. |
 | Jobs     | Opens the scheduled jobs as a tab. Always shown.                                    |
 | Timeline | Opens the Timeline as a tab. Always shown. See [Timeline](#timeline).               |
 | Configs  | Opens all configuration files as a tab.                                             |
 | Faker    | Opens the Faker explorer as a tab, with the tree, a "Try it" card and the node details. Shown only in the live dashboard, not in the demo. |
 | Playground | Opens the script playground as a tab, see [Playground](#playground). Needs [`--api-playground`](/docs/configuration/static/cli-flags#api-playground) to run scripts. |
 
-Press `/` anywhere in the dashboard to open the search panel and focus its input. If the sidebar
-is collapsed, Mokapi expands it, or opens the overlay in a narrow window.
+Press `/` anywhere in the dashboard to open the [Search](#search) tab and focus its input. The sidebar
+keeps showing the services. If it's collapsed, it stays collapsed, and in a narrow window `/` and the
+Search icon close the sidebar overlay.
 
 ### Sidebar
 
@@ -362,7 +363,7 @@ instead, and a client has its logs. If the object doesn't exist any more, the vi
 
 ## Find things
 
-The sidebar filter, the search panel and the grouping of lists help you find a service, an
+The sidebar filter, the search and the grouping of lists help you find a service, an
 endpoint or an event.
 
 ### Filter the sidebar
@@ -379,43 +380,105 @@ The sidebar then shows the matches grouped by service, with a summary such as "5
 services". For each service it lists at most 6 items. If there are more, the entry "N more in
 `<service>`" opens the service view. Use the clear button or press `Escape` to empty the filter.
 
-### Search panel
+### Search
 
-The search panel searches your services and what they define (HTTP paths and operations, Kafka
-and MQTT topics, WebSocket channels, mailboxes and LDAP entries), your configuration files and
-the events Mokapi recorded, such as HTTP requests or Kafka messages. Open it with the Search icon
-or the `/` key. Mokapi runs the
-search one second after your last key press if the text has at least 3 characters and doesn't
-end with `:`. Press `Enter` to search immediately.
+The search finds what you defined (services, HTTP paths and operations, Kafka and MQTT topics,
+WebSocket channels, mailboxes and LDAP entries), your configuration files and the events Mokapi
+recorded, such as HTTP requests or Kafka messages. Open it with the Search icon or the `/` key. It
+opens as a tab with the focus in the input. If a Search tab is open already, Mokapi shows that one.
 
 Search is enabled by default. If you turn it off with `api.search.enabled: false` (CLI flag
 `--no-api-search-enabled`, see [`--api-search-enabled`](/docs/configuration/static/cli-flags#api-search-enabled)),
-the Search icon and the panel are hidden. They're also hidden in the demo dashboard.
+the Search icon is hidden. It's also hidden in the demo dashboard.
 
-<img src="/docs/get-started/dashboard-search.png" width="700" alt="The search panel with results, the facet selects and the search tips" />
+<img src="/docs/get-started/dashboard-search.png" width="700" alt="The Search tab with the failed requests on the left and the selected request with its error on the right" />
 
-If the API returns facets, the panel shows one select for each of them, for example Type, to
-restrict the results. The panel shows "Showing 20 of 57 results" and loads 20 results at a time.
-Click **Load more** to append the next 20.
+The results are on the left, the selected result is on the right. Mokapi searches one second after
+your last key press if the text has at least 3 characters. Press `Enter` to search immediately. The
+`x` in the input clears the text.
 
-Results don't refresh by themselves. The search runs again when you click **Refresh**, change
-the text or a facet, or open the panel.
+#### Results
 
-Each result has two lines. The first shows a badge with the HTTP method or the type, the title
-and the status. The second shows the service, the time and the matched text. The result that is
-open in the active tab is highlighted.
+The chips **All**, **Recorded**, **Defined** and **Files** show how many results each group has. A chip
+without results is disabled.
 
-Click a result to open it in the active tab. Ctrl+click, Cmd+click or middle click opens it in a
-new tab, as described in [Tabs](#tabs).
+| Group    | Contains                                                                                 |
+|----------|------------------------------------------------------------------------------------------|
+| Recorded | Events: requests, messages, mails, LDAP requests, job runs and log entries of Mokapi and your scripts, newest first |
+| Defined  | Services, HTTP paths and operations, topics, channels, mailboxes and LDAP entries        |
+| Files    | Configuration files                                                                      |
 
-Click **Search tips** to show or hide the query syntax. **Open all results** opens the full
-search page with the same text and facets. It's hidden while the input is empty.
+**All** lists the first 6 results of each group. **Show all N** next to a group selects its chip. A
+chip lists its results 20 at a time, **Load more** appends the next 20. The select **Protocol** shows
+only the results of one protocol. The numbers of the chips follow the text and the protocol. With a
+protocol selected, files, job runs and log entries without a protocol disappear, and the chip
+**Files** is disabled.
 
-Press `Escape` in an empty input to switch back to Services. If the input contains text,
-`Escape` does nothing, so you don't lose your search by accident.
+Each result has two lines. The first shows a badge with the HTTP method or the protocol (`API` for a
+service, `File`, `Job` or `Log`), the title and, for an event, its status. The second shows the time,
+the service and the matched text. If an event failed, the reason takes its place, in the color of
+the failure. The title of a request is its path and query, and the tooltip shows the whole URL.
 
-Mokapi saves the search text and the facets in the browser, separately for each window, and
-restores them after a reload. After a reload the sidebar shows Services.
+An HTTP operation is listed once, however many responses the specification documents. A
+documented `404` isn't a status, only recorded events have one. A path is listed besides its
+operations, with the badge `HTTP`.
+
+#### The selected result
+
+Click a result to show it on the right. The list stays, so you can look at the next one. The right
+side shows the view that the dashboard has for the result:
+
+| Result                                          | Shown                                                       |
+|-------------------------------------------------|-------------------------------------------------------------|
+| Event                                           | The [detail panel](#detail-panel) of its log                |
+| HTTP path or operation                          | The path view. The method buttons change the selected result |
+| Kafka or MQTT topic, WebSocket channel, mailbox | The view of the entry                                       |
+| LDAP entry                                      | Its attributes. Mokapi shows the value of `userPassword` as `********` |
+| Service                                         | The overview of the service                                 |
+| File                                            | The configuration file with its source                      |
+| Log entry                                       | The whole text, the level and the time                      |
+
+**Previous** and **Next**, or the arrow keys up and down, select the neighbor in the list. `Escape`
+closes the result. In the input, `Escape` clears the text first.
+
+**Open as tab** opens the full page of the result in a new tab. The Search tab stays as it is. Log
+entries and rejected mails have no page and no button. A request in a log inside the right side, for
+example the requests of a path, opens its page in the same tab. Back returns to the search with the
+same result selected.
+
+Ctrl+click, Cmd+click or middle click on a result in the list opens the search with that result
+selected in a new tab, as described in [Tabs](#tabs).
+
+Below 760 px there is room for one side. The list comes first, a click shows the result in the full
+width with the button **← Results**.
+
+#### Address and tabs
+
+The address holds the text, the chip, the protocol and the selected result, for example
+`/dashboard/search?q=login&group=recorded&selected=...`. A reload, a copied link and Back restore
+them. A link with only `?q=<text>` opens the search with that text.
+
+Each Search tab keeps its results, the loaded pages and the scroll position while you look at another
+tab. After a reload Mokapi loads the first page again. A new Search tab starts empty, Mokapi doesn't
+save the text in the browser.
+
+Results don't refresh by themselves. Press `Enter` in the input to search again and see newer events.
+
+#### When there is nothing to show
+
+- Nothing typed, or fewer than 3 characters: what the search finds and three example queries to click.
+- No results: `Nothing contains "invoice"`. If it can, the search suggests `invoice*`, which finds
+  words that start with it. Only whole words are found, and Mokapi keeps only the latest events.
+- A filter without results: which filter has none, and **Clear filter**.
+- A text that can't be read, for example an open quote or a field without a value such as `name:`:
+  the search says what is wrong and opens the search tips.
+- A failed search: `Search failed` with the reason and **Try again**.
+- An event that Mokapi doesn't keep any more: `<Request> not found` with a note on the event store,
+  and no **Open as tab**.
+- A lost connection: the banner, and the list is dimmed, see [Connection lost](#connection-lost).
+
+Click **Search tips** to show or hide the query syntax. The same search is available from scripts
+and tests, see [Search](/docs/configuration/dashboard-api.md#search) in the dashboard API.
 
 ### Filter a list
 

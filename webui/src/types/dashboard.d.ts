@@ -7,6 +7,7 @@ export interface Dashboard {
 
     getServices(type?: ServiceType, doRefresh?: boolean): ServicesResult
     getService(name: string, type: ServiceType): ServiceResult
+    getLdapEntry(serviceName: string, dn: string): LdapEntryResult
 
     getHttpOperations(serviceName: string, path?: string, method?: string): HttpOperationsResult
     getHttpWebhooks(serviceName: string, name: string, method?: string): HttpOperationsResult
@@ -68,6 +69,19 @@ export interface ServiceResult {
     // why the latest request failed, null again once one succeeds. Not set for an unknown service, see notFound
     error: Ref<string | null>
     // the service doesn't exist (HTTP 404, or not in the recording of the demo)
+    notFound: Ref<boolean>
+    // asks again, e.g. after a failed request
+    refresh(): void
+    close(): void
+}
+
+export interface LdapEntryResult {
+    // stays after a failed reload, is null once the directory doesn't have the entry anymore
+    entry: Ref<LdapEntry | null>
+    isLoading: Ref<boolean>
+    // why the latest request failed, null again once one succeeds. Not set for an unknown entry, see notFound
+    error: Ref<string | null>
+    // the service or the entry doesn't exist (HTTP 404, or the demo, which has no search)
     notFound: Ref<boolean>
     // asks again, e.g. after a failed request
     refresh(): void

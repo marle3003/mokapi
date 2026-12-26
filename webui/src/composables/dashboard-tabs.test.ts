@@ -4,6 +4,7 @@ import {
   closeTab,
   dashboardTabOf,
   emptyTabs,
+  findTabOnPage,
   maxTabs,
   openTab,
   restoreTabs,
@@ -819,6 +820,68 @@ describe('dashboard tabs', () => {
         expect(viewKey({ name: 'httpServiceLog', params: { service: 'Petstore' }, hash: '', fullPath: `${petstore}/x?refresh=5&request=abc` }))
           .toBe(`${petstore}/x?refresh=5`)
       })
+    })
+  })
+
+  describe('viewKey of the search', () => {
+    const search = (fullPath: string, name = 'search') => viewKey({ name, params: {}, hash: '', fullPath })
+
+    it('is one constant, so a new text, filter or selection in the address keeps the view mounted', () => {
+      const key = search('/dashboard/search')
+      expect(search('/dashboard/search?q=pet')).toBe(key)
+      expect(search('/dashboard/search?q=pet&group=recorded&protocol=http&selected=event%3Ahttp%3Ae1')).toBe(key)
+      expect(search('/dashboard/search?q=pet#top')).toBe(key)
+    })
+
+    it('is the same in the demo dashboard and differs from every other page', () => {
+      expect(search('/dashboard-demo/search?q=a', 'search-demo')).toBe(search('/dashboard/search'))
+      expect(search('/dashboard/search')).not.toBe(search('/dashboard/configs', 'configs'))
+    })
+  })
+
+  describe('a Search tab', () => {
+    it('keeps text, filters and selection in its path', () => {
+      const path = '/dashboard/search?q=pet&group=files&protocol=http&selected=config%3Ac1'
+
+      expect(tabIdentity(path)).toBe(path)
+      expect(tabPaths(openTab(emptyTabs(), path))).toEqual([path])
+    })
+
+    it('follows the address while the user searches', () => {
+      let state = withTabs('/dashboard/search?q=pet')
+
+      state = showPath(state, '/dashboard/search?q=pet&selected=event%3Ahttp%3Ae1')
+
+      expect(tabPaths(state)).toEqual(['/dashboard/search?q=pet&selected=event%3Ahttp%3Ae1'])
+    })
+  })
+
+  describe('findTabOnPage', () => {
+    const pathname = '/dashboard/search'
+
+    it('is none without a tab on the page', () => {
+      expect(findTabOnPage(withTabs('/dashboard', '/dashboard/configs'), pathname)).toBeUndefined()
+      expect(findTabOnPage(emptyTabs(), pathname)).toBeUndefined()
+    })
+
+    it('finds the tab although its address has a text, filters and a selection', () => {
+      const state = withTabs('/dashboard', '/dashboard/search?q=pet&group=files&selected=config%3Ac1')
+      expect(findTabOnPage(state, pathname)?.id).toBe(idOf(state, 1))
+    })
+
+    it('prefers the active tab', () => {
+      const state = activateTab(withTabs('/dashboard/search?q=a', '/dashboard/search?q=b', '/dashboard'), 1)
+      expect(findTabOnPage(state, pathname)?.id).toBe(1)
+    })
+
+    it('takes the tab that was active last if the active tab shows another page', () => {
+      let state = withTabs('/dashboard/search?q=a', '/dashboard/search?q=b', '/dashboard')
+      state = activateTab(activateTab(state, idOf(state, 0)), idOf(state, 2))
+      expect(findTabOnPage(state, pathname)?.id).toBe(idOf(state, 0))
+    })
+
+    it('does not take a page that only ends in the same name', () => {
+      expect(findTabOnPage(withTabs('/dashboard/http/services/search'), pathname)).toBeUndefined()
     })
   })
 

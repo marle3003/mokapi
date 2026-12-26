@@ -49,7 +49,6 @@ type Request struct {
 	QueryText string
 	Index     int
 	Limit     int
-	Facets    map[string]string
 	// Group limits the results to one group, empty for all. Recorded is sorted newest first, the
 	// other groups by score.
 	Group string

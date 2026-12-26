@@ -50,21 +50,18 @@ func TestIndex(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Len(t, result.Results, 4)
-	require.Len(t, result.Facets, 3)
-	require.Contains(t, result.Facets, "type")
-	require.Equal(t, []search.FacetValue{{Value: "HTTP", Count: 3}, {Value: "Event", Count: 1}}, result.Facets["type"])
+	require.Len(t, result.Facets, 2)
+	require.NotContains(t, result.Facets, "type")
+	require.Equal(t, []search.FacetValue{{Value: "recorded", Count: 1}, {Value: "defined", Count: 3}, {Value: "files", Count: 0}}, result.Facets["group"])
 
+	// the type is still a field of the text, but no parameter and no facet
 	result, err = app.Search(search.Request{
-		QueryText: "api:Petstore",
+		QueryText: "api:Petstore +type:http",
 		Index:     0,
 		Limit:     10,
-		Facets: map[string]string{
-			"type": "HTTP",
-		},
 	})
 	require.NoError(t, err)
 	require.Len(t, result.Results, 3)
-	require.Len(t, result.Facets, 3)
-	require.Contains(t, result.Facets, "type")
-	require.Equal(t, []search.FacetValue{{Value: "HTTP", Count: 3}, {Value: "Event", Count: 1}}, result.Facets["type"])
+	require.Len(t, result.Facets, 2)
+	require.NotContains(t, result.Facets, "type")
 }

@@ -10,15 +10,17 @@ import { formatBindings, sortOperations } from '@/composables/mqtt-bindings'
 
 const props = defineProps<{
   service?: MqttService,
+  // the name of the topic, or of an instance of a template
+  name: string,
 }>()
 
-const { data, channelName } = useChannel<MqttTopic, MqttService>(() => props.service)
+const { data } = useChannel<MqttTopic, MqttService>(() => props.service, () => props.name)
 </script>
 
 <template>
   <channel-view v-if="service && data"
     :channel="data.channel" :instance="data.instance"
-    :pin-to="{ name: getRouteName('mqttTopic').value, params: { service: service.name, topic: channelName } }"
+    :pin-to="{ name: getRouteName('mqttTopic').value, params: { service: service.name, topic: name } }"
     api-label="MQTT" channel-label="Topic" template-label="Topic Template">
     <template #messages>
       <template v-if="data.channel.instances && !data.instance">
@@ -26,7 +28,7 @@ const { data, channelName } = useChannel<MqttTopic, MqttService>(() => props.ser
           :service-name="service.name" :channel="data.channel" :instances="data.channel.instances"
           instances-label="Topics" instance-label="Topic" channel-route="mqttTopic">
         </channel-instance-view>
-        <messages :service="service" :address-name="channelName" />
+        <messages :service="service" :address-name="name" />
       </template>
       <messages v-else :service="service" :address-name="data.channel.name" :instance-name="data.instance?.name" />
     </template>
@@ -55,5 +57,5 @@ const { data, channelName } = useChannel<MqttTopic, MqttService>(() => props.ser
       <topic-config :topic="data.channel" />
     </template>
   </channel-view>
-  <detail-not-found v-else-if="service" :subject="`MQTT topic &quot;${channelName}&quot;`" />
+  <detail-not-found v-else-if="service" :subject="`MQTT topic &quot;${name}&quot;`" />
 </template>

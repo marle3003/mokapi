@@ -83,6 +83,13 @@ export const dashboard: Dashboard = {
         return { service, ...state }
     },
 
+    // An empty DN is the root entry of the directory.
+    getLdapEntry(serviceName, dn) {
+        const { object: entry, ...state } = objectResult<LdapEntry>(
+            useFetch(`/api/services/ldap/${encodeURIComponent(serviceName)}/entry?dn=${encodeURIComponent(dn)}`))
+        return { entry, ...state }
+    },
+
     getHttpOperations(serviceName: string, path?: string, method?: string) {
         let url = `/api/services/http/${serviceName}/operations`
         if (method) {

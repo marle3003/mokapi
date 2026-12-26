@@ -6,8 +6,10 @@ import { inject, provide, type InjectionKey } from 'vue'
 // - `owner`: the log on the left. It owns the selection, the panel, the keys and Newer and Older
 // - `opener`: the log on the right. A click adds a history step that shows the request on the other side,
 //   it has no selection, no panel and no keys
+// - `link`: a log in a view that has no other side for a request, e.g. the search. A click goes to the page of the row,
+//   with no selection, no panel and no keys
 // A log without a role (outside of the frame) does what it always did: selection and docked panel.
-export type LogRole = 'owner' | 'opener'
+export type LogRole = 'owner' | 'opener' | 'link'
 
 const logRoleKey: InjectionKey<LogRole | undefined> = Symbol('logRole')
 

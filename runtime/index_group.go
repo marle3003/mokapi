@@ -88,7 +88,7 @@ func protocolQuery(protocol string) query.Query {
 	return bleve.NewDisjunctionQuery(typeQuery(protocol), namespace)
 }
 
-// requestFilters returns the queries of the group, the protocol and the facets of the request.
+// requestFilters returns the queries of the group and the protocol of the request.
 func requestFilters(r search.Request) ([]query.Query, error) {
 	var filters []query.Query
 	if r.Group != "" {
@@ -100,11 +100,6 @@ func requestFilters(r search.Request) ([]query.Query, error) {
 	}
 	if r.Protocol != "" {
 		filters = append(filters, protocolQuery(r.Protocol))
-	}
-	for name, val := range r.Facets {
-		facet := bleve.NewMatchPhraseQuery(val)
-		facet.SetField(name)
-		filters = append(filters, facet)
 	}
 	return filters, nil
 }
@@ -147,8 +142,7 @@ func sortedKeys(fragments bleveSearch.FieldFragmentMap) []string {
 	return keys
 }
 
-// searchFacets counts the results of the query. type is the old facet, group follows the
-// protocol, protocol only the query.
+// searchFacets counts the results of the query: group follows the protocol, protocol only the query.
 func (s *SearchIndex) searchFacets(queryClauses []query.Query, protocol string) (map[string][]search.FacetValue, error) {
 	sr := bleve.NewSearchRequest(bleve.NewConjunctionQuery(queryClauses...))
 	sr.Size = 0
@@ -158,8 +152,7 @@ func (s *SearchIndex) searchFacets(queryClauses []query.Query, protocol string) 
 	if err != nil {
 		return nil, err
 	}
-	typeFacet := result.Facets["type"]
-	types := termCounts(typeFacet)
+	types := termCounts(result.Facets["type"])
 
 	groups := types
 	if protocol != "" {
@@ -174,22 +167,9 @@ func (s *SearchIndex) searchFacets(queryClauses []query.Query, protocol string) 
 	}
 
 	return map[string][]search.FacetValue{
-		"type":     typeFacetValues(typeFacet),
 		"group":    groupFacetValues(groups),
 		"protocol": protocolFacetValues(types, termCounts(result.Facets["traits.namespace"])),
 	}, nil
-}
-
-// typeFacetValues lists the types in the order of the facet, the most results first.
-func typeFacetValues(facet *bleveSearch.FacetResult) []search.FacetValue {
-	if facet == nil {
-		return nil
-	}
-	var values []search.FacetValue
-	for _, term := range facet.Terms.Terms() {
-		values = append(values, getTypeFacet(term))
-	}
-	return values
 }
 
 func termCounts(facet *bleveSearch.FacetResult) map[string]int {

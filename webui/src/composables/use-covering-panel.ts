@@ -16,9 +16,11 @@ interface Covering {
     hidden?: () => HTMLElement | null | undefined
     // where the rows are that the focus goes back to
     rows: () => HTMLElement | null | undefined
-    // the id of the row (`data-event-id`) that a selected id belongs to, the id itself if left out: the row of a
+    // the id of the row that a selected id belongs to, the id itself if left out: the row of a
     // chain carries the id of its root, the selection can be an effect
     rowId?: (selectedId: string) => string | undefined
+    // the attribute of a row that carries its id, `data-event-id` if left out. The search names its rows by the key of the result.
+    rowAttribute?: string
     // the button back in the panel that the focus goes to
     backButton: () => HTMLElement | null | undefined
     // two logs can share a view: whether the panel of another log is still open and took the selection over
@@ -64,9 +66,10 @@ function restoreAfterPanel(selectedId: Ref<string | undefined>, covering: Coveri
             }
             // what has the focus keeps it: the log from which the request was opened is beside the panel
             if (!document.activeElement || document.activeElement === document.body) {
-                const rows = [...covering.rows()?.querySelectorAll<HTMLElement>('[data-event-id]') ?? []]
+                const attribute = covering.rowAttribute ?? 'data-event-id'
+                const rows = [...covering.rows()?.querySelectorAll<HTMLElement>(`[${attribute}]`) ?? []]
                 const rowId = previous && (covering.rowId ? covering.rowId(previous) : previous)
-                const row = rows.find(r => r.dataset.eventId === rowId)
+                const row = rows.find(r => r.getAttribute(attribute) === rowId)
                 // the row itself can't have the focus, its link or button can
                 row?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true })
             }
@@ -121,6 +124,23 @@ export function useCoveredList(
         hidden: list,
         rows: list,
         rowId,
+        backButton: () => frame.value?.querySelector<HTMLElement>('.detail-side .detail-back'),
+        // a click in the list hides the row that has the focus, a direct link doesn't
+        takesFocus: scroller => !!scroller?.contains(document.activeElement),
+        anotherPanelOpen: () => false,
+    })
+}
+
+// The search: like the Timeline the list on the left owns the selection, and below 760 px the result replaces it. The rows are the
+// results, they carry their key in `data-search-key`, and the list scrolls in `.search-scroll`.
+export function useCoveredResults(frame: Ref<HTMLElement | null>, selectedKey: Ref<string | undefined>) {
+    const list = () => frame.value?.querySelector<HTMLElement>('.sides-left')
+    restoreAfterPanel(selectedKey, {
+        mounted: () => !!frame.value,
+        area: () => list()?.querySelector<HTMLElement>('.search-scroll'),
+        hidden: list,
+        rows: list,
+        rowAttribute: 'data-search-key',
         backButton: () => frame.value?.querySelector<HTMLElement>('.detail-side .detail-back'),
         // a click in the list hides the row that has the focus, a direct link doesn't
         takesFocus: scroller => !!scroller?.contains(document.activeElement),

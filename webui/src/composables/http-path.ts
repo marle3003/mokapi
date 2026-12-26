@@ -88,3 +88,22 @@ export function operationTitle(operation: { summary?: string, errors?: { message
     }
     return operation.summary ?? ''
 }
+
+// The errors of the specification of a path: its own and those of every method.
+export function pathErrors(path: HttpPath): Error[] {
+    const errors: Error[] = []
+    if (path.status !== 'valid' && path.errors) {
+        errors.push(...path.errors)
+    }
+    for (const op of path.operations ?? []) {
+        if (op.status !== 'valid' && op.errors) {
+            errors.push(...op.errors)
+        }
+    }
+    return errors
+}
+
+// The errors of the specification of a service, shown in its overview: those of its paths and their methods.
+export function serviceErrors(paths: HttpPath[] | undefined): Error[] {
+    return (paths ?? []).flatMap(pathErrors)
+}

@@ -3,7 +3,9 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, createWebHistory, type Router } from 'vue-router'
 
-vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
+vi.mock('@/composables/use-tabs', () => ({
+  useTabs: () => ({ activeId: ref(7), dashboardPathOf: (link: HTMLAnchorElement) => link.pathname + link.search + link.hash }),
+}))
 
 import { useLogSelection, useTableElement } from './use-log-selection'
 import { provideLogRole, type LogRole } from './log-role'
@@ -393,6 +395,109 @@ describe('log selection in the frame of a service', () => {
 
     it('does not drop a selection that another log owns', async () => {
       await mountLog('opener', '/entry?message=a&request=b')
+      await nextTick()
+
+      expect(router.currentRoute.value.query).toEqual({ message: 'a', request: 'b' })
+    })
+  })
+
+  describe('a log of links', () => {
+    let table: HTMLTableElement
+
+    // a row like EventTable renders it: a link in its first cell, the click handlers of the row and of the link
+    function mountRow(link: boolean) {
+      table = document.createElement('table')
+      table.innerHTML = `<tbody><tr><td class="log-time">10:00</td><td class="log-main">${link ? '<a class="log-entry" href="/service?x=1#tab-a">GET /pet</a>' : 'GET /pet'}</td></tr></tbody>`
+      document.body.append(table)
+      table.querySelector('tr')!.addEventListener('click', e => selection.onRowClick(e, 'b'))
+      table.querySelector('a')?.addEventListener('click', selection.onLinkClick)
+      return { link: table.querySelector('a'), cell: table.querySelector<HTMLElement>('.log-time')! }
+    }
+
+    afterEach(() => table?.remove())
+
+    it('has no selection even if the address has one', async () => {
+      await mountLog('link', '/entry?request=a')
+
+      expect(selection.selectedId.value).toBeUndefined()
+    })
+
+    it('goes to the page of the row with a click on its link, as a step in the dashboard tab', async () => {
+      await mountLog('link', '/entry?request=a')
+
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+      mountRow(true).link!.dispatchEvent(click)
+
+      await locationIs('/service?x=1#tab-a')
+      expect(click.defaultPrevented).toBe(true)
+      expect(step()).toMatchObject({ dashboardTab: 7 })
+      router.back()
+      await locationIs('/entry?request=a')
+    })
+
+    it('goes to the page with a click anywhere in the row', async () => {
+      await mountLog('link', '/entry')
+
+      mountRow(true).cell.click()
+
+      await locationIs('/service?x=1#tab-a')
+    })
+
+    it('does not select the row, the address of the log stays as it is', async () => {
+      await mountLog('link', '/entry')
+
+      mountRow(true).cell.click()
+      await locationIs('/service?x=1#tab-a')
+
+      expect(router.currentRoute.value.query).toEqual({ x: '1' })
+    })
+
+    it('leaves a click that opens a new tab to the layout: no step, the link is not prevented', async () => {
+      await mountLog('link', '/entry')
+      const { link, cell } = mountRow(true)
+
+      const ctrl = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })
+      link!.dispatchEvent(ctrl)
+      cell.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))
+      await nextTick()
+
+      expect(ctrl.defaultPrevented).toBe(false)
+      expect(router.currentRoute.value.fullPath).toBe('/entry')
+    })
+
+    it('goes nowhere while the user selects text', async () => {
+      await mountLog('link', '/entry')
+      const { cell } = mountRow(true)
+      getSelection()!.selectAllChildren(cell)
+
+      cell.click()
+      await nextTick()
+
+      expect(router.currentRoute.value.fullPath).toBe('/entry')
+      getSelection()!.removeAllRanges()
+    })
+
+    it('goes nowhere for a row without a page', async () => {
+      await mountLog('link', '/entry')
+
+      mountRow(false).cell.click()
+      await nextTick()
+
+      expect(router.currentRoute.value.fullPath).toBe('/entry')
+    })
+
+    it('listens to no key', async () => {
+      await mountLog('link', '/entry?request=a')
+
+      press('ArrowDown')
+      press('Escape')
+      await nextTick()
+
+      expect(router.currentRoute.value.fullPath).toBe('/entry?request=a')
+    })
+
+    it('does not drop a selection that another log owns', async () => {
+      await mountLog('link', '/entry?message=a&request=b')
       await nextTick()
 
       expect(router.currentRoute.value.query).toEqual({ message: 'a', request: 'b' })

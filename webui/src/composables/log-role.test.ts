@@ -29,7 +29,7 @@ function roleSeenBy(role?: LogRole, outer?: LogRole): LogRole | undefined {
 }
 
 describe('log role', () => {
-  it.each(['owner', 'opener'] as const)('is given to the logs below the component that provides %s', (role) => {
+  it.each(['owner', 'opener', 'link'] as const)('is given to the logs below the component that provides %s', (role) => {
     expect(roleSeenBy(role)).toBe(role)
   })
 

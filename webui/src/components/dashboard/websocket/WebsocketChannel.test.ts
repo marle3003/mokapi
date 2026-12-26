@@ -11,9 +11,11 @@ let api: typeof import('@/test-support/websocket-dashboard-api')
 let WebsocketChannel: typeof import('./WebsocketChannel.vue').default
 
 // The channels of the WebSocket mock (e2e/mocks/websocket.ts): /chat, and the template /chats/{chatId}.
+// The view gets the name of the channel and doesn't read it from the route, so the search can show a channel beside its results:
+// the route here is the log of the service.
 async function mountChannel(channel: string) {
   const service = { name: api.services[0].name, channels: api.services[0].channels }
-  const { wrapper } = await api.mountAt(WebsocketChannel, { service }, { name: 'websocketChannel', params: { service: service.name, channel } })
+  const { wrapper } = await api.mountAt(WebsocketChannel, { service, name: channel }, { name: 'websocketServiceLog', params: { service: service.name } })
   return wrapper
 }
 

@@ -64,6 +64,8 @@ test.describe('On this page', () => {
             await expect(entries).toHaveText([
                 'Filter events',
                 'Failed events',
+                'Search',
+                'LDAP entry',
                 'Override an operation',
                 'Validate a request and response',
                 'Result',

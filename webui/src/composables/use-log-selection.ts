@@ -2,7 +2,7 @@ import { computed, nextTick, onUnmounted, useTemplateRef, watch, type ComponentP
 import { useRoute, useRouter } from 'vue-router'
 import { stayInTab } from '@/composables/dashboard-tabs'
 import {
-    adjacentId, isShadowedSelection, isStepBefore, logKeyAction, neighbourDirections, neighbourId, pageState, selectedLogId, withSelection,
+    adjacentId, isPlainClick, isShadowedSelection, isStepBefore, logKeyAction, neighbourDirections, neighbourId, pageState, selectedLogId, withSelection,
     type Neighbour, type Neighbours,
 } from '@/composables/log-selection'
 import { useLogRole } from '@/composables/log-role'
@@ -13,8 +13,8 @@ import { useTabs } from '@/composables/use-tabs'
 // history entry: stepping through rows is not navigation.
 //
 // The role of the log in the frame of a service (see `LogRole`) decides what it does. A log that only opens has no
-// selection and no keys, a click adds a history step in the dashboard tab. A log that owns the selection, or has no
-// role, replaces the step. `close` leads back to the log without selection: Back if that is the step before,
+// selection and no keys, a click adds a history step in the dashboard tab. A log of links has none either, a click goes to the
+// page of the row. A log that owns the selection, or has no role, replaces the step. `close` leads back to the log without selection: Back if that is the step before,
 // otherwise it replaces the step.
 export function useLogSelection(key: string, log: {
     // the rows of the current page, top to bottom
@@ -30,10 +30,10 @@ export function useLogSelection(key: string, log: {
     const route = useRoute()
     const router = useRouter()
     const role = useLogRole()
-    const opensOnly = role === 'opener'
-    const tabs = opensOnly ? useTabs() : undefined
+    const hasSelection = role !== 'opener' && role !== 'link'
+    const tabs = hasSelection ? undefined : useTabs()
 
-    const selectedId = computed(() => opensOnly ? undefined : selectedLogId(route.query, key))
+    const selectedId = computed(() => hasSelection ? selectedLogId(route.query, key) : undefined)
 
     function select(id: string | undefined) {
         return router.replace({ query: withSelection(route.query, key, id), hash: route.hash })
@@ -52,16 +52,26 @@ export function useLogSelection(key: string, log: {
         return isStepBefore(router, target) ? router.back() : router.replace(target)
     }
 
-    // A click that opens a new tab (Ctrl/Cmd, middle button) is not ours: the link keeps its address.
-    function isPlainClick(e: MouseEvent) {
-        return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey
+    // the page of the row is the link in it, wherever in the row the click is
+    function followLink(e: MouseEvent) {
+        const link = (e.currentTarget as Element | null)?.querySelector('a')
+        const path = link && tabs?.dashboardPathOf(link)
+        if (!path) {
+            return undefined
+        }
+        // an object location keeps query and hash apart from the path
+        const { path: pathname, query, hash } = router.resolve(path)
+        return router.push(stayInTab({ path: pathname, query, hash }, tabs?.activeId.value ?? null))
     }
 
     // resolves once the row is selected, undefined if the click doesn't select it
     function onRowClick(e: MouseEvent, id: string) {
         // selecting text of a row is not selecting the row
         if (isPlainClick(e) && !getSelection()?.toString()) {
-            return opensOnly ? openAsStep(id) : select(id)
+            if (role === 'link') {
+                return followLink(e)
+            }
+            return role === 'opener' ? openAsStep(id) : select(id)
         }
     }
 
@@ -105,7 +115,7 @@ export function useLogSelection(key: string, log: {
 
     // A link with the selection of two logs opens the one of higher priority, the other is dropped.
     watch(() => isShadowedSelection(route.query, key), (shadowed) => {
-        if (shadowed && !opensOnly) {
+        if (shadowed && hasSelection) {
             select(undefined)
         }
     }, { immediate: true })

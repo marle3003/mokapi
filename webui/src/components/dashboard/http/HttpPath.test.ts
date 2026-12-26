@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { defineComponent, h, type PropType } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { text } from '@/test-support/dom-queries'
 
@@ -34,10 +35,10 @@ function pathOf(path: string, requests: Record<string, [number, number, number]>
   } as unknown as HttpPath
 }
 
-async function mountPath(path: HttpPath, method?: string, app = 'Swagger Petstore') {
+async function mountPath(path: HttpPath, method?: string, app = 'Swagger Petstore', methodTarget?: (method: string) => RouteLocationRaw) {
   const service = api.apps.find(a => a.name === app) as unknown as HttpService
   const url = `/http/services/${app}/paths${path.path}${method ? `/${method}` : ''}`
-  const { wrapper, router } = await api.mountAt(PathHost, { service, path, method }, url)
+  const { wrapper, router } = await api.mountAt(PathHost, { service, path, method, methodTarget }, url)
   await flushPromises()
   return { view: wrapper, router }
 }
@@ -64,10 +65,15 @@ describe('HttpPath', () => {
     HttpPath = (await import('./HttpPath.vue')).default
     const { useSelectedMethod } = await import('@/composables/http-path')
     PathHost = defineComponent({
-      props: { service: { type: Object as PropType<HttpService>, required: true }, path: { type: Object as PropType<HttpPath>, required: true }, method: String },
+      props: {
+        service: { type: Object as PropType<HttpService>, required: true },
+        path: { type: Object as PropType<HttpPath>, required: true },
+        method: String,
+        methodTarget: Function as PropType<(method: string) => RouteLocationRaw>,
+      },
       setup(props) {
         const { methods, selected } = useSelectedMethod(() => props.path.operations, () => props.method, () => props.path.path)
-        return () => h(HttpPath, { service: props.service, path: props.path, methods: methods.value, selected: selected.value })
+        return () => h(HttpPath, { service: props.service, path: props.path, methods: methods.value, selected: selected.value, methodTarget: props.methodTarget })
       },
     })
   })
@@ -128,6 +134,13 @@ describe('HttpPath', () => {
 
     const hrefs = buttons(view).map(b => b.attributes('href'))
     expect(hrefs).toEqual(['get', 'post', 'delete'].map(m => router.resolve({ name: 'httpEndpoint', params: { service: 'Swagger Petstore', endpoint: ['pet', '{petId}', m] } }).href))
+  })
+
+  it('links every method to the target it is given, e.g. a view that shows the path inside of another page', async () => {
+    const { view, router } = await mountPath(pathOf(petById), undefined, 'Swagger Petstore', method => ({ name: 'httpServiceLog', params: { service: 'Swagger Petstore' }, query: { method } }))
+
+    const hrefs = buttons(view).map(b => b.attributes('href'))
+    expect(hrefs).toEqual(['get', 'post', 'delete'].map(m => router.resolve({ name: 'httpServiceLog', params: { service: 'Swagger Petstore' }, query: { method: m } }).href))
   })
 
   it('switches to another method with a new history entry', async () => {
