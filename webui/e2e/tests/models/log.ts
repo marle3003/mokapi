@@ -57,13 +57,19 @@ export class LogModel<Field extends string = string> {
 // the two-line rows, which the HTTP request log doesn't have.
 export class EventLogModel<Field extends string = string> extends LogModel<Field> {
     readonly onlyFailed: Locator
+    // the log on the left of a service: the entry that it is filtered by (a path, a webhook, a topic) with its x, and the icon that opens it as a tab
+    readonly entryChip: Locator
+    readonly removeEntry: Locator
+    readonly openAsTab: Locator
 
     constructor(page: Page, names: Omit<LogNames, 'toolbar'>) {
-        const toolbar = (p: Page) => p.locator('.event-log')
-            .filter({ has: p.getByRole('region', { name: names.log }) })
-            .locator('.log-toolbar')
+        const eventLog = (p: Page) => p.locator('.event-log').filter({ has: p.getByRole('region', { name: names.log }) })
+        const toolbar = (p: Page) => eventLog(p).locator('.log-toolbar')
         super(page, { ...names, toolbar })
         this.onlyFailed = toolbar(page).getByRole('button', { name: /^Only failed/ })
+        this.entryChip = eventLog(page).locator('.entry-chip')
+        this.removeEntry = this.entryChip.getByRole('button', { name: /^Remove / })
+        this.openAsTab = toolbar(page).getByRole('link', { name: 'Open as tab' })
     }
 
     // The cells of a row by their class: columns that are hidden for lack of room would shift positions.

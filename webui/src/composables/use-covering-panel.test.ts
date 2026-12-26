@@ -1,23 +1,20 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { useCoveringPanel } from '@/composables/use-covering-panel'
-import { panelSlotId, panelSlotKey } from '@/composables/panel-slot'
+import { useCoveredDetail, useCoveringPanel } from '@/composables/use-covering-panel'
+import { panelSlotId } from '@/composables/panel-slot'
 
 // A log in the dashboard view, its panel in the place beside the view. `narrow` stands for the width
 // rule of the stylesheet, which hides the whole view behind the panel (a hidden element loses its
 // scroll position, so does the view here).
-//
-// `detail` puts the log in the right side of a service instead: its own scroll area and its own place for the
-// panel, which the frame of the service provides.
-function mountLog(options: { narrow: boolean, alone?: boolean, detail?: boolean }) {
+function mountLog(options: { narrow: boolean, alone?: boolean }) {
     const selected = ref<string>()
     const body = document.createElement('div')
     const view = document.createElement('div')
     // a log mounted alone has neither the view nor the place of the layout
-    view.className = options.alone ? '' : options.detail ? 'detail-scroll' : 'dashboard-view'
+    view.className = options.alone ? '' : 'dashboard-view'
     const slot = document.createElement('div')
-    slot.id = options.detail ? 'detail-panel-slot' : panelSlotId
+    slot.id = panelSlotId
     body.append(view, slot)
     document.body.append(body)
     let scrollTop = 0
@@ -47,8 +44,7 @@ function mountLog(options: { narrow: boolean, alone?: boolean, detail?: boolean 
                 <section v-if="selected" class="log-detail-panel"><button class="log-detail-back">Requests</button></section>
             </Teleport>`,
     })
-    const global = options.detail ? { provide: { [panelSlotKey as symbol]: `#${slot.id}` } } : {}
-    const wrapper = mount(Log, { attachTo: view, global })
+    const wrapper = mount(Log, { attachTo: view })
     const select = async (id: string | undefined) => {
         selected.value = id
         await nextTick()
@@ -99,18 +95,6 @@ describe('useCoveringPanel', () => {
         expect(view.scrollTop).toBe(150)
     })
 
-    it('works with the scroll area and the place of the right side of a service', async () => {
-        const { view, select, link } = mounted = mountLog({ narrow: true, detail: true })
-        view.scrollTop = 80
-
-        await select('a')
-        expect(document.activeElement?.textContent).toBe('Requests')
-        await select(undefined)
-
-        expect(view.scrollTop).toBe(80)
-        expect(document.activeElement).toBe(link('a'))
-    })
-
     it('a log mounted alone opens and closes its panel without an error', async () => {
         const { body, select } = mounted = mountLog({ narrow: true, alone: true })
 
@@ -155,5 +139,107 @@ describe('useCoveringPanel', () => {
         expect(first.body.contains(document.activeElement)).toBe(true)
         second.wrapper.unmount()
         second.body.remove()
+    })
+})
+
+// The frame of a service: the log that owns the selection on the left, the entry with its own log on the right,
+// the panel in its place beside the entry. The stylesheet hides the entry (a hidden element loses its scroll
+// position) while the panel is there.
+function mountFrame() {
+    const selected = ref<string>()
+    const frame = document.createElement('div')
+    frame.className = 'service-sides'
+    document.body.append(frame)
+    let scrollTop = 0
+    const Frame = defineComponent({
+        setup() {
+            const root = useTemplateRef<HTMLElement>('root')
+            useCoveredDetail(root, selected)
+            watch(selected, () => {
+                const area = frame.querySelector<HTMLElement>('.detail-scroll')!
+                area.style.display = selected.value ? 'none' : ''
+                if (selected.value) {
+                    scrollTop = 0
+                }
+            }, { flush: 'post' })
+            return { selected }
+        },
+        template: `
+            <div ref="root">
+                <section class="sides-left"><p data-event-id="a"><a href="/left/a">left a</a></p></section>
+                <section class="detail-side">
+                    <div class="detail-scroll">
+                        <p data-event-id="a"><a href="/right/a">right a</a></p>
+                        <p data-event-id="b"><button type="button">right b</button></p>
+                    </div>
+                    <div class="detail-panel-place"><section v-if="selected" class="log-detail-panel"><button class="log-detail-back">/pet</button></section></div>
+                </section>
+            </div>`,
+    })
+    const wrapper = mount(Frame, { attachTo: frame })
+    const area = frame.querySelector<HTMLElement>('.detail-scroll')!
+    Object.defineProperty(area, 'scrollTop', { get: () => scrollTop, set: (value: number) => { scrollTop = value } })
+    const select = async (id: string | undefined) => {
+        selected.value = id
+        await nextTick()
+        await nextTick()
+    }
+    const link = (selector: string) => frame.querySelector<HTMLElement>(selector)!
+    return { wrapper, frame, area, select, link }
+}
+
+describe('useCoveredDetail', () => {
+    let mounted: ReturnType<typeof mountFrame> | undefined
+    afterEach(() => {
+        mounted?.wrapper.unmount()
+        mounted?.frame.remove()
+    })
+
+    it('restores the scroll position of the entry and focuses the row of the last selected request that was clicked in it', async () => {
+        const { area, select, link } = mounted = mountFrame()
+        area.scrollTop = 120
+        link('.detail-scroll [data-event-id="a"] a').focus()
+
+        await select('a')
+        expect(area.scrollTop).toBe(0)
+        // the focused row is hidden with the entry, the focus goes to the button back of the panel
+        expect(document.activeElement?.textContent).toBe('/pet')
+        await select('b')
+        await select(undefined)
+
+        expect(area.scrollTop).toBe(120)
+        expect(document.activeElement).toBe(link('.detail-scroll [data-event-id="b"] button'))
+    })
+
+    it('leaves the focus on the row of the log on the left, from which the request was opened', async () => {
+        const { select, link } = mounted = mountFrame()
+        link('.sides-left a').focus()
+
+        await select('a')
+        expect(document.activeElement).toBe(link('.sides-left a'))
+        await select(undefined)
+
+        expect(document.activeElement).toBe(link('.sides-left a'))
+    })
+
+    it('does not focus a row that the entry does not have', async () => {
+        const { select } = mounted = mountFrame()
+
+        await select('x')
+        await select(undefined)
+
+        expect(document.activeElement).toBe(document.body)
+    })
+
+    it('leaves scroll position and focus alone where the entry is not covered', async () => {
+        const { area, select } = mounted = mountFrame()
+        area.scrollTop = 120
+        await select('a')
+        area.style.display = ''
+        area.scrollTop = 150
+
+        await select(undefined)
+
+        expect(area.scrollTop).toBe(150)
     })
 })

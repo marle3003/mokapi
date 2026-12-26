@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { defineComponent, h, type PropType } from 'vue'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { text } from '@/test-support/dom-queries'
 
@@ -16,6 +17,8 @@ vi.mock('./Requests.vue', () => ({
 
 let api: typeof import('@/test-support/http-dashboard-api')
 let HttpPath: typeof import('./HttpPath.vue').default
+// the view of the service decides which method is shown (`useSelectedMethod`), here a host does
+let PathHost: ReturnType<typeof defineComponent>
 
 const petById = '/pet/{petId}'
 
@@ -34,7 +37,7 @@ function pathOf(path: string, requests: Record<string, [number, number, number]>
 async function mountPath(path: HttpPath, method?: string, app = 'Swagger Petstore') {
   const service = api.apps.find(a => a.name === app) as unknown as HttpService
   const url = `/http/services/${app}/paths${path.path}${method ? `/${method}` : ''}`
-  const { wrapper, router } = await api.mountAt(HttpPath, { service, path, method }, url)
+  const { wrapper, router } = await api.mountAt(PathHost, { service, path, method }, url)
   await flushPromises()
   return { view: wrapper, router }
 }
@@ -59,6 +62,14 @@ describe('HttpPath', () => {
   beforeEach(async () => {
     api = await loadHttpDashboard()
     HttpPath = (await import('./HttpPath.vue')).default
+    const { useSelectedMethod } = await import('@/composables/http-path')
+    PathHost = defineComponent({
+      props: { service: { type: Object as PropType<HttpService>, required: true }, path: { type: Object as PropType<HttpPath>, required: true }, method: String },
+      setup(props) {
+        const { methods, selected } = useSelectedMethod(() => props.path.operations, () => props.method, () => props.path.path)
+        return () => h(HttpPath, { service: props.service, path: props.path, methods: methods.value, selected: selected.value })
+      },
+    })
   })
 
   afterEach(resetDashboard)

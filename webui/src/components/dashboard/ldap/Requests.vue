@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useLdap } from '@/composables/ldap'
 import { useLdapRequestLog } from '@/composables/use-ldap-request-log'
+import { useServiceLog } from '@/composables/use-service-log'
 import { useTableElement } from '@/composables/use-log-selection'
 import EventLog from '../log/EventLog.vue'
 import EventTable from '../log/EventTable.vue'
@@ -15,9 +16,15 @@ const props = defineProps<{
 
 const { targetDn, criteria } = useLdap()
 
+// In the frame of a service (see `LogRole`) the log of the tab Requests owns the selection, its panel is on the right. It leads back
+// to the log below 760 px only, and the page behind Open as tab keeps its docked panel.
+const { openAsTab, back, backNarrowOnly } = useServiceLog({
+    type: 'ldap', serviceName: () => props.service?.name, tab: 'requests', pageRoute: 'ldapServiceLog', back: 'Requests',
+})
+
 const log = useLdapRequestLog(props, useTableElement('table'))
 const {
-    context, filter, editingFilter, events, serviceNames, selectedId, select, neighbours, selectNeighbour,
+    context, filter, editingFilter, events, serviceNames, selectedId, close, neighbours, selectNeighbour,
 } = log
 
 const rows = computed(() => events.value.map(event => {
@@ -39,7 +46,7 @@ const rows = computed(() => events.value.map(event => {
 </script>
 
 <template>
-    <event-log :log="log" noun="request" title="Recent Requests">
+    <event-log :log="log" noun="request" title="Recent Requests" :open-as-tab="openAsTab">
         <template #filters>
             <ldap-request-filters v-model="filter" v-model:editing="editingFilter" :context="context"
                 :service-names="serviceNames" />
@@ -61,8 +68,8 @@ const rows = computed(() => events.value.map(event => {
         </template>
 
         <template #panel>
-            <ldap-request-detail-panel v-if="selectedId" :request-id="selectedId" :neighbours="neighbours" back="Requests"
-                @neighbour="selectNeighbour" @close="select(undefined)" />
+            <ldap-request-detail-panel v-if="selectedId" :request-id="selectedId" :neighbours="neighbours" :back="back"
+                :back-narrow-only="backNarrowOnly" @neighbour="selectNeighbour" @close="close" />
         </template>
     </event-log>
 </template>

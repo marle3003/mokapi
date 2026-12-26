@@ -28,13 +28,13 @@ narrow for all of them, the row scrolls sideways.
 |----------|----------------------------------------------------------------------------------|
 | Paths    | The list of all paths with the number of requests and failed requests. A click shows the path on the right, see [Path view](#path-view). |
 | Webhooks | The list of the webhooks of the specification, and the latest calls on the right, see [Webhooks](#webhooks). Only shown if the specification defines webhooks. |
-| Requests | The log of the incoming requests for this API, see [Request log](#request-log)   |
+| Requests | The log of the incoming requests for this API on the left and the selected request on the right, see [Request log](#request-log) |
 | Streaming | The streamed responses of this API, see [Streaming](#streaming). Only shown if an operation can stream. |
 | Servers  | The server URLs from the specification, where the API is available              |
 | Configs  | The files Mokapi loaded for this API, for example the specification and patches  |
 
-Only Paths and Webhooks have a list with an entry beside it. The other sub tabs show their content in
-the full width below the header and the sub tabs, the logs with the detail panel beside them.
+Paths, Webhooks, Requests and Streaming have a list with an entry beside it. **Servers** and **Configs** show their
+content in the full width below the header and the sub tabs.
 
 Click the **HTTP** heading in the sidebar to open the HTTP page. It shows the
 [metrics](#metrics), the list of all HTTP APIs and the log of all their requests. The list has the
@@ -132,8 +132,7 @@ For the selected method the view shows, from top to bottom:
   request body." The status codes of the responses are buttons in the row of the **Response** title.
   If the response defines headers, **Headers** lists them below its schema.
 - **Override**, see [Override an operation](#override-an-operation).
-- **Requests for GET** (or the selected method), the log of this method only. Switching the method
-  closes the detail panel of a request.
+- **Requests for GET** (or the selected method), the log of this method only.
 
 **Example & Validate** generates an example from the schema and validates your own data, see
 [Generate sample data](/docs/get-started/dashboard.md#generate-sample-data-from-the-specification).
@@ -208,12 +207,13 @@ responses, with the **Example & Validate** button for the bodies. The method but
 and a click on a webhook in the list shows its first method. Below, **Recent Webhook Calls** shows
 only the calls of this webhook and method. Click the name of the API to see the overview again.
 
-Click a call to open its details in the [detail panel](/docs/get-started/dashboard.md#detail-panel), or
-**Full details** to show them in the full view. They work like the [request details](#request-details), with
-these differences:
+Click a call to show its details on the right, with the calls on the left, or **Full details** to show them in the
+full view. The details work like the [request details](#request-details), with these differences:
 
-- The panel links the **Webhook** instead of an operation and the API. It covers the right side of the
-  view, and the button back is called **Calls**.
+- They link the **Webhook** instead of an operation and the API. A click on a call in the log of a webhook filters the
+  calls on the left by that webhook (`Webhook: POST newUser`), see
+  [Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service). The button back above the call leads to the webhook, or
+  to the calls of all webhooks.
 - **Script** links the configuration file of the script that sent the webhook.
 - A failed call shows a box with status and reason. This also happens if the receiver answered
   with a status code the webhook doesn't define or with a body that doesn't match the specification.
@@ -266,24 +266,28 @@ You find the log in these places:
 - `/dashboard/http/log/:service`, the log of one API, for example `/dashboard/http/log/Petstore`
 - `/dashboard/http/log`, the log of all HTTP APIs, which is also part of the HTTP page
 
-The log in the path view shows only the requests of the selected method.
+The log in the path view shows only the requests of the selected method. A click on one of its rows opens the
+**Requests** sub tab with the request on the right and the log on the left, filtered by the path and its method (chip
+`Path: POST /pet`). Click the x of the chip to see the requests of the whole API. Back, `Escape` and the button
+`← /pet` above the request lead back to the path. See [Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service)
+for the details and for narrow windows.
 
-In the Requests sub tab, click **Open as tab** to open the log of this API in its own dashboard
+In the Requests sub tab, click the icon **Open as tab** beside **Pause** to open the log of this API in its own dashboard
 tab. A click replaces the active tab or activates the tab if it's already open. Ctrl+click,
 Cmd+click or middle click opens a new tab. Click the star in the tab to pin the log, so it's
 always in the **Pinned** section of the sidebar. The tab shows "Requests" for the log of all APIs and
 "`<service>` requests" for one API.
 
-<img src="/docs/http/dashboard-request-log.png" width="700" alt="The Requests sub tab of an HTTP API with the Only failed button, the request log with the reason below a failed request and the Open as tab link" />
+<img src="/docs/http/dashboard-request-log.png" width="700" alt="The Requests sub tab of an HTTP API with the request log on the left, the reason below a failed request, and the details of that failed request on the right" />
 
 ### Request details
 
-Click a row to open the details of the request in the
-[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is
-highlighted. While the panel is open beside the log, the API and duration columns are hidden and the
+Click a row to show the request on the right, see
+[Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service). The selected row is
+highlighted. With the request beside it, the log has less room and hides the duration column, and the
 status shows only its code.
 
-The top of the panel shows the method and the full URL, followed by a line with status, duration,
+The top of the details shows the method and the full URL, followed by a line with status, duration,
 response size, time and client IP. Below it you see why the response looks the way it does:
 
 - A failed request has a box with status and reason.
@@ -323,7 +327,7 @@ below the **Response** section.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the requests of
 the current page. The buttons are disabled at the first and last request of the page. Press
-`Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
+`Escape` to close the request and show the overview again. The keys are ignored while you type in an input or
 a dialog is open.
 
 The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
@@ -331,11 +335,10 @@ again, and you can copy the address to share the request with a colleague. Mokap
 a limited number of requests in memory (see the [event store size](/docs/configuration/static/cli-flags#event-store-default-size)).
 If Mokapi has dropped the request, the panel shows "HTTP request not found".
 
-If the log and the panel don't fit side by side, the panel covers the view, see
-[Detail panel](/docs/get-started/dashboard.md#detail-panel). The button back is called **Requests**. In the
-log of a path the panel always covers the right side, the list stays on the left. The
-[Streaming](#streaming) and [Webhooks](#webhooks) logs work the same way, their button is called **Streams**
-and **Calls**.
+In a window with little room (less than 760 px right of the sidebar), the request is shown in the full width and the button
+back above it is called **Requests**, or `← /pet` while the log is filtered by a path. The [Streaming](#streaming) and
+[Webhooks](#webhooks) logs work the same way. The log of all APIs (`/dashboard/http/log`) and the page that **Open as tab**
+leads to still show the request in the [detail panel](/docs/get-started/dashboard.md#detail-panel) at the edge of the view.
 
 <img src="/docs/http/dashboard-request-log-panel.png" width="700" alt="The request log with the detail panel of a failed request open, with status and reason above the sub tabs" />
 
@@ -499,33 +502,29 @@ first:
 
 | Column   | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
-| Method   | The HTTP method of the request                                                   |
-| URL      | The request URL, a link to the request page                                      |
-| Format   | `SSE`, `JSONL` or `JSON-seq`. `application/x-ndjson` is shown as `JSONL`.        |
-| Events   | The number of events Mokapi sent in the stream                                   |
-| Size     | All bytes Mokapi sent, including the part that is not logged                     |
 | Time     | When the request arrived                                                         |
-| Duration | The duration of the stream, or `open` while a [notification feed](/docs/http/streaming-responses.md#notification-feeds) is open |
+| Stream   | The HTTP method and the request URL on the first line. Below it the format (`SSE`, `JSONL` or `JSON-seq`, `application/x-ndjson` is shown as `JSONL`), the number of events Mokapi sent in the stream and `open` while a [notification feed](/docs/http/streaming-responses.md#notification-feeds) is open. A failed stream shows its reason instead. |
+| Status   | The status code of the response                                                  |
+| Duration | The duration of the stream, only if the log has room for it. An open feed has none yet. |
 
-**Events** shows the full count, also for events that Mokapi no longer keeps. The request details list the
+The number of events is the full count, also for events that Mokapi no longer keeps. The request details list the
 events of the stream, newest first, in pages. If Mokapi dropped the oldest ones, the list shows a line like
 `1200 events sent, the oldest 1170 are no longer kept`. See
 [Keeping messages](/docs/http/streaming-responses.md#keeping-messages).
 
-A select above the table switches between **Newest first** (default) and **Oldest first**. The browser remembers the
+A select above the events switches between **Newest first** (default) and **Oldest first**. The browser remembers the
 choice like the page size, and switching goes back to page 1.
 
-Filters, **Pause** and paging work like in the [request log](#request-log). Click a row to open the
-[request details](#request-details), which list the events of the stream. If the table has little room,
-for example beside the panel, **Size** and **Duration** go first, then **Format** and **Events**.
-**URL** and **Time** stay. Until the first stream arrives, the log shows **No streams yet**, and
+Filters, **Pause** and paging work like in the [request log](#request-log). Click a row to show the
+[request details](#request-details) on the right, which list the events of the stream and the size of the stream.
+Until the first stream arrives, the log shows **No streams yet**, and
 the webhook calls show **No calls yet**. If a log can't be loaded, it shows the reason and **Try again**.
 
-Click **Open as tab** to open the streams of this API in their own dashboard tab. The tab is
+Click the icon **Open as tab** beside **Pause** to open the streams of this API in their own dashboard tab. The tab is
 labelled "`<service>` streams" and the breadcrumb reads **HTTP**, the name of the API and
 **Streaming**.
 
-<img src="/docs/http/dashboard-streaming.png" width="700" alt="The Streaming sub tab of the Petstore API with the Recent Streams table and the order feed" />
+<img src="/docs/http/dashboard-streaming.png" width="700" alt="The Streaming sub tab of the Petstore API with the stream of the order feed on the left and its events on the right" />
 
 ## Find and open endpoints
 

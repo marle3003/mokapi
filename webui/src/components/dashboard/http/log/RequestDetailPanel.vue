@@ -19,6 +19,7 @@ const props = defineProps<{
     neighbours?: Neighbours
     // the text of the button that leads back to the log, shown where the panel covers it
     back?: string
+    backNarrowOnly?: boolean
 }>()
 defineEmits<{ close: [], neighbour: [direction: Neighbour] }>()
 
@@ -45,7 +46,7 @@ const requestHeaders = computed(() => Object.fromEntries(
 <template>
     <log-detail-panel label="Request details" :full-view="{ name: getRouteName('httpRequest').value, params: { id: requestId } }"
         :not-found="!event && !isLoading ? 'HTTP request' : undefined"
-        :neighbours="neighbours" :back="back" @neighbour="direction => $emit('neighbour', direction)" @close="$emit('close')">
+        :neighbours="neighbours" :back="back" :back-narrow-only="backNarrowOnly" @neighbour="direction => $emit('neighbour', direction)" @close="$emit('close')">
 
         <template v-if="event && eventData">
             <request-summary :event="event" />

@@ -33,6 +33,7 @@ export function useRequestLog<T>(namespace: ServiceType, eventType: string, plac
     const selection = useLogSelection('request', {
         ids: () => events.value.map(x => x.id),
         onMoved: () => scrollSelectedRowIntoView(table.value),
+        page: () => log.paging.current,
     })
 
     return { ...log, requests, ...selection }

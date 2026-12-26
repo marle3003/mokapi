@@ -773,6 +773,16 @@ describe('dashboard tabs', () => {
         expect(at('httpEndpoint', { service: 'Petstore', endpoint: ['pet'] }, '?request=abc#L3')).toBe(service)
       })
 
+      it('is the same with and without a selected row of the log, on an entry and on a log tab', () => {
+        const withQuery = (name: string, params: Record<string, string | string[]>, hash: string, query: Record<string, string>) =>
+          viewKey({ name, params, hash, query, fullPath: `/dashboard/x?${new URLSearchParams(query)}${hash}` })
+        expect(withQuery('httpEndpoint', { service: 'Petstore', endpoint: ['pet'] }, '', { request: 'abc' })).toBe(service)
+        expect(withQuery('httpService', { service: 'Petstore' }, '#tab-requests', { request: 'abc' })).toBe(service)
+        expect(withQuery('httpService', { service: 'Petstore' }, '#tab-webhooks', { request: 'abc' })).toBe(service)
+        expect(withQuery('kafkaService', { service: 'Orders' }, '#tab-messages', { message: 'abc' }))
+          .toBe(at('kafkaService', { service: 'Orders' }))
+      })
+
       it('is the same for a topic and the service of its protocol', () => {
         expect(at('kafkaTopic', { service: 'Orders', topic: 'a/b' })).toBe(at('kafkaService', { service: 'Orders' }))
         expect(at('mqttTopic', { service: 'Sensors', topic: 'a' })).toBe(at('mqttService', { service: 'Sensors' }))

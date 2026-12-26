@@ -111,14 +111,36 @@ const pages: View[] = [
     view('LDAP request', '/dashboard/ldap/ldap/requests/a1289b9b-aff7-4c53-92a0-808c7ce7d907', regionOf('Request')),
 ]
 
+// The logs of a service with a selection (spec dashboard-list-detail-layout, part 2): the log on the left and the request, message
+// or mail on the right, or only one of them below 760 px. The panel is what the right side shows.
+const books = '/dashboard/http/services/Books%20API'
+const booksRequest = 'dd000008-0000-4000-8000-000000000008'
+const callOfPetstore = 'ee000001-0000-4000-8000-000000000001'
+const streamOfChat = 'ff000001-0000-4000-8000-000000000001'
+const panelOf = (page: Page) => page.locator('.detail-panel-place .log-detail-panel')
+const withSelection: View[] = [
+    view('HTTP requests with a request', `${books}?request=${booksRequest}#tab-requests`, panelOf),
+    view('HTTP path with a request', `${books}/paths/books?request=${booksRequest}`, panelOf),
+    view('HTTP streaming with a stream', `/dashboard/http/services/Chat%20API?request=${streamOfChat}#tab-streaming`, panelOf),
+    view('HTTP webhook calls with a call', `${petstore}?request=${callOfPetstore}#tab-webhooks`, panelOf),
+    view('HTTP webhook with a call', `${petstore}/webhooks/newPet/post?request=${callOfPetstore}`, panelOf),
+    view('Kafka messages with a message', `${kafka}?message=5d549ffe-97cd-477d-8db6-27ed4963c08d#tab-messages`, panelOf),
+    view('Kafka topic with a message', `${kafka}/topics/mokapi.shop.products?message=5d549ffe-97cd-477d-8db6-27ed4963c08d`, panelOf),
+    view('MQTT messages with a message', `${mqtt}?message=9f8bd24d-1480-4d2d-a1b4-f022aeddeaf8#tab-messages`, panelOf),
+    view('WebSocket messages with a message', `${websocket}?message=0ea1241e-2468-4f58-9da0-4d0c08bdf6fb#tab-messages`, panelOf),
+    view('Mail mails with a mail', `${mail}?message=273cd167-f5a5-4da1-969e-d44213686491#tab-mails`, panelOf),
+    view('LDAP requests with a request', `${ldap}?request=a1289b9b-aff7-4c53-92a0-808c7ce7d907`, panelOf),
+]
+
 // The frame of the flat design (spec dashboard-base-design): hairlines and spacing separate header, tabs,
 // tables and logs. A card is only an independent tile of the metrics grid, so a `.card` anywhere else is a
 // card around something (header, tabs, tables, logs, facts) or inside another card. Dialogs aren't part of a
-// view, their content lies on a layer of its own and isn't opened here. The overview has its own spec (a card
+// view, their content lies on a layer of its own and isn't opened here. The cards inside of a detail panel stay (the panels
+// of the message logs are the same as before). The overview has its own spec (a card
 // around the problems table stays, "Overview, Timeline ... get no new layout" in the spec), so it's left out.
 const cardViolations = (page: Page) => page.evaluate(() => {
     const describe = (el: Element) => `${el.tagName.toLowerCase()}.${(el.getAttribute('class') ?? '').trim().split(/\s+/).join('.')}${el.getAttribute('aria-label') ? `[${el.getAttribute('aria-label')}]` : ''}`
-    const cards = Array.from(document.querySelectorAll('.card')).filter(card => !card.closest('.modal'))
+    const cards = Array.from(document.querySelectorAll('.card')).filter(card => !card.closest('.modal, .log-detail-panel'))
     const found: string[] = []
     for (const card of cards) {
         const outer = card.parentElement?.closest('.card')
@@ -133,7 +155,7 @@ const cardViolations = (page: Page) => page.evaluate(() => {
 const widths = [1600, 1400, 1000, 768, 700, 390]
 
 test.describe('Dashboard views', () => {
-    for (const { name, path, ready } of pages) {
+    for (const { name, path, ready } of [...pages, ...withSelection]) {
         test(`${name} is flat and does not scroll horizontally`, async ({ page }) => {
             await page.setViewportSize({ width: widths[0]!, height: 800 })
             await page.goto(path)

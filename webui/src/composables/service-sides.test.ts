@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { endpointMethod, sidesOf, type SidesRoute } from './service-sides'
+import { endpointMethod, logTabOfEntry, sidesOf, type SidesRoute } from './service-sides'
 
-function route(name: string, params: SidesRoute['params'], hash = ''): SidesRoute {
-  return { name, params, hash }
+function route(name: string, params: SidesRoute['params'], hash = '', query: SidesRoute['query'] = {}): SidesRoute {
+  return { name, params, hash, query }
 }
 
 describe('sidesOf', () => {
@@ -67,10 +67,19 @@ describe('sidesOf', () => {
       ['mqttService', 'mqtt'],
       ['websocketService', 'websocket'],
       ['mailService', 'mail'],
-      ['ldapService', 'ldap'],
     ])('%s has the service and no entry', (name, type) => {
       expect(sidesOf(route(name, { service: 'Shop' }))).toEqual({ type, service: 'Shop', tab: undefined, entry: undefined })
       expect(sidesOf(route(`${name}-demo`, { service: 'Shop' }))?.type).toBe(type)
+    })
+
+    it('has the log as the tab of LDAP, which starts with it: the address without a hash shows its requests', () => {
+      expect(sidesOf(route('ldapService', { service: 'Shop' }))).toEqual({ type: 'ldap', service: 'Shop', tab: 'requests', logTab: 'requests', entry: undefined })
+      expect(sidesOf(route('ldapService-demo', { service: 'Shop' }))?.type).toBe('ldap')
+      expect(sidesOf(route('ldapService', { service: 'Shop' }, '#L3'))?.logTab).toBe('requests')
+    })
+
+    it('takes the selected request of LDAP from the address without a hash', () => {
+      expect(sidesOf(route('ldapService', { service: 'Shop' }, '', { request: 'r1' }))?.selection).toEqual({ key: 'request', id: 'r1' })
     })
 
     it('takes the tab from the hash', () => {
@@ -99,6 +108,81 @@ describe('sidesOf', () => {
   })
 })
 
+describe('sidesOf: the selected row of a log', () => {
+  const logOf = (r: SidesRoute) => {
+    const sides = sidesOf(r)
+    return { logTab: sides?.logTab, selection: sides?.selection, tab: sides?.tab }
+  }
+
+  describe('entry with a selection in its query', () => {
+    it.each([
+      ['httpEndpoint', { service: 'S', endpoint: ['pet'] }, { request: 'r1' }, 'requests', 'request'],
+      ['httpWebhook', { service: 'S', webhook: 'newPet', method: 'post' }, { request: 'r1' }, 'webhooks', 'request'],
+      ['kafkaTopic', { service: 'S', topic: 'orders' }, { message: 'r1' }, 'messages', 'message'],
+      ['mqttTopic', { service: 'S', topic: 'orders' }, { message: 'r1' }, 'messages', 'message'],
+      ['websocketChannel', { service: 'S', channel: 'chat' }, { message: 'r1' }, 'messages', 'message'],
+    ])('%s shows its log tab with the row', (name, params, query, logTab, key) => {
+      expect(logOf(route(name, params, '', query)).logTab).toBe(logTab)
+      expect(sidesOf(route(name, params, '', query))?.selection).toEqual({ key, id: 'r1' })
+      expect(sidesOf(route(`${name}-demo`, params, '', query))?.logTab).toBe(logTab)
+    })
+
+    it('keeps the tab of the entry for the callers that read it', () => {
+      expect(logOf(route('httpEndpoint', { service: 'S', endpoint: ['pet'] }, '', { request: 'r1' })).tab).toBe('paths')
+    })
+
+    it('shows no log without a selection', () => {
+      expect(logOf(route('httpEndpoint', { service: 'S', endpoint: ['pet'] }))).toEqual({ logTab: undefined, selection: undefined, tab: 'paths' })
+    })
+
+    it('ignores the selection of another log or an empty one', () => {
+      expect(logOf(route('kafkaTopic', { service: 'S', topic: 't' }, '', { request: 'r1' })).logTab).toBeUndefined()
+      expect(logOf(route('httpEndpoint', { service: 'S', endpoint: ['pet'] }, '', { request: '' })).logTab).toBeUndefined()
+    })
+
+    it('has no log for a mailbox, its mails open as full view', () => {
+      expect(logOf(route('smtpMailbox', { service: 'S', name: 'a@b.c' }, '', { message: 'm1' })).logTab).toBeUndefined()
+    })
+  })
+
+  describe('log tab of a service', () => {
+    it.each([
+      ['httpService', '#tab-requests', 'request'],
+      ['httpService', '#tab-webhooks', 'request'],
+      ['httpService', '#tab-streaming', 'request'],
+      ['kafkaService', '#tab-messages', 'message'],
+      ['mqttService', '#tab-messages', 'message'],
+      ['websocketService', '#tab-messages', 'message'],
+      ['mailService', '#tab-mails', 'message'],
+      ['ldapService', '#tab-requests', 'request'],
+    ])('%s %s is the active log, with and without a row', (name, hash, key) => {
+      const tab = hash.slice('#tab-'.length)
+      expect(logOf(route(name, { service: 'S' }, hash))).toEqual({ logTab: tab, selection: undefined, tab })
+      expect(sidesOf(route(name, { service: 'S' }, hash, { [key]: 'r1' }))?.selection).toEqual({ key, id: 'r1' })
+      expect(sidesOf(route(`${name}-demo`, { service: 'S' }, hash, { [key]: 'r1' }))?.logTab).toBe(tab)
+    })
+
+    it('stays on the tab Webhooks for a call of all webhooks', () => {
+      expect(logOf(route('httpService', { service: 'S' }, '#tab-webhooks', { request: 'r1' }))).toEqual({
+        logTab: 'webhooks', selection: { key: 'request', id: 'r1' }, tab: 'webhooks',
+      })
+    })
+
+    it.each(['#tab-paths', '#tab-servers', '#tab-configs', ''])('ignores a selection on the tab "%s", which has no log', (hash) => {
+      expect(logOf(route('httpService', { service: 'S' }, hash, { request: 'r1' })).logTab).toBeUndefined()
+      expect(sidesOf(route('httpService', { service: 'S' }, hash, { request: 'r1' }))?.selection).toBeUndefined()
+    })
+
+    it('ignores the key of another log', () => {
+      expect(sidesOf(route('kafkaService', { service: 'S' }, '#tab-messages', { request: 'r1' }))?.selection).toBeUndefined()
+    })
+
+    it('works for a route without a query', () => {
+      expect(sidesOf({ name: 'httpService', params: { service: 'S' }, hash: '#tab-requests' })?.logTab).toBe('requests')
+    })
+  })
+})
+
 describe('endpointMethod', () => {
   it('is the last segment if it is a method', () => {
     expect(endpointMethod(['pet', '{petId}', 'get'])).toBe('get')
@@ -117,5 +201,23 @@ describe('endpointMethod', () => {
     for (const method of ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace', 'query']) {
       expect(endpointMethod(['pet', method])).toBe(method)
     }
+  })
+})
+
+describe('logTabOfEntry', () => {
+  it.each([
+    ['httpEndpoint', { service: 'S', endpoint: ['pet'] }, 'requests'],
+    ['httpWebhook', { service: 'S', webhook: 'newPet', method: 'post' }, 'webhooks'],
+    ['kafkaTopic', { service: 'S', topic: 'orders' }, 'messages'],
+    ['mqttTopic', { service: 'S', topic: 'orders' }, 'messages'],
+    ['websocketChannel', { service: 'S', channel: 'chat' }, 'messages'],
+    ['httpEndpoint-demo', { service: 'S', endpoint: ['pet'] }, 'requests'],
+  ])('%s shows its log in the tab %s, with or without a selected row', (name, params, tab) => {
+    expect(logTabOfEntry(route(name, params))).toBe(tab)
+  })
+
+  it('is none for a mailbox, whose mails open as full view, and for the routes of a service', () => {
+    expect(logTabOfEntry(route('smtpMailbox', { service: 'S', name: 'a@b.c' }))).toBeUndefined()
+    expect(logTabOfEntry(route('httpService', { service: 'S' }, '#tab-requests'))).toBeUndefined()
   })
 })

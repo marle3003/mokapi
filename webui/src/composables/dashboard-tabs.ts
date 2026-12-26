@@ -1,6 +1,6 @@
 import { nodeKey } from '@/composables/faker-tree'
 import { selectionKeys } from '@/composables/log-selection'
-import { sidesOf } from '@/composables/service-sides'
+import { sidesOf, type SidesRoute } from '@/composables/service-sides'
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from 'vue-router'
 
 export const maxTabs = 10
@@ -55,7 +55,7 @@ function hashOf(fullPath: string): string | undefined {
 // while the user moves inside the service. Other routes follow the URL. The selected row is state
 // of the view, so selecting it must keep the view (and the log with its pause and filters, the Faker
 // tree with its filter) mounted.
-export function viewKey(route: Pick<RouteLocationNormalizedLoaded, 'name' | 'params' | 'hash' | 'fullPath'>): string {
+export function viewKey(route: SidesRoute & Pick<RouteLocationNormalizedLoaded, 'fullPath'>): string {
     const sides = sidesOf(route)
     return sides ? `${sides.type}/${sides.service}` : keyOfUrl(route.fullPath)
 }

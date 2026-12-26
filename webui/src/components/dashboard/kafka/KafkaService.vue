@@ -24,7 +24,7 @@ import Breadcrumb from '../Breadcrumb.vue'
 import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.ts'
 import { useService } from '@/composables/service.ts'
 import { keptSubTab, type ServiceTab } from '@/composables/service-tabs'
-import { findChannel, kafkaTopicTabs } from '@/composables/channel'
+import { findChannel, kafkaTopicTabs, logAddress } from '@/composables/channel'
 import { topicEntries, useEntryList, type ListEntry } from '@/composables/entry-list'
 import { sidesOf } from '@/composables/service-sides'
 
@@ -49,6 +49,9 @@ const topicList = useEntryList(() => service.value && topicEntries(service.value
 
 // a topic that is an instance of a template is listed under the template
 const currentTopic = computed(() => findChannel(service.value?.topics, sides.value?.entry)?.channel.name)
+
+// The log on the left is filtered by the topic of the URL while it shows a message of it. It gets the place that the log in the entry has.
+const messagesAddress = computed(() => sides.value?.logTab === 'messages' ? logAddress(service.value?.topics, sides.value.entry) : undefined)
 
 // the next topic keeps the sub tab of the open one if it has that tab
 function topicTo(entry: ListEntry) {
@@ -79,18 +82,13 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
     <service-load-notice v-if="!framed && onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
 
     <service-sides v-if="framed" type-label="Kafka" :service-name="serviceName" :service="service" :load-state="loadState" :tabs="tabs"
-        selection-key="message" :side-tabs="['topics']" :entry-key="sides?.entry" @retry="retry">
+        selection-key="message" :side-tabs="['topics', 'messages']" :log-tabs="['messages']" :entry-key="sides?.entry" @retry="retry">
         <template #topics="{ position }">
             <entry-list v-model:scroll-top="position.scrollTop" v-model:focused="position.focused" :list="topicList" kind="topics"
                 :current="currentTopic" :to="topicTo" />
         </template>
         <template #messages>
-            <div class="d-flex justify-content-end mb-2">
-                <router-link :to="{ name: getRouteName('kafkaServiceLog').value, params: { service: service!.name }, query: { refresh: route.query.refresh } }">
-                    Open as tab
-                </router-link>
-            </div>
-            <kafka-messages :service="service!" />
+            <kafka-messages :service="service!" :address-name="messagesAddress?.addressName" :instance-name="messagesAddress?.instanceName" />
         </template>
         <template #groups>
             <kafka-groups :service="service!" />

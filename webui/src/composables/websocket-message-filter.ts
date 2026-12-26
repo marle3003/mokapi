@@ -16,6 +16,7 @@ export const {
     fieldLabel,
     addableFields,
     fixedLabel,
+    addressLabel,
 } = createMessageLogFilter<WebsocketMessageFilterField>({
     storagePrefix: 'websocket-messages-filter',
     addressKind: 'channel',

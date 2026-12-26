@@ -1,6 +1,7 @@
-import { computed, reactive, ref, watch, type Ref } from 'vue'
+import { computed, reactive, ref, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
 import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
 import { useFilteredLog } from '@/composables/use-filtered-log'
+import { takeOverSavedFilterAfterSelection } from '@/composables/use-opener-filter'
 import { useServiceList } from '@/composables/use-service-list'
 import {
     defaultFilter, filterChips, loadFilter, saveFilter, toEventQuery,
@@ -16,10 +17,10 @@ export interface HttpRequestLogProps {
 }
 
 // What differs between the logs built on top of it: the key of the saved filter and the part of
-// the query that the log fixes (e.g. no webhook calls).
+// the query that the log fixes (e.g. no webhook calls). Both may change while the log is shown, see `useHttpRequestLog`.
 export interface HttpRequestLogOptions {
-    storageKey: string
-    http: HttpEventFilter
+    storageKey: MaybeRefOrGetter<string>
+    http: MaybeRefOrGetter<HttpEventFilter>
     // set by a log that offers "Only failed", which shows how many requests failed
     countFailed?: boolean
 }
@@ -51,19 +52,24 @@ export function httpRequestLogLabels(props: HttpRequestLogProps): Label[] {
 // The state of an HTTP request log: the filter of its place (kept in localStorage), its events (see
 // `useFilteredLog`), the selected row, the tab of its panel and the APIs the filter suggests.
 // `table` is the table of the log, which the arrow keys scroll.
-export function useHttpRequestLog(props: HttpRequestLogProps, table: Ref<HTMLElement | null>, options: HttpRequestLogOptions) {
-    const labels = httpRequestLogLabels(props)
+//
+// The place, the key and the fixed query may change while the log stays mounted (the log of a path that becomes the
+// log of its API). The filter then stays as it is and is saved under the new key, the saved filter of that key is
+// not loaded. The page asks once for the new place, the old rows stay until the answer arrives.
+export function useHttpRequestLog(props: MaybeRefOrGetter<HttpRequestLogProps>, table: Ref<HTMLElement | null>, options: HttpRequestLogOptions) {
+    const place = computed(() => toValue(props))
+    const storageKey = computed(() => toValue(options.storageKey))
 
-    const filter = reactive<HttpRequestFilter>(loadFilter(options.storageKey))
-    const filters = computed(() => toEventQuery(filter, { serviceName: props.serviceName }))
+    const filter = reactive<HttpRequestFilter>(loadFilter(storageKey.value))
+    const filters = computed(() => toEventQuery(filter, { serviceName: place.value.serviceName }))
     const editingFilter = ref<FilterField>()
-    watch(filter, () => saveFilter(options.storageKey, filter))
+    watch([storageKey, filter], () => saveFilter(storageKey.value, filter))
 
     const log = useFilteredLog(() => {
         const { labels: filterLabels, failed, ...http } = filters.value
-        return { labels: [...labels, ...(filterLabels ?? [])], http: { ...http, ...options.http }, failed }
+        return { labels: [...httpRequestLogLabels(place.value), ...(filterLabels ?? [])], http: { ...http, ...toValue(options.http) }, failed }
     }, {
-        filtered: () => filterChips(filter, { serviceName: props.serviceName }).length > 0,
+        filtered: () => filterChips(filter, { serviceName: place.value.serviceName }).length > 0,
         countFailed: options.countFailed,
     })
     const { events } = log
@@ -71,7 +77,7 @@ export function useHttpRequestLog(props: HttpRequestLogProps, table: Ref<HTMLEle
     // the tab the user picked in the panel, kept while the panel is closed
     const pickedTab = ref<RequestTab>()
 
-    const services = useServiceList('http', !props.serviceName)
+    const services = useServiceList('http', !place.value.serviceName)
     const serviceNames = computed(() => services.value.map(s => s.name))
     // the API filter of the log of all APIs is off, but its editor starts with the first API
     function suggestService() {
@@ -88,11 +94,13 @@ export function useHttpRequestLog(props: HttpRequestLogProps, table: Ref<HTMLEle
         suggestService()
     }
 
+    takeOverSavedFilterAfterSelection('request', filter, () => loadFilter(storageKey.value))
     const selection = useLogSelection('request', {
         ids: () => events.value.map(x => x.id),
         popoverOpen: () => editingFilter.value !== undefined,
         closePopover: () => { editingFilter.value = undefined },
         onMoved: () => scrollSelectedRowIntoView(table.value),
+        page: () => log.paging.current,
     })
 
     return {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, useId, useTemplateRef, type Ref } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import type { LogState } from '@/composables/use-filtered-log'
+import { useLogRole } from '@/composables/log-role'
 import { useCoveringPanel } from '@/composables/use-covering-panel'
 import DockedPanel from '../DockedPanel.vue'
 import Paging from '../Paging.vue'
@@ -10,6 +12,9 @@ import StateMessage from '../StateMessage.vue'
 // The frame of a log: toolbar, the list with the table or why there is none, paging and the detail panel.
 // The panel is shown at the right edge of the dashboard view (see TabbedLayout), without that place beside the list.
 // The log brings its filters, table, panel and the text of its empty state as slots.
+//
+// In the frame of a service (see `LogRole`) the log on the left shows the entry that it is filtered by as a chip, and its
+// panel is in the right side, so the rows beside it keep their place. The frame covers the right side and restores it.
 const props = defineProps<{
     // what the composable of the log returns, see `useFilteredLog` and `useLogSelection`
     log: {
@@ -36,7 +41,13 @@ const props = defineProps<{
     title: string
     // shows the heading, where two logs share a view
     heading?: boolean
+    // the entry that the log is filtered by, e.g. "Path: POST /pet": a chip that can only be removed
+    entry?: string
+    // where the log opens in a tab of its own, an icon beside Pause
+    openAsTab?: RouteLocationRaw
 }>()
+
+defineEmits<{ removeEntry: [] }>()
 
 defineSlots<{
     // below a visible heading: what the log shows
@@ -58,27 +69,45 @@ const capitalizedPlural = computed(() => plural.value.charAt(0).toUpperCase() + 
 // a view can have two logs
 const headingId = useId()
 
-useCoveringPanel(useTemplateRef<HTMLElement>('root'), computed(() => log.selectedId))
+// Only a log outside of the frame has its panel at the edge of the view. In the frame the panel of the log on the left is in the
+// right side, which the frame covers and restores (`useCoveredDetail`), and a log that only opens has none.
+const outsideOfFrame = useLogRole() === undefined
+const hasPanel = computed(() => !!log.selectedId && outsideOfFrame)
+if (outsideOfFrame) {
+    useCoveringPanel(useTemplateRef<HTMLElement>('root'), computed(() => log.selectedId))
+}
 </script>
 
 <template>
-    <div ref="root" class="event-log" :class="{ 'has-panel': log.selectedId }">
+    <div ref="root" class="event-log" :class="{ 'has-panel': hasPanel }">
         <template v-if="heading">
             <h2 :id="headingId" class="log-heading">{{ title }}</h2>
             <p v-if="$slots.description" class="log-description"><slot name="description" /></p>
         </template>
 
-        <div class="log-toolbar">
+        <div v-if="log.filter || $slots.filters || openAsTab || log.canPause" class="log-toolbar">
             <button v-if="log.filter" type="button" class="only-failed" :aria-pressed="log.filter.failed"
                 @click="log.filter.failed = !log.filter.failed">
                 Only failed
                 <b v-if="log.failedCount !== undefined" :class="{ 'has-failed': log.failedCount > 0 }">{{ log.failedCount }}</b>
             </button>
             <slot name="filters" />
-            <log-pause-button v-if="log.canPause" :paused="log.paused" @toggle="log.togglePause" />
+            <div v-if="openAsTab || log.canPause" class="log-actions">
+                <router-link v-if="openAsTab" :to="openAsTab" class="btn btn-outline-secondary btn-compact log-open-tab" title="Open as tab" aria-label="Open as tab">
+                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                </router-link>
+                <log-pause-button v-if="log.canPause" :paused="log.paused" @toggle="log.togglePause" />
+            </div>
         </div>
 
-        <div class="log-layout" :class="{ 'has-panel': log.selectedId }">
+        <div v-if="entry" class="entry-chip">
+            <span class="entry-chip-label" :title="entry">{{ entry }}</span>
+            <button type="button" class="entry-chip-remove" :aria-label="`Remove ${entry}`" @click="$emit('removeEntry')">
+                <i class="bi bi-x" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="log-layout" :class="{ 'has-panel': hasPanel }">
             <section class="log-list" :aria-labelledby="headingId">
                 <h2 v-if="!heading" :id="headingId" class="visually-hidden">{{ title }}</h2>
 
@@ -110,7 +139,8 @@ useCoveringPanel(useTemplateRef<HTMLElement>('root'), computed(() => log.selecte
                 </template>
             </section>
 
-            <docked-panel>
+            <!-- the place of the panel in the right side is there only while the panel is open -->
+            <docked-panel v-if="log.selectedId">
                 <slot name="panel" />
             </docked-panel>
         </div>

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, nextTick, reactive, ref } from 'vue'
+import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 
 const data = ref<unknown>(null)
@@ -7,15 +7,25 @@ const isLoading = ref(true)
 const close = vi.fn()
 const getEvents = vi.fn()
 let mode = 'live'
-const route = reactive<{ query: Record<string, unknown> }>({ query: {} })
+const route = reactive<{ query: Record<string, unknown>, hash: string }>({ query: {}, hash: '' })
+let historyState: unknown = {}
 
-vi.mock('vue-router', () => ({ useRoute: () => route }))
+// the history state as the browser keeps it, the address of a location is its query
+const fakeRouter = {
+    options: { history: { get state() { return historyState } } },
+    resolve: (to: string | { query: Record<string, string> }) => ({
+        fullPath: typeof to === 'string' ? to : `/log?${new URLSearchParams(to.query).toString()}`,
+    }),
+}
+
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => fakeRouter }))
 
 vi.mock('@/composables/dashboard', () => ({
     useDashboard: () => ({ dashboard: ref({ getEvents }), getMode: () => mode }),
 }))
 
 import { useEventLog } from './use-event-log'
+import { provideLogRole, type LogRole } from './log-role'
 
 function mountUseEventLog(labels = ref<Label[]>([{ name: 'namespace', value: 'kafka' }])) {
     let result!: ReturnType<typeof useEventLog>
@@ -26,6 +36,24 @@ function mountUseEventLog(labels = ref<Label[]>([{ name: 'namespace', value: 'ka
         },
     }))
     return { result, labels, wrapper }
+}
+
+function mountWithRole(role: LogRole | undefined) {
+    let result!: ReturnType<typeof useEventLog>
+    mount(defineComponent({
+        setup() {
+            if (role) {
+                provideLogRole(role)
+            }
+            return () => h(defineComponent({
+                setup() {
+                    result = useEventLog(() => ({ labels: [] }))
+                    return () => null
+                },
+            }))
+        },
+    }))
+    return result
 }
 
 function mountUseEventLogWith(query: () => { labels: Label[], http?: object, failed?: boolean }) {
@@ -288,5 +316,30 @@ describe('useEventLog', () => {
         wrapper.unmount()
 
         expect(close).toHaveBeenCalledOnce()
+    })
+
+    describe('the page of the log that owns the selection', () => {
+        beforeEach(() => {
+            route.query = { request: 'a', refresh: '5' }
+            // the click in the log of the entry came from the entry and was on page 3
+            historyState = { back: '/log?refresh=5', logPage: 3 }
+        })
+
+        it('starts on the page that the click passed in the history state', () => {
+            const result = mountWithRole('owner')
+
+            expect(result.paging.current).toBe(3)
+            expect(getEvents).toHaveBeenCalledWith(expect.objectContaining({ page: 3 }))
+        })
+
+        it('starts on page 1 once the address shows another place than the one the user came from', () => {
+            historyState = { back: '/other', logPage: 3 }
+
+            expect(mountWithRole('owner').paging.current).toBe(1)
+        })
+
+        it.each([['a log that only opens', 'opener'], ['a log without a role', undefined]] as const)('starts %s on page 1', (_, role) => {
+            expect(mountWithRole(role).paging.current).toBe(1)
+        })
     })
 })

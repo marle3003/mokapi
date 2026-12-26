@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { channelTabs, findChannel, kafkaTopicTabs } from './channel'
+import { channelTabs, findChannel, kafkaTopicTabs, logAddress } from './channel'
 
 const ids = (tabs: { id: string }[]) => tabs.map(t => t.id)
 
@@ -35,5 +35,24 @@ describe('kafkaTopicTabs', () => {
 describe('channelTabs', () => {
   it('are Messages and Config for a topic or channel of MQTT and WebSocket, whatever it is', () => {
     expect(ids(channelTabs)).toEqual(['messages', 'config'])
+  })
+})
+
+describe('logAddress', () => {
+  it('names the topic or channel that a message log is filtered by', () => {
+    expect(logAddress([topic], 'mokapi.shop.products')).toEqual({ addressName: 'mokapi.shop.products' })
+  })
+
+  it('names the template and the instance for an instance of a template', () => {
+    expect(logAddress([template], 'orders.us')).toEqual({ addressName: 'orders.{region}', instanceName: 'orders.us' })
+  })
+
+  it('names the template for the page of the template, which shows the messages of all its instances', () => {
+    expect(logAddress([template], 'orders.{region}')).toEqual({ addressName: 'orders.{region}' })
+  })
+
+  it('is none without an entry or for one that the service doesn\'t have', () => {
+    expect(logAddress([topic], undefined)).toBeUndefined()
+    expect(logAddress([topic], 'unknown')).toBeUndefined()
   })
 })

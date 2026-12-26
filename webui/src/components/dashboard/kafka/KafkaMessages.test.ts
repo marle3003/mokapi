@@ -1,10 +1,13 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { formatDateTime } from '../../../../e2e/tests/helpers/format'
 import { loadKafkaDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { single, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
+// the dashboard tab in which the user is
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
 // the detail panel of a selected row needs source view and ace
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
@@ -194,5 +197,110 @@ describe('KafkaMessages', () => {
     const heading = wrapper.get('h2')
     expect(heading.text()).toBe('Messages')
     expect(heading.classes()).not.toContain('visually-hidden')
+  })
+})
+
+// The log of a topic in the frame of a service (see `LogRole`): on the left it is filtered by the topic and owns the selection, in
+// the view of the topic on the right it only opens a message.
+describe('KafkaMessages in the frame of a service', () => {
+  const template = 'orders.{region}.{eventType}'
+  const instance = 'orders.us.created'
+  let place: HTMLElement
+
+  beforeEach(async () => {
+    // the right side of the service, where the panel of the log on the left is shown
+    place = document.createElement('div')
+    place.id = 'detail-panel-slot'
+    document.body.append(place)
+    api = await loadKafkaDashboard()
+    Element.prototype.scrollIntoView = vi.fn()
+    KafkaMessages = (await import('./KafkaMessages.vue')).default
+  })
+
+  afterEach(() => {
+    resetDashboard()
+    place.remove()
+  })
+
+  async function mountAs(role: 'owner' | 'opener', props: Record<string, unknown>, query = '') {
+    const { withLogRole } = await import('@/test-support/log-role-host')
+    const service = api.clusters[0] as unknown as KafkaService
+    return api.mountAt(withLogRole(KafkaMessages, role), { service, ...props }, `/kafka/service/Kafka%20World/topics/${topic}${query}`)
+  }
+
+  it('shows the topic that filters the log on the left as a chip', async () => {
+    const { wrapper } = await mountAs('owner', { addressName: topic })
+
+    expect(text(wrapper.get('.entry-chip').element)).toBe(`Topic: ${topic}`)
+  })
+
+  it('shows an instance of a template topic with its own name, the log shows its messages only', async () => {
+    const { wrapper } = await mountAs('owner', { addressName: template, instanceName: instance })
+
+    expect(text(wrapper.get('.entry-chip').element)).toBe(`Topic: ${instance}`)
+    expect(wrapper.findAll('tbody tr')).toHaveLength(3)
+  })
+
+  it('shows the template of topics with its name', async () => {
+    const { wrapper } = await mountAs('owner', { addressName: template })
+
+    expect(text(wrapper.get('.entry-chip').element)).toBe(`Topic: ${template}`)
+  })
+
+  it('shows no chip for the log of the whole cluster, nor for the log in the view of the topic', async () => {
+    expect((await mountAs('owner', {})).wrapper.find('.entry-chip').exists()).toBe(false)
+    expect((await mountAs('opener', { addressName: topic })).wrapper.find('.entry-chip').exists()).toBe(false)
+  })
+
+  it('removes the chip with the log of the cluster, where the message stays', async () => {
+    const { wrapper, router } = await mountAs('owner', { addressName: topic }, `?message=${newId(1)}#tab-messages`)
+
+    await wrapper.get('.entry-chip button').trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(`/kafka/service/Kafka%20World?message=${newId(1)}#tab-messages`))
+  })
+
+  it('has Open as tab as an icon on the left only', async () => {
+    const owner = (await mountAs('owner', {}, '?refresh=5')).wrapper
+    const opener = (await mountAs('opener', { addressName: topic }, '?refresh=5')).wrapper
+
+    expect(owner.get('a[aria-label="Open as tab"]').attributes('href')).toBe('/kafka/log/Kafka%20World?refresh=5')
+    expect(opener.find('a[aria-label="Open as tab"]').exists()).toBe(false)
+  })
+
+  it('opens the message in the frame, without a panel of its own, when a row of the log in the topic view is clicked', async () => {
+    const { wrapper, router } = await mountAs('opener', { addressName: topic }, '#tab-messages')
+
+    await wrapper.get('tbody tr').trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.query.message).toBeDefined())
+    expect(router.currentRoute.value.hash).toBe('#tab-messages')
+    expect(wrapper.find('[aria-label="Message details"]').exists()).toBe(false)
+  })
+
+  describe('the panel of the log on the left', () => {
+    const back = () => vi.waitFor(() => {
+      const button = place.querySelector('.log-detail-back')
+      expect(button).not.toBeNull()
+      return button!
+    })
+
+    it('leads back to the topic of the entry, whatever the room is', async () => {
+      await mountAs('owner', { addressName: template, instanceName: instance }, `?message=${newId(1)}`)
+
+      const button = await back()
+
+      expect(text(button)).toBe(instance)
+      expect(button.classList).not.toContain('narrow-only')
+    })
+
+    it('leads back to the log in a log tab, where there is room for one side only', async () => {
+      await mountAs('owner', {}, `?message=${newId(1)}`)
+
+      const button = await back()
+
+      expect(text(button)).toBe('Messages')
+      expect(button.classList).toContain('narrow-only')
+    })
   })
 })

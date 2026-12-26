@@ -49,6 +49,7 @@ const petstoreUrl = `${dashboard}/http/services/${petstore}`
 const httpLog: LogNames = { log: 'Recent Requests', panel: 'Request details' }
 // the login without a password: the row and the panel show why Mokapi rejected it
 const rejectedRequest = (rows: Locator) => rows.filter({ hasText: 'parameter is required' })
+const streamLog: LogNames = { log: 'Recent Streams', panel: 'Request details' }
 const jobLog: LogNames = { log: 'Recent Jobs', panel: 'Job details' }
 
 // The list of a service (paths, webhooks) on the left and the overview of the service on the right
@@ -192,7 +193,8 @@ const http: Shot[] = [
     url: petstoreUrl,
     steps: async (page) => {
       await openTab(page, 'Streaming')
-      await page.getByRole('table', { name: 'Recent Streams' }).locator('tbody tr').first().waitFor()
+      // the stream on the left, its request with the events on the right
+      await openRow(page, streamLog, (rows) => rows.filter({ hasText: '/store/order/2/events' }), 0)
     },
   },
   {
@@ -201,8 +203,9 @@ const http: Shot[] = [
     url: petstoreUrl,
     viewport: { width: 1400, height: 1050 },
     steps: async (page) => {
+      // the log on the left, the failed request on the right
       await openTab(page, 'Requests')
-      await logOf(page, httpLog).rows.first().waitFor()
+      await openRow(page, httpLog, rejectedRequest, 0)
     },
   },
   {
@@ -293,7 +296,7 @@ const kafka: Shot[] = [
     viewport: { width: 1400, height: 960 },
     steps: async (page) => {
       await openTab(page, 'Messages')
-      await logOf(page, messageLog).rows.first().waitFor()
+      await openRow(page, messageLog, (rows) => rows, 0)
     },
   },
   {
@@ -334,7 +337,7 @@ const mqtt: Shot[] = [
     url: `${dashboard}/mqtt/service/${mqttService}`,
     steps: async (page) => {
       await openTab(page, 'Messages')
-      await logOf(page, messageLog).rows.first().waitFor()
+      await openRow(page, messageLog, (rows) => rows, 0)
     },
   },
   {
@@ -375,7 +378,7 @@ const websocket: Shot[] = [
     url: `${dashboard}/websocket/service/${websocketService}`,
     steps: async (page) => {
       await openTab(page, 'Messages')
-      await logOf(page, messageLog).rows.first().waitFor()
+      await openRow(page, messageLog, (rows) => rows.filter({ hasText: 'Hello there!' }), 0)
     },
   },
   {
@@ -429,7 +432,8 @@ const mail: Shot[] = [
     url: `${dashboard}/mail/service/${mailService}`,
     steps: async (page) => {
       await openTab(page, 'Mails')
-      await logOf(page, mailLog).rows.first().waitFor()
+      // a short mail: the large body of the new arrivals would run out of the image
+      await openRow(page, mailLog, (rows) => rows.filter({ hasText: 'Reset Your Password' }), 0)
     },
   },
   {
@@ -476,7 +480,8 @@ const ldap: Shot[] = [
     viewport: { width: 1600, height: 1100 },
     steps: async (page) => {
       await openTab(page, 'Requests')
-      await logOf(page, ldapLog).rows.first().waitFor()
+      const search = (rows: Locator) => rows.filter({ hasText: 'Search' })
+      await openRow(page, ldapLog, search, 0)
     },
   },
   {

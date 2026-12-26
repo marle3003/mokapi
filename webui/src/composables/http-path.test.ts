@@ -118,6 +118,17 @@ describe('useSelectedMethod', () => {
         expect(selected.value).toBe('get')
     })
 
+    it('starts with the first method of another path, also if the path before was left on a method that this one has too', async () => {
+        const current = ref(path('/user', 'post'))
+        const { selected } = useSelectedMethod(() => current.value.operations, () => undefined, () => current.value.path)
+        expect(selected.value).toBe('post')
+
+        current.value = path('/store', 'post', 'get')
+        await nextTick()
+
+        expect(selected.value).toBe('get')
+    })
+
     it('starts with the first method when the view opens on a method of the URL and then goes back to the path', async () => {
         const requested = ref<string | undefined>('post')
         const { selected } = useSelectedMethod(() => path('/pet', 'get', 'post').operations, () => requested.value)

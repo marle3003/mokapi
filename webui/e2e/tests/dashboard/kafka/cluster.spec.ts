@@ -7,6 +7,9 @@ import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
 import { formatDateTime } from '../../helpers/format'
 import { useSourceView } from '../../components/source'
 
+// the Time column of the log on the left of the service needs a window of 1400 px
+test.use({ viewport: { width: 1400, height: 900 } })
+
 test('Visit Kafka cluster "Kafka World"', async ({ page }) => {
     await test.step('Browse to cluster "Kafka World"', async () => {
         const { tabs, open } = useDashboard(page)

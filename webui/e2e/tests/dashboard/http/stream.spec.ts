@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { HttpRequestLogModel, HttpStreamLogModel } from '../../models/http'
+import { ServiceSidesModel } from '../../models/entry-list'
 import { pauseClock } from '../../helpers/clock'
-import { formatDateTime } from '../../helpers/format'
 
 // A Chat API request answered with an SSE stream (e2e/mocks/http.ts). Its messages are events of
 // their own, found by the id of the request.
@@ -196,6 +196,14 @@ test.describe('HTTP request log: stream label', () => {
         await expect(log.table.locator('.request-flag').filter({ hasText: 'stream' })).toHaveCount(4)
     })
 
+    test('a stream opened from the Requests tab shows its events in the panel', async ({ page }) => {
+        const log = new HttpRequestLogModel(page)
+        await page.goto('/dashboard/http/services/Chat%20API?request=ff000001-0000-4000-8000-000000000001#tab-requests')
+
+        await expect(log.panel.element).toBeVisible()
+        await expect(log.panel.element.getByRole('table', { name: 'Events' }).getByRole('row')).toHaveCount(4)
+    })
+
     test('requests that are not streams have no label', async ({ page }) => {
         await page.goto('/dashboard/http/services/Books%20API#tab-requests')
 
@@ -238,16 +246,14 @@ test.describe('HTTP Streaming tab', () => {
         await expect(streams.rows).toHaveText([/notifications/, /chat\/cut/, /logs/, /\/chat/])
         const [first, second, third, fourth] = [streams.row(feed), streams.row(cut), streams.row(ndjson), streams.row(sse)]
         await expect(streams.cell(first, 'Method')).toHaveText('GET')
-        await expect(streams.cell(first, 'Format')).toHaveText('SSE')
-        await expect(streams.cell(first, 'Events')).toHaveText('1')
-        await expect(streams.cell(first, 'Duration')).toHaveText('open')
-        await expect(streams.cell(second, 'Events')).toHaveText('1200')
-        await expect(streams.cell(second, 'Events')).not.toHaveAttribute('title')
-        await expect(streams.cell(second, 'Size')).toHaveText('1.05 MB')
-        await expect(streams.cell(third, 'Format')).toHaveText('JSONL')
-        await expect(streams.cell(third, 'Size')).toHaveText('71 B')
-        await expect(streams.cell(fourth, 'Events')).toHaveText('3')
-        await expect(streams.cell(fourth, 'Events')).not.toHaveAttribute('title')
+        await expect(streams.cell(first, 'Path')).toHaveText('/notifications')
+        await expect(streams.cell(first, 'Kind')).toHaveText('SSE, 1 event, open')
+        await expect(streams.cell(first, 'Status')).toHaveText('200')
+        await expect(streams.cell(first, 'Duration')).toHaveText('')
+        await expect(streams.cell(second, 'Kind')).toHaveText('SSE, 1200 events')
+        await expect(streams.cell(third, 'Kind')).toHaveText('JSONL, 2 events')
+        await expect(streams.cell(third, 'Duration')).toHaveText('305 ms')
+        await expect(streams.cell(fourth, 'Kind')).toHaveText('SSE, 3 events')
     })
 
     test('the hash opens the tab on load', async ({ page }) => {
@@ -268,15 +274,33 @@ test.describe('HTTP Streaming tab', () => {
         await expect(streams.log).toHaveCount(0)
     })
 
-    test('a click on a stream opens its details beside the list', async ({ page }) => {
+    test('a click on a stream shows its details on the right, the log stays on the left with the row marked', async ({ page }) => {
         const streams = new HttpStreamLogModel(page)
+        const sides = new ServiceSidesModel(page, 'Chat API')
         await page.goto(`${chat}#tab-streaming`)
 
-        await streams.cell(streams.row(sse), 'Time').click()
+        await streams.cell(streams.row(sse), 'Path').click()
 
-        await expect(streams.panel.element).toBeVisible()
-        await expect(page).toHaveURL(new RegExp(`\\?request=${sse}#tab-streaming$`))
+        await expect(sides.right.locator('.log-detail-panel')).toBeVisible()
         await expect(streams.panel.element).toContainText('/chat')
+        await expect(page).toHaveURL(new RegExp(`\\?request=${sse}#tab-streaming$`))
+        await expect(streams.row(sse)).toHaveAttribute('aria-selected', 'true')
+        await expect(streams.rows).toHaveCount(4)
+        // the button back is for little room only, the log is beside the panel
+        await expect(streams.panel.element.getByRole('button', { name: 'Streaming' })).toBeHidden()
+    })
+
+    test('Escape closes the details and shows the overview of the service again', async ({ page }) => {
+        const streams = new HttpStreamLogModel(page)
+        const sides = new ServiceSidesModel(page, 'Chat API')
+        await page.goto(`${chat}?request=${sse}#tab-streaming`)
+        await expect(streams.panel.element).toBeVisible()
+
+        await page.keyboard.press('Escape')
+
+        await expect(page).toHaveURL(/#tab-streaming$/)
+        await expect(streams.panel.element).toHaveCount(0)
+        await expect(sides.right).toHaveAccessibleName('Overview')
     })
 
     test('the address opens the panel of a stream, another tab closes it', async ({ page }) => {
@@ -290,25 +314,13 @@ test.describe('HTTP Streaming tab', () => {
         await expect(streams.panel.element).toHaveCount(0)
     })
 
-    test('beside the panel the list leaves out Size and Duration and wraps, the time stays', async ({ page }) => {
-        const streams = new HttpStreamLogModel(page)
-        await page.setViewportSize({ width: 1400, height: 800 })
-        await page.goto(`${chat}?request=${sse}#tab-streaming`)
-
-        await expect(streams.table.getByRole('columnheader')).toHaveText(['Method', 'URL', 'Format', 'Events', 'Time'])
-        await expect(streams.row(sse).getByRole('cell').last()).toHaveText(formatDateTime('2023-02-14T12:01:00+01:00'))
-    })
-
-    test('the data of a message in the panel stays on one line, the log beside it wraps', async ({ page }) => {
+    test('the data of a message in the panel stays on one line', async ({ page }) => {
         const streams = new HttpStreamLogModel(page)
         await page.goto(`${chat}?request=${cut}#tab-streaming`)
 
         const data = streams.panel.element.getByRole('table', { name: 'Events' }).locator('td.data').first()
         await expect(data).toContainText('a long answer')
         await expect(data).toHaveCSS('white-space', 'nowrap')
-
-        const url = streams.cell(streams.row(cut), 'URL')
-        await expect(url).toHaveCSS('white-space', 'normal')
     })
 
     test('a click on the URL of a stream selects it instead of leaving the log', async ({ page }) => {
@@ -348,6 +360,24 @@ test.describe('HTTP Streaming tab', () => {
     })
 })
 
+test.describe('HTTP Streaming tab: little room', () => {
+    // the area right of the sidebar has 700 px: one side only
+    test.use({ viewport: { width: 700 + 56 + 280, height: 800 } })
+
+    test('the details fill the width, the button back names the tab and leads to the log', async ({ page }) => {
+        const streams = new HttpStreamLogModel(page)
+        await page.goto(`${chat}?request=${sse}#tab-streaming`)
+        const back = streams.panel.element.getByRole('button', { name: 'Streaming' })
+        await expect(back).toBeVisible()
+
+        await back.click()
+
+        await expect(page).toHaveURL(/#tab-streaming$/)
+        await expect(streams.panel.element).toHaveCount(0)
+        await expect(streams.rows).toHaveCount(4)
+    })
+})
+
 test.describe('HTTP Streaming tab: Open as tab', () => {
     test('the log opens in a tab named after the API', async ({ page }) => {
         const { tabs } = layoutLocators(page)
@@ -371,6 +401,18 @@ test.describe('HTTP Streaming tab: Open as tab', () => {
         await expect(tabs).toHaveText(['Chat API streams'])
         await expect(page).toHaveURL(/\/dashboard\/http\/log\/Chat%20API\/streams$/)
         await expect(streams.rows).toHaveCount(4)
+    })
+
+    test('the page keeps its docked panel, with the same two lines per stream', async ({ page }) => {
+        const streams = new HttpStreamLogModel(page)
+        await page.goto(streamLog)
+
+        await expect(streams.cell(streams.row(sse), 'Kind')).toHaveText('SSE, 3 events')
+        await streams.cell(streams.row(sse), 'Time').click()
+
+        await expect(streams.panel.element).toBeVisible()
+        await expect(page.locator('.detail-side')).toHaveCount(0)
+        await expect(streams.panel.element.locator('.log-detail-back')).toHaveText('Streams')
     })
 
     test('the log tab shows HTTP, the API and Streaming as breadcrumb', async ({ page }) => {

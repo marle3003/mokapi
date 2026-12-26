@@ -115,17 +115,17 @@ describe('HttpWebhookOperation', () => {
     it('shows the calls of the selected method only', async () => {
       const view = await mountOperation('newPet', 'post')
 
-      const rows = [...view.element.querySelectorAll('table[data-testid="webhook-calls"] tbody tr')]
-      expect(rows.map(r => text(r.querySelectorAll('td')[1]))).toEqual(['http://127.0.0.1:18082/pets?source=mokapi', 'http://127.0.0.1:18081/pets?source=mokapi'])
+      const rows = [...view.element.querySelectorAll('table.log-table tbody tr')]
+      expect(rows.map(r => r.getAttribute('data-event-id'))).toEqual(['ee000002-0000-4000-8000-000000000002', 'ee000001-0000-4000-8000-000000000001'])
     })
   })
 
   it('shows only the calls of this webhook', async () => {
     const view = await mountOperation('petUpdated', 'put')
 
-    const rows = [...view.element.querySelectorAll('table[data-testid="webhook-calls"] tbody tr')]
-    expect(rows).toHaveLength(1)
-    expect(text(rows[0])).toContain('http://127.0.0.1:18081/pets/updated')
+    const rows = [...view.element.querySelectorAll('table.log-table tbody tr')]
+    expect(rows.map(r => r.getAttribute('data-event-id'))).toEqual(['ee000003-0000-4000-8000-000000000003'])
+    expect(text(rows[0]!.querySelector('.log-name'))).toBe('petUpdated')
   })
 
   it('shows nothing for a webhook that is not known', async () => {

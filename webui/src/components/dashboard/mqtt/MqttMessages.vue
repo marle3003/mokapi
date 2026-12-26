@@ -21,7 +21,8 @@ const props = defineProps<{
 const log = useMessageLog('mqtt', props, mqttMessageFilter, useTableElement('table'))
 const {
     context, filter, editingFilter, hide, events, serviceNames, addressNames,
-    selectedId, select, neighbours, selectNeighbour,
+    entry, removeEntry, openAsTab, back, backNarrowOnly,
+    selectedId, close, neighbours, selectNeighbour,
 } = log
 
 const rows = computed(() => events.value.map(event => {
@@ -39,7 +40,8 @@ const rows = computed(() => events.value.map(event => {
 </script>
 
 <template>
-    <event-log v-show="!hide" :log="log" noun="message" :title="clientId ? 'Messages' : 'Recent Messages'" :heading="!!clientId">
+    <event-log v-show="!hide" :log="log" noun="message" :title="clientId ? 'Messages' : 'Recent Messages'" :heading="!!clientId" :entry="entry" :open-as-tab="openAsTab"
+        @remove-entry="removeEntry">
         <template #filters>
             <mqtt-message-filters v-model="filter" v-model:editing="editingFilter" :context="context"
                 :cluster-names="serviceNames" :topic-names="addressNames" />
@@ -60,8 +62,8 @@ const rows = computed(() => events.value.map(event => {
         </template>
 
         <template #panel>
-            <mqtt-message-detail-panel v-if="selectedId" :message-id="selectedId" :neighbours="neighbours" back="Messages"
-                @neighbour="selectNeighbour" @close="select(undefined)" />
+            <mqtt-message-detail-panel v-if="selectedId" :message-id="selectedId" :neighbours="neighbours" :back="back"
+                :back-narrow-only="backNarrowOnly" @neighbour="selectNeighbour" @close="close" />
         </template>
     </event-log>
 </template>

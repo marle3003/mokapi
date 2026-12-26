@@ -253,7 +253,6 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
 });
 
 test('Webhooks of the Petstore demo', async ({ page, baseURL }) => {
-    // with 1280 px the calls on the right side have little room and leave out their Webhook column
     await page.setViewportSize({ width: 1920, height: 1000 })
     await page.goto(`${demoDashboardPath(baseURL)}/http/services/Swagger%20Petstore`)
 
@@ -270,10 +269,11 @@ test('Webhooks of the Petstore demo', async ({ page, baseURL }) => {
         const { calls } = webhooks
         await expect(calls.rows).toHaveCount(2)
         await expect(calls.cell(calls.rows.nth(0), 'Webhook')).toHaveText('newUser')
-        await expect(calls.cell(calls.rows.nth(0), 'URL')).toHaveText('http://localhost:1/hooks')
-        await expect(calls.cell(calls.rows.nth(0), 'Status Code')).toHaveText('failed')
+        // a call that failed shows its reason in the second line, with the URL in it
+        await expect(calls.reason(calls.rows.nth(0))).toContainText('http://localhost:1/hooks')
+        await expect(calls.cell(calls.rows.nth(0), 'Status')).toHaveText('failed')
         await expect(calls.cell(calls.rows.nth(1), 'URL')).toHaveText('http://localhost/v2/user')
-        await expect(calls.cell(calls.rows.nth(1), 'Status Code')).toHaveText('200 OK')
+        await expect(calls.cell(calls.rows.nth(1), 'Status')).toHaveText('200')
     })
 
     await test.step('shows the error of the failed call', async () => {
@@ -294,13 +294,12 @@ test('Streaming of the Petstore demo', async ({ page, baseURL }) => {
         await expect(streams.rows).toHaveCount(1)
         const row = streams.rows.nth(0)
         await expect(streams.cell(row, 'Method')).toHaveText('GET')
-        await expect(streams.cell(row, 'URL')).toHaveText('http://localhost/v2/store/order/2/events')
-        await expect(streams.cell(row, 'Format')).toHaveText('SSE')
-        await expect(streams.cell(row, 'Events')).toHaveText('4')
+        await expect(streams.cell(row, 'Path')).toHaveText('/v2/store/order/2/events')
+        await expect(streams.cell(row, 'Kind')).toHaveText('SSE, 4 events')
     })
 
     await test.step('lists the messages of the feed, newest first', async () => {
-        await streams.cell(streams.rows.nth(0), 'Format').click()
+        await streams.cell(streams.rows.nth(0), 'Path').click()
         const events = streams.panel.element.getByRole('table', { name: 'Events' })
         await expect(events.getByRole('row')).toHaveCount(5)
         await expect(events.getByRole('row').nth(1)).toContainText('delivered')
@@ -313,6 +312,41 @@ test('Streaming of the Petstore demo', async ({ page, baseURL }) => {
         await expect(requests.rows.filter({ hasText: 'stream' })).toHaveCount(1)
         await expect(requests.rows.filter({ has: page.locator('.request-flag', { hasText: 'stream' }) })).toContainText('/v2/store/order/2/events')
     })
+})
+
+test('A request of a path opens the log of the path in the Petstore demo', async ({ page, baseURL }) => {
+    await page.goto(`${demoDashboardPath(baseURL)}/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get`)
+    const pathLog = new HttpRequestLogModel(page, 'Requests for GET')
+    await pathLog.cell(pathLog.rows.first(), 'Time').click()
+
+    await test.step('shows the log on the left, filtered by the path, and the request on the right', async () => {
+        const log = new HttpRequestLogModel(page)
+        await expect(log.entryChip).toHaveText('Path: GET /pet/{petId}')
+        await expect(log.panel.element).toBeVisible()
+        await expect(log.selectedRow).toHaveCount(1)
+    })
+
+    await test.step('shows the whole log without the chip, the request stays', async () => {
+        const log = new HttpRequestLogModel(page)
+        const filtered = await log.rows.count()
+        await log.removeEntry.click()
+        await expect(log.entryChip).toHaveCount(0)
+        await expect(log.rows).toHaveCount(17)
+        expect(filtered).toBeLessThan(17)
+        await expect(log.panel.element).toBeVisible()
+    })
+})
+
+test('Failed last of the Petstore demo opens the failure in the log', async ({ page, baseURL }) => {
+    await page.goto(`${demoDashboardPath(baseURL)}/http/services/Swagger%20Petstore`)
+
+    await page.getByRole('region', { name: 'Failed last' }).getByRole('link').first().click()
+
+    const log = new HttpRequestLogModel(page)
+    await expect(page).toHaveURL(/\?request=[^#]+#tab-requests$/)
+    await expect(log.rows).toHaveCount(17)
+    await expect(log.selectedRow).toHaveCount(1)
+    await expect(log.panel.element).toBeVisible()
 })
 
 test('Metric tiles of the http page', async ({ page, baseURL }) => {

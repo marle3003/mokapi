@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { flushPromises } from '@vue/test-utils'
 import { tableRows, text } from '@/test-support/dom-queries'
+import { defineComponent, h, ref, type Component } from 'vue'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
+// the dashboard tab in which the user is
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
 // the detail panel of a selected row needs source view and ace for its Event Handlers
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
 
@@ -259,6 +262,110 @@ describe('Requests log', () => {
 
       expect(rows(wrapper)).toHaveLength(12)
       expect(onlyFailed(wrapper).attributes('aria-pressed')).toBe('false')
+    })
+  })
+})
+
+// The log of a path in the frame of a service (see `LogRole`): on the left it is filtered by the path and owns the selection, in the
+// path view on the right it only opens a request.
+describe('Requests in the frame of a service', () => {
+  let Role: Component
+  // the right side of the service, where the panel of the log on the left is shown
+  let place: HTMLElement
+
+  beforeEach(async () => {
+    place = document.createElement('div')
+    place.id = 'detail-panel-slot'
+    document.body.append(place)
+    api = await loadHttpDashboard()
+    Element.prototype.scrollIntoView = vi.fn()
+    Requests = (await import('./Requests.vue')).default
+    const { provideLogRole } = await import('@/composables/log-role')
+    Role = defineComponent({
+      props: { role: String, serviceName: String, path: String, method: String },
+      setup(props) {
+        provideLogRole(props.role as 'owner' | 'opener')
+        return () => h(Requests, { serviceName: props.serviceName, path: props.path, method: props.method })
+      },
+    })
+  })
+
+  afterEach(() => {
+    resetDashboard()
+    place.remove()
+  })
+
+  async function mountAs(role: 'owner' | 'opener', props: Record<string, unknown>, query = '') {
+    return api.mountAt(Role, { role, serviceName: 'Books API', ...props }, `/http/services/Books%20API/paths/books${query}`)
+  }
+
+  it('shows the path and the method that filter the log on the left as a chip', async () => {
+    const { wrapper } = await mountAs('owner', { path: '/books', method: 'POST' })
+
+    expect(wrapper.get('.entry-chip').text()).toBe('Path: POST /books')
+  })
+
+  it('names the path without a method, if the view shows none', async () => {
+    const { wrapper } = await mountAs('owner', { path: '/books' })
+
+    expect(wrapper.get('.entry-chip').text()).toBe('Path: /books')
+  })
+
+  it('shows no chip for the log of the whole service, nor for the log in the path view', async () => {
+    expect((await mountAs('owner', {})).wrapper.find('.entry-chip').exists()).toBe(false)
+    expect((await mountAs('opener', { path: '/books', method: 'GET' })).wrapper.find('.entry-chip').exists()).toBe(false)
+  })
+
+  it('removes the chip with the log of the service, where the request stays', async () => {
+    const { wrapper, router } = await mountAs('owner', { path: '/books', method: 'GET' }, '?request=dd000001-0000-4000-8000-000000000001')
+
+    await wrapper.get('.entry-chip button').trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/http/services/Books%20API?request=dd000001-0000-4000-8000-000000000001#tab-requests'))
+  })
+
+  it('has Open as tab as an icon beside Pause on the left only', async () => {
+    const owner = (await mountAs('owner', {}, '?refresh=5')).wrapper
+    const opener = (await mountAs('opener', { path: '/books', method: 'GET' }, '?refresh=5')).wrapper
+
+    const link = owner.get('a[aria-label="Open as tab"]')
+    expect(link.attributes('href')).toBe('/http/log/Books%20API?refresh=5')
+    expect(opener.find('a[aria-label="Open as tab"]').exists()).toBe(false)
+  })
+
+  it('opens the request in the frame without a panel of its own when a row of the log in the path view is clicked', async () => {
+    const { wrapper, router } = await mountAs('opener', { path: '/books', method: 'GET' })
+
+    await wrapper.get('tbody tr').trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBeDefined())
+    expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-selected="true"]').exists()).toBe(false)
+  })
+
+  describe('the panel of the log on the left', () => {
+    const back = () => vi.waitFor(() => {
+      const button = place.querySelector('.log-detail-back')
+      expect(button).not.toBeNull()
+      return button!
+    })
+
+    it('leads back to the path of the entry, whatever the room is', async () => {
+      await mountAs('owner', { path: '/books', method: 'GET' }, '?request=dd000001-0000-4000-8000-000000000001')
+
+      const button = await back()
+
+      expect(button.textContent?.trim()).toBe('/books')
+      expect(button.classList).not.toContain('narrow-only')
+    })
+
+    it('leads back to the log in a log tab, where there is room for one side only', async () => {
+      await mountAs('owner', {}, '?request=dd000001-0000-4000-8000-000000000001')
+
+      const button = await back()
+
+      expect(button.textContent?.trim()).toBe('Requests')
+      expect(button.classList).toContain('narrow-only')
     })
   })
 })

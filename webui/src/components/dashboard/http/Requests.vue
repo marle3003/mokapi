@@ -8,6 +8,7 @@ import { useExampleRequest } from '@/composables/use-example-request'
 import { filterStorageKey } from '@/composables/http-request-filter'
 import { httpRequestRow } from '@/composables/http-request-row'
 import { useNow } from '@/composables/use-now'
+import { useServiceLog } from '@/composables/use-service-log'
 import EventLog from '../log/EventLog.vue'
 import RequestLogFilters from './log/RequestLogFilters.vue'
 import RequestDetailPanel from './log/RequestDetailPanel.vue'
@@ -20,16 +21,27 @@ const props = defineProps<{
     heading?: string
 }>()
 
+// In the frame of a service the log of the entry (`path` and `method`) is on the right and only opens a request. The
+// log on the left shows the request and the entry that it is filtered by as a chip, see `LogRole`.
 const table = useTemplateRef<HTMLElement>('table')
 const log = useHttpRequestLog(props, table, {
-    storageKey: filterStorageKey(props.serviceName, props.path, props.method),
+    storageKey: () => filterStorageKey(props.serviceName, props.path, props.method),
     http: { webhook: false },
     countFailed: true,
 })
 const {
     filter, editingFilter, serviceNames, events, state, pickedTab,
-    selectedId, select, onRowClick, onLinkClick, neighbours, selectNeighbour,
+    selectedId, close, onRowClick, onLinkClick, neighbours, selectNeighbour,
 } = log
+
+const { entry, removeEntry, openAsTab, back, backNarrowOnly } = useServiceLog({
+    type: 'http',
+    serviceName: () => props.serviceName,
+    tab: 'requests',
+    pageRoute: 'httpServiceLog',
+    entry: () => props.path ? { chip: `Path: ${[props.method, props.path].filter(Boolean).join(' ')}`, name: props.path } : undefined,
+    back: 'Requests',
+})
 
 const command = useExampleRequest(props, () => serviceNames.value, () => state.value === 'empty')
 const { formatStatusCode } = usePrettyHttp()
@@ -52,7 +64,8 @@ const rows = computed(() => events.value.map(event => {
 </script>
 
 <template>
-    <event-log :log="log" noun="request" :title="heading ?? 'Recent Requests'" :heading="!!heading">
+    <event-log :log="log" noun="request" :title="heading ?? 'Recent Requests'" :heading="!!heading" :entry="entry" :open-as-tab="openAsTab"
+        @remove-entry="removeEntry">
         <template #filters>
             <request-log-filters v-model="filter" v-model:editing="editingFilter" :service-name="serviceName" :service-names="serviceNames" />
         </template>
@@ -103,7 +116,7 @@ const rows = computed(() => events.value.map(event => {
 
         <template #panel>
             <request-detail-panel v-if="selectedId" v-model:picked-tab="pickedTab" :request-id="selectedId" :neighbours="neighbours"
-                back="Requests" @neighbour="selectNeighbour" @close="select(undefined)" />
+                :back="back" :back-narrow-only="backNarrowOnly" @neighbour="selectNeighbour" @close="close" />
         </template>
     </event-log>
 </template>

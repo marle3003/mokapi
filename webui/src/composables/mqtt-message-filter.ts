@@ -16,6 +16,7 @@ export const {
     fieldLabel,
     addableFields,
     fixedLabel,
+    addressLabel,
 } = createMessageLogFilter<MqttMessageFilterField>({
     storagePrefix: 'mqtt-messages-filter',
     addressKind: 'topic',

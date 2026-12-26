@@ -196,7 +196,7 @@ test.describe('HTTP request log: Requests sub tab', () => {
     test('selecting a request and then switching the sub tab drops the selection', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto('/dashboard/http/services/Books%20API#tab-requests')
-        await log.cell(log.row(id(11)), 'Time').click()
+        await log.cell(log.row(id(11)), 'Request').click()
         await expect(page).toHaveURL(new RegExp(`request=${id(11)}`))
 
         await page.getByRole('tab', { name: 'Paths' }).click()
@@ -228,8 +228,8 @@ test.describe('HTTP request log: paging', () => {
     })
 })
 
-test.describe('HTTP request log: embedded logs keep the panel', () => {
-    // `covers`: the log is in the entry on the right side, where the panel covers the entry with a button back
+test.describe('HTTP request log: the log of a path opens its request in the frame', () => {
+    // `covers`: the log is in the entry on the right side, whose request is shown in place of the entry (see log-detail.spec.ts)
     const views = {
         'operation view': { path: '/dashboard/http/services/Books%20API/paths/books/get', log: 'Requests for GET', covers: true },
         'path view': { path: '/dashboard/http/services/Books%20API/paths/books', log: 'Requests for GET', covers: true },
@@ -250,7 +250,7 @@ test.describe('HTTP request log: embedded logs keep the panel', () => {
         })
     }
 
-    test('the panel of a log in a path covers the path with a button back that leads to the selected row', async ({ page }) => {
+    test('the request of a log in a path covers the path with a button back that leads to the selected row', async ({ page }) => {
         const { log } = useRequestLog(page, 'Requests for GET')
         await page.goto('/dashboard/http/services/Books%20API/paths/books')
         await expect(log.rows.first()).toBeVisible()
@@ -260,9 +260,11 @@ test.describe('HTTP request log: embedded logs keep the panel', () => {
         const scrolled = await scroll.evaluate(el => el.scrollTop)
         expect(scrolled).toBeGreaterThan(0)
 
-        await log.cell(log.rows.first(), 'Time').click()
+        // the focus is on the row, which the path takes with it when the request covers it
+        await log.rows.first().getByRole('link').focus()
+        await page.keyboard.press('Enter')
 
-        const back = log.panel.element.locator('.log-detail-back')
+        const back = log.panel.element.getByRole('button', { name: '/books' })
         await expect(back).toBeVisible()
         await expect(back).toBeFocused()
         await expect(log.panel.closeButton).toBeHidden()
@@ -1438,23 +1440,25 @@ test.describe('HTTP request log: layout', () => {
         await expectNoHorizontalScrolling(page)
     })
 
-    test('the panel of a log below other content is shown from its top, Requests leads back', async ({ page }) => {
+    test('the request of a log below other content is shown from its top, the path leads back', async ({ page }) => {
         const { log } = useRequestLog(page, 'Requests for GET')
+        const scroll = page.locator('.detail-scroll')
         await page.setViewportSize({ width: 1024, height: 420 })
         await page.goto('/dashboard/http/services/Books%20API/paths/books/get')
         await expect(log.rows.first()).toBeVisible()
         const row = log.rows.nth(3)
         await row.scrollIntoViewIfNeeded()
-        const scrolled = await dashboardView(page).evaluate(el => el.scrollTop)
+        const scrolled = await scroll.evaluate(el => el.scrollTop)
+        expect(scrolled).toBeGreaterThan(0)
 
         await log.cell(row, 'Time').click()
 
         await expect(log.table).toBeHidden()
-        await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeInViewport()
+        await expect(log.panel.element.getByRole('button', { name: '/books' })).toBeInViewport()
 
-        await log.panel.element.getByRole('button', { name: 'Requests' }).click()
+        await log.panel.element.getByRole('button', { name: '/books' }).click()
 
-        await expect.poll(() => dashboardView(page).evaluate(el => el.scrollTop)).toBe(scrolled)
+        await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(scrolled)
         await isFocused(row.getByRole('link'))
     })
 

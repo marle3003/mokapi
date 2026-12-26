@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isOnlySelectionChange, adjacentId, isShadowedSelection, logKeyAction, neighbourId, selectedLogId, selectionKeys, withSelection } from './log-selection'
+import type { Router } from 'vue-router'
+import { isOnlySelectionChange, isStepBefore, openedPage, pageState, withoutSelection, adjacentId, isShadowedSelection, logKeyAction, neighbourId, selectedLogId, selectionKeys, withSelection } from './log-selection'
 
 function keyEvent(key: string, init: KeyboardEventInit = {}, target?: Element): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
@@ -296,4 +297,54 @@ describe('isOnlySelectionChange', () => {
         expect(isOnlySelectionChange(at({ request: 'a', refresh: '1' }), at({}))).toBe(false)
         expect(isOnlySelectionChange(at({}), at({}))).toBe(false)
     })
+})
+
+describe('withoutSelection', () => {
+  it('removes the selection of every log and keeps other parameters', () => {
+    expect(withoutSelection({ request: 'a', message: 'b', job: 'c', event: 'd', refresh: '5' })).toEqual({ refresh: '5' })
+  })
+})
+
+// a router whose history state is as the browser keeps it
+function routerWith(state: unknown, base = ''): Router {
+  return {
+    options: { history: { state } },
+    resolve: (to: unknown) => ({ fullPath: base + (typeof to === 'string' ? to : toPath(to as { query?: Record<string, string>, hash?: string })) }),
+  } as unknown as Router
+}
+
+function toPath({ query = {}, hash = '' }: { query?: Record<string, string>, hash?: string }) {
+  const search = new URLSearchParams(query).toString()
+  return `/pet${search ? `?${search}` : ''}${hash}`
+}
+
+describe('isStepBefore', () => {
+  it('is true if the step before is the target', () => {
+    expect(isStepBefore(routerWith({ back: '/pet' }), { query: {} })).toBe(true)
+  })
+
+  it('is false for another step before, for none and for a history without state', () => {
+    expect(isStepBefore(routerWith({ back: '/store' }), { query: {} })).toBe(false)
+    expect(isStepBefore(routerWith({ back: null }), { query: {} })).toBe(false)
+    expect(isStepBefore(routerWith(null), { query: {} })).toBe(false)
+    expect(isStepBefore(routerWith({}), { query: {} })).toBe(false)
+  })
+})
+
+describe('openedPage', () => {
+  it('is the page that the click passed if the user came from the log without selection', () => {
+    expect(openedPage(routerWith({ back: '/pet', ...pageState(3) }), { request: 'a' }, '')).toBe(3)
+  })
+
+  it('keeps the other parameters and the hash of the place', () => {
+    expect(openedPage(routerWith({ back: '/pet?refresh=5#tab-requests', ...pageState(2) }), { request: 'a', refresh: '5' }, '#tab-requests')).toBe(2)
+  })
+
+  it('is none once the log shows another place than the one the user came from', () => {
+    expect(openedPage(routerWith({ back: '/pet/x', ...pageState(3) }), { request: 'a' }, '')).toBeUndefined()
+  })
+
+  it.each([undefined, 0, -1, '2', NaN])('is none for the page %s', (page) => {
+    expect(openedPage(routerWith({ back: '/pet', logPage: page }), { request: 'a' }, '')).toBeUndefined()
+  })
 })

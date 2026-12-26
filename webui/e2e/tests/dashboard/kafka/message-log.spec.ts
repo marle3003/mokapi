@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
-import { EntryListModel } from '../../models/entry-list'
+import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
 import { KafkaMessageLogModel } from '../../models/kafka'
 import { pauseClock } from '../../helpers/clock'
 import { boxOf, dashboardView, expectNoHorizontalScrolling, patchList, setLogWidth } from '../../helpers/log-layout'
@@ -105,6 +105,8 @@ test.describe('Kafka message log: Messages sub tab', () => {
 
     test('selecting a message and then switching the sub tab drops the selection', async ({ page }) => {
         const { log } = useMessageLog(page)
+        // the log is on the left of the service: the time of a row is in its column from a window of 1400 px
+        await page.setViewportSize({ width: 1400, height: 900 })
         await page.goto('/dashboard/kafka/service/Kafka%20World#tab-messages')
         await log.time(log.row(newId(1))).click()
         await expect(page).toHaveURL(new RegExp(`message=${newId(1)}`))
@@ -135,19 +137,124 @@ test.describe('Kafka message log: Messages sub tab', () => {
     })
 })
 
+// The log of a topic opens the log of the cluster on the left, filtered by the topic, and the message on the right (spec
+// dashboard-list-detail-layout, part 2). The generic behavior of the frame is tested in `http/log-detail.spec.ts`: here the chip of a
+// topic, of a template and of an instance, and the sub tab of the topic on the way there and back.
+test.describe('Kafka message log: from a topic', () => {
+    test.use({ viewport: { width: 1400, height: 900 } })
+
+    const topicUrl = (name: string) => `/dashboard/kafka/service/Kafka%20World/topics/${encodeURIComponent(name)}`
+    const topics: [string, string, number][] = [
+        ['topic', 'mokapi.shop.products', 8],
+        ['template of topics', 'orders.{region}.{eventType}', 3],
+        ['instance of a template', 'orders.us.created', 3],
+    ]
+
+    for (const [name, topic, count] of topics) {
+        test(`a click on a row of the ${name} opens the log on the left, filtered by it, and the message on the right`, async ({ page }) => {
+            const { log } = useMessageLog(page)
+            const sides = new ServiceSidesModel(page, 'Kafka World')
+            await page.goto(topicUrl(topic))
+            await expect(log.rows).toHaveCount(count)
+            const id = await log.rows.first().getAttribute('data-event-id')
+
+            await log.time(log.rows.first()).click()
+
+            await expect(page).toHaveURL(new RegExp(`/topics/.+\\?message=${id}$`))
+            await expect(sides.left.getByRole('tab', { name: 'Messages', exact: true })).toHaveAttribute('aria-selected', 'true')
+            await expect(log.entryChip).toHaveText(`Topic: ${topic}`)
+            await expect(log.rows).toHaveCount(count)
+            await expect(log.selectedRow).toHaveAttribute('data-event-id', id!)
+            await expect(sides.right.locator('.log-detail-panel')).toBeVisible()
+            await expect(page.locator('.detail-scroll')).toBeHidden()
+            await expect(log.panel.element.getByRole('button', { name: topic })).toBeVisible()
+        })
+    }
+
+    test('keeps the sub tab of the topic on the way there and back', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(`${topicUrl('mokapi.shop.products')}#tab-messages`)
+        await expect(log.rows).toHaveCount(8)
+
+        await log.time(log.rows.first()).click()
+        await expect(page).toHaveURL(/\?message=[^#]+#tab-messages$/)
+        await page.keyboard.press('Escape')
+
+        await expect(page).toHaveURL(/\/topics\/mokapi\.shop\.products#tab-messages$/)
+        await expect(page.getByRole('region', { name: 'mokapi.shop.products' }).getByRole('tab', { name: 'Messages', selected: true })).toBeVisible()
+        await expect(log.rows).toHaveCount(8)
+    })
+
+    test.describe('low window', () => {
+        // the topic in a window that is low, so that its log is below the fold and the right side scrolls
+        test.use({ viewport: { width: 1400, height: 520 } })
+
+        test('Escape, Back and the button back show the topic with its scroll position and the focus on the row', async ({ page }) => {
+            const { log } = useMessageLog(page)
+            const scroll = page.locator('.detail-scroll')
+            const last = log.rows.last()
+            const back = [
+                () => page.keyboard.press('Escape'),
+                () => page.goBack(),
+                () => log.panel.element.getByRole('button', { name: 'mokapi.shop.products' }).click(),
+            ]
+            for (const leave of back) {
+                await page.goto(topicUrl('mokapi.shop.products'))
+                await expect(log.rows).toHaveCount(8)
+                await last.scrollIntoViewIfNeeded()
+                const scrolled = await scroll.evaluate(el => el.scrollTop)
+                expect(scrolled).toBeGreaterThan(0)
+                const id = await last.getAttribute('data-event-id')
+                await log.time(last).click()
+                await expect(log.panel.element).toBeVisible()
+
+                await leave()
+
+                await expect(page).toHaveURL(topicUrl('mokapi.shop.products'))
+                await expect(log.panel.element).toHaveCount(0)
+                await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(scrolled)
+                await expect(log.row(id!).getByRole('link')).toBeFocused()
+            }
+        })
+    })
+
+    test('x shows the log of the whole cluster, the message stays', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(`${topicUrl('mokapi.shop.products')}#tab-messages`)
+        await log.time(log.rows.first()).click()
+        const id = await log.selectedRow.getAttribute('data-event-id')
+        await expect(log.rows).toHaveCount(8)
+
+        await log.removeEntry.click()
+
+        await expect(page).toHaveURL(new RegExp(`/service/Kafka%20World\\?message=${id}#tab-messages$`))
+        await expect(log.entryChip).toHaveCount(0)
+        await expect(log.rows).toHaveCount(13)
+        await expect(log.selectedRow).toHaveAttribute('data-event-id', id!)
+        await expect(log.panel.element).toBeVisible()
+    })
+
+    test('has Open as tab on the left, and the log of the topic on the right has none', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(topicUrl('mokapi.shop.products'))
+        await expect(page.getByRole('link', { name: 'Open as tab' })).toHaveCount(0)
+
+        await log.time(log.rows.first()).click()
+
+        await expect(log.openAsTab).toHaveAttribute('href', /\/dashboard\/kafka\/log\/Kafka%20World$/)
+    })
+})
+
 test.describe('Kafka message log: embedded logs keep the panel', () => {
     // wide enough for the panel beside a log that is inside a card of its view
     test.use({ viewport: { width: 1400, height: 900 } })
 
-    // the log of a topic is in the right side of the service, where the panel covers the topic and has its button back
-    const views: [string, string, number, boolean][] = [
-        ['topic view', '/dashboard/kafka/service/Kafka%20World/topics/mokapi.shop.products', 8, true],
-        ['template topic view', '/dashboard/kafka/service/Kafka%20World/topics/orders.%7Bregion%7D.%7BeventType%7D', 3, true],
-        ['topic instance view', '/dashboard/kafka/service/Kafka%20World/topics/orders.us.created', 3, true],
-        ['client view', '/dashboard/kafka/service/Kafka%20World/clients/consumer-1', 4, false],
-        ['Kafka page', '/dashboard/kafka', 13, false],
+    // the logs of a client and of the Kafka page are not in the frame of a service: the panel is beside them
+    const views: [string, string, number][] = [
+        ['client view', '/dashboard/kafka/service/Kafka%20World/clients/consumer-1', 4],
+        ['Kafka page', '/dashboard/kafka', 13],
     ]
-    for (const [name, path, count, covers] of views) {
+    for (const [name, path, count] of views) {
         test(`${name} shows the log with the detail panel`, async ({ page }) => {
             const { log } = useMessageLog(page)
             await page.goto(path)
@@ -157,12 +264,8 @@ test.describe('Kafka message log: embedded logs keep the panel', () => {
 
             await expect(log.panel.element).toBeVisible()
             await expect(page).toHaveURL(/message=/)
-            if (covers) {
-                await expect(page.locator('.detail-scroll')).toBeHidden()
-                await expect(page.locator('.detail-side .log-detail-back')).toBeVisible()
-            } else {
-                await expect(log.selectedRow).toHaveCount(1)
-            }
+            await expect(log.selectedRow).toHaveCount(1)
+            await expect(log.entryChip).toHaveCount(0)
         })
     }
 
@@ -270,6 +373,27 @@ test.describe('Kafka message log: filter chips', () => {
 
         await expect(log.chips).toHaveText(['Topic: mokapi.shop.products'])
         await expect(log.rows).toHaveCount(8)
+    })
+
+    test('the topic filter of a service fits the narrowest left side', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        // 760 px of room is the narrowest window with both sides: the left one has about 290 px of content
+        await page.setViewportSize({ width: 760 + 56 + 280, height: 800 })
+        await page.goto('/dashboard/kafka/service/Kafka%20World#tab-messages')
+        await expect(log.rows).toHaveCount(13)
+
+        const popover = await log.openAddFilter('Topic')
+        await popover.getByRole('combobox', { name: 'Topic' }).fill('mokapi.shop.products')
+
+        await expect(popover).toBeVisible()
+        const box = await boxOf(popover)
+        const side = await boxOf(page.getByRole('region', { name: 'Kafka World', exact: true }))
+        expect(box.x).toBeGreaterThanOrEqual(0)
+        expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+        expect(box.x + box.width).toBeLessThanOrEqual(side.x + side.width + 1)
+        // nothing of it, its list of suggestions included, is hidden by the right side or the scroll area of the rows
+        const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[role="dialog"]') !== null, { x: box.x + box.width - 8, y: box.y + 20 })
+        expect(hit).toBe(true)
     })
 
     test('the client filter matches the client of the messages', async ({ page }) => {
@@ -501,7 +625,7 @@ test.describe('Kafka message log: layout', () => {
     })
 
     // the widths of the log below which something changes
-    for (const width of [860, 859, 760, 759, 560, 420, 419]) {
+    for (const width of [860, 859, 760, 759, 560, 360, 359]) {
         test(`a log of ${width} px`, async ({ page }) => {
             const { log } = useMessageLog(page)
             await page.setViewportSize({ width: 1400, height: 900 })
@@ -513,10 +637,10 @@ test.describe('Kafka message log: layout', () => {
             const key = log.entry(row).locator('.log-sub')
 
             await expect(log.table.getByRole('columnheader', { name: 'Cluster' })).toBeVisible({ visible: width >= 760 })
-            await expect(log.table.getByRole('columnheader', { name: 'Time' })).toBeVisible({ visible: width >= 420 })
-            await expect(row.locator('.log-time-below')).toBeVisible({ visible: width < 420 })
-            await expect(key).toBeVisible({ visible: width >= 420 })
-            if (width < 420) {
+            await expect(log.table.getByRole('columnheader', { name: 'Time' })).toBeVisible({ visible: width >= 360 })
+            await expect(row.locator('.log-time-below')).toBeVisible({ visible: width < 360 })
+            await expect(key).toBeVisible({ visible: width >= 360 })
+            if (width < 360) {
                 const detail = await boxOf(log.detail(row))
                 expect((await boxOf(row.locator('.log-time-below'))).y).toBeGreaterThanOrEqual(detail.y + detail.height - 1)
             } else {

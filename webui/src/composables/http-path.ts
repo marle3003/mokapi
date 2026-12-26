@@ -41,11 +41,13 @@ export function resolveEndpoint(paths: HttpPath[] | undefined, segments: string[
 // The method a path view shows: the one of the URL, else the first one. The first one is
 // remembered, so that a reload of the specification that adds an earlier method doesn't switch the
 // user away from what they look at (and back in the browser returns to it). It is replaced only
-// when its method is gone. A method of the URL that the path doesn't have selects nothing.
-export function useSelectedMethod(operations: () => { method: string }[] | undefined, requested: () => string | undefined) {
+// when its method is gone. A method of the URL that the path doesn't have selects nothing. A view that stays
+// for another path says which one it shows (`path`), the first method is not kept for it.
+export function useSelectedMethod(operations: () => { method: string }[] | undefined, requested: () => string | undefined, path?: () => string | undefined) {
     const methods = computed(() => orderedMethods(operations()))
 
     const first = ref<string>()
+    watch(() => path?.(), () => { first.value = undefined }, { flush: 'sync' })
     watch(methods, current => {
         if (!first.value || !current.includes(first.value)) {
             first.value = current[0]

@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, ref, type Component } from 'vue'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { tableRows, text } from '@/test-support/dom-queries'
+import { text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
+// the dashboard tab in which the user is
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
 // the detail panel of a selected row needs source view and ace for its Event Handlers
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
 
@@ -13,10 +16,17 @@ const sseChat = 'ff000001-0000-4000-8000-000000000001'
 
 async function mountStreams(serviceName = 'Chat API', query = '') {
   const { wrapper, router } = await api.mountAt(StreamRequests, { serviceName }, `/http/services/${serviceName}${query}`)
-  const table = wrapper.get('table[data-testid="streams"]').element as HTMLTableElement
+  const table = wrapper.get('table').element as HTMLTableElement
   const headers = [...table.querySelectorAll('thead th')].map(th => text(th))
-  // time is formatted by the browser locale, the other columns are what the test asserts
-  const rows = tableRows(table).map(cells => [...cells.slice(0, -2), cells[cells.length - 1]])
+  // what a stream shows: the lines of its entry, the status and how long it ran. The time is formatted by the browser locale.
+  const rows = [...table.querySelectorAll('tbody tr')].map(row => ({
+    id: row.getAttribute('data-event-id'),
+    // the parts of the first line are boxes of a flex row, there is no space between them in the text
+    first: [...row.querySelectorAll('.log-entry > *')].map(part => text(part)).join(' '),
+    second: text(row.querySelector('.log-detail, .log-reason')),
+    status: text(row.querySelector('.log-status')),
+    duration: text(row.querySelector('.log-duration')),
+  }))
   return { wrapper, router, table, headers, rows }
 }
 
@@ -56,24 +66,24 @@ describe('StreamRequests', () => {
     expect(table.getAttribute('aria-labelledby')).toBe(heading.attributes('id'))
   })
 
-  it('lists the streams of an API, newest first, with format, events, size and duration', async () => {
+  it('lists the streams of an API, newest first, with status and duration', async () => {
     const { wrapper, headers, rows } = await mountStreams()
 
     expect(wrapper.get('h2').text()).toBe('Recent Streams')
-    expect(headers).toEqual(['Method', 'URL', 'Format', 'Events', 'Size', 'Time', 'Duration'])
-    expect(rows).toEqual([
-      ['GET', 'http://127.0.0.1:18083/notifications', 'SSE', '1', '35 B', 'open'],
-      ['GET', 'http://127.0.0.1:18083/chat/cut', 'SSE', '1200', '1.05 MB', '305 [ms]'],
-      ['GET', 'http://127.0.0.1:18083/logs', 'JSONL', '2', '71 B', '305 [ms]'],
-      ['GET', 'http://127.0.0.1:18083/chat', 'SSE', '3', '100 B', '305 [ms]'],
+    expect(headers).toEqual(['Time', 'Stream', 'Status', 'Duration'])
+    expect(rows.map(row => [row.first, row.status, row.duration])).toEqual([
+      ['GET /notifications', '200', ''],
+      ['GET /chat/cut', '200', '305 ms'],
+      ['GET /logs', '200', '305 ms'],
+      ['GET /chat', '200', '305 ms'],
     ])
   })
 
-  it('shows the full number of messages sent, also when the oldest are no longer kept', async () => {
-    const { table } = await mountStreams()
+  it('names the format and the number of events of a stream in the second line, and says that a feed is still open', async () => {
+    const { rows } = await mountStreams()
 
-    const counts = [...table.querySelectorAll('tbody tr')].map(tr => tr.querySelectorAll('td')[3])
-    expect(counts.map(c => [text(c), c.getAttribute('title')])).toEqual([['1', null], ['1200', null], ['2', null], ['3', null]])
+    // the full number of messages sent, also when the oldest are no longer kept (the second stream)
+    expect(rows.map(row => row.second)).toEqual(['SSE, 1 event, open', 'SSE, 1200 events', 'JSONL, 2 events', 'SSE, 3 events'])
   })
 
   it('says there is no stream yet instead of showing an empty table, and shows no request that is not a stream', async () => {
@@ -114,7 +124,7 @@ describe('StreamRequests', () => {
     const { wrapper } = await mountStreams('Chat API', `?request=${sseChat}`)
 
     expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(true)
-    expect(wrapper.findAll('tbody tr')[3].attributes('aria-selected')).toBe('true')
+    expect(wrapper.findAll('tbody tr')[3]!.attributes('aria-selected')).toBe('true')
   })
 
   it('links a row to the full view of the request', async () => {
@@ -141,5 +151,70 @@ describe('StreamRequests', () => {
     await button('Newer').trigger('click')
 
     await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBe('ff000002-0000-4000-8000-000000000002'))
+  })
+})
+
+// The streams in the frame of a service (see `LogRole`): the log of the tab Streaming on the left owns the selection, its panel is
+// on the right. Outside of the frame (the page behind Open as tab) the panel is docked.
+describe('StreamRequests in the frame of a service', () => {
+  let Role: Component
+  // the right side of the service, where the panel of the log on the left is shown
+  let place: HTMLElement
+
+  beforeEach(async () => {
+    place = document.createElement('div')
+    place.id = 'detail-panel-slot'
+    document.body.append(place)
+    api = await loadHttpDashboard()
+    Element.prototype.scrollIntoView = vi.fn()
+    StreamRequests = (await import('./StreamRequests.vue')).default
+    const { provideLogRole } = await import('@/composables/log-role')
+    Role = defineComponent({
+      props: { role: String },
+      setup(props) {
+        provideLogRole(props.role as 'owner')
+        return () => h(StreamRequests, { serviceName: 'Chat API' })
+      },
+    })
+  })
+
+  afterEach(() => {
+    resetDashboard()
+    place.remove()
+  })
+
+  const mountOwner = (query = '') => api.mountAt(Role, { role: 'owner' }, `/http/services/Chat API${query}#tab-streaming`)
+
+  it('has Open as tab as an icon beside Pause, the page of the tab itself has none', async () => {
+    const { wrapper } = await mountOwner('?refresh=5')
+
+    expect(wrapper.get('a[aria-label="Open as tab"]').attributes('href')).toBe('/http/log/Chat%20API/streams?refresh=5')
+    expect((await mountStreams()).wrapper.find('a[aria-label="Open as tab"]').exists()).toBe(false)
+  })
+
+  it('shows no chip, the log is the whole log of the tab', async () => {
+    const { wrapper } = await mountOwner()
+
+    expect(wrapper.find('.entry-chip').exists()).toBe(false)
+  })
+
+  it('shows the panel in the right side, with a button back that is shown where there is room for one side only', async () => {
+    const { wrapper } = await mountOwner(`?request=${sseChat}`)
+
+    await vi.waitFor(() => expect(place.querySelector('[aria-label="Request details"]')).not.toBeNull())
+    expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(false)
+    expect(wrapper.get('.log-layout').classes()).not.toContain('has-panel')
+    const back = place.querySelector('.log-detail-back')!
+    expect(text(back)).toBe('Streaming')
+    expect(back.classList).toContain('narrow-only')
+  })
+
+  it('closes the panel with its button back and leaves the log without a selection', async () => {
+    const { router } = await mountOwner(`?request=${sseChat}`)
+    await vi.waitFor(() => expect(place.querySelector('.log-detail-back')).not.toBeNull())
+
+    place.querySelector<HTMLElement>('.log-detail-back')!.click()
+
+    await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBeUndefined())
   })
 })

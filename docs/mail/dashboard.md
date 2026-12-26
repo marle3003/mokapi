@@ -27,7 +27,7 @@ too narrow for all of them, the row scrolls sideways.
 | Sub tab   | Content                                                                              |
 |-----------|--------------------------------------------------------------------------------------|
 | Mailboxes | The list of the mailboxes with their number of mails. A click shows the mailbox on the right. Default. |
-| Mails     | The log of the mails for this service, see [Mail log](#mail-log)                     |
+| Mails     | The log of the mails for this service on the left and the selected mail on the right, see [Mail log](#mail-log) |
 | Servers   | Name, host, protocol and description of the servers of the service                   |
 | Rules     | The [rules](/docs/mail/rules.md) of the service. Only shown if the service has rules. |
 | Settings  | The settings of the service                                                          |
@@ -71,8 +71,9 @@ Click a mailbox in the **Mailboxes** list to open it. The header of the
 password and description. Below it are the sections **Folders** and **Mails**, which lists the mails with
 subject, From, To and date. If the mailbox doesn't exist, the view shows `Mailbox "<name>" not found`.
 
-Click a mail to open it in the [mail view](#mail-view). The mails of a mailbox don't include
-rejected mails, and the mailbox view has no detail panel.
+Click a mail to open it in the [mail view](#mail-view), in the full width. The mails of a mailbox don't include
+rejected mails. Unlike the rows of the other logs, they don't open the **Mails** log with the mail on the right,
+because a mailbox lists stored mails and not log events.
 
 ## Mail view
 
@@ -116,13 +117,13 @@ You find the log in these places:
   `/dashboard/mail/log/Mail Server`
 - `/dashboard/mail/log`, the log of all mail services
 
-In the Mails sub tab, click **Open as tab** to open the log of this service in its own dashboard
+In the Mails sub tab, click the icon **Open as tab** beside **Pause** to open the log of this service in its own dashboard
 tab. A click replaces the active tab or activates the tab if it's already open. Ctrl+click,
 Cmd+click or middle click opens a new tab. Click the star in the tab to pin the log, so it's
 always in the **Pinned** section of the sidebar. The tab shows "Mails" for the log of all
 services and "`<service>` mails" for one service.
 
-<img src="/docs/mail/dashboard-mail-log.png" width="700" alt="The Mails sub tab of a mail service with the mail log, the chips and the Open as tab link" />
+<img src="/docs/mail/dashboard-mail-log.png" width="700" alt="The Mails sub tab of a mail service with the mail log on the left and the selected mail with its body on the right" />
 
 ### Rejected mails
 
@@ -131,7 +132,7 @@ recipients, a failed authentication or a rule. Their status is `Rejected` and th
 below the subject. A mail counts as rejected when its event has an error.
 
 A rejected mail often has no subject, and sometimes no sender or recipients, because the server
-rejected it before it received them. The log shows `no subject` then, and the panel shows `-` for a
+rejected it before it received them. The log shows `no subject` then, and the details show `-` for a
 missing value. A rejected mail has no link to the [mail view](#mail-view), because there is no mail
 to open. A click on its row selects it.
 
@@ -145,17 +146,16 @@ before the server receives the content. That gives a **Rejected** row without a 
 
 ### Mail details
 
-Click a row to open the details of the mail in the
-[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is highlighted.
-While the panel is open beside the log, the **Service** and **Duration** columns are hidden. A failed
-mail has a box with status and full reason at the top of the panel. Below it, the panel shows:
+Click a row to show the mail on the right, see
+[Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service). The selected row is highlighted.
+A failed mail has a box with status and full reason at the top. Below it, the details show:
 
 - the subject
 - the time
 - the status, as a badge
 - From and To
 
-Below the head, the panel has these sub tabs:
+Below the head, the mail has these sub tabs:
 
 | Sub tab     | Content                                                                                       |
 |-------------|-----------------------------------------------------------------------------------------------|
@@ -166,8 +166,8 @@ Below the head, the panel has these sub tabs:
 The Details sub tab also lists the **Event Handlers** that ran for the mail, if there were any.
 
 A rejected mail has only the Details sub tab, with the service and the duration. The sub tab stays
-the same when you select the next mail, as long as the next mail has it. Otherwise the panel shows
-the first sub tab.
+the same when you select the next mail, as long as the next mail has it. Otherwise the first sub tab
+is shown.
 
 Mokapi keeps the mails in the mailbox store, which can be smaller than the log. If a mail is no
 longer in the store, for example because it was deleted, the head and the Details sub tab still
@@ -180,18 +180,18 @@ link. The full view doesn't show the event handlers.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the mails of the
 current page. The buttons are disabled at the first and last mail of the page. Press
-`Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
+`Escape` to close the mail and show the overview again. The keys are ignored while you type in an input or
 a dialog is open.
 
-The selected mail is part of the address (`?message=<id>`). After a reload, the panel opens
+The selected mail is part of the address (`?message=<id>`). After a reload, the mail opens
 again, and you can copy the address to share the mail with a colleague. Mokapi only keeps
-a limited number of events in memory. If Mokapi has dropped the event, the panel shows
+a limited number of events in memory. If Mokapi has dropped the event, the right side shows
 "Mail not found".
 
-If the panel covers the view, the button back is called **Mails**, see
-[Detail panel](/docs/get-started/dashboard.md#detail-panel). In a
-narrow window, the log also hides the **Service** and then the **Duration** column, and on a phone
-the time moves below the mail.
+In a window with little room (less than 760 px right of the sidebar), the mail is shown in the full width and the button
+back above it is called **Mails**, see [Little room](/docs/get-started/dashboard.md#little-room). On a phone
+the time moves below the mail. The log of all services and the page that **Open as tab** leads to show the mail in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel) beside the log.
 
 <img src="/docs/mail/dashboard-mail-log-panel.png" width="700" alt="The mail log with the detail panel open on the Body sub tab" />
 <img src="/docs/mail/dashboard-mail-rejected.png" width="700" alt="The detail panel of a rejected mail on the Details sub tab, showing that the sender domain spam.example is blocked" />

@@ -147,3 +147,58 @@ describe('Mails', () => {
     expect(rows()).toHaveLength(7)
   })
 })
+
+// The mail log in the frame of a service (see `LogRole`): on the left of the tab Mails it owns the selection and its panel is on the
+// right. A mail has no entry that filters the log, so there is no chip.
+describe('Mails in the frame of a service', () => {
+  let place: HTMLElement
+
+  beforeEach(async () => {
+    // the right side of the service, where the panel of the log on the left is shown
+    place = document.createElement('div')
+    place.id = 'detail-panel-slot'
+    document.body.append(place)
+    api = await loadMailDashboard()
+    Element.prototype.scrollIntoView = vi.fn()
+    Mails = (await import('./Mails.vue')).default
+  })
+
+  afterEach(() => {
+    resetDashboard()
+    place.remove()
+  })
+
+  async function mountAs(role: 'owner' | undefined, query = '') {
+    const { withLogRole } = await import('@/test-support/log-role-host')
+    return api.mountAt(withLogRole(Mails, role), { service }, `/mails${query}`)
+  }
+
+  it('has Open as tab as an icon on the left only', async () => {
+    const owner = (await mountAs('owner')).wrapper
+    const outside = (await mountAs(undefined)).wrapper
+
+    expect(owner.get('a[aria-label="Open as tab"]').attributes('href')).toBe('/mail/log/Mail%20Testserver')
+    expect(outside.find('a[aria-label="Open as tab"]').exists()).toBe(false)
+  })
+
+  it('shows no chip', async () => {
+    expect((await mountAs('owner')).wrapper.find('.entry-chip').exists()).toBe(false)
+  })
+
+  it('leads back from the panel to the log where there is room for one side only', async () => {
+    await mountAs('owner', `?message=${testMail.event}`)
+
+    const button = await vi.waitFor(() => place.querySelector('.log-detail-back')!)
+
+    expect(text(button)).toBe('Mails')
+    expect(button.classList).toContain('narrow-only')
+  })
+
+  it('leads back from the panel of a log outside of the frame in every width', async () => {
+    const { wrapper } = await mountAs(undefined, `?message=${testMail.event}`)
+
+    const button = await vi.waitFor(() => wrapper.get('.log-detail-back'))
+
+    expect(button.classes()).not.toContain('narrow-only')
+  })
+})

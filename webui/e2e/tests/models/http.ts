@@ -84,11 +84,10 @@ export class HttpRequestLogModel extends EventLogModel<'API Name' | 'Method' | '
     }
 }
 
-type StreamColumn = 'Method' | 'URL' | 'Format' | 'Events' | 'Size' | 'Time' | 'Duration'
-const streamColumns: StreamColumn[] = ['Method', 'URL', 'Format', 'Events', 'Size', 'Time', 'Duration']
+type StreamPart = 'Method' | 'Path' | 'Kind' | 'Status' | 'Time' | 'Duration'
 
 // The streams log of an API (Streaming tab and its own dashboard tab): toolbar above region "Recent Streams",
-// panel "Request details".
+// panel "Request details". A stream has two lines: method and path, then format and number of events.
 export class HttpStreamLogModel extends EventLogModel<'Method' | 'URL' | 'Request Header' | 'Status Code' | 'Response Header' | 'Client IP'> {
     readonly tab: Locator
 
@@ -102,23 +101,25 @@ export class HttpStreamLogModel extends EventLogModel<'Method' | 'URL' | 'Reques
         return this.rows.filter({ has: this.page.locator(`a[href$="/requests/${id}"]`) })
     }
 
-    cell(row: Locator, column: StreamColumn): Locator {
-        return row.getByRole('cell').nth(streamColumns.indexOf(column))
+    // `Kind` is the second line: "SSE, 3 events"
+    cell(row: Locator, part: StreamPart): Locator {
+        switch (part) {
+            case 'Method': return this.entry(row).locator('.badge')
+            case 'Path': return this.entry(row).locator('.log-name')
+            case 'Kind': return this.detail(row)
+            default: return this.cellOf(row, part.toLowerCase() as 'status' | 'time' | 'duration')
+        }
     }
 }
 
-type WebhookCallColumn = 'Webhook' | 'Method' | 'URL' | 'Status Code' | 'Time' | 'Duration'
+type WebhookCallPart = 'Webhook' | 'Method' | 'URL' | 'Status' | 'Time' | 'Duration'
 
-// The webhook calls of an API (with a Webhook column) or of one webhook operation (without it):
-// toolbar above region "Recent Webhook Calls", panel "Request details".
+// The webhook calls of an API or of one webhook operation: toolbar above region "Recent Webhook Calls", panel "Request details".
+// The calls on the left (the tab Webhooks after a click on a call) are named "Webhook Calls". A call has two lines: method and
+// webhook, then the URL, or why it failed.
 export class HttpWebhookCallsModel extends EventLogModel {
-    private columns: WebhookCallColumn[]
-
-    constructor(page: Page, options: { webhookColumn: boolean }) {
-        super(page, { log: 'Recent Webhook Calls', panel: 'Request details' })
-        this.columns = options.webhookColumn
-            ? ['Webhook', 'Method', 'URL', 'Status Code', 'Time', 'Duration']
-            : ['Method', 'URL', 'Status Code', 'Time', 'Duration']
+    constructor(page: Page, side: 'right' | 'left' = 'right') {
+        super(page, { log: side === 'left' ? /^Webhook Calls$/ : 'Recent Webhook Calls', panel: 'Request details' })
     }
 
     // The row of a call, found by the link to its full view.
@@ -126,8 +127,14 @@ export class HttpWebhookCallsModel extends EventLogModel {
         return this.rows.filter({ has: this.page.locator(`a[href$="/requests/${id}"]`) })
     }
 
-    cell(row: Locator, column: WebhookCallColumn): Locator {
-        return row.getByRole('cell').nth(this.columns.indexOf(column))
+    // `URL` is the second line, a call that failed has its reason there instead
+    cell(row: Locator, part: WebhookCallPart): Locator {
+        switch (part) {
+            case 'Webhook': return this.entry(row).locator('.log-name')
+            case 'Method': return this.entry(row).locator('.badge')
+            case 'URL': return this.detail(row)
+            default: return this.cellOf(row, part.toLowerCase() as 'status' | 'time' | 'duration')
+        }
     }
 }
 
@@ -136,9 +143,12 @@ export class HttpWebhookCallsModel extends EventLogModel {
 export class HttpWebhooksModel {
     readonly tab: Locator
     readonly calls: HttpWebhookCallsModel
+    // the calls on the left, where the tab shows them after a click on a call
+    readonly leftCalls: HttpWebhookCallsModel
 
     constructor(page: Page) {
         this.tab = page.getByRole('tab', { name: 'Webhooks', exact: true })
-        this.calls = new HttpWebhookCallsModel(page, { webhookColumn: true })
+        this.calls = new HttpWebhookCallsModel(page)
+        this.leftCalls = new HttpWebhookCallsModel(page, 'left')
     }
 }

@@ -39,6 +39,13 @@ export function findChannel<C extends { name: string, instances?: ChannelInstanc
   return null
 }
 
+// What the message log of a topic or channel is told about its place (see `MessageLogProps`): an instance of a template
+// is the instance of its template. None for a name that the service doesn't have.
+export function logAddress(channels: { name: string, instances?: ChannelInstance[] }[] | undefined, name: string | undefined) {
+  const found = findChannel(channels, name)
+  return found ? { addressName: found.channel.name, instanceName: found.instance?.name } : undefined
+}
+
 export function splitTemplate(name: string) {
   return name.split(/(\{[^}]+\})/).filter(Boolean)
     .map(text => ({ text, param: text.startsWith('{') }))

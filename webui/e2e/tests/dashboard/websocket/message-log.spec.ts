@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
+import { ServiceSidesModel } from '../../models/entry-list'
 import { WebsocketMessageLogModel } from '../../models/websocket'
 import { pauseClock } from '../../helpers/clock'
 import { formatDateTime } from '../../helpers/format'
@@ -95,19 +96,77 @@ test.describe('WebSocket message log: Messages sub tab', () => {
     })
 })
 
+// The log of a channel opens the log of the service on the left, filtered by the channel, and the message on the right (spec
+// dashboard-list-detail-layout, part 2). The generic behavior of the frame is tested in `http/log-detail.spec.ts`.
+test.describe('WebSocket message log: from a channel', () => {
+    test.use({ viewport: { width: 1400, height: 900 } })
+
+    const channels: [string, string, number][] = [
+        ['channel', '/chat', 5],
+        ['template path', template, 7],
+        ['instance of a template', '/chats/1234', 4],
+    ]
+
+    for (const [name, channel, count] of channels) {
+        test(`a click on a row of the ${name} opens the log on the left, filtered by it, and the message on the right`, async ({ page }) => {
+            const { log } = useMessageLog(page)
+            const sides = new ServiceSidesModel(page, service)
+            await page.goto(channelPath(channel))
+            await expect(log.rows).toHaveCount(count)
+            const id = await log.rows.first().getAttribute('data-event-id')
+
+            await log.time(log.rows.first()).click()
+
+            await expect(page).toHaveURL(new RegExp(`/channels/.+\\?message=${id}$`))
+            await expect(sides.left.getByRole('tab', { name: 'Messages', exact: true })).toHaveAttribute('aria-selected', 'true')
+            await expect(log.entryChip).toHaveText(`Path: ${channel}`)
+            await expect(log.rows).toHaveCount(count)
+            await expect(log.selectedRow).toHaveAttribute('data-event-id', id!)
+            await expect(sides.right.locator('.log-detail-panel')).toBeVisible()
+            await expect(page.locator('.detail-scroll')).toBeHidden()
+            await expect(log.panel.element.getByRole('button', { name: channel })).toBeVisible()
+        })
+    }
+
+    test('keeps the sub tab of the channel on the way there and back, Escape shows the channel', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(`${channelPath('/chats/1234')}#tab-messages`)
+        await expect(log.rows).toHaveCount(4)
+
+        await log.time(log.rows.first()).click()
+        await expect(page).toHaveURL(/\?message=[^#]+#tab-messages$/)
+        await page.keyboard.press('Escape')
+
+        await expect(page).toHaveURL(/\/channels\/%2Fchats%2F1234#tab-messages$/)
+        await expect(log.rows).toHaveCount(4)
+        await expect(log.panel.element).toHaveCount(0)
+    })
+
+    test('x shows the log of the whole service, the message stays', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(channelPath('/chat'))
+        await log.time(log.rows.first()).click()
+        const id = await log.selectedRow.getAttribute('data-event-id')
+
+        await log.removeEntry.click()
+
+        await expect(page).toHaveURL(new RegExp(`/service/${servicePath}\\?message=${id}#tab-messages$`))
+        await expect(log.entryChip).toHaveCount(0)
+        await expect(log.rows).toHaveCount(12)
+        await expect(log.panel.element).toBeVisible()
+    })
+})
+
 test.describe('WebSocket message log: embedded logs keep the panel', () => {
     // wide enough for the panel beside a log that is inside a card of its view
     test.use({ viewport: { width: 1400, height: 900 } })
 
-    // the log of a channel is in the right side of the service, where the panel covers the channel and has its button back
-    const views: [string, string, number, boolean][] = [
-        ['channel view', channelPath('/chat'), 5, true],
-        ['template path view', channelPath(template), 7, true],
-        ['path instance view', channelPath('/chats/1234'), 4, true],
-        ['client view', clientPath(client0), 6, false],
-        ['WebSocket page', '/dashboard/websocket', 12, false],
+    // the logs of a client and of the WebSocket page are not in the frame of a service: the panel is beside them
+    const views: [string, string, number][] = [
+        ['client view', clientPath(client0), 6],
+        ['WebSocket page', '/dashboard/websocket', 12],
     ]
-    for (const [name, path, count, covers] of views) {
+    for (const [name, path, count] of views) {
         test(`${name} shows the log with the detail panel`, async ({ page }) => {
             const { log } = useMessageLog(page)
             await page.goto(path)
@@ -117,15 +176,10 @@ test.describe('WebSocket message log: embedded logs keep the panel', () => {
 
             await expect(log.panel.element).toBeVisible()
             await expect(page).toHaveURL(/message=/)
-            if (covers) {
-                await expect(page.locator('.detail-scroll')).toBeHidden()
-                await expect(page.locator('.detail-side .log-detail-back')).toBeVisible()
-            } else {
-                await expect(log.selectedRow).toHaveCount(1)
-            }
+            await expect(log.selectedRow).toHaveCount(1)
+            await expect(log.entryChip).toHaveCount(0)
         })
     }
-
 })
 
 test.describe('WebSocket message log: detail panel', () => {
@@ -413,8 +467,25 @@ test.describe('WebSocket message log: rows', () => {
         await expect(log.panel.tab('Validation')).toBeVisible()
     })
 
+    // the client address gives way first: it is cut before the path of a message loses a letter
+    test('the path of a message is whole while the client address is cut, in the log on the left of a service', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.setViewportSize({ width: 1400, height: 900 })
+        await page.goto(`/dashboard/websocket/service/${servicePath}#tab-messages`)
+        const entry = log.entry(log.row(m(7)))
+
+        await expect(entry.locator('.log-name')).toHaveText('/chats/5678')
+        const cut = await entry.locator('.log-name').evaluate(el => {
+            const range = document.createRange()
+            range.selectNodeContents(el)
+            return range.getBoundingClientRect().width - el.getBoundingClientRect().width
+        })
+        // a path that is a hair too wide for its box is cut by the ellipsis, two letters at once
+        expect(cut).toBeLessThanOrEqual(0.01)
+    })
+
     // the label is the part of the row that only this log has
-    for (const width of [860, 420, 419]) {
+    for (const width of [860, 360, 359]) {
         test(`the direction stays in front of the path in a log of ${width} px`, async ({ page }) => {
             const { log } = useMessageLog(page)
             await page.setViewportSize({ width: 1400, height: 900 })
@@ -428,8 +499,8 @@ test.describe('WebSocket message log: rows', () => {
             expect(label.x + label.width).toBeLessThanOrEqual(path.x)
             // the same start of the path for send and receive, but on a phone
             const sendPath = await boxOf(log.entry(log.row(first)).locator('.log-name'))
-            expect(Math.abs(sendPath.x - path.x) <= 1).toBe(width >= 420)
-            await expect(entry.locator('.log-sub')).toBeVisible({ visible: width >= 420 })
+            expect(Math.abs(sendPath.x - path.x) <= 1).toBe(width >= 360)
+            await expect(entry.locator('.log-sub')).toBeVisible({ visible: width >= 360 })
             await expectNoHorizontalScrolling(page)
         })
     }

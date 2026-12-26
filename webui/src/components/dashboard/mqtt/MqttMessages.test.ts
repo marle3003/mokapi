@@ -1,9 +1,12 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { loadMqttDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { single, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
+// the dashboard tab in which the user is
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
 // the detail panel of a selected row needs source view and ace
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
@@ -132,5 +135,84 @@ describe('MqttMessages', () => {
     const heading = wrapper.get('h2')
     expect(heading.text()).toBe('Messages')
     expect(heading.classes()).not.toContain('visually-hidden')
+  })
+})
+
+// The log of a topic in the frame of a service (see `LogRole`): on the left it is filtered by the topic and owns the selection, in
+// the view of the topic on the right it only opens a message.
+describe('MqttMessages in the frame of a service', () => {
+  const topic = 'home/livingroom/temperature'
+  const template = 'sensors/{sensorId}/data'
+  const instance = 'sensors/123/data'
+  let place: HTMLElement
+
+  beforeEach(async () => {
+    // the right side of the service, where the panel of the log on the left is shown
+    place = document.createElement('div')
+    place.id = 'detail-panel-slot'
+    document.body.append(place)
+    api = await loadMqttDashboard()
+    Element.prototype.scrollIntoView = vi.fn()
+    MqttMessages = (await import('./MqttMessages.vue')).default
+  })
+
+  afterEach(() => {
+    resetDashboard()
+    place.remove()
+  })
+
+  async function mountAs(role: 'owner' | 'opener', props: Record<string, unknown>, query = '') {
+    const { withLogRole } = await import('@/test-support/log-role-host')
+    const service = api.clusters[0] as unknown as MqttService
+    return api.mountAt(withLogRole(MqttMessages, role), { service, ...props }, `/mqtt/service/${encodeURIComponent(service.name)}/topics/${encodeURIComponent(topic)}${query}`)
+  }
+
+  it('shows the topic that filters the log on the left as a chip', async () => {
+    const { wrapper } = await mountAs('owner', { addressName: topic })
+
+    expect(text(wrapper.get('.entry-chip').element)).toBe(`Topic: ${topic}`)
+  })
+
+  it('shows an instance of a template topic with its own name, the log shows its messages only', async () => {
+    const { wrapper } = await mountAs('owner', { addressName: template, instanceName: instance })
+
+    expect(text(wrapper.get('.entry-chip').element)).toBe(`Topic: ${instance}`)
+    expect(wrapper.findAll('tbody tr').map(row => text(row.get('a').element))).toEqual([instance, instance, instance])
+  })
+
+  it('shows no chip for the log of the whole cluster, nor for the log in the view of the topic', async () => {
+    expect((await mountAs('owner', {})).wrapper.find('.entry-chip').exists()).toBe(false)
+    expect((await mountAs('opener', { addressName: topic })).wrapper.find('.entry-chip').exists()).toBe(false)
+  })
+
+  it('removes the chip with the log of the cluster, where the message stays', async () => {
+    const { wrapper, router } = await mountAs('owner', { addressName: topic }, `?message=${homeFirst}#tab-messages`)
+
+    await wrapper.get('.entry-chip button').trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(`/mqtt/service/MQTT%20Temperature%20Sensor%20API?message=${homeFirst}#tab-messages`))
+  })
+
+  it('has Open as tab as an icon on the left only', async () => {
+    const owner = (await mountAs('owner', {})).wrapper
+    const opener = (await mountAs('opener', { addressName: topic })).wrapper
+
+    expect(owner.get('a[aria-label="Open as tab"]').attributes('href')).toBe('/mqtt/log/MQTT%20Temperature%20Sensor%20API')
+    expect(opener.find('a[aria-label="Open as tab"]').exists()).toBe(false)
+  })
+
+  it('leads back from the panel to the topic of the entry, or to the log in a log tab', async () => {
+    await mountAs('owner', { addressName: template, instanceName: instance }, `?message=${instance123First}`)
+    const button = await vi.waitFor(() => place.querySelector('.log-detail-back')!)
+
+    expect(text(button)).toBe(instance)
+    expect(button.classList).not.toContain('narrow-only')
+
+    place.replaceChildren()
+    await mountAs('owner', {}, `?message=${homeFirst}`)
+    const logTabButton = await vi.waitFor(() => place.querySelector('.log-detail-back')!)
+
+    expect(text(logTabButton)).toBe('Messages')
+    expect(logTabButton.classList).toContain('narrow-only')
   })
 })

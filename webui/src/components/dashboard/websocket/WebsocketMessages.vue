@@ -22,7 +22,8 @@ const props = defineProps<{
 const log = useMessageLog('websocket', props, websocketMessageFilter, useTableElement('table'))
 const {
     context, filter, editingFilter, hide, events, serviceNames, addressNames,
-    selectedId, select, neighbours, selectNeighbour,
+    entry, removeEntry, openAsTab, back, backNarrowOnly,
+    selectedId, close, neighbours, selectNeighbour,
 } = log
 
 const rows = computed(() => events.value.map(event => {
@@ -42,7 +43,8 @@ const rows = computed(() => events.value.map(event => {
 </script>
 
 <template>
-    <event-log v-show="!hide" :log="log" noun="message" :title="clientId ? 'Messages' : 'Recent Messages'" :heading="!!clientId">
+    <event-log v-show="!hide" :log="log" noun="message" :title="clientId ? 'Messages' : 'Recent Messages'" :heading="!!clientId" :entry="entry" :open-as-tab="openAsTab"
+        @remove-entry="removeEntry">
         <template #filters>
             <websocket-message-filters v-model="filter" v-model:editing="editingFilter" :context="context"
                 :service-names="serviceNames" :channel-names="addressNames" />
@@ -65,8 +67,8 @@ const rows = computed(() => events.value.map(event => {
         </template>
 
         <template #panel>
-            <websocket-message-detail-panel v-if="selectedId" :message-id="selectedId" :neighbours="neighbours" back="Messages"
-                @neighbour="selectNeighbour" @close="select(undefined)" />
+            <websocket-message-detail-panel v-if="selectedId" :message-id="selectedId" :neighbours="neighbours" :back="back"
+                :back-narrow-only="backNarrowOnly" @neighbour="selectNeighbour" @close="close" />
         </template>
     </event-log>
 </template>

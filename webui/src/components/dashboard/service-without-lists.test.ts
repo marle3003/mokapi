@@ -8,6 +8,7 @@ import { tabNames } from '@/test-support/dom-queries'
 import HttpService from './http/HttpService.vue'
 import KafkaService from './kafka/KafkaService.vue'
 import LdapService from './ldap/Service.vue'
+import DetailSide from './service/DetailSide.vue'
 import MailService from './mail/Service.vue'
 import MqttService from './mqtt/MqttService.vue'
 import WebsocketService from './websocket/WebsocketService.vue'
@@ -54,6 +55,16 @@ describe('service views of a specification without the list of its first tab', (
     const wrapper = await mountView(component, route)
 
     expect(tabNames(wrapper)[0]).toBe(firstTab)
+  })
+
+  // LDAP has no list of entries: its first tab is the log, which is the list of the frame, and the overview is the right side
+  it('LDAP service: has its log as the list of the frame and the overview as the right side', async () => {
+    const wrapper = await mountView(LdapService, 'ldapService')
+
+    expect(tabNames(wrapper)).toEqual(['Requests', 'Servers', 'Configs'])
+    // jsdom has no room for two sides: the link above the list leads to the right side
+    await wrapper.get('button.overview-link').trigger('click')
+    expect(wrapper.findComponent(DetailSide).props('label')).toBe('Overview')
   })
 
   it('HTTP service: a path without operations counts as a path', async () => {

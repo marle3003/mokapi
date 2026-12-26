@@ -10,6 +10,8 @@ test.use({ colorScheme: 'light' })
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test('Visit Kafka Order Service', async ({ page, baseURL }) => {
+    // the log on the left of the service keeps the time and the duration in their columns only from 360 px
+    await page.setViewportSize({ width: 1920, height: 1000 })
     let dashboard = '/dashboard'
     if (baseURL === 'http://localhost:8080') {
         await page.goto('/dashboard')
@@ -208,9 +210,9 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
         await test.step('Verify Message 2', async () => {
 
-            // the panel of the first message is still open and covers the topic, its button back leads to the messages
+            // the panel of the first message is still open and covers the topic, its button back leads to the topic
             const panel = page.getByRole('region', { name: 'Message details' });
-            await panel.getByRole('button', { name: 'Messages' }).click();
+            await panel.getByRole('button', { name: 'order-topic' }).click();
             await expect(panel).toHaveCount(0);
 
             await page.getByRole('table', { name: 'Recent Messages' }).locator('tbody tr').getByRole('link', { name: 'random-message-1' }).click();
@@ -243,7 +245,7 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
         await test.step('Verify Partitions', async () => {
 
             // the panel of the second message covers the topic, its button back leads to the topic
-            await page.getByRole('region', { name: 'Message details' }).getByRole('button', { name: 'Messages' }).click();
+            await page.getByRole('region', { name: 'Message details' }).getByRole('button', { name: 'order-topic' }).click();
             await topicTabs.getByRole('tab', { name: 'Partitions' }).click();
             const table = page.getByRole('table', { name: 'Partitions' });
 

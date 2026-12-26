@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 import { EntryListModel, ServiceSidesModel } from '../models/entry-list'
+import { HttpRequestLogModel } from '../models/http'
 
 // What a service view says when the service is not there: unknown, or the request failed. The same
 // notice sits in the views of all six protocols, so one of them stands for the others.
@@ -102,5 +103,43 @@ test.describe('Service view: one side fails', () => {
         await expect(page).toHaveURL(/\/paths\/pet\/findByStatus$/)
         await expect(sides.right.getByRole('alert')).toContainText('the operations are broken')
         await expect(list.entry('/pet/findByStatus')).toHaveAttribute('aria-current', 'page')
+    })
+})
+
+// The log on the left and the request on the right load their own data too
+test.describe('Service view: a log and its request', () => {
+    const request = 'dd000008-0000-4000-8000-000000000008'
+    const withRequest = `${booksApi}?request=${request}#tab-requests`
+
+    test('a log that cannot be loaded says so on the left, the request stays on the right', async ({ page }) => {
+        const log = new HttpRequestLogModel(page)
+        let failing = true
+        await page.route(/\/api\/events\?/, route => failing
+            ? route.fulfill({ status: 500, contentType: 'text/plain', body: 'the events are broken' })
+            : route.fallback())
+        await page.goto(withRequest)
+
+        const alert = log.log.getByRole('alert')
+        await expect(alert.getByRole('heading', { name: 'Requests could not be loaded' })).toBeVisible()
+        await expect(alert).toContainText('the events are broken')
+        await expect(log.panel.element.getByRole('tab', { name: 'Response' })).toBeVisible()
+        await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toHaveCount(0)
+
+        failing = false
+        await alert.getByRole('button', { name: 'Try again' }).click()
+
+        await expect(log.rows).toHaveCount(12)
+        await expect(log.selectedRow).toHaveCount(1)
+        await expect(log.panel.element.getByRole('tab', { name: 'Response' })).toBeVisible()
+    })
+
+    test('a request that cannot be loaded is told on the right, the log stays on the left', async ({ page }) => {
+        const log = new HttpRequestLogModel(page)
+        await page.route(/\/api\/events\/[^?]+$/, route => route.fulfill({ status: 500, contentType: 'text/plain', body: 'the event is broken' }))
+        await page.goto(withRequest)
+
+        await expect(log.panel.element.getByRole('heading', { name: 'HTTP request not found' })).toBeVisible()
+        await expect(log.rows).toHaveCount(12)
+        await expect(log.log.getByRole('alert')).toHaveCount(0)
     })
 })

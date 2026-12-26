@@ -259,13 +259,16 @@ test.describe('HTTP paths: list and detail', () => {
         await expect(page.getByRole('checkbox', { name: 'pet', exact: true })).toHaveCount(0)
     })
 
-    test('shows another path while the panel of a log is open, with nothing left of the panel', async ({ page }) => {
+    test('shows another path after the tab Paths while a request of a path is open, with nothing left of the request', async ({ page }) => {
         await page.goto('/dashboard/http/services/Books%20API/paths/books')
         const list = new EntryListModel(page)
         const log = new HttpRequestLogModel(page, 'Requests for GET')
         await log.cell(log.rows.first(), 'Time').click()
         await expect(log.panel.element).toBeVisible()
         await expect(page.getByTestId('http-path')).toBeHidden()
+        // the log of the path is on the left now, the tab Paths leads to the list
+        await expect(list.region).toHaveCount(0)
+        await page.getByRole('tab', { name: /^Paths/ }).click()
 
         await list.entry('/users').click()
 
@@ -421,8 +424,11 @@ test.describe('HTTP paths: overview', () => {
 
         await expect(page).toHaveURL(/\?request=a5348a42-b69d-409f-8698-044d2ba845a3#tab-requests$/)
         await expect(page.getByRole('tab', { name: 'Requests' })).toHaveAttribute('aria-selected', 'true')
-        await expect(new HttpRequestLogModel(page).panel.element).toBeVisible()
-        await expect(sides.right).toHaveCount(0)
+        // the whole log is on the left, the failure on the right
+        const log = new HttpRequestLogModel(page)
+        await expect(log.selectedRow).toHaveCount(1)
+        await expect(log.panel.element).toBeVisible()
+        await expect(page.locator('.sides-left .entry-chip')).toHaveCount(0)
     })
 
     test('says that nothing failed when the service has had requests', async ({ page }) => {

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, nextTick, ref, type Ref } from 'vue'
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
+
+import { defineComponent, h, nextTick, ref, type MaybeRefOrGetter, type Ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
@@ -13,6 +15,9 @@ vi.mock('@/composables/dashboard', () => ({
   useDashboard: () => ({ dashboard: ref({ getEvents, getServices }), getMode: () => 'live' }),
 }))
 
+import { filterStorageKey } from './http-request-filter'
+import { provideLogRole } from './log-role'
+import { answer, recordEventRequests } from '@/test-support/event-requests'
 import {
   httpRequestLogLabels, useHttpRequestLog,
   type HttpRequestLogOptions, type HttpRequestLogProps,
@@ -48,7 +53,7 @@ describe('useHttpRequestLog', () => {
   let log: ReturnType<typeof useHttpRequestLog>
   let table: HTMLElement
 
-  async function mountLog(props: HttpRequestLogProps = {}, options: HttpRequestLogOptions = { storageKey: 'test-filter', http: { webhook: false } }, url = '/log') {
+  async function mountLog(props: MaybeRefOrGetter<HttpRequestLogProps> = {}, options: HttpRequestLogOptions = { storageKey: 'test-filter', http: { webhook: false } }, url = '/log') {
     await router.push(url)
     table = document.createElement('table')
     wrapper = mount(defineComponent({
@@ -186,7 +191,7 @@ describe('useHttpRequestLog', () => {
       await nextTick()
     }
 
-    const mountCounting = (props: HttpRequestLogProps = { serviceName: 'Chat API' }) =>
+    const mountCounting = (props: MaybeRefOrGetter<HttpRequestLogProps> = { serviceName: 'Chat API' }) =>
       mountLog(props, { storageKey: 'test-filter', http: { webhook: false }, countFailed: true })
 
     beforeEach(() => {
@@ -256,6 +261,82 @@ describe('useHttpRequestLog', () => {
     })
   })
 
+  describe('when the place changes from a path to its API', () => {
+    const path = { serviceName: 'Chat API', path: '/chat', method: 'GET' }
+    const pathKey = 'http-requests-filter-Chat API-/chat-GET'
+    const serviceKey = 'http-requests-filter-Chat API'
+    let place: Ref<HttpRequestLogProps>
+    let api: ReturnType<typeof recordEventRequests>
+
+    async function mountAtPath() {
+      api = recordEventRequests(getEvents)
+      place = ref<HttpRequestLogProps>(path)
+      await mountLog(place, {
+        storageKey: () => filterStorageKey(place.value.serviceName, place.value.path, place.value.method),
+        http: { webhook: false },
+        countFailed: true,
+      })
+    }
+
+    it('keeps the filters and saves them under the key of the API', async () => {
+      localStorage.setItem(serviceKey, JSON.stringify({ url: { checkbox: true, value: '/saved' } }))
+      await mountAtPath()
+      log.filter.failed = true
+      log.filter.url.checkbox = true
+      log.filter.url.value = '/chat'
+      await nextTick()
+
+      place.value = { serviceName: 'Chat API' }
+      await nextTick()
+
+      expect(log.filter.failed).toBe(true)
+      expect(log.filter.url.value).toBe('/chat')
+      expect(JSON.parse(localStorage.getItem(serviceKey)!)).toMatchObject({ failed: true, url: { value: '/chat' } })
+      expect(JSON.parse(localStorage.getItem(pathKey)!)).toMatchObject({ failed: true, url: { value: '/chat' } })
+    })
+
+    it('asks once for the whole API and keeps the old rows until the answer arrives', async () => {
+      await mountAtPath()
+      await answer(api.rows(), ['a', 'b'])
+      const sent = api.rowRequests().length
+
+      place.value = { serviceName: 'Chat API' }
+      await nextTick()
+
+      expect(api.rowRequests()).toHaveLength(sent + 1)
+      expect(api.rows().query.labels).toEqual([namespaceLabel, typeLabel, { name: 'name', value: 'Chat API' }])
+      expect(log.events.value.map((e: { id: string }) => e.id)).toEqual(['a', 'b'])
+      expect(log.state.value).toBe('list')
+
+      await answer(api.rows(), ['c'])
+      expect(log.events.value.map((e: { id: string }) => e.id)).toEqual(['c'])
+    })
+
+    it('starts on page 1 with the same single request', async () => {
+      await mountAtPath()
+      log.paging.current = 3
+      await nextTick()
+      const sent = api.rowRequests().length
+
+      place.value = { serviceName: 'Chat API' }
+      await nextTick()
+
+      expect(api.rowRequests()).toHaveLength(sent + 1)
+      expect(api.rows().query.page).toBe(1)
+    })
+
+    it('follows the fixed query of the log too', async () => {
+      api = recordEventRequests(getEvents)
+      const http = ref({ webhook: false })
+      await mountLog({ serviceName: 'Chat API' }, { storageKey: 'k', http })
+
+      http.value = { webhook: true }
+      await nextTick()
+
+      expect(api.rows().query).toMatchObject({ http: { webhook: true } })
+    })
+  })
+
   describe('selection', () => {
     it('reads the selected request from the address', async () => {
       await mountLog({}, undefined, '/log?request=b')
@@ -272,6 +353,65 @@ describe('useHttpRequestLog', () => {
 
       expect(log.editingFilter.value).toBeUndefined()
       expect(log.selectedId.value).toBe('b')
+    })
+  })
+
+  describe('as the log of an entry behind its request', () => {
+    async function mountOpener() {
+      await router.push('/log')
+      wrapper = mount(defineComponent({
+        setup() {
+          provideLogRole('opener')
+          return () => h(defineComponent({
+            setup() {
+              log = useHttpRequestLog({}, ref(table), { storageKey: 'test-filter', http: {} })
+              return () => null
+            },
+          }))
+        },
+      }), { global: { plugins: [router] } })
+    }
+
+    it('takes over the saved filter again when the request goes away', async () => {
+      await mountOpener()
+      await router.push('/log?request=a')
+      localStorage.setItem('test-filter', JSON.stringify({ failed: true }))
+
+      await router.back()
+
+      await vi.waitFor(() => expect(log.filter.failed).toBe(true))
+      expect(lastCall().failed).toBe(true)
+    })
+
+    it('takes over a filter that was turned off', async () => {
+      localStorage.setItem('test-filter', JSON.stringify({ failed: true }))
+      await mountOpener()
+      await router.push('/log?request=a')
+      localStorage.setItem('test-filter', JSON.stringify({ failed: false }))
+
+      await router.back()
+
+      await vi.waitFor(() => expect(log.filter.failed).toBe(false))
+    })
+
+    it('keeps its own filter while the request is open', async () => {
+      await mountOpener()
+      await router.push('/log?request=a')
+      localStorage.setItem('test-filter', JSON.stringify({ failed: true }))
+      await nextTick()
+
+      expect(log.filter.failed).toBe(false)
+    })
+
+    it('does not touch the filter objects when the saved filter did not change', async () => {
+      await mountOpener()
+      const url = log.filter.url
+      await router.push('/log?request=a')
+
+      await router.back()
+      await nextTick()
+
+      expect(log.filter.url).toBe(url)
     })
   })
 })

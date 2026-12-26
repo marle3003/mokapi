@@ -139,5 +139,8 @@ export function createMessageLogFilter<F extends string>({ storagePrefix, addres
         return fixedBy !== undefined && context[fixedBy] !== undefined
     }
 
-    return { defaultFilter, filterStorageKey, restoreFilter, loadFilter, saveFilter, toEventQuery, filterChips, removeFilter, fieldLabel, addableFields, fixedLabel }
+    // what the address of the log is called, the same as its chip: "Topic" or "Path"
+    const addressLabel = fields.find(f => f.fixedBy === 'address')?.label
+
+    return { defaultFilter, filterStorageKey, restoreFilter, loadFilter, saveFilter, toEventQuery, filterChips, removeFilter, fieldLabel, addableFields, fixedLabel, addressLabel }
 }

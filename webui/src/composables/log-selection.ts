@@ -1,4 +1,4 @@
-import type { LocationQuery, LocationQueryRaw } from 'vue-router'
+import type { LocationQuery, LocationQueryRaw, RouteLocationRaw, Router } from 'vue-router'
 
 export type LogKeyAction = 'up' | 'down' | 'close-popover' | 'close-panel'
 
@@ -38,6 +38,39 @@ export function withSelection(query: LocationQuery, key: string, id: string | un
         result[key] = id
     }
     return result
+}
+
+// The query without the selection of any log.
+export function withoutSelection(query: LocationQuery): LocationQueryRaw {
+    const rest: LocationQueryRaw = { ...query }
+    selectionKeys.forEach(key => delete rest[key])
+    return rest
+}
+
+// A click on a row of a log that only opens (see `LogRole`) adds a history step and passes the page of its paging
+// in the history state, so that the log that shows the request starts on the same page.
+const pageKey = 'logPage'
+
+export function pageState(page: number): Record<string, number> {
+    return { [pageKey]: page }
+}
+
+function pageOf(historyState: unknown): number | undefined {
+    const page = (historyState as Record<string, unknown> | null | undefined)?.[pageKey]
+    return typeof page === 'number' && page >= 1 ? page : undefined
+}
+
+// The router keeps the address of the step before the current one in the history state (`back`). It stays
+// when the selection replaces the step, so it tells whether Back leads to `target`.
+export function isStepBefore(router: Router, target: RouteLocationRaw): boolean {
+    const before = (router.options.history.state as { back?: unknown } | null | undefined)?.back
+    return typeof before === 'string' && router.resolve(before).fullPath === router.resolve(target).fullPath
+}
+
+// The page that the step brought along, only if the step before is the place of the log without the selection (the
+// entry that the user clicked in). Once the log shows another place (the entry was removed from the filter) the page doesn't apply.
+export function openedPage(router: Router, query: LocationQuery, hash: string): number | undefined {
+    return isStepBefore(router, { query: withoutSelection(query), hash }) ? pageOf(router.options.history.state) : undefined
 }
 
 // The buttons of the detail panel that step through the log: newer rows are above

@@ -8,17 +8,18 @@ import ServiceStatus from '../ServiceStatus.vue'
 import { useDashboard } from '@/composables/dashboard'
 import { httpOperationRoute, httpPathRoute } from '@/composables/breadcrumb'
 import { nameSegments } from '@/composables/entry-list'
-import { useSelectedMethod } from '@/composables/http-path'
 import { useOperationLoad } from '@/composables/http-operation-load'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 
-// A path and its operations in one view: the buttons switch the method, which the URL shows. The
-// view loads the operations of the path once, so a switch has no loading gap.
+// A path and its operations in one view: the buttons switch the method. The view loads the operations of
+// the path once, so a switch has no loading gap. The service view decides which method is shown (`useSelectedMethod`),
+// because the log on the left is filtered by it too.
 const props = defineProps({
     service: { type: Object as PropType<HttpService>, required: true },
     path: { type: Object as PropType<HttpPath>, required: true },
-    // the method of the URL, none for the URL of the path
-    method: { type: String },
+    // the methods of the path in the order of the buttons, and the one that is shown
+    methods: { type: Array as PropType<string[]>, required: true },
+    selected: { type: String },
 })
 
 const { dashboard } = useDashboard()
@@ -27,10 +28,9 @@ onUnmounted(() => {
     result.close()
 })
 
-const { methods, selected } = useSelectedMethod(() => props.path.operations, () => props.method)
 const infoOf = (method: string) => props.path.operations!.find(o => o.method === method)!
-const selectedInfo = computed(() => selected.value ? infoOf(selected.value) : undefined)
-const { operation, state, hasData, missing, retry } = useOperationLoad(result, () => selected.value)
+const selectedInfo = computed(() => props.selected ? infoOf(props.selected) : undefined)
+const { operation, state, hasData, missing, retry } = useOperationLoad(result, () => props.selected)
 
 const route = (method: string) => httpOperationRoute(props.service.name, props.path.path, method)
 

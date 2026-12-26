@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, nextTick, type PropType } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { defineComponent, h, nextTick, reactive, ref, type PropType } from 'vue'
+import { createMemoryHistory, createRouter, createWebHistory, useRoute } from 'vue-router'
 import { viewlessRoutes } from '@/test-support/dashboard-api'
 import type { ServiceLoadState } from '@/composables/service'
 import type { ListPosition } from '@/composables/service-sides'
+import { useLogRole, type LogRole } from '@/composables/log-role'
+import { useLogSelection } from '@/composables/use-log-selection'
+import { useRemoveEntry } from '@/composables/use-remove-entry'
+import type { LogState } from '@/composables/use-filtered-log'
+import EventLog from '../log/EventLog.vue'
+import LogDetailPanel from '../log/LogDetailPanel.vue'
 import ServiceSides from './ServiceSides.vue'
+
+// the dashboard tab in which the user is
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
 
 // the route and the router of the app, as the views of the dashboard see them
 vi.mock('@/router', async () => {
@@ -40,15 +49,56 @@ beforeEach(() => {
 const mounted: VueWrapper[] = []
 afterEach(() => {
   mounted.splice(0).forEach(w => w.unmount())
+  seenRoles.length = 0
   resizeObservers.length = 0
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+const requestIds = ['r1', 'r2', 'r3']
+const seenRoles: (LogRole | undefined)[] = []
+
+// A small log with the parts that matter to the frame: rows with a selection, a chip for the entry that it is filtered by and
+// a panel. The role that the frame gives it is recorded.
+const SmallLog = defineComponent({
+  props: {
+    entry: String,
+    // the calls of the webhooks: the panel leads back to the list of the webhooks (or the webhook of the chip) in every width
+    calls: Boolean,
+  },
+  setup(props) {
+    seenRoles.push(useLogRole())
+    const selection = useLogSelection('request', { ids: () => requestIds, onMoved: () => {} })
+    const removeEntry = useRemoveEntry('http', () => 'Petstore', props.calls ? 'webhooks' : 'requests')
+    const log = {
+      state: ref<LogState>('list'), loadFailure: ref<string | null>(null), retry: () => {}, failedCount: ref<number>(), paging: reactive({ current: 1, size: 25 }),
+      result: ref({ items: [], total: 3 } as unknown as ServiceEventPage), events: ref(requestIds.map(id => ({ id })) as ServiceEvent[]),
+      paused: ref(false), canPause: ref(false), togglePause: () => {}, selectedId: selection.selectedId,
+    }
+    return () => h(EventLog, { log, noun: 'request', title: 'Recent Requests', entry: props.entry, onRemoveEntry: removeEntry }, {
+      table: () => h('table', h('tbody', requestIds.map(id => h('tr', {
+        'data-event-id': id, 'aria-selected': id === selection.selectedId.value ? 'true' : undefined, onClick: (e: MouseEvent) => selection.onRowClick(e, id),
+      }, h('td', h('a', { href: `/requests/${id}`, onClick: selection.onLinkClick }, id)))))),
+      panel: () => selection.selectedId.value
+        ? h(LogDetailPanel, { label: 'Request details', back: props.calls ? (props.entry ? 'updated' : 'Webhooks') : props.entry ? '/pet' : 'Requests', backNarrowOnly: !props.calls && !props.entry, onClose: selection.close },
+          () => `request ${selection.selectedId.value}`)
+        : null,
+    })
+  },
 })
 
 // What the view of a service puts on the frame: a list with a link per entry, the entry and the overview as
 // plain markers, and a marker for the tab without a list.
 const Host = defineComponent({
   props: {
+    logTabs: { type: Array as PropType<string[]>, default: () => [] },
+    // the chip of the log on the left
+    logEntry: String,
+    // puts a log into the entry
+    entryLog: Boolean,
+    // the tab Webhooks is a list and a log, like in the view of HTTP: the calls are on the left while one is selected, and on the right
+    // without a selection
+    calls: Boolean,
     loadState: { type: Object as PropType<ServiceLoadState>, default: () => ({ status: 'ready' }) },
     // null: the service is not there (undefined would take the default)
     service: { type: Object as PropType<{ name: string } | null>, default: () => ({ name: 'Petstore' }) },
@@ -58,31 +108,45 @@ const Host = defineComponent({
   },
   emits: ['retry', 'position'],
   setup(props, { emit }) {
+    const route = useRoute()
     return () => h('div', { class: 'dashboard-body' }, h(ServiceSides, {
       typeLabel: 'HTTP', serviceName: 'Petstore', service: props.service ?? undefined, loadState: props.loadState,
-      tabs, selectionKey: 'request', sideTabs: props.sideTabs, idleLabels: props.idleLabels, entryKey: props.entryKey,
+      tabs: props.logTabs.length > 0 ? [...tabs.slice(0, 2), { id: 'requests', label: 'Requests' }, tabs[2]!] : tabs,
+      selectionKey: 'request', sideTabs: props.sideTabs, logTabs: props.logTabs, idleLabels: props.idleLabels, entryKey: props.entryKey,
       onRetry: () => emit('retry'),
     }, {
+      requests: () => h(SmallLog, { entry: props.logEntry }),
       paths: ({ position }: { position: ListPosition }) => { emit('position', position); return h('ul', { class: 'paths-list' }, ['/pet', '/store'].map(p => h('li', h('a', { class: 'entry-link' }, p)))) },
-      webhooks: () => h('p', { class: 'webhooks-list' }, 'webhooks'),
+      webhooks: ({ position }: { position: ListPosition }) => {
+        if (props.calls && route.query.request) {
+          return h(SmallLog, { entry: props.logEntry, calls: true })
+        }
+        emit('position', position)
+        return h('p', { class: 'webhooks-list' }, 'webhooks')
+      },
       servers: () => h('p', { class: 'servers-table' }, 'servers'),
-      entry: () => h('p', { class: 'entry' }, `entry ${props.entryKey}`),
+      entry: () => h('div', { class: 'entry' }, [`entry ${props.entryKey}`, props.entryLog ? h(SmallLog, { calls: props.calls }) : null]),
       overview: () => h('p', { class: 'overview' }, 'overview of the service'),
-      idle: () => h('p', { class: 'idle' }, 'what the tab shows without a selection'),
+      idle: () => props.calls ? h('div', { class: 'idle' }, h(SmallLog, { calls: true })) : h('p', { class: 'idle' }, 'what the tab shows without a selection'),
     }))
   },
 })
 
-async function mountFrame(location: string, props: Record<string, unknown> = {}) {
+async function mountFrame(location: string, props: Record<string, unknown> = {}, options: { before?: string } = {}) {
+  // the router keeps the step before in the history state of the browser, which a memory history doesn't have
+  window.history.replaceState(null, '', '/')
   const router = createRouter({
-    history: createMemoryHistory(),
+    history: options.before ? createWebHistory() : createMemoryHistory(),
     routes: viewlessRoutes([
       { path: '/http/services/:service', name: 'httpService' },
       { path: '/http/services/:service/paths/:endpoint(.*)*', name: 'httpEndpoint' },
       { path: '/http/services/:service/webhooks/:webhook/:method', name: 'httpWebhook' },
     ]),
   })
-  await router.push(location)
+  await router.push(options.before ?? location)
+  if (options.before) {
+    await router.push(location)
+  }
   const wrapper = mount(Host, { props, global: { plugins: [router] }, attachTo: document.body })
   mounted.push(wrapper)
   await flushPromises()
@@ -422,6 +486,371 @@ describe('ServiceSides', () => {
 
       expect(wrapper.get('.sides-notice').text()).toContain('last successful load')
       expect(has(wrapper, '.paths-list')).toBe(true)
+    })
+  })
+
+  // The log tabs of a service: the log on the left, the request on the right. Each row of the table "Step by step"
+  // of the plan (specs/dashboard-list-detail-layout-2-logs.plan.md) has its test.
+  describe('log tabs', () => {
+    const props = { sideTabs: ['paths', 'requests'], logTabs: ['requests'], entryLog: true }
+    const inPetstore = `${petstore}/paths/pet`
+    const entryWithRequest = `${inPetstore}?request=r1`
+    const chip = 'Path: POST /pet'
+    const locationIs = (router: { currentRoute: { value: { fullPath: string } } }, path: string) => vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
+    const row = (wrapper: VueWrapper, side: '.sides-left' | '.detail-scroll', id: string) => wrapper.get(`${side} [data-event-id="${id}"]`)
+    const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
+    const historyState = (router: { options: { history: { state: unknown } } }) => router.options.history.state as Record<string, unknown>
+
+    describe('what a URL shows', () => {
+      it('shows the whole log on the left and the overview on the right for the tab of the log', async () => {
+        const { wrapper } = await mountFrame(`${petstore}#tab-requests`, props)
+
+        expect(selectedTab(wrapper)).toBe('Requests')
+        expect(wrapper.findAll('.sides-left [data-event-id]')).toHaveLength(3)
+        expect(has(wrapper, '.sides-left .entry-chip')).toBe(false)
+        expect(wrapper.get('.detail-side .overview').text()).toBe('overview of the service')
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+        expect(wrapper.get('.service-sides').classes()).toContain('is-split')
+      })
+
+      it('shows the request on the right, in the place of the panel, while the overview stays behind it', async () => {
+        const { wrapper } = await mountFrame(`${petstore}?request=r2#tab-requests`, props)
+
+        expect(row(wrapper, '.sides-left', 'r2').attributes('aria-selected')).toBe('true')
+        expect(wrapper.get('.detail-side .detail-panel-place .log-detail-panel').text()).toContain('request r2')
+        expect(has(wrapper, '.detail-scroll .overview')).toBe(true)
+        expect(has(wrapper, '.sides-left .log-detail-panel')).toBe(false)
+      })
+
+      it('shows the log filtered by the entry on the left and the request on the right for an entry with a selection', async () => {
+        const { wrapper } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip })
+
+        expect(selectedTab(wrapper)).toBe('Requests')
+        expect(wrapper.get('.sides-left .entry-chip').text()).toBe(chip)
+        expect(row(wrapper, '.sides-left', 'r1').attributes('aria-selected')).toBe('true')
+        expect(wrapper.get('.detail-panel-place .log-detail-panel').text()).toContain('request r1')
+        // the entry stays mounted behind the panel
+        expect(has(wrapper, '.detail-scroll .entry')).toBe(true)
+      })
+
+      it('shows the list of the paths and the entry for an entry without a selection', async () => {
+        const { wrapper } = await mountFrame(inPetstore, { ...props, entryKey: '/pet' })
+
+        expect(selectedTab(wrapper)).toBe('Paths 3')
+        expect(has(wrapper, '.sides-left .paths-list')).toBe(true)
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+      })
+
+      it('ignores a selection on a tab that is not a log of the frame', async () => {
+        const { wrapper } = await mountFrame(`${petstore}/webhooks/updated/post?request=r1`, { ...props, entryKey: 'updated' })
+
+        expect(selectedTab(wrapper)).toBe('Webhooks')
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+      })
+    })
+
+    describe('roles', () => {
+      it('makes the log on the left the owner of the selection and the log of the entry an opener', async () => {
+        await mountFrame(inPetstore, { ...props, entryKey: '/pet', logEntry: undefined })
+        expect(seenRoles).toEqual(['opener'])
+
+        seenRoles.length = 0
+        await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip })
+        expect(seenRoles.sort()).toEqual(['opener', 'owner'])
+      })
+    })
+
+    describe('step by step', () => {
+      it('a click on a row in the log of the entry adds a step in the same dashboard tab', async () => {
+        const { wrapper, router } = await mountFrame(inPetstore, { ...props, entryKey: '/pet' }, { before: petstore })
+
+        await row(wrapper, '.detail-scroll', 'r2').trigger('click')
+        await locationIs(router, `${inPetstore}?request=r2`)
+
+        expect(historyState(router).dashboardTab).toBe(7)
+        router.back()
+        await locationIs(router, inPetstore)
+      })
+
+      it('a click on a row on the left replaces the step', async () => {
+        const { wrapper, router } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip }, { before: inPetstore })
+
+        await row(wrapper, '.sides-left', 'r3').trigger('click')
+        await locationIs(router, `${inPetstore}?request=r3`)
+
+        router.back()
+        await locationIs(router, inPetstore)
+      })
+
+      it('an arrow key moves the selection by one row: only the log on the left listens', async () => {
+        const { wrapper, router } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip }, { before: inPetstore })
+
+        press('ArrowDown')
+        await locationIs(router, `${inPetstore}?request=r2`)
+        await flushPromises()
+        press('ArrowDown')
+        await locationIs(router, `${inPetstore}?request=r3`)
+
+        expect(row(wrapper, '.sides-left', 'r3').attributes('aria-selected')).toBe('true')
+      })
+
+      it('Escape shows the entry again and Back leaves it, the entry is in the history once', async () => {
+        const { router } = await mountFrame(inPetstore, { ...props, entryKey: '/pet' }, { before: petstore })
+        const { wrapper } = { wrapper: mounted[mounted.length - 1]! }
+        await row(wrapper, '.detail-scroll', 'r1').trigger('click')
+        await locationIs(router, entryWithRequest)
+
+        press('Escape')
+        await locationIs(router, inPetstore)
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+        expect(has(wrapper, '.detail-scroll .entry')).toBe(true)
+
+        router.back()
+        await locationIs(router, petstore)
+      })
+
+      it('the button back above the request leads to the entry like Escape', async () => {
+        const { wrapper, router } = await mountFrame(inPetstore, { ...props, entryKey: '/pet', logEntry: chip }, { before: petstore })
+        await row(wrapper, '.detail-scroll', 'r1').trigger('click')
+        await locationIs(router, entryWithRequest)
+        await flushPromises()
+
+        const back = wrapper.get('.log-detail-panel .log-detail-back')
+        expect(back.text()).toBe('/pet')
+        expect(back.classes()).not.toContain('narrow-only')
+        await back.trigger('click')
+
+        await locationIs(router, inPetstore)
+        router.back()
+        await locationIs(router, petstore)
+      })
+
+      it('a log tab has the button back only for little room, and no x', async () => {
+        const { wrapper } = await mountFrame(`${petstore}?request=r1#tab-requests`, props)
+
+        expect(wrapper.get('.log-detail-panel .log-detail-back').text()).toBe('Requests')
+        expect(wrapper.get('.log-detail-panel .log-detail-back').classes()).toContain('narrow-only')
+      })
+
+      it('x on the chip shows the whole log with the same request, in the same tab and without mounting the log again', async () => {
+        const { wrapper, router } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip }, { before: inPetstore })
+        const log = wrapper.get('.sides-left .event-log').element
+
+        await wrapper.get('.entry-chip button').trigger('click')
+        await locationIs(router, `${petstore}?request=r1#tab-requests`)
+        await wrapper.setProps({ entryKey: undefined, logEntry: undefined })
+        await flushPromises()
+
+        expect(historyState(router).dashboardTab).toBe(7)
+        expect(wrapper.get('.sides-left .event-log').element).toBe(log)
+        expect(has(wrapper, '.sides-left .entry-chip')).toBe(false)
+        expect(selectedTab(wrapper)).toBe('Requests')
+        expect(wrapper.get('.detail-panel-place .log-detail-panel').text()).toContain('request r1')
+      })
+
+      it('after x Escape shows the overview and Back leads to the entry', async () => {
+        const { wrapper, router } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip }, { before: inPetstore })
+        await wrapper.get('.entry-chip button').trigger('click')
+        await locationIs(router, `${petstore}?request=r1#tab-requests`)
+        await wrapper.setProps({ entryKey: undefined, logEntry: undefined })
+
+        press('Escape')
+        await locationIs(router, `${petstore}#tab-requests`)
+        await flushPromises()
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+        expect(wrapper.get('.detail-side .overview').text()).toBe('overview of the service')
+
+        router.back()
+        await locationIs(router, inPetstore)
+      })
+
+      it('the name of the service closes the request, the log stays on the left and the overview is on the right', async () => {
+        const { wrapper, router } = await mountFrame(`${petstore}?request=r1#tab-requests`, props)
+        const log = wrapper.get('.sides-left .event-log').element
+
+        await click(wrapper, '[data-testid="service-name"]')
+
+        expect(router.currentRoute.value.fullPath).toBe(`${petstore}#tab-requests`)
+        expect(wrapper.get('.sides-left .event-log').element).toBe(log)
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+        expect(wrapper.get('.detail-side').attributes('aria-label')).toBe('Overview')
+        expect(wrapper.get('.overview').text()).toBe('overview of the service')
+      })
+
+      it('the name of the service also leaves an entry that has a request open', async () => {
+        const { wrapper, router } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip })
+
+        await click(wrapper, '[data-testid="service-name"]')
+
+        expect(router.currentRoute.value.fullPath).toBe(`${petstore}#tab-requests`)
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+        expect(has(wrapper, '.entry')).toBe(false)
+      })
+
+      it('the tab Paths shows the list of the paths and the overview', async () => {
+        const { wrapper, router } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip })
+
+        await tab(wrapper, 'Paths').trigger('click')
+        await flushPromises()
+
+        expect(router.currentRoute.value.fullPath).toBe(`${petstore}#tab-paths`)
+        expect(has(wrapper, '.sides-left .paths-list')).toBe(true)
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+        expect(wrapper.get('.overview').text()).toBe('overview of the service')
+      })
+
+      it('a link of Failed last shows the whole log with the failure on the right', async () => {
+        const { wrapper, router } = await mountFrame(`${petstore}#tab-paths`, props)
+
+        await router.push(`${petstore}?request=r3#tab-requests`)
+        await flushPromises()
+
+        expect(selectedTab(wrapper)).toBe('Requests')
+        expect(row(wrapper, '.sides-left', 'r3').attributes('aria-selected')).toBe('true')
+        expect(wrapper.get('.detail-panel-place').text()).toContain('request r3')
+        expect(has(wrapper, '.sides-left .entry-chip')).toBe(false)
+      })
+    })
+
+    // The tab Webhooks is a list of the webhooks and a log of their calls. Its left side shows the calls only while one is selected, and
+    // without a selection the same tab shows the list: the address `#tab-webhooks` names a log tab and has no selection.
+    describe('the tab Webhooks, which is a list and a log', () => {
+      const calls = { sideTabs: ['paths', 'webhooks'], logTabs: ['webhooks'], idleLabels: { webhooks: 'Calls' }, calls: true }
+      const inWebhook = `${petstore}/webhooks/updated/post`
+
+      it('shows the list of the webhooks on the left and the calls on the right, which only open a call', async () => {
+        const { wrapper } = await mountFrame(`${petstore}#tab-webhooks`, calls)
+
+        expect(selectedTab(wrapper)).toBe('Webhooks')
+        expect(has(wrapper, '.sides-left .webhooks-list')).toBe(true)
+        expect(has(wrapper, '.sides-left .event-log')).toBe(false)
+        expect(has(wrapper, '.detail-side .idle .event-log')).toBe(true)
+        expect(seenRoles).toEqual(['opener'])
+      })
+
+      it('shows the calls of all webhooks on the left without a chip and the call on the right, the calls stay behind it', async () => {
+        const { wrapper } = await mountFrame(`${petstore}?request=r2#tab-webhooks`, calls)
+
+        expect(selectedTab(wrapper)).toBe('Webhooks')
+        expect(has(wrapper, '.sides-left .webhooks-list')).toBe(false)
+        expect(has(wrapper, '.sides-left .entry-chip')).toBe(false)
+        expect(row(wrapper, '.sides-left', 'r2').attributes('aria-selected')).toBe('true')
+        expect(wrapper.get('.detail-panel-place .log-detail-panel').text()).toContain('request r2')
+        expect(has(wrapper, '.detail-scroll .idle .event-log')).toBe(true)
+        expect(seenRoles.sort()).toEqual(['opener', 'owner'])
+      })
+
+      it('has the button back above the call in every width, it names the webhooks', async () => {
+        const { wrapper } = await mountFrame(`${petstore}?request=r2#tab-webhooks`, calls)
+
+        const back = wrapper.get('.log-detail-panel .log-detail-back')
+        expect(back.text()).toBe('Webhooks')
+        expect(back.classes()).not.toContain('narrow-only')
+      })
+
+      it('shows the calls of the webhook on the left with its chip, the button back names the webhook', async () => {
+        const { wrapper } = await mountFrame(`${inWebhook}?request=r1`, { ...calls, entryKey: 'updated', entryLog: true, logEntry: 'Webhook: POST updated' })
+
+        expect(selectedTab(wrapper)).toBe('Webhooks')
+        expect(wrapper.get('.sides-left .entry-chip').text()).toBe('Webhook: POST updated')
+        expect(wrapper.get('.detail-panel-place .log-detail-back').text()).toBe('updated')
+        expect(seenRoles.sort()).toEqual(['opener', 'owner'])
+      })
+
+      it('x on the chip of the webhook shows the calls of all webhooks with the same call, in the tab Webhooks', async () => {
+        const { wrapper, router } = await mountFrame(`${inWebhook}?request=r1`, { ...calls, entryKey: 'updated', entryLog: true, logEntry: 'Webhook: POST updated' }, { before: inWebhook })
+        const log = wrapper.get('.sides-left .event-log').element
+
+        await wrapper.get('.entry-chip button').trigger('click')
+        await locationIs(router, `${petstore}?request=r1#tab-webhooks`)
+        await wrapper.setProps({ entryKey: undefined, logEntry: undefined, entryLog: false })
+        await flushPromises()
+
+        expect(wrapper.get('.sides-left .event-log').element).toBe(log)
+        expect(has(wrapper, '.sides-left .entry-chip')).toBe(false)
+        expect(selectedTab(wrapper)).toBe('Webhooks')
+        expect(wrapper.get('.detail-panel-place .log-detail-back').text()).toBe('Webhooks')
+      })
+
+      it('a click on a call on the right shows the calls on the left, Escape and Back lead to the list again', async () => {
+        const { wrapper, router } = await mountFrame(`${petstore}#tab-webhooks`, calls, { before: petstore })
+
+        await row(wrapper, '.detail-scroll', 'r2').trigger('click')
+        await locationIs(router, `${petstore}?request=r2#tab-webhooks`)
+        expect(row(wrapper, '.sides-left', 'r2').attributes('aria-selected')).toBe('true')
+
+        press('Escape')
+        await locationIs(router, `${petstore}#tab-webhooks`)
+        await flushPromises()
+
+        expect(has(wrapper, '.sides-left .webhooks-list')).toBe(true)
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+        expect(has(wrapper, '.detail-scroll .idle .event-log')).toBe(true)
+        router.back()
+        await locationIs(router, petstore)
+      })
+
+      it('the button back leads to the list of the webhooks with the place of its scroll position and focus', async () => {
+        const { wrapper, router } = await mountFrame(`${petstore}#tab-webhooks`, calls, { before: petstore })
+        const positions = () => wrapper.emitted('position')!.map(args => args[0] as ListPosition)
+        positions()[0]!.scrollTop = 120
+        positions()[0]!.focused = 'newPet'
+
+        await row(wrapper, '.detail-scroll', 'r1').trigger('click')
+        await locationIs(router, `${petstore}?request=r1#tab-webhooks`)
+        await flushPromises()
+        expect(has(wrapper, '.sides-left .webhooks-list')).toBe(false)
+        await click(wrapper, '.detail-panel-place .log-detail-back')
+        await locationIs(router, `${petstore}#tab-webhooks`)
+        await flushPromises()
+
+        expect(has(wrapper, '.sides-left .webhooks-list')).toBe(true)
+        const latest = positions()[positions().length - 1]
+        expect(latest).toBe(positions()[0])
+        expect(latest).toEqual({ scrollTop: 120, focused: 'newPet' })
+      })
+    })
+
+    describe('with room for one side', () => {
+      beforeEach(() => { room = 700 })
+
+      it('keeps the log on the left mounted but hidden while it shows the request, whose button back names the entry', async () => {
+        const { wrapper } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip })
+
+        expect(wrapper.get('.sides-left').attributes('style')).toContain('display: none')
+        expect(row(wrapper, '.sides-left', 'r1').attributes('aria-selected')).toBe('true')
+        expect(wrapper.get('.detail-panel-place .log-detail-back').text()).toBe('/pet')
+      })
+
+      it('shows the log and not the right side while no request is selected in a log tab', async () => {
+        const { wrapper } = await mountFrame(`${petstore}#tab-requests`, props)
+
+        expect(wrapper.get('.sides-left').attributes('style') ?? '').not.toContain('display: none')
+        expect(has(wrapper, '.detail-side')).toBe(false)
+      })
+
+      it('shows the request in the full width with the button back that names the tab, and the log again after it', async () => {
+        const { wrapper, router } = await mountFrame(`${petstore}?request=r1#tab-requests`, props, { before: `${petstore}#tab-requests` })
+
+        expect(wrapper.get('.detail-panel-place .log-detail-back').text()).toBe('Requests')
+        await click(wrapper, '.detail-panel-place .log-detail-back')
+        await locationIs(router, `${petstore}#tab-requests`)
+        await flushPromises()
+
+        expect(has(wrapper, '.detail-side')).toBe(false)
+        expect(wrapper.get('.sides-left').attributes('style') ?? '').not.toContain('display: none')
+      })
+
+      it('shows the entry with its log when the request is closed, the log on the left is gone', async () => {
+        const { wrapper, router } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip }, { before: inPetstore })
+
+        await click(wrapper, '.detail-panel-place .log-detail-back')
+        await locationIs(router, inPetstore)
+        await flushPromises()
+
+        expect(has(wrapper, '.sides-left')).toBe(false)
+        expect(has(wrapper, '.detail-scroll .entry')).toBe(true)
+      })
     })
   })
 })

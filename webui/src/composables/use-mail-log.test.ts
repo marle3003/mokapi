@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, nextTick, ref } from 'vue'
+import { defineComponent, nextTick, ref, type MaybeRefOrGetter } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
@@ -37,7 +37,7 @@ describe('useMailLog', () => {
 
   const namespaceLabel = { name: 'namespace', value: 'mail' }
 
-  async function mountLog(props: MailLogProps = {}, url = '/log') {
+  async function mountLog(props: MaybeRefOrGetter<MailLogProps> = {}, url = '/log') {
     await router.push(url)
     table = document.createElement('table')
     wrapper = mount(defineComponent({
@@ -167,6 +167,24 @@ describe('useMailLog', () => {
 
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }))
       await vi.waitFor(() => expect(log.selectedId.value).toBe('b'))
+    })
+  })
+
+  describe('when the place changes from a service to all services', () => {
+    it('keeps the filter, saves it for all services and does not load the saved one', async () => {
+      localStorage.setItem('mail-mails-filter', JSON.stringify({ service: 'saved' }))
+      const place = ref<MailLogProps>({ service: { name: 'Server' } })
+      await mountLog(place)
+      log.filter.failed = true
+      await nextTick()
+
+      place.value = {}
+      await nextTick()
+
+      expect(log.filter.failed).toBe(true)
+      expect(log.filter.service).toBe('')
+      expect(JSON.parse(localStorage.getItem('mail-mails-filter')!)).toMatchObject({ failed: true, service: '' })
+      expect(lastLabels()).toEqual([namespaceLabel])
     })
   })
 })

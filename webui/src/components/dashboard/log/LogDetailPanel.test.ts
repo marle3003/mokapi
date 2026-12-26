@@ -4,7 +4,7 @@ import LogDetailPanel from './LogDetailPanel.vue'
 
 const RouterLinkStub = { props: ['to'], template: '<a><slot /></a>' }
 
-function mountPanel(props: { notFound?: string, neighbours?: { newer: boolean, older: boolean } } = {}) {
+function mountPanel(props: { notFound?: string, neighbours?: { newer: boolean, older: boolean }, back?: string, backNarrowOnly?: boolean } = {}) {
   return mount(LogDetailPanel, {
     props: { label: 'Request details', fullView: { name: 'any' }, ...props },
     slots: { default: '<p>panel content</p>' },
@@ -19,6 +19,27 @@ describe('LogDetailPanel', () => {
     expect(panel.text()).toContain('panel content')
     expect(panel.text()).toContain('Full details')
     expect(panel.find('.log-detail-not-found').exists()).toBe(false)
+  })
+
+  describe('button back', () => {
+    it('leads back to where the panel came from, closing the panel', async () => {
+      const panel = mountPanel({ back: '/pet' })
+
+      const back = panel.get('.log-detail-back')
+      expect(back.text()).toBe('/pet')
+      await back.trigger('click')
+
+      expect(panel.emitted('close')).toHaveLength(1)
+    })
+
+    it('is left out without a place to lead back to', () => {
+      expect(mountPanel().find('.log-detail-back').exists()).toBe(false)
+    })
+
+    it('can be marked as needed only where the log is out of sight, so that the stylesheet shows it there', () => {
+      expect(mountPanel({ back: 'Requests', backNarrowOnly: true }).get('.log-detail-back').classes()).toContain('narrow-only')
+      expect(mountPanel({ back: 'Requests' }).get('.log-detail-back').classes()).not.toContain('narrow-only')
+    })
   })
 
   describe('neighbours', () => {

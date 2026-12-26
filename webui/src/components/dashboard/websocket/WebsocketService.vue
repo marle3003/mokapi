@@ -23,7 +23,7 @@ import { provideBreadcrumb, serviceBreadcrumb } from '@/composables/breadcrumb.t
 import Breadcrumb from '../Breadcrumb.vue'
 import { useService } from '@/composables/service.ts'
 import { keptSubTab, type ServiceTab } from '@/composables/service-tabs'
-import { channelTabs, findChannel } from '@/composables/channel'
+import { channelTabs, findChannel, logAddress } from '@/composables/channel'
 import { channelEntries, useEntryList, type ListEntry } from '@/composables/entry-list'
 import { sidesOf } from '@/composables/service-sides'
 
@@ -46,6 +46,9 @@ const channelList = useEntryList(() => service.value && channelEntries(service.v
 
 // a channel that is an instance of a template is listed under the template
 const currentChannel = computed(() => findChannel(service.value?.channels, sides.value?.entry)?.channel.name)
+
+// The log on the left is filtered by the channel of the URL while it shows a message of it. It gets the place that the log in the entry has.
+const messagesAddress = computed(() => sides.value?.logTab === 'messages' ? logAddress(service.value?.channels, sides.value.entry) : undefined)
 
 // the next channel keeps the sub tab of the open one
 function channelTo(entry: ListEntry) {
@@ -82,18 +85,13 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
     <service-load-notice v-if="!framed && onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
 
     <service-sides v-if="framed" type-label="WebSocket" :service-name="serviceName" :service="service" :load-state="loadState" :tabs="tabs"
-        selection-key="message" :side-tabs="['channels']" :entry-key="sides?.entry" @retry="retry">
+        selection-key="message" :side-tabs="['channels', 'messages']" :log-tabs="['messages']" :entry-key="sides?.entry" @retry="retry">
         <template #channels="{ position }">
             <entry-list v-model:scroll-top="position.scrollTop" v-model:focused="position.focused" :list="channelList" kind="channels"
                 :current="currentChannel" :to="channelTo" />
         </template>
         <template #messages>
-            <div class="d-flex justify-content-end mb-2">
-                <router-link :to="{ name: getRouteName('websocketServiceLog').value, params: { service: service!.name }, query: { refresh: route.query.refresh } }">
-                    Open as tab
-                </router-link>
-            </div>
-            <websocket-messages :service="service!" />
+            <websocket-messages :service="service!" :address-name="messagesAddress?.addressName" :instance-name="messagesAddress?.instanceName" />
         </template>
         <template #servers>
             <servers :service-name="service!.name" :servers="service!.servers" />

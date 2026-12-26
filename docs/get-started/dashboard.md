@@ -138,16 +138,11 @@ This applies to the sidebar, the activity bar, pinned entries and to links and t
 inside a view. The entries in the list of a service are an exception: a click on a path, topic or
 mailbox shows it in the current tab, also if another tab shows the same entry, so you can go
 through the entries without the tab changing. Ctrl+click, Cmd+click and middle click on an
-entry still open a new tab, see [Service view](#service-view). The rows of the [problems list](#problems), the HTTP request log, the streams and webhook calls of an HTTP API,
-the LDAP request log, the mail log, the jobs log and the Kafka, MQTT and WebSocket logs are an exception: a click
-selects the row and shows its details in the [detail panel](#detail-panel), see
-[Request log](/docs/http/dashboard.md#request-log),
-[Kafka message log](/docs/kafka/dashboard.md#message-log),
-[LDAP request log](/docs/ldap/dashboard.md#request-log),
-[Jobs](#jobs),
-[Mail log](/docs/mail/dashboard.md#mail-log),
-[MQTT message log](/docs/mqtt/dashboard.md#message-log) and
-[WebSocket message log](/docs/websocket/dashboard.md#message-log).
+entry still open a new tab, see [Service view](#service-view). The same goes for the rows of the logs of a service: a click
+selects the row and shows the request, message or mail on the right side of the view, see
+[Logs of a service](#logs-of-a-service). The rows of the [problems list](#problems), the [jobs log](#jobs), the
+[Timeline](#timeline), the log of all services of a protocol and the logs of a Kafka group or client select the row too and show its
+details in the [detail panel](#detail-panel).
 
 The dashboard keeps at most 10 tabs. If you open another tab, or the tab doesn't fit into the
 row, Mokapi closes the tab you used least recently. Resizing the window never closes a tab. If
@@ -197,11 +192,15 @@ sub tabs and the list of the selected sub tab. The right side shows the selected
 | Kafka, MQTT        | Topics           | The topic           |
 | WebSocket          | Channels         | The channel         |
 | Mail               | Mailboxes        | The mailbox         |
+| HTTP               | Requests, Streaming | The request      |
+| Kafka, MQTT, WebSocket | Messages     | The message         |
+| Mail               | Mails            | The mail            |
+| LDAP               | Requests         | The request         |
 
-The other sub tabs (the logs, **Groups**, **Clients**, **Servers**, **Rules**, **Settings**, **Configs**)
-show their content in the full width below the header and the sub tabs. The logs show their
-[detail panel](#detail-panel) beside the log as before. LDAP has no list. Its view shows the header, the
-description, the version and the contact above the sub tabs.
+The logs are lists too, see [Logs of a service](#logs-of-a-service). The other sub tabs (**Groups**,
+**Clients**, **Servers**, **Rules**, **Settings**, **Configs**) show their content in the full width below the header and the
+sub tabs. LDAP has no list of entries. Its view starts with the **Requests** log and shows the overview on the right while no
+request is selected.
 
 Above the list, a text filter, the tag filter and the grouping help you find an entry, see
 [Filter a list](#filter-a-list) and [Group by tag](#group-by-tag).
@@ -252,10 +251,47 @@ header to show it again. It has no address of its own and adds no step to the hi
 - **Failed last**, the last 5 failed requests, messages or mails with time, what was requested, the
   reason and the status
 
-A click on a failure opens it in the log sub tab, with its details in the [detail panel](#detail-panel).
+A click on a failure opens the log of the service on the left and the failure on the right, see
+[Logs of a service](#logs-of-a-service).
 For HTTP, **Failed last** lists failed requests and leaves out webhook calls. Without a failure it says
 `Nothing failed.`, and `No requests yet.` (`No messages yet.`, `No mails yet.`) if the service has had
 no traffic. The list reloads like the logs, see [Auto refresh](#auto-refresh).
+
+#### Logs of a service
+
+The logs of a service (**Requests**, **Streaming** and **Webhooks** of an HTTP API, **Messages** of Kafka, MQTT and
+WebSocket, **Mails**, and the **Requests** of LDAP) work like the lists. The log is on the left, the selected request,
+message or mail is on the right with the content of the [detail panel](#detail-panel). **Newer**, **Older** and **Full details**
+are above it. The log itself has the filters, **Pause** and paging as described on the page of the protocol.
+
+| Action                         | Result                                                                                  |
+|--------------------------------|-----------------------------------------------------------------------------------------|
+| Click a row                    | Shows it on the right and marks the row. It replaces the step in the history, so Back doesn't go through every row you looked at |
+| Up, Down, **Newer**, **Older** | Select the row above or below. The keys act only while a row is selected, and are ignored while you type in an input or a dialog is open |
+| `Escape`                       | Closes the request and shows the overview again. An open filter popover closes first    |
+| Name of the service            | Closes the request and shows the overview. The log stays on the left                    |
+| **Open as tab** (the icon beside **Pause**) | Opens the log of the service as a page of its own, with the detail panel docked at the edge of the view |
+
+The path, topic, channel and webhook view have a log of their own. A click on a row of it opens the log of the whole service on
+the left, filtered by that entry, and the request on the right. The filter is a chip above the rows that you can only remove:
+
+| Entry                | Chip                       |
+|----------------------|----------------------------|
+| A path               | `Path: POST /pet`, with the method that the path view shows |
+| A webhook            | `Webhook: POST newUser`    |
+| A Kafka or MQTT topic | `Topic: orders`           |
+| A WebSocket channel  | `Path: /chats/general`     |
+
+The log on the left uses the filters of the log in the entry, so **Only failed** stays on. If you were on page 3 of the log in the
+entry, the log on the left shows page 3 too.
+
+To go back to the entry, click the button above the request (for example `← /pet`), press `Escape` or use the Back button of the
+browser. The entry is shown with its scroll position and the focus on the row you clicked. Click the x of the chip to see the
+whole log instead. The request and the other filters stay. `Escape` then closes the request and shows the overview, and Back
+leads to the entry.
+
+The calls of all webhooks work the same way: a click on a call shows it on the right and the calls on the left. The mails of a
+mailbox are an exception. A click on one opens its full view.
 
 #### Little room
 
@@ -266,6 +302,10 @@ it in the full width, with a button above its title that is named like the sub t
 the list shows the overview in the full width. In the **Webhooks** sub tab, the link **Calls** does
 the same for the calls of all webhooks. From 760 px both sides are shown. The left side takes 38 %
 of the room, at least 320 px and at most 520 px.
+
+In a log, a click on a row shows the request in the full width as well. The button above it is named like the
+sub tab (**Requests**, **Messages**, **Mails**), or like the entry (`← /pet`) while the log is filtered by one. Up and down still
+select the next row, `Escape` shows the log again.
 
 ### Sub tabs and tables
 
@@ -280,9 +320,10 @@ hides columns the same way.
 
 Click a row of a log to open its details in the detail panel. The panel is docked at the right edge of
 the view, 440 px wide and as high as the view. It has its own scroll bar, so the log stays beside it and
-keeps its scroll position and the selected row. Logs show the panel for requests, messages, mails,
-LDAP requests, job runs, the streams and webhook calls of an HTTP API, the rows of the
-[problems list](#problems) and the events of the [Timeline](#timeline).
+keeps its scroll position and the selected row. The panel is used by the [jobs log](#runs-tab), the
+[problems list](#problems), the events of the [Timeline](#timeline), the log of all services of a protocol,
+the logs of a Kafka group or client and the pages that **Open as tab** leads to. The logs of a service show
+the same content on the right side of the [service view](#logs-of-a-service) instead.
 
 | Control           | Description                                                                              |
 |-------------------|------------------------------------------------------------------------------------------|
@@ -300,11 +341,6 @@ If there are less than 860 px for the list and the panel together, for example i
 covers the whole view. The close button then becomes a button named like the list, for example **Requests**,
 **Messages** or **Runs**. Click it or press `Escape` to get back to the log, at the scroll position and
 the row where you left it. The tab bar and the sidebar stay as they are.
-
-A log inside the view of a path, topic or channel, and the calls of the webhooks, show their
-panel over the right side of the [service view](#service-view), whatever the room is. The list stays on the
-left, and the button back, named like the log, leads back to the entry at the scroll position where you
-left it.
 
 Only one panel is open per view. If a view has two logs, for example a Kafka client with its messages and
 its requests, selecting a row in one log closes the panel of the other. The panel belongs to its view: if you

@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import { createMemoryHistory, createRouter, createWebHistory, type Router } from 'vue-router'
+
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
+
 import { useLogSelection, useTableElement } from './use-log-selection'
+import { provideLogRole, type LogRole } from './log-role'
 
 const ids = ['a', 'b', 'c']
 
@@ -279,5 +283,245 @@ describe('useTableElement', () => {
 
   it('is null while the log shows no table', () => {
     expect(mountLog(false).value).toBeNull()
+  })
+})
+
+describe('log selection in the frame of a service', () => {
+  let router: Router
+  let wrapper: VueWrapper
+  let selection: ReturnType<typeof useLogSelection>
+  let page = 1
+  const rows = ref<string[]>([])
+  const moved = vi.fn()
+
+  const step = () => router.options.history.state as Record<string, unknown>
+
+  // the history API of jsdom, like the browser: the router keeps the step before in the history state
+  async function mountLog(role: LogRole | undefined, url: string) {
+    window.history.replaceState(null, '', '/')
+    router = createRouter({
+      history: createWebHistory(),
+      routes: [
+        { path: '/', component: { template: '<div/>' } },
+        { path: '/entry', component: { template: '<div/>' } },
+        { path: '/service', component: { template: '<div/>' } },
+      ],
+    })
+    await router.push('/')
+    await router.push('/entry')
+    await router.push(url)
+    wrapper = mount(defineComponent({
+      setup() {
+        if (role) {
+          provideLogRole(role)
+        }
+        return () => h(defineComponent({
+          setup() {
+            selection = useLogSelection('request', { ids: () => rows.value, onMoved: moved, page: () => page })
+            return () => null
+          },
+        }))
+      },
+    }), { global: { plugins: [router] } })
+  }
+
+  function press(key: string) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }))
+  }
+
+  const locationIs = (path: string) => vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
+
+  beforeEach(() => {
+    page = 1
+    rows.value = ['a', 'b', 'c']
+    moved.mockClear()
+  })
+  afterEach(() => wrapper.unmount())
+
+  describe('a log that only opens', () => {
+    it('has no selection even if the address has one', async () => {
+      await mountLog('opener', '/entry?request=a')
+
+      expect(selection.selectedId.value).toBeUndefined()
+    })
+
+    it('adds a history step with the selection and Back leads to the entry', async () => {
+      await mountLog('opener', '/entry')
+
+      await selection.onRowClick(new MouseEvent('click'), 'b')
+      await locationIs('/entry?request=b')
+
+      router.back()
+      await locationIs('/entry')
+    })
+
+    it('passes the page of its paging and the dashboard tab in the history state', async () => {
+      page = 3
+      await mountLog('opener', '/entry')
+
+      await selection.onRowClick(new MouseEvent('click'), 'b')
+
+      expect(step()).toMatchObject({ logPage: 3, dashboardTab: 7 })
+    })
+
+    it('keeps other parameters and the hash', async () => {
+      await mountLog('opener', '/entry?refresh=5#tab-requests')
+
+      await selection.onRowClick(new MouseEvent('click'), 'b')
+
+      await locationIs('/entry?refresh=5&request=b#tab-requests')
+    })
+
+    it('adds no step for a click that opens a new tab or selects text', async () => {
+      await mountLog('opener', '/entry')
+
+      selection.onRowClick(new MouseEvent('click', { ctrlKey: true }), 'b')
+      await nextTick()
+
+      expect(router.currentRoute.value.fullPath).toBe('/entry')
+    })
+
+    it('listens to no key', async () => {
+      await mountLog('opener', '/entry?request=a')
+
+      press('ArrowDown')
+      press('Escape')
+      await nextTick()
+
+      expect(router.currentRoute.value.fullPath).toBe('/entry?request=a')
+    })
+
+    it('does not drop a selection that another log owns', async () => {
+      await mountLog('opener', '/entry?message=a&request=b')
+      await nextTick()
+
+      expect(router.currentRoute.value.query).toEqual({ message: 'a', request: 'b' })
+    })
+  })
+
+  describe('a log that owns the selection', () => {
+    it('replaces the step when a row is clicked, as without a role', async () => {
+      await mountLog('owner', '/entry?request=a')
+
+      await selection.onRowClick(new MouseEvent('click'), 'b')
+      await locationIs('/entry?request=b')
+
+      router.back()
+      await locationIs('/entry')
+    })
+
+    it('steps through the rows with the arrow keys', async () => {
+      await mountLog('owner', '/entry?request=a')
+
+      press('ArrowDown')
+      await locationIs('/entry?request=b')
+    })
+
+    describe('Escape', () => {
+      it('goes back if the step before is the log without selection', async () => {
+        await mountLog('owner', '/entry?request=a')
+
+        press('Escape')
+        await locationIs('/entry')
+
+        // Back from the entry leaves it: it is in the history once
+        router.back()
+        await locationIs('/')
+      })
+
+      it('still goes back after stepping through the rows, which replaces the step', async () => {
+        await mountLog('owner', '/entry?request=a')
+        press('ArrowDown')
+        await locationIs('/entry?request=b')
+        press('ArrowDown')
+        await locationIs('/entry?request=c')
+
+        press('Escape')
+        await locationIs('/entry')
+        router.back()
+        await locationIs('/')
+      })
+
+      it('replaces the step if another address is before it', async () => {
+        await mountLog('owner', '/service?request=a')
+
+        press('Escape')
+        await locationIs('/service')
+
+        router.back()
+        await locationIs('/entry')
+      })
+
+      it('replaces the step after the entry was left in the address, the log stays on the service', async () => {
+        await mountLog('owner', '/entry?request=a')
+        // the chip of the entry was removed: the same selection on the service, the step before is still the entry
+        await router.replace('/service?request=a')
+
+        press('Escape')
+        await locationIs('/service')
+
+        router.back()
+        await locationIs('/entry')
+      })
+    })
+
+    it('closes with close() the same way', async () => {
+      await mountLog('owner', '/entry?request=a')
+
+      await selection.close()
+
+      await locationIs('/entry')
+      router.back()
+      await locationIs('/')
+    })
+  })
+
+  describe('the row of a direct link', () => {
+    it('is brought into view once the rows are there, and only once', async () => {
+      rows.value = []
+      await mountLog('owner', '/entry?request=b')
+      expect(moved).not.toHaveBeenCalled()
+
+      rows.value = ['a', 'b', 'c']
+      await vi.waitFor(() => expect(moved).toHaveBeenCalledOnce())
+      await selection.onRowClick(new MouseEvent('click'), 'c')
+      await locationIs('/entry?request=c')
+      rows.value = ['x', 'a', 'b', 'c']
+      await nextTick()
+
+      expect(moved).toHaveBeenCalledOnce()
+    })
+
+    it('is left where it is when it is not on the page', async () => {
+      await mountLog('owner', '/entry?request=zz')
+
+      expect(moved).not.toHaveBeenCalled()
+    })
+
+    it.each([['a log that only opens', 'opener' as const], ['a log without a role', undefined]])('is not the business of %s', async (_, role) => {
+      await mountLog(role, '/entry?request=b')
+      await nextTick()
+
+      expect(moved).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('without a role', () => {
+    it('replaces the step when a row is clicked', async () => {
+      await mountLog(undefined, '/entry')
+
+      await selection.onRowClick(new MouseEvent('click'), 'b')
+      await locationIs('/entry?request=b')
+
+      router.back()
+      await locationIs('/')
+    })
+
+    it('reacts to the keys', async () => {
+      await mountLog(undefined, '/entry?request=a')
+
+      press('ArrowDown')
+      await locationIs('/entry?request=b')
+    })
   })
 })

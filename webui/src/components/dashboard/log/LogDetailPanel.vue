@@ -13,8 +13,10 @@ defineProps<{
     notFound?: string
     // whether there is a newer and an older row, a log without them has no buttons for it
     neighbours?: Neighbours
-    // where the panel covers its log: the text of the button that leads back to it
+    // where the panel covers its log or came from: the text of the button that leads back to it
     back?: string
+    // the log is beside the panel unless there is little room: the button back is shown only then
+    backNarrowOnly?: boolean
 }>()
 const emit = defineEmits<{ close: [], neighbour: [direction: Neighbour] }>()
 
@@ -27,7 +29,8 @@ const stepButtons: { direction: Neighbour, text: string, title: string }[] = [
 <template>
     <section class="log-detail-panel" :aria-label="label">
         <div class="log-detail-actions">
-            <button v-if="back" type="button" class="btn btn-outline-secondary btn-compact log-detail-back" @click="$emit('close')">
+            <button v-if="back" type="button" class="btn btn-outline-secondary btn-compact log-detail-back" :class="{ 'narrow-only': backNarrowOnly }"
+                @click="$emit('close')">
                 <i class="bi bi-arrow-left" aria-hidden="true"></i> {{ back }}
             </button>
             <template v-if="neighbours && !notFound">

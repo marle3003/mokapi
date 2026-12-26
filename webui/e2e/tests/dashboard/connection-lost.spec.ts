@@ -432,6 +432,22 @@ test.describe('Connection lost: stale data is dimmed', () => {
         await expectEffectiveOpacity(body.locator('.col'), 1)
     })
 
+    // the request is one recorded event that doesn't change, so the panel stays readable also in the right side of a service
+    test('the log on the left of a service is dimmed, the request on the right and the controls are not', async ({ page }) => {
+        await openAndPauseClock(page, '/dashboard/http/services/Books%20API?request=dd000008-0000-4000-8000-000000000008&refresh=1#tab-requests')
+        const log = new HttpRequestLogModel(page)
+        await expect(log.rows).toHaveCount(12)
+        await expect(log.panel.tab('Response')).toBeVisible()
+        await expectNotDimmed(log.table)
+
+        await disconnect(page)
+
+        await expectDimmed(log.table)
+        await expectNotDimmed(log.addFilter, log.pause, log.panel.tab('Response'))
+        await expectEffectiveOpacity(log.panel.content, 1)
+        await expect(log.rows).toHaveCount(12)
+    })
+
     test('a dimmed row still opens its detail', async ({ page }) => {
         await openHttpRequests(page)
         await disconnect(page)

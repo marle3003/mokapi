@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, nextTick, ref } from 'vue'
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
+
+import { defineComponent, h, nextTick, ref, type MaybeRefOrGetter } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
@@ -14,6 +16,7 @@ vi.mock('@/composables/dashboard', () => ({
   useDashboard: () => ({ dashboard: ref({ getEvents, getServices }), getMode: () => 'live' }),
 }))
 
+import { provideLogRole } from './log-role'
 import * as mqttMessageFilter from './mqtt-message-filter'
 import * as websocketMessageFilter from './websocket-message-filter'
 import { messageLogLabels, useMessageLog, type MessageLogProps } from './use-message-log'
@@ -72,7 +75,7 @@ describe('useMessageLog', () => {
   const namespaceLabel = { name: 'namespace', value: 'mqtt' }
   const typeLabel = { name: 'type', value: 'message' }
 
-  async function mountLog(props: MessageLogProps = {}, url = '/log') {
+  async function mountLog(props: MaybeRefOrGetter<MessageLogProps> = {}, url = '/log') {
     await router.push(url)
     table = document.createElement('table')
     wrapper = mount(defineComponent({
@@ -287,6 +290,74 @@ describe('useMessageLog', () => {
 
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }))
       await vi.waitFor(() => expect(log.selectedId.value).toBe('b'))
+    })
+  })
+
+  describe('when the place changes from a topic to its cluster', () => {
+    it('keeps the filter, saves it for the cluster, does not load the saved one and asks once', async () => {
+      localStorage.setItem('mqtt-messages-filter-World', JSON.stringify({ topic: 'saved' }))
+      const place = ref<MessageLogProps>({ service: { name: 'World', topics: [] }, addressName: 'home' })
+      await mountLog(place)
+      log.filter.failed = true
+      await nextTick()
+      const sent = getEvents.mock.calls.length
+
+      place.value = { service: { name: 'World', topics: [] } }
+      await nextTick()
+
+      expect(log.filter.failed).toBe(true)
+      expect(log.filter.topic).toBe('')
+      expect(JSON.parse(localStorage.getItem('mqtt-messages-filter-World')!)).toMatchObject({ failed: true, topic: '' })
+      expect(getEvents.mock.calls.length - sent).toBe(1)
+      expect(lastLabels()).toEqual([namespaceLabel, { name: 'name', value: 'World' }, typeLabel])
+    })
+  })
+
+  describe('as the log of an entry behind its message', () => {
+    async function mountOpener() {
+      await router.push('/log')
+      wrapper = mount(defineComponent({
+        setup() {
+          provideLogRole('opener')
+          return () => h(defineComponent({
+            setup() {
+              log = useMessageLog('mqtt', {}, mqttMessageFilter, ref(table))
+              return () => null
+            },
+          }))
+        },
+      }), { global: { plugins: [router] } })
+    }
+    const key = 'mqtt-messages-filter'
+
+    it('takes over the saved filter again when the message goes away', async () => {
+      await mountOpener()
+      await router.push('/log?message=a')
+      localStorage.setItem(key, JSON.stringify({ failed: true }))
+
+      await router.back()
+
+      await vi.waitFor(() => expect(log.filter.failed).toBe(true))
+    })
+
+    it('takes over a filter that was turned off', async () => {
+      localStorage.setItem(key, JSON.stringify({ failed: true }))
+      await mountOpener()
+      await router.push('/log?message=a')
+      localStorage.setItem(key, JSON.stringify({ failed: false }))
+
+      await router.back()
+
+      await vi.waitFor(() => expect(log.filter.failed).toBe(false))
+    })
+
+    it('keeps its own filter while the message is open', async () => {
+      await mountOpener()
+      await router.push('/log?message=a')
+      localStorage.setItem(key, JSON.stringify({ failed: true }))
+      await nextTick()
+
+      expect(log.filter.failed).toBe(false)
     })
   })
 })

@@ -1,7 +1,8 @@
-import { mount } from '@vue/test-utils'
+import { mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { h, nextTick, reactive, ref } from 'vue'
-import { panelSlotId, panelSlotKey } from '@/composables/panel-slot'
+import { defineComponent, h, nextTick, reactive, ref, type Component } from 'vue'
+import { provideLogRole, type LogRole } from '@/composables/log-role'
+import { detailPanelSlotId, panelSlotId, panelSlotKey } from '@/composables/panel-slot'
 import type { LogState } from '@/composables/use-filtered-log'
 import EventLog from './EventLog.vue'
 
@@ -39,8 +40,10 @@ const button = (wrapper: ReturnType<typeof mountLog>, name: string) =>
     wrapper.findAll('button').find(b => b.text().replace(/\s+/g, ' ').trim() === name)
 
 describe('EventLog', () => {
-    it('shows toolbar, table, paging and panel, with a hidden heading as name', () => {
-        const wrapper = mountLog(logModel({ total: 30 }))
+    it('shows toolbar, table, paging and, while a row is selected, the panel, with a hidden heading as name', () => {
+        const log = logModel({ total: 30 })
+        log.selectedId.value = 'a'
+        const wrapper = mountLog(log)
 
         const heading = wrapper.get('h2')
         expect(heading.text()).toBe('Recent Messages')
@@ -205,6 +208,18 @@ describe('EventLog', () => {
         expect(button(wrapper, 'Pause')).toBeUndefined()
     })
 
+    it('has no toolbar when there is nothing to put in it: it would leave a gap above the chip', () => {
+        const log = logModel({ onlyFailed: false })
+        log.canPause.value = false
+        const wrapper = mount(EventLog, {
+            props: { log, noun: 'call', title: 'Webhook Calls', entry: 'Webhook: POST newPet' },
+            slots: { table: () => h('table') },
+        })
+
+        expect(wrapper.find('.log-toolbar').exists()).toBe(false)
+        expect(wrapper.get('.entry-chip').text()).toBe('Webhook: POST newPet')
+    })
+
     describe('states', () => {
         it('says that the entries are loading', () => {
             const wrapper = mountLog(logModel({ state: 'loading' }), 'request')
@@ -253,6 +268,148 @@ describe('EventLog', () => {
             await button(wrapper, 'Clear filter')!.trigger('click')
 
             expect(log.clearFilter).toHaveBeenCalledOnce()
+        })
+    })
+
+    // the log below a component with a role, as the frame of a service has it
+    function mountWithRole(role: LogRole | undefined, props: Record<string, unknown> = {}, log = logModel()) {
+        const scope = defineComponent({
+            setup() {
+                provideLogRole(role)
+                return () => h(EventLog as Component, { log, noun: 'request', title: 'Recent Requests', ...props }, {
+                    filters: () => h('span', { class: 'the-filters' }),
+                    empty: () => h('p', 'A request shows up here.'),
+                    table: () => h('table'),
+                    panel: () => log.selectedId.value ? h('aside', `panel of ${log.selectedId.value}`) : null,
+                })
+            },
+        })
+        return { wrapper: mount(scope, { global: { stubs: { RouterLink: RouterLinkStub } } }), log }
+    }
+
+    describe('chip of the entry', () => {
+        const entry = 'Path: POST /pet'
+
+        it('names the entry that the log is filtered by, with a button that removes it', async () => {
+            const { wrapper } = mountWithRole('owner', { entry })
+
+            expect(wrapper.get('.entry-chip').text()).toBe(entry)
+            await wrapper.get('button[aria-label="Remove Path: POST /pet"]').trigger('click')
+
+            expect(wrapper.findComponent(EventLog).emitted('removeEntry')).toHaveLength(1)
+        })
+
+        it('is not one of the filters: they have their own list', () => {
+            const { wrapper } = mountWithRole('owner', { entry })
+
+            expect(wrapper.find('ul[aria-label="Active filters"]').exists()).toBe(false)
+            expect(wrapper.find('.entry-chip').element.closest('.log-filters')).toBeNull()
+        })
+
+        it('stands in a log without other filters, like the calls of a webhook', () => {
+            const log = logModel({ onlyFailed: false })
+            const wrapper = mount(EventLog, {
+                props: { log, noun: 'call', title: 'Recent Webhook Calls', entry: 'Webhook: POST newPet' },
+                slots: { table: () => h('table') },
+            })
+
+            expect(wrapper.get('.entry-chip').text()).toBe('Webhook: POST newPet')
+            expect(wrapper.find('.log-filters').exists()).toBe(false)
+        })
+
+        it('keeps a long name inside of the log, the full text is in its tooltip', () => {
+            const long = `Path: GET /${'segment/'.repeat(40)}`
+            const { wrapper } = mountWithRole('owner', { entry: long })
+
+            expect(wrapper.get('.entry-chip-label').attributes('title')).toBe(long)
+        })
+
+        it('is not shown without an entry', () => {
+            const { wrapper } = mountWithRole('owner')
+
+            expect(wrapper.find('.entry-chip').exists()).toBe(false)
+        })
+
+        it.each(['empty', 'no-match', 'nothing-failed', 'loading'] as const)('stays while the log is %s', (state) => {
+            const { wrapper } = mountWithRole('owner', { entry }, logModel({ state }))
+
+            expect(wrapper.get('.entry-chip').text()).toBe(entry)
+        })
+
+        it('is not removed by Clear filter, which clears the filters only', async () => {
+            const { wrapper, log } = mountWithRole('owner', { entry }, logModel({ state: 'no-match' }))
+
+            await button(wrapper as never, 'Clear filter')!.trigger('click')
+
+            expect(log.clearFilter).toHaveBeenCalledOnce()
+            expect(wrapper.findComponent(EventLog).emitted('removeEntry')).toBeUndefined()
+            expect(wrapper.find('.entry-chip').exists()).toBe(true)
+        })
+    })
+
+    describe('Open as tab', () => {
+        it('is an icon with a tooltip and an accessible name beside Pause', () => {
+            const { wrapper } = mountWithRole(undefined, { openAsTab: { name: 'httpServiceLog' } })
+
+            const link = wrapper.getComponent(RouterLinkStub)
+            expect(link.props('to')).toEqual({ name: 'httpServiceLog' })
+            expect(link.attributes('aria-label')).toBe('Open as tab')
+            expect(link.attributes('title')).toBe('Open as tab')
+            expect(link.text()).toBe('')
+            expect(link.element.nextElementSibling?.textContent?.trim()).toBe('Pause')
+        })
+
+        it('is left out of a log that has no tab of its own', () => {
+            expect(mountWithRole(undefined).wrapper.findComponent(RouterLinkStub).exists()).toBe(false)
+        })
+
+        it('stays when the log cannot be paused', async () => {
+            const { wrapper, log } = mountWithRole(undefined, { openAsTab: { name: 'httpServiceLog' } })
+
+            log.canPause.value = false
+            await nextTick()
+
+            expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(true)
+        })
+    })
+
+    describe('roles in the frame of a service', () => {
+        let detail: HTMLElement | undefined
+        afterEach(() => detail?.remove())
+
+        function placeOfDetail() {
+            detail = document.createElement('div')
+            detail.id = detailPanelSlotId
+            document.body.append(detail)
+            return detail
+        }
+
+        it('does not mark the log on the left while its panel is open on the right: the rows keep their place', async () => {
+            const place = placeOfDetail()
+            const { wrapper, log } = mountWithRole('owner')
+
+            log.selectedId.value = 'a'
+            await nextTick()
+            await nextTick()
+
+            expect(wrapper.find('.has-panel').exists()).toBe(false)
+            expect(place.querySelector('aside')?.textContent).toBe('panel of a')
+        })
+
+        it('marks a log that has the panel beside it, as before', async () => {
+            const { wrapper, log } = mountWithRole(undefined)
+
+            log.selectedId.value = 'a'
+            await nextTick()
+
+            expect(wrapper.find('.event-log').classes()).toContain('has-panel')
+        })
+
+        it('does not try to place a panel while the log is closed: the right side may not be there', async () => {
+            mountWithRole('owner')
+            await nextTick()
+
+            expect(document.querySelector('aside')).toBeNull()
         })
     })
 })

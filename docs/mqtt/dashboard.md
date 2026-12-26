@@ -29,7 +29,7 @@ too narrow for all of them, the row scrolls sideways.
 | Sub tab  | Content                                                                              |
 |----------|--------------------------------------------------------------------------------------|
 | Topics   | The list of all topics with their number of messages. A click shows the topic on the right. This is the default. |
-| Messages | The log of the messages for this cluster, see [Message log](#message-log)            |
+| Messages | The log of the messages for this cluster on the left and the selected message on the right, see [Message log](#message-log) |
 | Servers  | The servers from the specification, with host, description, tags and `mqtt` bindings |
 | Clients  | The clients that connected, with client id, address and protocol version             |
 | Configs  | The files Mokapi loaded for this cluster, for example the specification and patches  |
@@ -110,7 +110,9 @@ shows the reason and a **Try again** button.
 You find the log in these places:
 
 - the **Messages** sub tab of an MQTT cluster
-- the **Messages** sub tab of a topic, which shows only the messages of this topic
+- the **Messages** sub tab of a topic, which shows only the messages of this topic. A click on a row opens the
+  **Messages** sub tab of the cluster, filtered by the topic (chip `Topic: sensors/12345/data`), with the message on the right. See
+  [Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service) for the way back, the chip and narrow windows.
 - the view of a client, which shows only the messages this client published. The log is hidden if
   the client has no messages, no filter is active and **Only failed** is off.
 - the MQTT page, which shows the log of all clusters
@@ -118,7 +120,7 @@ You find the log in these places:
   `/dashboard/mqtt/log/Sensor Service`
 - `/dashboard/mqtt/log`, the log of all MQTT clusters
 
-In the Messages sub tab, click **Open as tab** to open the log of this cluster in its own
+In the Messages sub tab, click the icon **Open as tab** beside **Pause** to open the log of this cluster in its own
 dashboard tab. A click replaces the active tab or activates the tab if it's already open.
 Ctrl+click, Cmd+click or middle click opens a new tab. Click the star in the tab to pin the log, so it's
 always in the **Pinned** section of the sidebar. The tab shows "Messages" for the log of all
@@ -127,16 +129,16 @@ clusters and "`<cluster>` messages" for one cluster.
 The Topics sub tab lists the topics only. Selecting tags there filters the list of topics, not the
 message log.
 
-<img src="/docs/mqtt/dashboard-message-log.png" width="700" alt="The Messages sub tab of an MQTT cluster with the message log, the chips and the Open as tab link" />
+<img src="/docs/mqtt/dashboard-message-log.png" width="700" alt="The Messages sub tab of an MQTT cluster with the message log on the left and the selected message with its value on the right" />
 
 ### Message details
 
-Click a row to open the details of the message in the
-[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is
-highlighted. While the panel is open beside the log, the **Cluster** column is hidden. A failed
-message has a box with status and full reason at the top of the panel. The panel then shows the topic
+Click a row to show the message on the right, see
+[Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service). The selected row is
+highlighted. A failed
+message has a box with status and full reason at the top. The details then show the topic
 (a link to the topic) and the time. Messages
-that were published with the retain flag also show a **Retained** badge. Below it, the panel has
+that were published with the retain flag also show a **Retained** badge. Below it are
 two sub tabs:
 
 | Sub tab | Content                                                                      |
@@ -160,19 +162,18 @@ with the reason of a failed message, and the sections **Event Handlers** (if a h
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
 the current page. The buttons are disabled at the first and last message of the page. Press
-`Escape` or click **Close** to close the panel. The keys are ignored while you type in an input or
+`Escape` to close the message and show the overview again. The keys are ignored while you type in an input or
 a dialog is open.
 
-The selected message is part of the address (`?message=<id>`). After a reload, the panel opens
+The selected message is part of the address (`?message=<id>`). After a reload, the message opens
 again, and you can copy the address to share the message with a colleague. Mokapi only keeps
 a limited number of messages in memory. If Mokapi has dropped the message, the panel shows
 "MQTT Message not found".
 
-If the panel covers the view, the button back is called **Messages**, see
-[Detail panel](/docs/get-started/dashboard.md#detail-panel). In the view of a topic, the panel always
-covers the right side, and the list of topics stays on the left. In a
-narrow window, the log also hides the **Cluster** column, and on a phone the time moves below the
-message.
+In a window with little room (less than 760 px right of the sidebar), the message is shown in the full width and the button
+back above it is called **Messages**, or `← sensors/12345/data` while the log is filtered by a topic. On a phone the time moves below the
+message. The log of all clusters, the log of a client and the page that **Open as tab** leads to show the message in the
+[detail panel](/docs/get-started/dashboard.md#detail-panel) beside the log.
 
 <img src="/docs/mqtt/dashboard-message-log-panel.png" width="700" alt="The MQTT message log with the detail panel open on the Value sub tab" />
 

@@ -1,9 +1,12 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { loadWebsocketDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { single, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
+// the dashboard tab in which the user is
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
 // the detail panel of a selected row needs source view and ace
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
@@ -149,5 +152,86 @@ describe('WebsocketMessages', () => {
     const heading = wrapper.get('h2')
     expect(heading.text()).toBe('Messages')
     expect(heading.classes()).not.toContain('visually-hidden')
+  })
+})
+
+// The log of a channel in the frame of a service (see `LogRole`): on the left it is filtered by the channel and owns the selection, in
+// the view of the channel on the right it only opens a message.
+describe('WebsocketMessages in the frame of a service', () => {
+  const channel = '/chat'
+  const instance = '/chats/1234'
+  let place: HTMLElement
+
+  beforeEach(async () => {
+    // the right side of the service, where the panel of the log on the left is shown
+    place = document.createElement('div')
+    place.id = 'detail-panel-slot'
+    document.body.append(place)
+    api = await loadWebsocketDashboard()
+    Element.prototype.scrollIntoView = vi.fn()
+    WebsocketMessages = (await import('./WebsocketMessages.vue')).default
+  })
+
+  afterEach(() => {
+    resetDashboard()
+    place.remove()
+  })
+
+  async function mountAs(role: 'owner' | 'opener', props: Record<string, unknown>, query = '') {
+    const { withLogRole } = await import('@/test-support/log-role-host')
+    const service = api.services[0] as unknown as WebsocketService
+    return api.mountAt(withLogRole(WebsocketMessages, role), { service, ...props }, `/websocket/service/${encodeURIComponent(service.name)}/channels/chat${query}`)
+  }
+
+  it('shows the path of the channel that filters the log on the left as a chip, like the filter of the log', async () => {
+    const { wrapper } = await mountAs('owner', { addressName: channel })
+
+    expect(text(wrapper.get('.entry-chip').element)).toBe(`Path: ${channel}`)
+  })
+
+  it('shows an instance of a template path with its own name, the log shows its messages only', async () => {
+    const { wrapper } = await mountAs('owner', { addressName: template, instanceName: instance })
+
+    expect(text(wrapper.get('.entry-chip').element)).toBe(`Path: ${instance}`)
+    expect(wrapper.findAll('tbody tr').length).toBeGreaterThan(0)
+    for (const row of wrapper.findAll('tbody tr')) {
+      expect(text(row.get('.log-name').element)).toBe(instance)
+    }
+  })
+
+  it('shows no chip for the log of the whole service, nor for the log in the view of the channel', async () => {
+    expect((await mountAs('owner', {})).wrapper.find('.entry-chip').exists()).toBe(false)
+    expect((await mountAs('opener', { addressName: channel })).wrapper.find('.entry-chip').exists()).toBe(false)
+  })
+
+  it('removes the chip with the log of the service, where the message stays', async () => {
+    const { wrapper, router } = await mountAs('owner', { addressName: channel }, `?message=${first}#tab-messages`)
+
+    await wrapper.get('.entry-chip button').trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(`/websocket/service/WebSocket%20Chat%20API?message=${first}#tab-messages`))
+  })
+
+  it('has Open as tab as an icon on the left only', async () => {
+    const owner = (await mountAs('owner', {})).wrapper
+    const opener = (await mountAs('opener', { addressName: channel })).wrapper
+
+    expect(owner.get('a[aria-label="Open as tab"]').attributes('href')).toBe('/websocket/log/WebSocket%20Chat%20API')
+    expect(opener.find('a[aria-label="Open as tab"]').exists()).toBe(false)
+  })
+
+  it('leads back from the panel to the channel of the entry, or to the log in a log tab', async () => {
+    await mountAs('owner', { addressName: template, instanceName: instance }, `?message=${first}`)
+    const button = await vi.waitFor(() => place.querySelector('.log-detail-back')!)
+
+    expect(text(button)).toBe(instance)
+    expect(button.classList).not.toContain('narrow-only')
+
+    place.replaceChildren()
+    await mountAs('owner', {}, `?message=${first}`)
+    const logTabButton = await vi.waitFor(() => place.querySelector('.log-detail-back')!)
+
+    expect(text(logTabButton)).toBe('Messages')
+    expect(logTabButton.classList).toContain('narrow-only')
   })
 })

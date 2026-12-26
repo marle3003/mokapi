@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
-import { EntryListModel } from '../../models/entry-list'
+import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
 import { MailLogModel } from '../../models/mail'
 import { useMails } from '../../components/mail'
 import { useRequestView } from '../../components/request-view'
@@ -112,6 +112,65 @@ test.describe('Mail log: Mails sub tab', () => {
 
         await expect(log.rows).toHaveCount(7)
         await expect(page.getByRole('link', { name: 'Open as tab' })).toHaveAttribute('href', new RegExp(`/dashboard/mail/log/${servicePath}$`))
+    })
+})
+
+// The log of the tab Mails is the list of the service frame (spec dashboard-list-detail-layout, part 2): a click on a mail shows it
+// on the right. A mail has no entry that could filter the log, so there is no chip. The generic behavior of a log in the frame is
+// tested in `http/log-detail.spec.ts`. A click on a mail of a mailbox opens the full view as before.
+test.describe('Mail log: in the frame of the service', () => {
+    test.use({ viewport: { width: 1400, height: 900 } })
+
+    test('a click on a mail shows it on the right, the log stays on the left without a chip', async ({ page }) => {
+        const { log } = useMailLog(page)
+        const sides = new ServiceSidesModel(page, service)
+        await page.goto(`${serviceView}#tab-mails`)
+        await expect(log.rows).toHaveCount(7)
+
+        await log.time(log.row(testMail.messageId)).click()
+
+        await expect(page).toHaveURL(new RegExp(`\\?message=${testMail.event}#tab-mails$`))
+        await expect(sides.left.getByRole('tab', { name: 'Mails', exact: true })).toHaveAttribute('aria-selected', 'true')
+        await expect(log.selectedRow.locator(`a[href$="/mail/mails/${testMail.messageId}"]`)).toHaveCount(1)
+        await expect(sides.right.locator('.log-detail-panel')).toBeVisible()
+        await expect(log.entryChip).toHaveCount(0)
+        await expect(log.panel.closeButton).toBeHidden()
+    })
+
+    test('Escape closes the mail and shows the overview', async ({ page }) => {
+        const { log } = useMailLog(page)
+        const sides = new ServiceSidesModel(page, service)
+        await page.goto(`${serviceView}?message=${testMail.event}#tab-mails`)
+        await expect(log.panel.element).toBeVisible()
+
+        await page.keyboard.press('Escape')
+
+        await expect(page).toHaveURL(new RegExp(`${servicePath}#tab-mails$`))
+        await expect(log.panel.element).toHaveCount(0)
+        await expect(sides.right.getByRole('region', { name: 'Failed last' })).toBeVisible()
+    })
+
+    test('a click on a failure in Failed last shows the whole log with the failure on the right', async ({ page }) => {
+        const { log } = useMailLog(page)
+        const sides = new ServiceSidesModel(page, service)
+        await page.goto(serviceView)
+
+        await sides.right.getByRole('region', { name: 'Failed last' }).getByRole('link').first().click()
+
+        await expect(page).toHaveURL(/\?message=.+#tab-mails$/)
+        await expect(log.rows).toHaveCount(7)
+        await expect(log.selectedRow).toHaveCount(1)
+        await expect(log.panel.element).toBeVisible()
+    })
+
+    test('a click on a mail of a mailbox opens its full view', async ({ page }) => {
+        await page.goto(`${serviceView}/maiboxes/bob@mokapi.io`)
+        const mails = page.getByRole('table', { name: 'Mails', exact: true })
+        await expect(mails).toBeVisible()
+
+        await mails.getByRole('link').first().click()
+
+        await expect(page).toHaveURL(/\/dashboard\/mail\/mail\/mails\//)
     })
 })
 

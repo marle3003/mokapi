@@ -114,10 +114,13 @@ test.describe('HTTP webhooks: tab', () => {
         const [first, second, third] = [calls.row(rejected), calls.row(unreachable), calls.row(delivered)]
         await expect(calls.rows).toHaveText([/petUpdated/, /newPet/, /newPet/])
         await expect(calls.cell(first, 'Method')).toHaveText('PUT')
-        await expect(calls.cell(first, 'URL')).toHaveText('http://127.0.0.1:18081/pets/updated')
-        await expect(calls.cell(first, 'Status Code')).toHaveText('500 Internal Server Error')
-        await expect(calls.cell(second, 'Status Code')).toHaveText('failed')
-        await expect(calls.cell(third, 'Status Code')).toHaveText('200 OK')
+        await expect(calls.cell(first, 'Webhook')).toHaveText('petUpdated')
+        await expect(calls.cell(first, 'Status')).toHaveText('500')
+        await expect(calls.reason(first)).toHaveText('response status code 500 is not defined in the webhook petUpdated')
+        await expect(calls.cell(second, 'Status')).toHaveText('failed')
+        await expect(calls.reason(second)).toContainText('connection refused')
+        await expect(calls.cell(third, 'Status')).toHaveText('200')
+        await expect(calls.cell(third, 'URL')).toHaveText('http://127.0.0.1:18081/pets?source=mokapi')
         await expect(calls.cell(third, 'Duration')).toContainText('27')
     })
 
@@ -155,21 +158,181 @@ test.describe('HTTP webhooks: tab', () => {
         await expect(sides.right).toHaveAccessibleName('Calls')
         await expect(calls.rows).toHaveCount(3)
     })
+})
 
-    test('a click on a webhook call opens its details over the right side, the list stays', async ({ page }) => {
+// The tab Webhooks is a list of the webhooks and a log of their calls. A click on a call shows the calls of all webhooks on the left
+// and the call on the right. Escape, Back and the button `← Webhooks` lead to the list again, with the calls on the right.
+// The generic behavior of a log on the left (keys, paging, x on the chip) is tested in `http/log-detail.spec.ts`.
+test.describe('HTTP webhooks: calls in the frame', () => {
+    const withCall = (id: string) => `${petstore}?request=${id}#tab-webhooks`
+    const inWebhook = `${petstore}/webhooks/newPet/post`
+    const historyLength = (page: Page) => page.evaluate(() => history.length)
+
+    test('a click on a call on the right shows all calls on the left, without a chip, and the call on the right', async ({ page }) => {
+        const { tab, calls, leftCalls } = new HttpWebhooksModel(page)
+        const list = new EntryListModel(page, 'webhooks')
+        const sides = new ServiceSidesModel(page, 'Swagger Petstore')
+        await page.goto(petstore)
+        await tab.click()
+        await expect(calls.rows).toHaveCount(3)
+        const before = await historyLength(page)
+
+        await calls.cell(calls.row(delivered), 'Time').click()
+
+        await expect(page).toHaveURL(new RegExp(`\\?request=${delivered}#tab-webhooks$`))
+        expect(await historyLength(page)).toBe(before + 1)
+        await expect(tab).toHaveAttribute('aria-selected', 'true')
+        await expect(list.links).toHaveCount(0)
+        await expect(leftCalls.rows).toHaveCount(3)
+        await expect(leftCalls.entryChip).toHaveCount(0)
+        await expect(leftCalls.selectedRow).toHaveCount(1)
+        await expect(leftCalls.row(delivered)).toHaveAttribute('aria-selected', 'true')
+        await expect(sides.right.locator('.log-detail-panel')).toBeVisible()
+        await expect(leftCalls.panel.element).toContainText('http://127.0.0.1:18081/pets?source=mokapi')
+        await expect(calls.table).toBeHidden()
+    })
+
+    test('the status column of the calls on the left is as narrow as their codes, so that the URL or the reason keeps the room', async ({ page }) => {
+        const { leftCalls } = new HttpWebhooksModel(page)
+        await page.goto(withCall(delivered))
+        await expect(leftCalls.rows).toHaveCount(3)
+
+        const widths = await leftCalls.rows.locator('.log-status').evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().width))
+
+        // the header of the column that has room for two words such as "EntryAlready" is for statuses that wrap
+        for (const width of widths) {
+            expect(width).toBeLessThan(72)
+        }
+    })
+
+    test('has the button back above the call in a wide window, it leads to the list with the calls on the right', async ({ page }) => {
+        const { calls, leftCalls } = new HttpWebhooksModel(page)
+        const list = new EntryListModel(page, 'webhooks')
+        await page.goto(withCall(delivered))
+        const back = leftCalls.panel.element.getByRole('button', { name: 'Webhooks' })
+        await expect(back).toBeVisible()
+        await expect(leftCalls.panel.closeButton).toBeHidden()
+
+        await back.click()
+
+        await expect(page).toHaveURL(/\/Swagger%20Petstore#tab-webhooks$/)
+        await expect(list.links).toHaveCount(3)
+        await expect(calls.rows).toHaveCount(3)
+        await expect(leftCalls.panel.element).toHaveCount(0)
+    })
+
+    test('Escape and Back lead to the list with the calls on the right', async ({ page }) => {
         const { tab, calls } = new HttpWebhooksModel(page)
         const list = new EntryListModel(page, 'webhooks')
         await page.goto(petstore)
         await tab.click()
+        await calls.cell(calls.row(delivered), 'Time').click()
+        await expect(page).toHaveURL(/\?request=/)
+
+        await page.keyboard.press('Escape')
+
+        await expect(page).toHaveURL(/#tab-webhooks$/)
+        await expect(list.links).toHaveCount(3)
+        await expect(calls.rows).toHaveCount(3)
 
         await calls.cell(calls.row(delivered), 'Time').click()
+        await expect(page).toHaveURL(/\?request=/)
 
+        await page.goBack()
+
+        await expect(page).toHaveURL(/#tab-webhooks$/)
         await expect(list.links).toHaveCount(3)
-        await expect(calls.table).toBeHidden()
-        await expect(calls.panel.element).toBeVisible()
+    })
+
+    test('the list keeps its filter and its focus while a call is open', async ({ page }) => {
+        const { tab, calls } = new HttpWebhooksModel(page)
+        const list = new EntryListModel(page, 'webhooks')
+        await page.goto(petstore)
+        await tab.click()
+        await list.filter.fill('pet')
+        await expect(list.links).toHaveText(['newPet', 'petUpdated'])
+        await list.entry('petUpdated').focus()
+
+        await calls.cell(calls.row(delivered), 'Time').click()
+        await expect(list.links).toHaveCount(0)
+        await page.keyboard.press('Escape')
+
+        await expect(list.filter).toHaveValue('pet')
+        await expect(list.links).toHaveText(['newPet', 'petUpdated'])
+        await expect(list.entry('petUpdated')).toBeFocused()
+    })
+
+    test('a direct link shows the calls with the call marked, Newer and Older step through them', async ({ page }) => {
+        const { leftCalls } = new HttpWebhooksModel(page)
+        await page.goto(withCall(unreachable))
+
+        await expect(leftCalls.row(unreachable)).toHaveAttribute('aria-selected', 'true')
+
+        await leftCalls.panel.element.getByRole('button', { name: 'Older' }).click()
+
+        await expect(page).toHaveURL(new RegExp(`request=${delivered}#tab-webhooks$`))
+        await expect(leftCalls.row(delivered)).toHaveAttribute('aria-selected', 'true')
+    })
+
+    test('the calls of a webhook open on the left with the chip of the webhook, the button back leads to the webhook', async ({ page }) => {
+        const { leftCalls } = new HttpWebhooksModel(page)
+        const webhookCalls = new HttpWebhookCallsModel(page)
+        await page.goto(inWebhook)
+        await expect(webhookCalls.rows).toHaveCount(2)
+
+        await webhookCalls.cell(webhookCalls.row(delivered), 'Time').click()
+
+        await expect(page).toHaveURL(new RegExp(`/webhooks/newPet/post\\?request=${delivered}$`))
+        await expect(page.getByRole('tab', { name: 'Webhooks', exact: true })).toHaveAttribute('aria-selected', 'true')
+        await expect(leftCalls.entryChip).toHaveText('Webhook: POST newPet')
+        await expect(leftCalls.rows).toHaveCount(2)
+        await expect(leftCalls.row(rejected)).toHaveCount(0)
+        const back = leftCalls.panel.element.getByRole('button', { name: 'newPet' })
+        await expect(back).toBeVisible()
+
+        await back.click()
+
+        await expect(page).toHaveURL(new RegExp(`/webhooks/newPet/post$`))
+        await expect(page.getByTestId('webhook')).toHaveText('newPet')
+    })
+
+    test('x on the chip shows the calls of all webhooks with the same call, the button back leads to the list', async ({ page }) => {
+        const { leftCalls, calls } = new HttpWebhooksModel(page)
+        const list = new EntryListModel(page, 'webhooks')
+        await page.goto(`${inWebhook}?request=${delivered}`)
+        await expect(leftCalls.rows).toHaveCount(2)
+
+        await leftCalls.removeEntry.click()
+
         await expect(page).toHaveURL(new RegExp(`\\?request=${delivered}#tab-webhooks$`))
-        await expect(calls.panel.element).toContainText('POST')
-        await expect(calls.panel.element).toContainText('http://127.0.0.1:18081/pets?source=mokapi')
+        await expect(leftCalls.entryChip).toHaveCount(0)
+        await expect(leftCalls.rows).toHaveCount(3)
+        await expect(leftCalls.row(delivered)).toHaveAttribute('aria-selected', 'true')
+        await expect(leftCalls.panel.element.getByRole('button', { name: 'Webhooks' })).toBeVisible()
+
+        await page.keyboard.press('Escape')
+
+        await expect(page).toHaveURL(/#tab-webhooks$/)
+        await expect(list.links).toHaveCount(3)
+        await expect(calls.rows).toHaveCount(3)
+    })
+
+    test.describe('little room', () => {
+        test.use({ viewport: withRoom(700) })
+
+        test('show the call in the full width, the button back leads to the list of the webhooks', async ({ page }) => {
+            const { leftCalls } = new HttpWebhooksModel(page)
+            const list = new EntryListModel(page, 'webhooks')
+            await page.goto(withCall(delivered))
+
+            await expect(leftCalls.panel.element).toBeVisible()
+            await expect(list.links).toHaveCount(0)
+
+            await leftCalls.panel.element.getByRole('button', { name: 'Webhooks' }).click()
+
+            await expect(list.links).toHaveCount(3)
+            await expect(leftCalls.panel.element).toHaveCount(0)
+        })
     })
 })
 
@@ -260,7 +423,7 @@ test.describe('HTTP webhooks: detail view', () => {
         await expect(operation.operationId).toHaveText('petUpdatedPut')
         await expect(methodButtons(page).filter({ hasText: 'PUT' })).toHaveAttribute('aria-pressed', 'true')
         await expect(list.entry('petUpdated')).toHaveAttribute('aria-current', 'page')
-        await expect(new HttpWebhookCallsModel(page, { webhookColumn: false }).rows).toHaveCount(1)
+        await expect(new HttpWebhookCallsModel(page).rows).toHaveCount(1)
 
         await page.goBack()
 
@@ -288,14 +451,13 @@ test.describe('HTTP webhooks: detail view', () => {
         await expect(new HttpWebhooksModel(page).calls.rows).toHaveCount(3)
     })
 
-    test('shows only the calls of this webhook, without a Webhook column', async ({ page }) => {
-        const calls = new HttpWebhookCallsModel(page, { webhookColumn: false })
+    test('shows only the calls of this webhook', async ({ page }) => {
+        const calls = new HttpWebhookCallsModel(page)
         await page.goto(petstore + '/webhooks/newPet/post')
 
         await expect(calls.rows).toHaveCount(2)
-        await expect(calls.table.getByRole('columnheader')).toHaveText(['Method', 'URL', 'Status Code', 'Time', 'Duration'])
-        await expect(calls.cell(calls.row(unreachable), 'Status Code')).toHaveText('failed')
-        await expect(calls.cell(calls.row(delivered), 'Status Code')).toHaveText('200 OK')
+        await expect(calls.cell(calls.row(unreachable), 'Status')).toHaveText('failed')
+        await expect(calls.cell(calls.row(delivered), 'Status')).toHaveText('200')
         await expect(calls.row(rejected)).toHaveCount(0)
     })
 
@@ -353,11 +515,11 @@ test.describe('HTTP webhooks: little room', () => {
     })
 })
 
-// The calls keep one line each where the right side is narrow, like the rows of the other logs: the text of the status is left
-// to its tooltip and a long URL is cut off instead of breaking at every character.
+// A long URL or reason is cut off where the right side is narrow, like in the rows of the other logs, instead of breaking at every
+// character.
 test.describe('HTTP webhooks: calls with little room', () => {
     for (const [name, viewport] of [['1400 px', { width: 1400, height: 900 }], ['390 px', { width: 390, height: 800 }]] as const) {
-        test(`show one line per call at ${name}`, async ({ page }) => {
+        test(`cut off a long URL or reason at ${name}, the status stays`, async ({ page }) => {
             await page.setViewportSize(viewport)
             const { calls } = new HttpWebhooksModel(page)
             await page.goto(petstore + '#tab-webhooks')
@@ -366,15 +528,12 @@ test.describe('HTTP webhooks: calls with little room', () => {
             }
             await expect(calls.rows).toHaveCount(3)
 
-            const first = calls.row(rejected)
-            const heights = await calls.rows.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height))
-            const line = await first.getByRole('cell').first().evaluate(cell => parseFloat(getComputedStyle(cell).lineHeight))
-            for (const height of heights) {
-                expect(height).toBeLessThan(line * 2 + 24)
-            }
-            await expect(first).toContainText('500')
-            await expect(first.getByTitle('500 Internal Server Error')).toBeAttached()
-            await expect(first.getByRole('link')).toHaveAttribute('title', 'http://127.0.0.1:18081/pets/updated')
+            const failed = calls.row(rejected)
+            await expect(calls.cell(failed, 'Status')).toHaveText('500')
+            await expect(calls.reason(failed)).toHaveCSS('white-space', 'nowrap')
+            await expect(calls.reason(failed)).toHaveCSS('text-overflow', 'ellipsis')
+            await expect(calls.cell(calls.row(delivered), 'URL')).toHaveCSS('white-space', 'nowrap')
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
         })
     }
 })
@@ -422,26 +581,5 @@ test.describe('HTTP webhooks: call details', () => {
         await expect(calls.panel.element).toContainText('No response was received.')
         await calls.panel.fullDetails.click()
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${unreachable}$`))
-    })
-})
-
-test.describe('HTTP webhooks: calls in a window of 390 px', () => {
-    test.use({ viewport: { width: 390, height: 800 } })
-
-    // The URL tells two calls apart (the port 18081 and 18082 of the Petstore calls). It keeps one line and is cut off, so it
-    // takes the room of the time column, which is below it, and a call has two lines.
-    test('give the URL the room of the time, which is below it', async ({ page }) => {
-        const calls = new HttpWebhookCallsModel(page, { webhookColumn: true })
-        await page.goto(petstore + '#tab-webhooks')
-        await page.getByRole('button', { name: 'Calls', exact: true }).click()
-        await expect(calls.rows).toHaveCount(3)
-
-        await expect(calls.table.getByRole('columnheader', { name: 'Time' })).toHaveCount(0)
-        const url = calls.row(unreachable).getByRole('link')
-        // "http://127.0.0.1:18082" is about 150 px wide
-        expect((await url.boundingBox())!.width).toBeGreaterThan(160)
-        const time = await calls.row(unreachable).locator('td.plain-url').evaluate(td => getComputedStyle(td, '::after').content)
-        expect(time).toMatch(/\d{2}:\d{2}:\d{2}/)
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     })
 })

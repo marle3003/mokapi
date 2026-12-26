@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import { provide } from 'vue'
-import { detailPanelSlotId, panelSlotKey } from '@/composables/panel-slot'
+import type { LogRole } from '@/composables/log-role'
+import { detailPanelSlotId } from '@/composables/panel-slot'
+import LogRoleScope from './LogRoleScope.vue'
 
-// The right side of a service: the entry (path, topic, ...) or the overview, with its own scroll. A log inside it
-// shows its panel in the place below, over the entry, with a button back, whatever the room is
-// (see `useCoveringPanel`). Where there is room for one side only, `backLabel` names the list that the
-// button above the title leads to.
+// The right side of a service: the entry (path, topic, ...) or the overview, with its own scroll. The panel of the log
+// on the left (see `LogRole`) is shown in the place below, over the entry, which stays mounted but hidden behind it. Where
+// there is room for one side only, `backLabel` names the list that the button above the title leads to.
 defineProps<{
     // names the region: the entry or "Overview"
     label: string
     // another entry mounts its view again, with the scroll position at the top
     entryKey?: string
     backLabel?: string
+    // what the logs of the entry or of the side of a tab may do
+    logRole?: LogRole
 }>()
 
 defineEmits<{ back: [] }>()
-
-provide(panelSlotKey, `#${detailPanelSlotId}`)
 </script>
 
 <template>
@@ -25,7 +25,9 @@ provide(panelSlotKey, `#${detailPanelSlotId}`)
             <button v-if="backLabel" type="button" class="btn btn-outline-secondary btn-compact detail-back" @click="$emit('back')">
                 <i class="bi bi-arrow-left" aria-hidden="true"></i> {{ backLabel }}
             </button>
-            <slot />
+            <log-role-scope :key="logRole ?? 'none'" :role="logRole">
+                <slot />
+            </log-role-scope>
         </div>
         <div :id="detailPanelSlotId" class="detail-panel-place"></div>
     </section>

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { getRouteName } from '@/composables/dashboard'
 import { mailStatus, recipients } from '@/composables/mail'
 import { useMailLog } from '@/composables/use-mail-log'
+import { useServiceLog } from '@/composables/use-service-log'
 import { useTableElement } from '@/composables/use-log-selection'
 import EventLog from '../log/EventLog.vue'
 import EventTable from '../log/EventTable.vue'
@@ -13,9 +14,15 @@ const props = defineProps<{
     service?: MailService
 }>()
 
+// In the frame of a service (see `LogRole`) the log of the tab Mails owns the selection, its panel is on the right. It leads back
+// to the log below 760 px only, and the page behind Open as tab keeps its docked panel.
+const { openAsTab, back, backNarrowOnly } = useServiceLog({
+    type: 'mail', serviceName: () => props.service?.name, tab: 'mails', pageRoute: 'mailServiceLog', back: 'Mails',
+})
+
 const log = useMailLog(props, useTableElement('table'))
 const {
-    context, filter, editingFilter, events, serviceNames, selectedId, select, neighbours, selectNeighbour,
+    context, filter, editingFilter, events, serviceNames, selectedId, close, neighbours, selectNeighbour,
 } = log
 
 const rows = computed(() => events.value.map(event => {
@@ -37,7 +44,7 @@ const rows = computed(() => events.value.map(event => {
 </script>
 
 <template>
-    <event-log :log="log" noun="mail" title="Recent Mails">
+    <event-log :log="log" noun="mail" title="Recent Mails" :open-as-tab="openAsTab">
         <template #filters>
             <mail-filters v-model="filter" v-model:editing="editingFilter" :context="context"
                 :service-names="serviceNames" />
@@ -59,8 +66,8 @@ const rows = computed(() => events.value.map(event => {
         </template>
 
         <template #panel>
-            <mail-detail-panel v-if="selectedId" :event-id="selectedId" :neighbours="neighbours" back="Mails"
-                @neighbour="selectNeighbour" @close="select(undefined)" />
+            <mail-detail-panel v-if="selectedId" :event-id="selectedId" :neighbours="neighbours" :back="back"
+                :back-narrow-only="backNarrowOnly" @neighbour="selectNeighbour" @close="close" />
         </template>
     </event-log>
 </template>

@@ -11,13 +11,18 @@ the result, and to find the requests of one service or one operation.
 ## Overview of your mocked LDAP directory
 
 Mocked LDAP services are listed in the LDAP group of the sidebar, with their number of requests.
-Click a service to open its view in a tab. The header shows the type and the name of
-the service, with the description, the version and the contact below. Below, the view has three sub tabs. Switch
-between them with a click or with the arrow keys left and right, **Home** and **End**:
+Click a service to open its view in a tab.
+
+The view has two sides. On the left are the header with the type and the name of the service, the three
+sub tabs and the request log. On the right is the selected request, or the overview of the service while no
+request is selected. The overview shows the description, the version and the contact, and **Failed last**, the
+last 5 failed requests with their reason. A click on one opens it with the log on the left. See
+[Service view](/docs/get-started/dashboard.md#service-view) for how the two sides and narrow windows work. Switch
+between the sub tabs with a click or with the arrow keys left and right, **Home** and **End**:
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
-| Requests | The log of the requests for this service, see [Request log](#request-log). Default. |
+| Requests | The log of the requests for this service on the left and the selected request on the right, see [Request log](#request-log). Default. |
 | Servers  | The address of the LDAP server                                                   |
 | Configs  | The files Mokapi loaded for this service                                         |
 
@@ -73,28 +78,27 @@ You find the log in these places:
   `/dashboard/ldap/log/HR Employee Directory`
 - `/dashboard/ldap/log`, the log of all LDAP services
 
-In the Requests sub tab, click **Open as tab** to open the log of this service in its own dashboard
+In the Requests sub tab, click the icon **Open as tab** beside **Pause** to open the log of this service in its own dashboard
 tab. A click replaces the active tab or activates the tab if it's already open. Ctrl+click,
 Cmd+click or middle click opens a new tab. Click the star in the tab to pin the log, so it's
 always in the **Pinned** section of the sidebar. The tab shows "Requests" for the log of all
 services and "`<service>` requests" for one service.
 
-<img src="/docs/ldap/dashboard-request-log.png" width="700" alt="The Requests sub tab of an LDAP service with the request log, the chips and the Open as tab link" />
+<img src="/docs/ldap/dashboard-request-log.png" width="700" alt="The Requests sub tab of an LDAP service with the request log on the left and the selected Search request on the right" />
 
 ### Request details
 
-Click a row to open the details of the request in the
-[detail panel](/docs/get-started/dashboard.md#detail-panel). The selected row is
-highlighted. While the panel is open beside the log, the **Service** and **Duration** columns are
-hidden. A failed request has a box with status and full reason at the top of the panel. Below it, the
-panel shows:
+Click a row to show the request on the right, see
+[Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service). The selected row is
+highlighted. A failed request has a box with status and full reason at the top. Below it, the
+details show:
 
 - the operation, as a badge, followed by the filter of a Search, the name of a Bind or the DN of
   the other operations. An Unbind has no text.
 - the status of the response
 - the time
 
-Below the head, the panel has these sub tabs:
+Below the head, the request has these sub tabs:
 
 | Sub tab  | Content                                                                                      |
 |----------|----------------------------------------------------------------------------------------------|
@@ -103,7 +107,7 @@ Below the head, the panel has these sub tabs:
 | Details  | The duration, and the event handlers that ran for the request.                                |
 
 The sub tab stays the same when you select the next request, as long as the next request has it.
-Otherwise the panel shows the first sub tab.
+Otherwise the first sub tab is shown.
 
 In the Response sub tab, click a result to open a dialog with its attributes.
 
@@ -118,18 +122,18 @@ and the duration, followed by the sections **Request**, **Event Handlers** (if a
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the requests of
 the current page. The buttons are disabled at the first and last request of the page. Press
-`Escape` or click **Close** to close the panel. The keys are ignored while you type in an
+`Escape` to close the request and show the overview again. The keys are ignored while you type in an
 input or a dialog is open.
 
-The selected request is part of the address (`?request=<id>`). After a reload, the panel opens
+The selected request is part of the address (`?request=<id>`). After a reload, the request opens
 again, and you can copy the address to share the request with a colleague. Mokapi only keeps
-a limited number of requests in memory. If Mokapi has dropped the request, the panel shows
+a limited number of requests in memory. If Mokapi has dropped the request, the right side shows
 "LDAP Request not found".
 
-If the panel covers the view, the button back is called **Requests**, see
-[Detail panel](/docs/get-started/dashboard.md#detail-panel). In a
-narrow window, the log also hides the **Service** and then the **Duration** column, and on a phone
-the time moves below the request. A long status wraps between its words.
+In a window with little room (less than 760 px right of the sidebar), the request is shown in the full width and the button
+back above it is called **Requests**, see [Little room](/docs/get-started/dashboard.md#little-room). On a phone
+the time moves below the request. A long status wraps between its words. The log of all services and the page that
+**Open as tab** leads to show the request in the [detail panel](/docs/get-started/dashboard.md#detail-panel) beside the log.
 
 <img src="/docs/ldap/dashboard-request-log-panel.png" width="700" alt="The LDAP request log with the detail panel open on the Request sub tab of a Bind" />
 <img src="/docs/ldap/dashboard-search-response.png" width="700" alt="The detail panel of an LDAP Search on the Response sub tab with the attributes dialog of an entry" />

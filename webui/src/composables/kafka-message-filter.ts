@@ -16,6 +16,7 @@ export const {
     fieldLabel,
     addableFields,
     fixedLabel,
+    addressLabel,
 } = createMessageLogFilter<KafkaMessageFilterField>({
     storagePrefix: 'kafka-messages-filter',
     addressKind: 'topic',

@@ -51,17 +51,12 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
   <service-load-notice v-if="!framed && onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
 
   <service-sides v-if="framed" type-label="Mail" :service-name="serviceName" :service="service" :load-state="loadState" :tabs="tabs"
-    selection-key="message" :side-tabs="['mailboxes']" :entry-key="sides?.entry" @retry="retry">
+    selection-key="message" :side-tabs="['mailboxes', 'mails']" :log-tabs="['mails']" :entry-key="sides?.entry" @retry="retry">
     <template #mailboxes="{ position }">
       <entry-list v-model:scroll-top="position.scrollTop" v-model:focused="position.focused" :list="mailboxList" kind="mailboxes"
         :current="sides?.entry" :to="mailboxTo" />
     </template>
     <template #mails>
-      <div class="d-flex justify-content-end mb-2">
-        <router-link :to="{ name: getRouteName('mailServiceLog').value, params: { service: service!.name }, query: { refresh: route.query.refresh } }">
-          Open as tab
-        </router-link>
-      </div>
       <mails :service="service!" />
     </template>
     <template #servers>

@@ -24,7 +24,7 @@ import { httpPathRoute, httpWebhookRoute, provideBreadcrumb, serviceBreadcrumb }
 import { useService } from '@/composables/service.ts'
 import type { ServiceTab } from '@/composables/service-tabs'
 import { hasStreamingOperations } from '@/composables/http-stream-events'
-import { orderedMethods, resolveEndpoint } from '@/composables/http-path'
+import { orderedMethods, resolveEndpoint, useSelectedMethod } from '@/composables/http-path'
 import { httpTags, pathEntries, useEntryList, webhookEntries, type ListEntry } from '@/composables/entry-list'
 import { sidesOf } from '@/composables/service-sides'
 
@@ -36,6 +36,14 @@ const exportBrunoDialogVisible = ref(false)
 
 // The path or operation of the URL, which is one view (HttpPath) with a button per method
 const endpoint = computed(() => resolveEndpoint(service.value?.paths, endpointSegments()))
+const endpointPath = computed(() => endpoint.value && 'path' in endpoint.value ? endpoint.value.path : undefined)
+
+// The method that the path view shows. The log on the left is filtered by it too, so the state is here.
+const { methods, selected: selectedMethod } = useSelectedMethod(
+    () => endpointPath.value?.operations,
+    () => endpoint.value && 'method' in endpoint.value ? endpoint.value.method : undefined,
+    () => endpointPath.value?.path,
+)
 
 // where the list of the frame is: the filter, tags and grouping stay while the service is open, also in another tab
 const pathList = useEntryList(() => service.value && pathEntries(service.value), entry => entry, `http-${serviceName.value}`,
@@ -68,6 +76,17 @@ const webhook = computed(() => {
 
 const sides = computed(() => sidesOf(route))
 const framed = computed(() => sides.value !== undefined)
+
+// The log on the left is filtered by the path of the URL and the method that the path view shows, while it shows a request of the path.
+const requestsEntry = computed(() => sides.value?.logTab === 'requests' && endpointPath.value
+    ? { path: endpointPath.value.path, method: selectedMethod.value?.toUpperCase() }
+    : undefined)
+
+// The tab Webhooks is a list and a log. The left side shows the calls while one is selected (`#tab-webhooks?request=` or a webhook
+// with `?request=`), otherwise the list of the webhooks: the address of the tab alone names the log too, without a selection.
+const callsOnLeft = computed(() => sides.value?.logTab === 'webhooks' && sides.value.selection !== undefined)
+// the calls on the left are filtered by the webhook of the URL and its method, the calls of all webhooks have no entry
+const callsEntry = computed(() => callsOnLeft.value && webhook.value && !webhook.value.notFound ? webhook.value : undefined)
 
 // what the right side shows: a view for another path or webhook is mounted again
 const entryKey = computed(() => {
@@ -141,29 +160,20 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
     <service-load-notice v-if="!framed && onServicePage" :state="loadState" :service-name="serviceName" :has-service="service != null" @retry="retry" />
 
     <service-sides v-if="framed" type-label="HTTP" :service-name="serviceName" :service="service" :load-state="loadState" :tabs="tabs"
-        selection-key="request" :side-tabs="['paths', 'webhooks']" :idle-labels="{ webhooks: 'Calls' }" :entry-key="entryKey" @retry="retry">
+        selection-key="request" :side-tabs="['paths', 'webhooks', 'requests', 'streaming']" :log-tabs="['requests', 'webhooks', 'streaming']" :idle-labels="{ webhooks: 'Calls' }" :entry-key="entryKey" @retry="retry">
         <template #paths="{ position }">
             <entry-list v-model:scroll-top="position.scrollTop" v-model:focused="position.focused" :list="pathList" kind="paths"
                 :current="endpoint && 'path' in endpoint ? endpoint.path.path : undefined" :to="pathTo" />
         </template>
         <template #webhooks="{ position }">
-            <entry-list v-model:scroll-top="position.scrollTop" v-model:focused="position.focused" :list="webhookList" kind="webhooks"
+            <webhook-calls v-if="callsOnLeft" :service-name="service!.name" :webhook="callsEntry?.name" :method="callsEntry?.method" />
+            <entry-list v-else v-model:scroll-top="position.scrollTop" v-model:focused="position.focused" :list="webhookList" kind="webhooks"
                 :current="webhook && !webhook.notFound ? webhook.name : undefined" :to="webhookTo" />
         </template>
         <template #requests>
-            <div class="d-flex justify-content-end mb-2">
-                <router-link :to="{ name: getRouteName('httpServiceLog').value, params: { service: service!.name }, query: { refresh: route.query.refresh } }">
-                    Open as tab
-                </router-link>
-            </div>
-            <requests :service-name="service!.name" />
+            <requests :service-name="service!.name" :path="requestsEntry?.path" :method="requestsEntry?.method" />
         </template>
         <template #streaming>
-            <div class="d-flex justify-content-end mb-2">
-                <router-link :to="{ name: getRouteName('httpServiceStreams').value, params: { service: service!.name }, query: { refresh: route.query.refresh } }">
-                    Open as tab
-                </router-link>
-            </div>
             <stream-requests :service-name="service!.name" />
         </template>
         <template #servers>
@@ -174,7 +184,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
         </template>
 
         <template #entry>
-            <http-path v-if="service && endpoint && 'path' in endpoint" :service="service" :path="endpoint.path" :method="endpoint.method" />
+            <http-path v-if="service && endpointPath" :service="service" :path="endpointPath" :methods="methods" :selected="selectedMethod" />
             <http-webhook-operation v-if="service && webhook && !webhook.notFound" :service="service" :webhook="webhook.name!" :method="webhook.method!" />
             <detail-not-found v-if="endpoint && 'notFound' in endpoint" :subject="endpoint.notFound" />
             <detail-not-found v-if="webhook?.notFound" :subject="webhook.notFound" />

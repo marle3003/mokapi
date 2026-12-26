@@ -5,6 +5,7 @@ type Field = 'cluster' | 'topic' | 'clientId'
 
 const {
   addableFields,
+  addressLabel,
   defaultFilter,
   fieldLabel,
   filterChips,
@@ -218,6 +219,18 @@ describe('message log filter', () => {
     it('labels the fields', () => {
       expect(addableFields(defaultFilter(), all).map(f => f.label)).toEqual(['Cluster', 'Topic', 'Client'])
       expect(fieldLabel('clientId')).toBe('Client')
+    })
+  })
+
+  describe('addressLabel', () => {
+    it('is the label of the field that the address of the place fixes', () => {
+      expect(addressLabel).toBe('Topic')
+    })
+
+    it('is none for a filter whose log has no address', () => {
+      const { addressLabel } = createMessageLogFilter<'client'>({ storagePrefix: 'x', fields: [{ field: 'client', label: 'Client', trait: 'clientId', fixedBy: 'clientId' }] })
+
+      expect(addressLabel).toBeUndefined()
     })
   })
 

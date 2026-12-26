@@ -706,7 +706,7 @@ test.describe('Dashboard tabs: links inside a view', () => {
         await page.goto('/dashboard/http/services/Books%20API#tab-requests')
         await expect(log.rows).toHaveCount(12)
 
-        await log.cell(log.rows.first(), 'Time').click({ button: 'middle' })
+        await log.rows.first().getByRole('link').click({ button: 'middle' })
         await expect(tabs).toHaveText(['Books API', 'HTTP Request'])
         await tabs.first().getByRole('link').click()
 
