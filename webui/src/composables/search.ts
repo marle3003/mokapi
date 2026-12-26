@@ -2,6 +2,7 @@ import type { LocationQuery, RouteLocationRaw } from 'vue-router'
 import { httpOperationRoute, httpPathRoute, serviceRoute } from './breadcrumb'
 import { getRouteName } from './dashboard'
 import { searchKey, type SearchTarget } from './search-key'
+import { baselineOf, type Baseline } from './search-new-results'
 import { fullViewOf, timelineProtocols } from './timeline'
 
 // The logic of the search view that doesn't need a component: address, requests, answers, chips and the state to show.
@@ -144,6 +145,8 @@ export interface SearchResults {
     // the numbers of the chips (`group`) and of the select (`protocol`)
     facets: { group: SearchFacet[], protocol: SearchFacet[] }
     groups: Partial<Record<SearchGroup, GroupResults>>
+    // the first page of Recorded, what new results are measured against. None for a search of Defined or Files.
+    baseline?: Baseline
 }
 
 // Why a search did not return results. A 400 is a query that the server can't read.
@@ -166,18 +169,22 @@ function facetsOf(answer: SearchAnswer): SearchResults['facets'] {
 // One answer per group (All asks all three), the numbers are those of the first. The three requests can see different
 // states while events arrive, so a number can differ from its list for a moment.
 export function resultsFrom(answers: { group: SearchGroup, answer: SearchAnswer }[]): SearchResults {
+    const recorded = answers.find(a => a.group === 'recorded')
     return {
         facets: facetsOf(answers[0].answer),
         groups: Object.fromEntries(answers.map(({ group, answer }) => [group, groupResults(answer, 1)])),
+        baseline: recorded && baselineOf(recorded.answer),
     }
 }
 
-// The next page of a chip. New events move the pages, so a result that is listed already is not listed twice.
+// The next page of a chip. New events move the pages, so a result that is listed already is not listed twice. The baseline
+// stays that of the first page: after evictions the second page can skip events, and its oldest time would announce them as new.
 export function appendPage(results: SearchResults, group: SearchGroup, answer: SearchAnswer): SearchResults {
     const loaded = results.groups[group]!
     const listed = new Set(loaded.items.map(searchKey))
     const added = (answer.results ?? []).filter(item => !listed.has(searchKey(item)))
     return {
+        ...results,
         facets: facetsOf(answer),
         groups: { ...results.groups, [group]: groupResults(answer, loaded.pages + 1, [...loaded.items, ...added]) },
     }

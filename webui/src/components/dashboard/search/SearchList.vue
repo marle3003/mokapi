@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { exampleQueries } from '@/composables/search'
+import { exampleQueries, isSearchable } from '@/composables/search'
 import { listKeyAction, stepIndex } from '@/composables/list-keys'
 import type { SearchView } from '@/composables/use-search'
 import { useTabs } from '@/composables/use-tabs'
@@ -9,10 +9,11 @@ import SearchTips from '../SearchTips.vue'
 
 // The left side of the search: the input, the chips, the select for the protocol and below them the results in groups, or
 // what the search has to say instead (nothing typed, searching, nothing found, a text that can't be read, a failure).
+// New recorded events are announced between the chips and the list, which doesn't move by itself.
 // The state is `search` (see `useSearch`), this component shows it and handles the keys of the list.
 const props = defineProps<{ search: SearchView }>()
 const {
-    inputText, state, chips, protocols, sections, address, selectedKey, loadingMore, loadMoreFailure, scrollTop,
+    inputText, state, chips, protocols, sections, address, selectedKey, loadingMore, loadMoreFailure, scrollTop, newResultsText,
 } = props.search
 
 const input = useTemplateRef<HTMLInputElement>('input')
@@ -21,6 +22,8 @@ const showTips = ref(false)
 // a text that can't be read shows the tips, what is wrong is in them
 const tipsOpen = computed(() => showTips.value || state.value.kind === 'invalid')
 const hasResults = computed(() => state.value.kind === 'results' || state.value.kind === 'filtered')
+// the notice belongs to the results of a text that is searched, not to the start, an invalid text or a failure
+const notice = computed(() => ['results', 'none', 'filtered'].includes(state.value.kind) ? newResultsText.value : undefined)
 const dimmed = computed(() => state.value.kind === 'results' && state.value.dimmed)
 
 // The input has the focus when the view opens and when the Search icon or `/` ask for it, whether the view is open already or not
@@ -59,10 +62,23 @@ watch(selectedKey, async () => {
     revealSelected()
 })
 
+// A selected result that isn't in the list (a link, or the list after **Show**) has no neighbours, the arrow keys then move the focus in the list.
+const selectedInList = computed(() => selectedKey.value !== undefined && props.search.keys.value.includes(selectedKey.value))
+
 // The Tab key stops at the selected result, or at the first one, and the arrow keys move from there.
-const tabStop = computed(() => selectedKey.value !== undefined && props.search.keys.value.includes(selectedKey.value)
-    ? selectedKey.value
-    : props.search.keys.value[0])
+const tabStop = computed(() => selectedInList.value ? selectedKey.value : props.search.keys.value[0])
+
+// The focus goes to the first result, or to the input if there is none. It stays where the user has put it in the meantime.
+async function showNewResults() {
+    const clicked = document.activeElement
+    await props.search.retry()
+    await nextTick()
+    const active = document.activeElement
+    if (active === clicked || active === document.body || active === null) {
+        const first = itemLinks()[0]
+        ;(first ?? input.value)?.focus()
+    }
+}
 
 function onInputKeydown(event: KeyboardEvent) {
     if (event.isComposing) {
@@ -83,8 +99,8 @@ function onInputKeydown(event: KeyboardEvent) {
     }
 }
 
-// With a selected result the arrow keys select the neighbour (see `useSearch`), the list only moves the focus where nothing is
-// selected. Up from the first result leads back to the input.
+// With a selected result the arrow keys select the neighbour (see `useSearch`), the list only moves the focus where none is
+// selected, or the selected one isn't in the list. Up from the first result leads back to the input.
 function onListKeydown(event: KeyboardEvent) {
     const action = listKeyAction(event)
     const link = (event.target as Element).closest<HTMLAnchorElement>('a.search-item')
@@ -96,7 +112,7 @@ function onListKeydown(event: KeyboardEvent) {
     if (action === 'previous' && index === 0) {
         event.preventDefault()
         focusInput()
-    } else if (selectedKey.value === undefined) {
+    } else if (!selectedInList.value) {
         event.preventDefault()
         links[stepIndex(links.length, index, action)]?.focus()
     }
@@ -119,6 +135,9 @@ function onProtocolChange(event: Event) {
             <button v-if="inputText" type="button" class="search-clear" aria-label="Clear search" title="Clear search" @click="search.clearText()">
                 <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
+            <button v-if="isSearchable(inputText)" type="button" class="search-again" aria-label="Search again" title="Search again" @click="search.searchNow()">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
         </div>
 
         <div v-if="hasResults" class="search-filters">
@@ -133,6 +152,12 @@ function onProtocolChange(event: Event) {
                 <option value="">Protocol</option>
                 <option v-for="protocol in protocols" :key="protocol.value" :value="protocol.value">{{ protocol.label }} ({{ protocol.count }})</option>
             </select>
+        </div>
+
+        <!-- The live region exists before the number appears, so screen readers announce it. Show is not part of it. -->
+        <div class="search-notice" :class="{ 'is-shown': notice }">
+            <span role="status">{{ notice }}</span>
+            <button v-if="notice" type="button" class="search-link" aria-label="Show new results" @click="showNewResults">Show</button>
         </div>
 
         <div ref="scroller" class="search-scroll" @scroll="search.rememberScroll(scroller!.scrollTop)" @keydown="onListKeydown">

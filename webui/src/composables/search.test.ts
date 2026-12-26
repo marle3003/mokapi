@@ -169,6 +169,37 @@ describe('the results of All', () => {
   })
 })
 
+describe('the baseline of the results', () => {
+  const event = (id: string, second: number): SearchResultItem => ({
+    type: 'Event', title: id, fragments: [], params: { type: 'event', id },
+    event: { id, time: `2024-05-01T10:00:${second}Z`, data: {}, traits: {} } as unknown as ServiceEvent,
+  })
+  const events = (ids: string[], total = ids.length): SearchAnswer => ({ results: ids.map((id, i) => event(id, 59 - i)), total })
+
+  it('comes from the answer for Recorded only', () => {
+    const results = resultsFrom([
+      { group: 'recorded', answer: events(['b', 'a']) },
+      { group: 'defined', answer: answer(['c'], 1) },
+      { group: 'files', answer: answer([], 0) },
+    ])
+
+    expect(results.baseline).toEqual({ ids: ['b', 'a'], complete: true, oldest: '2024-05-01T10:00:58Z' })
+  })
+
+  it('is not there without an answer for Recorded', () => {
+    expect(resultsFrom([{ group: 'defined', answer: answer(['c'], 1) }]).baseline).toBeUndefined()
+    expect(resultsFrom([{ group: 'files', answer: answer([], 0) }]).baseline).toBeUndefined()
+  })
+
+  it('stays that of the first page after Load more', () => {
+    const first = resultsFrom([{ group: 'recorded', answer: events(['b', 'a'], 5) }])
+
+    const next = appendPage(first, 'recorded', events(['d', 'c'], 5))
+
+    expect(next.baseline).toEqual({ ids: ['b', 'a'], complete: false, oldest: '2024-05-01T10:00:58Z' })
+  })
+})
+
 describe('the next page of a chip', () => {
   const first = () => resultsFrom([{ group: 'recorded', answer: answer(['a', 'b'], 5) }])
 

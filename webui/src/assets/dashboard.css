@@ -2635,7 +2635,7 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
 .search-field input {
   width: 100%;
   height: 34px;
-  padding: 0 30px 0 10px;
+  padding: 0 60px 0 10px;
   border: 1px solid var(--layout-input-border);
   border-radius: 8px;
   background-color: var(--layout-input-background);
@@ -2650,7 +2650,8 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   outline: 2px solid var(--layout-accent);
   outline-offset: -1px;
 }
-.search-clear {
+.search-clear,
+.search-again {
   position: absolute;
   top: 0;
   right: 0;
@@ -2663,10 +2664,17 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   background: none;
   color: var(--layout-text-subtle);
 }
-.search-clear:hover {
+/* next to the x, which is there only while there is text */
+.search-again {
+  right: 30px;
+  border-radius: 0;
+}
+.search-clear:hover,
+.search-again:hover {
   color: var(--layout-text);
 }
-.search-clear:focus-visible {
+.search-clear:focus-visible,
+.search-again:focus-visible {
   outline: 2px solid var(--layout-accent);
   outline-offset: -2px;
 }
@@ -2702,6 +2710,17 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   border: 1px solid var(--layout-input-border);
   background-color: var(--layout-input-background);
   color: var(--layout-text);
+  font-size: 12px;
+}
+/* The notice stays in view above the list: the rows move down by one line when it appears. Without text it has no height, but
+   its live region is there. */
+.search-notice.is-shown {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 6px 8px;
+  color: var(--layout-text-subtle);
   font-size: 12px;
 }
 .search-scroll {

@@ -1,9 +1,11 @@
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { refreshIntervalSeconds } from '@/composables/auto-refresh'
 import { useConnection } from '@/composables/connection'
 import { stayInTab } from '@/composables/dashboard-tabs'
 import { adjacentId, isPlainClick, logKeyAction } from '@/composables/log-selection'
 import { transformPath } from '@/composables/site-base'
+import { useRefreshManager } from '@/composables/refresh-manager'
 import { useTabs } from '@/composables/use-tabs'
 import {
     addressOf, allPerGroup, appendPage, chipsOf, debounceMs, isSearchable, pageSize, protocolOptions, queryOf, queryProblem, resultsFrom,
@@ -11,8 +13,12 @@ import {
     type GroupChoice, type SearchAddress, type SearchAnswer, type SearchResults,
 } from './search'
 import { parseSearchKey, searchKey } from './search-key'
+import { countNewResults, newResultsLimit, newResultsText } from './search-new-results'
 import { recallSearch, rememberScroll, rememberSearch } from './search-memory'
 import { searchRow } from './search-row'
+
+// every view has its own task in the refresh manager
+let views = 0
 
 type Page = Parameters<typeof searchPath>[1]
 
@@ -37,6 +43,8 @@ export type SearchView = ReturnType<typeof useSearch>
 // - The input holds the text. 1 s after the last key, or at once with `searchNow`, it goes into the address (a step in the
 //   history, like a filter). A text that can't be read goes nowhere, the state says what is wrong.
 // - All asks for each group in a request of its own, a chip for its group. An answer that a newer search has overtaken is dropped.
+// - With auto refresh (`?refresh=`) a check asks for the recorded events of the search and counts those that are new, the list
+//   doesn't change. **Show** and `searchNow` load the first page again.
 // - The selection replaces the history step. **Previous** and **Next** and the arrow keys follow the list as it is shown. A new
 //   text leaves it, a chip or a protocol doesn't.
 export function useSearch() {
@@ -44,6 +52,7 @@ export function useSearch() {
     const router = useRouter()
     const tabs = useTabs()
     const { isConnected, monitoredFetch } = useConnection()
+    const refreshManager = useRefreshManager()
 
     const address = computed(() => addressOf(route.query))
     const inputText = ref(address.value.text)
@@ -60,6 +69,10 @@ export function useSearch() {
     const scrollTop = ref(0)
     // Every search and every change of the address counts up: what comes back for an older number is dropped.
     let latest = 0
+    // how many recorded events arrived since the results were loaded, found by the last check
+    const newCount = ref(0)
+    // the search that a check is running for, so a slow check is not joined by another
+    let checking: number | undefined
 
     // A hash is a place in the selected result (a sub tab, a line of a file), so it goes with that result.
     const hashFor = (change: Partial<SearchAddress>) => 'selected' in change ? '' : route.hash
@@ -89,6 +102,7 @@ export function useSearch() {
         failure.value = undefined
         loadMoreFailure.value = undefined
         loadingMore.value = false
+        newCount.value = 0
         scrollTop.value = 0
         if (!isSearchable(target.text)) {
             results.value = undefined
@@ -100,6 +114,8 @@ export function useSearch() {
             results.value = remembered.results
             scrollTop.value = remembered.scrollTop
             loading.value = false
+            // the tab was away, events can have arrived (the number isn't remembered)
+            void checkForNewResults()
             return
         }
         loading.value = true
@@ -126,6 +142,48 @@ export function useSearch() {
             rememberSearch(tab, { addressKey: resultsKey(target), results: results.value, scrollTop: scrollTop.value })
         }
     }
+
+    // One request for the recorded events of the search, the answer is counted against the baseline of the shown results.
+    // It doesn't count `latest` up, so it never disturbs a search or Load more, and an answer for an older search is dropped.
+    // A failed check is ignored, a lost connection shows the banner (see `monitoredFetch`).
+    async function checkForNewResults() {
+        const baseline = results.value?.baseline
+        const mine = latest
+        const canCheck = baseline && refreshIntervalSeconds(route) !== undefined && isConnected.value && !loading.value && !failure.value
+            && isSearchable(inputText.value) && checking !== mine
+        if (!canCheck) {
+            return
+        }
+        checking = mine
+        try {
+            const answer = await fetchAnswer(address.value, { limit: newResultsLimit(baseline), index: 0, group: 'recorded' }, monitoredFetch)
+            if (mine === latest) {
+                newCount.value = countNewResults(baseline, answer)
+            }
+        } catch {
+            // the next refresh tries again
+        } finally {
+            if (checking === mine) {
+                checking = undefined
+            }
+        }
+    }
+
+    // The results are checked at every refresh, and also after a reconnect (`fetch.ts` runs all tasks then, with or without auto refresh).
+    const task = `search-${++views}`
+    refreshManager.add(task, checkForNewResults)
+    // The view of another Search tab with the same search stays mounted, so `load` doesn't run. The tabs are active before
+    // the router has navigated: a tab of another page, or of another search (the address is still the old one), doesn't check.
+    function showsThisSearch(tabPath: string) {
+        const { pathname, searchParams } = new URL(tabPath, 'http://dashboard')
+        return pathname === route.path && resultsKey(addressOf(Object.fromEntries(searchParams))) === resultsKey(address.value)
+    }
+    watch(() => tabs.activeId.value, id => {
+        const tab = tabs.tabs.value.find(t => t.id === id)
+        if (tab?.path && showsThisSearch(tab.path)) {
+            void checkForNewResults()
+        }
+    })
 
     // the results follow the text and the filters, not the selection
     watch(() => resultsKey(address.value), () => load(address.value), { immediate: true })
@@ -162,6 +220,15 @@ export function useSearch() {
         return load(address.value, true)
     }
 
+    // A search that never reached Mokapi has no status and no results. The refresh manager can't repeat it, its task runs at
+    // every tick, so it is repeated once when the connection is back, also for Enter and without auto refresh.
+    // An HTTP error is an answer of Mokapi and stays.
+    watch(isConnected, connected => {
+        if (connected && failure.value && failure.value.status === undefined) {
+            void retry()
+        }
+    })
+
     function rememberScrollPosition(top: number) {
         scrollTop.value = top
         const tab = tabs.activeId.value
@@ -170,7 +237,8 @@ export function useSearch() {
         }
     }
 
-    // Puts the text into the address. The same text searches again, the only way to see newer events (nothing refreshes by itself).
+    // Puts the text into the address. The same text searches again: the list doesn't refresh by itself, the new results
+    // are announced and **Show** and **Search again** load them.
     function searchNow() {
         clearTimeout(debounce)
         if (queryProblem(inputText.value)) {
@@ -282,11 +350,17 @@ export function useSearch() {
     }, { immediate: true })
 
     onUnmounted(() => {
+        refreshManager.remove(task)
         clearTimeout(debounce)
         window.removeEventListener('keydown', onKeydown)
     })
 
+    // no notice without auto refresh, also if it was there before the interval left the address
+    const newResults = computed(() => refreshIntervalSeconds(route) === undefined ? 0 : newCount.value)
+    const noticeText = computed(() => newResults.value > 0 ? newResultsText(newResults.value) : undefined)
+
     return {
+        newResults, newResultsText: noticeText,
         address, inputText, state, chips, protocols, sections, keys, loading, loadingMore, loadMoreFailure,
         searchNow, clearText, searchFor, setGroup, setProtocol, clearFilter, retry, loadMore,
         scrollTop, rememberScroll: rememberScrollPosition,

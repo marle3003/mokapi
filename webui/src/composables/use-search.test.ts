@@ -8,11 +8,16 @@ import type { SearchAnswer, SearchResultItem } from './search'
 
 const connected = ref(true)
 const activeTab = ref<number | null>(1)
-const openTabs = ref([{ id: 1 }, { id: 2 }])
+const openTabs = ref<{ id: number, path?: string }[]>([{ id: 1 }, { id: 2 }])
 const fetchMock = vi.fn()
 
 vi.mock('@/composables/dashboard', () => ({ getRouteName: (name: string) => ref(name) }))
 vi.mock('@/composables/connection', () => ({ useConnection: () => ({ isConnected: connected, monitoredFetch: (...args: unknown[]) => fetchMock(...args) }) }))
+// the tasks of the refresh manager: a test runs them as the manager does at every refresh and after a reconnect
+const refreshTasks = new Map<string, () => void>()
+vi.mock('@/composables/refresh-manager', () => ({
+  useRefreshManager: () => ({ add: (id: string, task: () => void) => refreshTasks.set(id, task), remove: (id: string) => refreshTasks.delete(id) }),
+}))
 vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: activeTab, tabs: openTabs }) }))
 
 import { useSearch } from './use-search'
@@ -39,6 +44,35 @@ function answerFor(url: string): SearchAnswer {
       protocol: [{ value: 'kafka', count: 33 }, { value: 'mqtt', count: 2 }],
     },
   }
+}
+
+// the recorded events of the mock API, newest first. A check and a search for Recorded see them.
+const eventAt = (second: number): SearchResultItem => {
+  const id = `e${second}`
+  const time = new Date(Date.UTC(2024, 4, 1, 10, 0, second)).toISOString()
+  return {
+    type: 'Event', title: id, fragments: [], params: { type: 'event', id, 'traits.namespace': 'http' }, time,
+    event: {
+      id, time, traits: { namespace: 'http', service: 'Petstore', method: 'GET', path: '/pets' },
+      data: { request: { method: 'GET', url: '/pets' }, response: { statusCode: 200 } },
+    } as unknown as ServiceEvent,
+  }
+}
+let store: SearchResultItem[] = []
+const arrive = (...seconds: number[]) => { store = [...seconds.map(eventAt).reverse(), ...store] }
+// 30 events, e30 is the newest
+const fillStore = () => { store = []; arrive(...Array.from({ length: 30 }, (_, i) => i + 1)) }
+
+function answerWithStore(url: string): SearchAnswer {
+  const answer = answerFor(url)
+  const params = new URL(url, 'http://dashboard').searchParams
+  if (params.get('group') !== 'recorded') {
+    return answer
+  }
+  const limit = Number(params.get('limit'))
+  const from = limit * Number(params.get('index') ?? 0)
+  const page = store.slice(from, from + limit)
+  return { ...answer, results: page.length ? page : null, total: store.length }
 }
 
 const response = (body: unknown, status = 200) =>
@@ -82,6 +116,12 @@ describe('useSearch', () => {
     vi.clearAllMocks()
     fetchMock.mockImplementation(url => response(answerFor(String(url))))
     router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/search', component: { template: '<div />' } }, { path: '/', component: { template: '<div />' } }] })
+    // `queryOf` doesn't write `refresh`, the guard of the app (router/index.ts) keeps it in every navigation of the dashboard
+    router.beforeEach((to, from) => {
+      if (from.query.refresh && !to.query.refresh) {
+        return { path: to.path, query: { ...to.query, refresh: from.query.refresh }, hash: to.hash }
+      }
+    })
     // the first navigation replaces the start location, so Back from the search leads to the start page
     await router.push('/')
   })
@@ -810,6 +850,453 @@ describe('useSearch', () => {
       await search.select(keyOf('recorded3'))
       expect(router.currentRoute.value.hash).toBe('')
       expect((search.selectionLocation(keyOf('recorded4')) as { hash: string }).hash).toBe('')
+    })
+  })
+  describe('checking for new results', () => {
+    const refresh = async () => {
+      refreshTasks.forEach(task => task())
+      await flushPromises()
+    }
+    // a check that is still on its way
+    function holdNextCheck() {
+      let answer!: (a: SearchAnswer) => void
+      const held = new Promise<SearchAnswer>(resolve => { answer = resolve })
+      fetchMock.mockImplementationOnce(() => held.then(body => response(body)))
+      return answer
+    }
+
+    beforeEach(() => {
+      refreshTasks.clear()
+      fillStore()
+      fetchMock.mockImplementation(url => response(answerWithStore(String(url))))
+    })
+
+    it('asks once per refresh, with the text and the protocol, for the shown events and 21 more under All', async () => {
+      await open('/search?q=pet&protocol=kafka&refresh=20')
+      fetchMock.mockClear()
+
+      await refresh()
+
+      expect(asked()).toEqual(['/api/search/query?q=pet&limit=27&group=recorded&protocol=kafka'])
+      expect(search.newResults.value).toBe(0)
+    })
+
+    it('asks for the 20 shown events and 21 more with the chip Recorded', async () => {
+      await open('/search?q=pet&group=recorded&refresh=20')
+      fetchMock.mockClear()
+
+      await refresh()
+
+      expect(asked()).toEqual(['/api/search/query?q=pet&limit=41&group=recorded'])
+    })
+
+    it('counts the events that arrived and names them', async () => {
+      await open('/search?q=pet&refresh=20')
+      arrive(31, 32)
+
+      await refresh()
+
+      expect(search.newResults.value).toBe(2)
+      expect(search.newResultsText.value).toBe('2 new results')
+      expect(search.sections.value[0].rows.map(r => r.title)).not.toContain('e32')
+    })
+
+    it('has no text without new results', async () => {
+      await open('/search?q=pet&refresh=20')
+
+      expect(search.newResultsText.value).toBeUndefined()
+    })
+
+    it.each([
+      ['without refresh', '/search?q=pet'],
+      ['with refresh=0', '/search?q=pet&refresh=0'],
+      ['with Defined', '/search?q=pet&group=defined&refresh=20'],
+      ['with Files', '/search?q=pet&group=files&refresh=20'],
+    ])('asks nothing %s', async (_, url) => {
+      await open(url)
+      fetchMock.mockClear()
+      arrive(31)
+
+      await refresh()
+
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(search.newResults.value).toBe(0)
+    })
+
+    it('asks nothing without a text', async () => {
+      await open('/search?refresh=20')
+
+      await refresh()
+
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('asks nothing while the text in the input can not be searched', async () => {
+      await open('/search?q=pet&refresh=20')
+      fetchMock.mockClear()
+
+      await typed('pe')
+      await refresh()
+      await typed('"pet')
+      await refresh()
+
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('asks nothing after a failed search', async () => {
+      await open('/search?q=pet&refresh=20')
+      fetchMock.mockImplementation(() => response({ message: 'index closed' }, 500))
+      await search.retry()
+      expect(search.state.value.kind).toBe('failed')
+      fetchMock.mockClear()
+
+      await refresh()
+
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('asks nothing while a search is running', async () => {
+      await open('/search?q=pet&refresh=20')
+      fetchMock.mockClear()
+      fetchMock.mockImplementation(() => new Promise(() => undefined))
+      void search.retry()
+
+      await refresh()
+
+      expect(asked()).toHaveLength(3)
+      expect(asked().every(url => url.includes('limit=6'))).toBe(true)
+    })
+
+    it('asks nothing while the connection is lost', async () => {
+      await open('/search?q=pet&refresh=20')
+      fetchMock.mockClear()
+      connected.value = false
+
+      await refresh()
+
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    describe('after a reconnect', () => {
+      it('checks once with auto refresh, as the refresh manager runs its tasks', async () => {
+        await open('/search?q=pet&refresh=20')
+        connected.value = false
+        arrive(31)
+        fetchMock.mockClear()
+
+        connected.value = true
+        await refresh()
+
+        expect(asked()).toHaveLength(1)
+        expect(search.newResults.value).toBe(1)
+      })
+
+      it('does not check without it', async () => {
+        await open('/search?q=pet')
+        connected.value = false
+        connected.value = true
+        fetchMock.mockClear()
+
+        await refresh()
+
+        expect(fetchMock).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('when the tab is shown again', () => {
+      const showAgain = async (url: string) => {
+        wrapper!.unmount()
+        arrive(31)
+        fetchMock.mockClear()
+        await open(url)
+      }
+
+      it('checks at once against the remembered results', async () => {
+        await open('/search?q=pet&refresh=20')
+
+        await showAgain('/search?q=pet&refresh=20')
+
+        expect(asked()).toEqual(['/api/search/query?q=pet&limit=27&group=recorded'])
+        expect(search.newResults.value).toBe(1)
+        expect(search.sections.value[0].rows).toHaveLength(6)
+      })
+
+      it('checks against the first page after Load more', async () => {
+        await open('/search?q=pet&group=recorded&refresh=20')
+        await search.loadMore()
+
+        await showAgain('/search?q=pet&group=recorded&refresh=20')
+
+        expect(asked()).toEqual(['/api/search/query?q=pet&limit=41&group=recorded'])
+        expect(search.newResults.value).toBe(1)
+        expect(search.sections.value[0].rows).toHaveLength(30)
+      })
+
+      it('does not check without auto refresh', async () => {
+        await open('/search?q=pet')
+
+        await showAgain('/search?q=pet')
+
+        expect(fetchMock).not.toHaveBeenCalled()
+      })
+
+      describe('when another tab becomes active', () => {
+        const tabsShowing = (second: string) => {
+          openTabs.value = [{ id: 1, path: '/search?q=pet' }, { id: 2, path: second }]
+        }
+
+        it('checks once if it is a Search tab with the same search', async () => {
+          await open('/search?q=pet&refresh=20')
+          tabsShowing('/search?q=pet')
+          arrive(31)
+          fetchMock.mockClear()
+
+          activeTab.value = 2
+          await flushPromises()
+
+          expect(asked()).toEqual(['/api/search/query?q=pet&limit=27&group=recorded'])
+          expect(search.newResults.value).toBe(1)
+        })
+
+        it('asks nothing if it shows another page', async () => {
+          await open('/search?q=pet&refresh=20')
+          tabsShowing('/http/requests')
+          fetchMock.mockClear()
+
+          activeTab.value = 2
+          await flushPromises()
+
+          expect(fetchMock).not.toHaveBeenCalled()
+        })
+
+        it('asks nothing with the old address if it is a Search tab with another search', async () => {
+          await open('/search?q=pet&refresh=20')
+          tabsShowing('/search?q=order&group=recorded')
+          fetchMock.mockClear()
+
+          activeTab.value = 2
+          await flushPromises()
+
+          expect(fetchMock).not.toHaveBeenCalled()
+        })
+      })
+    })
+
+    describe('when a check fails', () => {
+      it('keeps list, chips and the number, and shows no error', async () => {
+        await open('/search?q=pet&refresh=20')
+        arrive(31)
+        await refresh()
+        const rows = search.sections.value[0].rows
+        const chips = search.chips.value
+
+        fetchMock.mockImplementation(() => response({ message: 'index closed' }, 500))
+        await refresh()
+
+        expect(search.newResults.value).toBe(1)
+        expect(search.sections.value[0].rows).toEqual(rows)
+        expect(search.chips.value).toEqual(chips)
+        expect(search.state.value).toEqual({ kind: 'results', busy: false, dimmed: false })
+      })
+
+      it('tries again at the next refresh', async () => {
+        await open('/search?q=pet&refresh=20')
+        arrive(31)
+        fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+        await refresh()
+        expect(search.newResults.value).toBe(0)
+
+        await refresh()
+
+        expect(search.newResults.value).toBe(1)
+      })
+    })
+
+    describe('an answer that is overtaken', () => {
+      it.each([
+        ['a new text', () => { search.inputText.value = 'order'; return search.searchNow() }],
+        ['a chip', () => search.setGroup('recorded')],
+        ['a protocol', () => search.setProtocol('mqtt')],
+        ['Show', () => search.retry()],
+      ])('is dropped after %s', async (_, change) => {
+        await open('/search?q=pet&refresh=20')
+        arrive(31)
+        const answer = holdNextCheck()
+        await refresh()
+
+        await change()
+        answer(answerWithStore('/api/search/query?q=pet&limit=27&group=recorded'))
+        await flushPromises()
+
+        expect(search.newResults.value).toBe(0)
+      })
+    })
+
+    describe('a check that is slow', () => {
+      it('is not joined by a second one of the same search', async () => {
+        await open('/search?q=pet&refresh=20')
+        fetchMock.mockClear()
+        const answer = holdNextCheck()
+        await refresh()
+
+        await refresh()
+        await refresh()
+
+        expect(asked()).toHaveLength(1)
+        answer(answerWithStore('/api/search/query?q=pet&limit=27&group=recorded'))
+        await flushPromises()
+        await refresh()
+        expect(asked()).toHaveLength(2)
+      })
+
+      it('does not block the check of a newer search', async () => {
+        await open('/search?q=pet&refresh=20')
+        holdNextCheck()
+        await refresh()
+        await search.setGroup('recorded')
+        await flushPromises()
+        fetchMock.mockClear()
+
+        await refresh()
+
+        expect(asked()).toEqual(['/api/search/query?q=pet&limit=41&group=recorded'])
+      })
+
+      it('lets a running Load more go on', async () => {
+        await open('/search?q=pet&group=recorded&refresh=20')
+        holdNextCheck()
+        await refresh()
+
+        await search.loadMore()
+
+        expect(search.sections.value[0].rows).toHaveLength(30)
+        expect(search.loadingMore.value).toBe(false)
+      })
+    })
+
+    describe('after the view is gone or refresh leaves the address', () => {
+      it('does not check after unmount', async () => {
+        await open('/search?q=pet&refresh=20')
+        expect(refreshTasks.size).toBe(1)
+
+        wrapper!.unmount()
+        wrapper = undefined
+        fetchMock.mockClear()
+        await refresh()
+
+        expect(refreshTasks.size).toBe(0)
+        expect(fetchMock).not.toHaveBeenCalled()
+      })
+
+      it('shows no notice after refresh leaves the address', async () => {
+        await open('/search?q=pet&refresh=20')
+        arrive(31)
+        await refresh()
+        expect(search.newResults.value).toBe(1)
+
+        await router.replace('/search?q=pet&refresh=0')
+
+        expect(search.newResults.value).toBe(0)
+        expect(search.newResultsText.value).toBeUndefined()
+      })
+    })
+  })
+  describe('a search that never reached Mokapi', () => {
+    const networkError = () => Promise.reject(new TypeError('Failed to fetch'))
+    // the watcher sees a change only if it is flushed between the two
+    const disconnect = async () => {
+      connected.value = false
+      await flushPromises()
+    }
+    const reconnect = async () => {
+      connected.value = true
+      await flushPromises()
+    }
+    const lostConnection = async (url: string) => {
+      connected.value = false
+      fetchMock.mockImplementation(networkError)
+      await open(url)
+      fetchMock.mockImplementation(url => response(answerFor(String(url))))
+      fetchMock.mockClear()
+    }
+
+    it.each([
+      ['with auto refresh', '/search?q=pet&refresh=20'],
+      ['without auto refresh', '/search?q=pet'],
+    ])('runs once after the reconnect %s, and replaces the failure', async (_, url) => {
+      await lostConnection(url)
+      expect(search.state.value).toEqual({ kind: 'searching' })
+      expect(search.loading.value).toBe(false)
+
+      await reconnect()
+
+      expect(asked()).toHaveLength(3)
+      expect(search.state.value).toEqual({ kind: 'results', busy: false, dimmed: false })
+      connected.value = false
+      await reconnect()
+      expect(asked()).toHaveLength(3)
+    })
+
+    it('runs after Enter with the same text too', async () => {
+      await open('/search?q=pet')
+      await disconnect()
+      fetchMock.mockImplementation(networkError)
+      await search.searchNow()
+      fetchMock.mockImplementation(url => response(answerFor(String(url))))
+      fetchMock.mockClear()
+
+      await reconnect()
+
+      expect(asked()).toHaveLength(3)
+      expect(search.state.value.kind).toBe('results')
+    })
+
+    it('is not repeated while the connection goes away', async () => {
+      fetchMock.mockImplementation(networkError)
+      await open('/search?q=pet')
+      fetchMock.mockClear()
+
+      await disconnect()
+
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it.each([[400], [500]])('is not repeated after a %i', async status => {
+      fetchMock.mockImplementation(() => response({ message: 'no' }, status))
+      await open('/search?q=pet')
+      await disconnect()
+      fetchMock.mockClear()
+
+      await reconnect()
+
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('is not repeated after a new text that was searched successfully', async () => {
+      await lostConnection('/search?q=pet')
+      await reconnect()
+      await disconnect()
+      fetchMock.mockImplementation(networkError)
+      await typed('order')
+      await search.searchNow()
+      fetchMock.mockImplementation(url => response(answerFor(String(url))))
+      await search.searchNow()
+      expect(search.state.value.kind).toBe('results')
+      fetchMock.mockClear()
+
+      await reconnect()
+
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('is not repeated after unmount', async () => {
+      await lostConnection('/search?q=pet')
+      wrapper!.unmount()
+      wrapper = undefined
+
+      await reconnect()
+
+      expect(fetchMock).not.toHaveBeenCalled()
     })
   })
 })

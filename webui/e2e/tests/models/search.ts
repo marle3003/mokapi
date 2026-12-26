@@ -6,6 +6,11 @@ export class SearchModel {
     readonly left: Locator
     readonly input: Locator
     readonly clear: Locator
+    readonly searchAgain: Locator
+    // the live region above the list, it is there before the first notice (empty)
+    readonly notice: Locator
+    // the button of the notice, outside of the live region
+    readonly show: Locator
     readonly chips: Locator
     readonly protocol: Locator
     readonly scroller: Locator
@@ -28,6 +33,9 @@ export class SearchModel {
         this.left = page.getByRole('region', { name: 'Search', exact: true })
         this.input = this.left.getByRole('textbox', { name: 'Search' })
         this.clear = this.left.getByRole('button', { name: 'Clear search' })
+        this.searchAgain = this.left.getByRole('button', { name: 'Search again' })
+        this.notice = this.left.locator('.search-notice').getByRole('status')
+        this.show = this.left.getByRole('button', { name: 'Show new results' })
         this.chips = this.left.getByRole('group', { name: 'What to show' })
         this.protocol = this.left.getByRole('combobox', { name: 'Protocol' })
         this.scroller = this.left.locator('.search-scroll')

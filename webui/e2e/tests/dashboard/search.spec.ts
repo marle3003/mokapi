@@ -3,7 +3,7 @@ import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 import { HttpRequestLogModel } from '../models/http'
 import { SearchModel } from '../models/search'
-import { pauseClock } from '../helpers/clock'
+import { clickOnPausedClock, pauseClock } from '../helpers/clock'
 
 // The search view: the results on the left, the selected one on the right in the view that the dashboard has for it
 // (spec dashboard-search). The mock of the search API (e2e/mocks/search.ts) answers these texts:
@@ -1235,4 +1235,260 @@ test.describe('Dashboard search: themes', () => {
             await expect(row.locator('mark')).toHaveCSS('font-weight', '700')
         })
     }
+})
+
+// New recorded events are announced above the list (spec dashboard-search-new-results). The mock is shared by parallel tests and
+// stays static: the answers of this page get the events that "arrive", as serveArrivingRequest in http/log-detail.spec.ts does.
+test.describe('Dashboard search: new results', () => {
+    const heartbeatInterval = 5000
+
+    // Recorded answers (first page) get the arrived events in front, newest first, as the real API lists them, cut at `limit`.
+    // The total and the facet count of Recorded rise with them.
+    async function serveArrivingEvents(page: Page) {
+        const arrived: unknown[] = []
+        await page.route('**/api/search/query?*', async route => {
+            const response = await route.fetch()
+            const url = new URL(route.request().url())
+            if (arrived.length === 0 || url.searchParams.get('group') !== 'recorded' || url.searchParams.has('index')) {
+                return route.fulfill({ response })
+            }
+            const body = await response.json()
+            const results = [...arrived, ...body.results ?? []].slice(0, Number(url.searchParams.get('limit')))
+            const facets = body.facets && { ...body.facets, group: body.facets.group.map((f: { value: string, count: number }) => f.value === 'recorded' ? { ...f, count: f.count + arrived.length } : f) }
+            return route.fulfill({ response, json: { ...body, results, facets, total: body.total + arrived.length } })
+        })
+        const template = (await (await page.request.get('/api/search/query?q=pet&group=recorded&limit=1')).json()).results[0]
+        return {
+            // an event later than every other one, for `count` more
+            arrive: (count = 1) => {
+                for (let i = 0; i < count; i++) {
+                    const id = `arrived-${arrived.length}`
+                    const time = `2030-01-01T10:00:${String(arrived.length).padStart(2, '0')}.000000+01:00`
+                    arrived.unshift({ ...template, params: { ...template.params, id }, time, event: { ...template.event, id, time } })
+                }
+            },
+            // the id of the newest one
+            newest: () => (arrived[0] as { params: { id: string } }).params.id,
+        }
+    }
+
+    const checks = (page: Page) => {
+        const urls: string[] = []
+        // a check asks for the shown events and 21 more, a search for 6 or 20
+        page.on('request', request => {
+            const url = new URL(request.url())
+            if (url.pathname === '/api/search/query' && Number(url.searchParams.get('limit')) > 20) {
+                urls.push(request.url())
+            }
+        })
+        return urls
+    }
+
+    async function openWithRefresh(page: Page, path: string) {
+        await page.clock.install()
+        await page.goto(path)
+        await expect(useSearch(page).search.rows.first()).toBeVisible()
+        await pauseClock(page)
+    }
+
+    test('announces a new event, keeps the list, and Show loads it at the top', async ({ page }) => {
+        const { search } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        await openWithRefresh(page, '/dashboard/search?q=pet&refresh=1')
+        await expect(search.group('Recorded').getByRole('link')).toHaveCount(5)
+        await expect(search.notice).toHaveText('')
+        await expect(search.show).toHaveCount(0)
+
+        events.arrive(2)
+        await page.clock.runFor(1000)
+
+        await expect(search.notice).toHaveText('2 new results')
+        await expect(search.show).toBeVisible()
+        await expect(search.group('Recorded').getByRole('link')).toHaveCount(5)
+        await expect(search.chip('Recorded')).toHaveText('Recorded 5')
+
+        await clickOnPausedClock(search.show)
+
+        // All lists 6 of the 7 recorded results
+        await expect(search.group('Recorded').getByRole('button', { name: /Show all 7/ })).toBeVisible()
+        await expect(search.group('Recorded').locator('a.search-item')).toHaveCount(6)
+        await expect(search.group('Recorded').locator('a.search-item').first()).toHaveAttribute('href', new RegExp(events.newest()))
+        await expect(search.chip('Recorded')).toHaveText('Recorded 7')
+        await expect(search.notice).toHaveText('')
+        await expect(search.show).toHaveCount(0)
+        await expect(search.rows.first()).toBeFocused()
+    })
+
+    test('says 1 new result for one event', async ({ page }) => {
+        const { search } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        await openWithRefresh(page, '/dashboard/search?q=pet&refresh=1')
+
+        events.arrive()
+        await page.clock.runFor(1000)
+
+        await expect(search.notice).toHaveText('1 new result')
+    })
+
+    test('says 20+ new results for more than 20', async ({ page }) => {
+        const { search } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        await openWithRefresh(page, '/dashboard/search?q=pet&refresh=1')
+
+        events.arrive(25)
+        await page.clock.runFor(1000)
+
+        await expect(search.notice).toHaveText('20+ new results')
+    })
+
+    test('Search again loads new events without auto refresh and keeps the selected result', async ({ page }) => {
+        const { search } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        await page.goto('/dashboard/search?q=pet')
+        await search.rows.nth(2).click()
+        await expect(search.selectedRow).toHaveCount(1)
+        const selected = await page.evaluate(() => new URL(location.href).searchParams.get('selected'))
+        const urls = checks(page)
+        events.arrive()
+
+        await search.searchAgain.click()
+
+        await expect(search.group('Recorded').getByRole('link').first()).toHaveAttribute('href', new RegExp(events.newest()))
+        await expect(search.selectedRow).toHaveCount(1)
+        expect(await page.evaluate(() => new URL(location.href).searchParams.get('selected'))).toBe(selected)
+        await expect(search.searchAgain).toBeFocused()
+        expect(urls).toEqual([])
+    })
+
+    test('keeps ?refresh with a new text and a chip, and goes on checking', async ({ page }) => {
+        const { search } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        await openWithRefresh(page, '/dashboard/search?q=pet&refresh=1')
+
+        await search.input.fill('findByStatus')
+        await search.input.press('Enter')
+        await expect(page).toHaveURL(/q=findByStatus/)
+        await expect(page).toHaveURL(/refresh=1/)
+        await search.chip('Recorded').click()
+        await expect(page).toHaveURL(/group=recorded/)
+        await expect(page).toHaveURL(/refresh=1/)
+        // the last results stay, dimmed, while a search runs, and a check waits for it
+        await expect(page.locator('.search-list.is-dimmed')).toHaveCount(0)
+        await expect(search.rows).toHaveCount(3)
+
+        events.arrive()
+        await page.clock.runFor(1000)
+
+        await expect(search.notice).toHaveText('1 new result')
+    })
+
+    test('has no notice and asks nothing without auto refresh', async ({ page }) => {
+        const { search } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        const urls = checks(page)
+        await page.clock.install()
+        await page.goto('/dashboard/search?q=pet')
+        await expect(search.rows.first()).toBeVisible()
+        await pauseClock(page)
+
+        events.arrive()
+        await page.clock.runFor(10_000)
+
+        await expect(search.notice).toHaveText('')
+        expect(urls).toEqual([])
+    })
+
+    test('the notice stays in view in a scrolled list, and the list does not change', async ({ page }) => {
+        const { search } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        await page.setViewportSize({ width: 1400, height: 600 })
+        await openWithRefresh(page, '/dashboard/search?q=chat&group=recorded&refresh=1')
+        await expect(search.rows).toHaveCount(19)
+        await search.scroller.evaluate(el => { el.scrollTop = 400 })
+        const scrolled = await search.scrollTop()
+        expect(scrolled).toBeGreaterThan(0)
+        const titles = await search.rows.locator('.search-item-title').allInnerTexts()
+
+        events.arrive()
+        await page.clock.runFor(1000)
+
+        await expect(search.notice).toHaveText('1 new result')
+        await expect(search.show).toBeInViewport()
+        await expect(search.rows).toHaveCount(19)
+        expect(await search.rows.locator('.search-item-title').allInnerTexts()).toEqual(titles)
+        expect(await search.scrollTop()).toBe(scrolled)
+    })
+
+    test('a tab that is shown again checks at once', async ({ page }) => {
+        const { search, activityBar, tab } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        await openWithRefresh(page, '/dashboard/search?q=pet&refresh=60')
+        await activityBar.getByRole('link', { name: 'Configs' }).click(newTab)
+        await expect(search.left).toHaveCount(0)
+        events.arrive()
+        const urls = checks(page)
+
+        await tab('Search').click()
+
+        await expect(search.notice).toHaveText('1 new result')
+        expect(urls).toHaveLength(1)
+    })
+
+    test('checks once after a reconnect', async ({ page, dashboard }) => {
+        const { search } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        await openWithRefresh(page, '/dashboard/search?q=pet&refresh=60')
+        await page.route('**/api/info', route => route.abort('connectionrefused'))
+        await page.clock.runFor(heartbeatInterval)
+        await expect(dashboard.connectionLostBanner).toBeVisible()
+        events.arrive()
+        const urls = checks(page)
+
+        await page.unroute('**/api/info')
+        await page.clock.runFor(heartbeatInterval)
+
+        await expect(search.notice).toHaveText('1 new result')
+        expect(urls).toHaveLength(1)
+    })
+
+    test('a search while the connection is lost shows its results after the reconnect', async ({ page, dashboard }) => {
+        const { search } = useSearch(page)
+        await page.clock.install()
+        await page.goto('/dashboard/search')
+        await expect(search.input).toBeVisible()
+        await pauseClock(page)
+        await page.route('**/api/info', route => route.abort('connectionrefused'))
+        await page.route('**/api/search/query?*', route => route.abort('connectionrefused'))
+        await page.clock.runFor(heartbeatInterval)
+        await expect(dashboard.connectionLostBanner).toBeVisible()
+
+        await search.input.fill('pet')
+        await search.input.press('Enter')
+        await expect(search.rows).toHaveCount(0)
+
+        await page.unroute('**/api/info')
+        await page.unroute('**/api/search/query?*')
+        await page.clock.runFor(heartbeatInterval)
+
+        await expect(dashboard.connectionLostBanner).toHaveCount(0)
+        await expect(search.rows.first()).toBeVisible()
+        await expect(search.alert).toHaveCount(0)
+    })
+
+    test('below 760 px the notice is there after the button Results', async ({ page }) => {
+        const { search } = useSearch(page)
+        const events = await serveArrivingEvents(page)
+        await page.setViewportSize(withRoom(700))
+        await openWithRefresh(page, '/dashboard/search?q=pet&refresh=1')
+        await clickOnPausedClock(search.rows.first())
+        await expect(search.left).toBeHidden()
+
+        events.arrive()
+        await page.clock.runFor(1000)
+        await clickOnPausedClock(search.back)
+
+        await expect(search.left).toBeVisible()
+        await expect(search.notice).toHaveText('1 new result')
+        await expect(search.show).toBeVisible()
+    })
 })

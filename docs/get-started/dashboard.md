@@ -395,7 +395,8 @@ the Search icon is hidden. It's also hidden in the demo dashboard.
 
 The results are on the left, the selected result is on the right. Mokapi searches one second after
 your last key press if the text has at least 3 characters. Press `Enter` to search immediately. The
-`x` in the input clears the text.
+`x` in the input clears the text. The button **Search again** (the circular arrow) next to it runs
+the same search again. It's there as soon as the text can be searched, also if nothing was found.
 
 #### Results
 
@@ -462,7 +463,35 @@ Each Search tab keeps its results, the loaded pages and the scroll position whil
 tab. After a reload Mokapi loads the first page again. A new Search tab starts empty, Mokapi doesn't
 save the text in the browser.
 
-Results don't refresh by themselves. Press `Enter` in the input to search again and see newer events.
+The list doesn't refresh by itself, so the row you want to read never moves. Click **Search again**
+or press `Enter` in the input to see newer events. With [auto refresh](#auto-refresh) on, the search
+tells you when there are some, see [New results](#new-results).
+
+#### New results
+
+Open the dashboard with `?refresh=<seconds>` and Mokapi checks the search at every refresh. If
+recorded events have arrived that match the text and the protocol, a line appears between the chips
+and the list, for example `2 new results` with the button **Show**. The list, the selection and the
+scroll position stay as they are. The line doesn't scroll with the list, but the rows move down by
+one line when it appears. A screen reader announces the number without moving the focus.
+
+**Show** and **Search again** do the same: they search again with the same text, chip and protocol.
+The list is replaced by its first page and scrolls to the top, and pages you loaded with **Load more**
+are gone. The selected result stays open on the right. If it isn't in the new list, **Previous** and
+**Next** are disabled until you select a result of the list. The line disappears and counting starts
+again. After **Show**, the focus moves to the first result, unless you moved it somewhere else
+in the meantime. After **Search again** it stays on the button.
+
+Only recorded events are announced, and every event the list would show counts, including log
+entries of Mokapi and of your scripts. The number is exact up to 20, above that the line says
+`20+ new results`. Results that are older than the shown ones and not loaded yet, for example the
+seventh request under **All**, aren't new. Changed services and files aren't announced either, but
+**Show** and **Search again** load them. The chips keep the numbers of the last search, so they match the list.
+
+There is no check without auto refresh, with `?refresh=0`, while the chip **Defined** or **Files** is
+selected, and in a Search tab that isn't shown. A Search tab that you show again checks once right away.
+While the connection is lost nothing is checked, and one check runs after Mokapi is back. Without auto
+refresh you still see the results from the last search, so click **Search again** to look for new ones.
 
 #### When there is nothing to show
 
@@ -475,7 +504,12 @@ Results don't refresh by themselves. Press `Enter` in the input to search again 
 - A failed search: `Search failed` with the reason and **Try again**.
 - An event that Mokapi doesn't keep any more: `<Request> not found` with a note on the event store,
   and no **Open as tab**.
-- A lost connection: the banner, and the list is dimmed, see [Connection lost](#connection-lost).
+- A lost connection: the banner, and the list is dimmed, see [Connection lost](#connection-lost). If a
+  search didn't reach Mokapi, it runs once more when Mokapi is back. A failure with an HTTP status,
+  such as `500`, isn't repeated, click **Try again**.
+- New events: with auto refresh on, the line `N new results` with **Show** also appears above
+  `Nothing contains "invoice"` and above a filter without results, see [New results](#new-results).
+  A failed check shows no message, the next refresh tries again.
 
 Click **Search tips** to show or hide the query syntax. The same search is available from scripts
 and tests, see [Search](/docs/configuration/dashboard-api.md#search) in the dashboard API.
@@ -525,6 +559,11 @@ keep updating.
 Mokapi doesn't save the pause. A reload of the page or a switch to another tab runs the log
 again. If you change a filter or the page while paused, the log loads the new result and runs
 again. The demo dashboard has no auto refresh and no **Pause** button.
+
+The [Search](#search) doesn't reload its list, because it would move the result you are reading. It
+checks for recorded events that arrived since the last search and shows `N new results` with **Show**,
+see [New results](#new-results). It has no **Pause** button. Without auto refresh, the search shows no
+such line.
 
 ### Connection lost
 
