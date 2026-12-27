@@ -168,12 +168,22 @@ func (sh *scriptHost) newJobEntry(schedule string, opt common.JobOptions) *jobEn
 	}
 }
 
-func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id int) func() {
-	t := events.NewTraits().WithNamespace("job").WithName(entry.tags["name"])
-	if len(sh.sm.GetStores(t)) == 1 {
-		sh.sm.SetStore(int(sh.engine.cfgEvent.Store["Default"].Size), t)
+// ensureJobStore gives the job a store of its own, so a frequent job does not push out the runs of
+// the others. A store that is already there is kept, so a reload keeps the runs.
+func (sh *scriptHost) ensureJobStore(jobId string) {
+	t := events.NewTraits().WithNamespace("job").With("jobId", jobId)
+	for _, s := range sh.sm.GetStores(t) {
+		if s.Traits.Get("jobId") == jobId {
+			return
+		}
 	}
-	t = t.With("jobId", fmt.Sprintf("%d", id))
+	sh.sm.SetStore(int(sh.engine.cfgEvent.Store["default"].Size), t)
+}
+
+func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id int) func() {
+	jobId := sh.jobId(id)
+	sh.ensureJobStore(jobId)
+	t := events.NewTraits().WithNamespace("job").WithName(entry.tags["name"]).With("jobId", jobId)
 
 	return func() {
 		var nextRun time.Time
@@ -199,6 +209,8 @@ func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id
 		start := origin.Time
 
 		defer func() {
+			exec.Duration = time.Since(start).Milliseconds()
+
 			r := recover()
 			if r != nil {
 				log.Debugf("script error %v: %v", sh.Name(), string(debug.Stack()))
@@ -224,8 +236,6 @@ func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id
 		sh.startEventHandler(sh.withOutput(exec.AppendLog, origin.Id))
 
 		handler(origin.Id)
-
-		exec.Duration = time.Now().Sub(start).Milliseconds()
 	}
 }
 

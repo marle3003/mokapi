@@ -2,6 +2,7 @@ import type { Locator, Page, Route } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 import { EntryListModel, ServiceSidesModel } from '../models/entry-list'
 import { HttpRequestLogModel } from '../models/http'
+import { JobsPageModel } from '../models/job-overview'
 import { layoutLocators } from '../models/layout'
 import { MailLogModel } from '../models/mail'
 import { ProtocolMetricsModel } from '../models/protocol-metrics'
@@ -506,6 +507,23 @@ test.describe('Connection lost: Timeline', () => {
         await expect(timeline.steps).toHaveCount(4)
         await expectDimmed(timeline.table, timeline.chain)
         await expectNotDimmed(timeline.panel('Request details'))
+        await expect(page.getByRole('alert').filter({ hasText: 'could not be loaded' })).toHaveCount(0)
+    })
+})
+
+test.describe('Connection lost: Jobs', () => {
+    test('the jobs and the next runs stay visible and are dimmed, and a failed reload says nothing', async ({ page, dashboard }) => {
+        const jobs = new JobsPageModel(page)
+        await openAndPauseClock(page, '/dashboard/jobs?refresh=1')
+        await expect(jobs.entries).toHaveCount(7)
+
+        await page.route('**/api/jobs', connectionRefused)
+        await page.clock.runFor(1000)
+
+        await expect(dashboard.connectionLostBanner).toBeVisible()
+        await expect(jobs.entries).toHaveCount(7)
+        await expectDimmed(jobs.entries.first(), jobs.nextRuns.getByRole('list'))
+        await expect(jobs.loadFailed).toHaveCount(0)
         await expect(page.getByRole('alert').filter({ hasText: 'could not be loaded' })).toHaveCount(0)
     })
 })

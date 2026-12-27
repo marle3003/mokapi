@@ -191,8 +191,15 @@ export interface MailResult {
 }
 
 export interface JobsResult {
+    // null while loading and after a failed request, the view keeps the last list itself
     data: Ref<JobInfo[] | null>
     isLoading: Ref<boolean>
+    // why the latest request failed, null again once one succeeds
+    error: Ref<string | null>
+    // HTTP status of the failed request, none if it never reached Mokapi
+    status: Ref<number | undefined>
+    // asks again, e.g. after a failed request
+    retry(): void
     close: () => void
 }
 

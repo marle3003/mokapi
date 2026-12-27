@@ -40,7 +40,7 @@ func TestEngine_Scheduler(t *testing.T) {
 
 				evts := sm.GetEvents(events.NewTraits().WithNamespace("job").WithName("test.js"))
 				r.Len(t, evts, 1)
-				r.Equal(t, "namespace=job, name=test.js, jobId=0", evts[0].Traits.String())
+				r.Equal(t, e.Jobs()[0].Id, evts[0].Traits.Get("jobId"))
 				exec := evts[0].Data.(*common.JobExecution)
 				r.Equal(t, "test.js", exec.Tags["name"])
 				r.Greater(t, exec.Duration, int64(0))

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 import { HttpRequestLogModel } from '../models/http'
-import { JobOverviewModel } from '../models/job-overview'
+import { JobsPageModel } from '../models/job-overview'
 
 test.describe('Playground entry', () => {
     test('opens from the Activity Bar', async ({ page }) => {
@@ -333,14 +333,18 @@ test.describe('Playground badge', () => {
         await expect(steps.filter({ hasText: '"addBook"' }).getByText('playground', { exact: true })).toHaveCount(0)
     })
 
-    test('marks the script of a job in the list of jobs', async ({ page }) => {
-        const overview = new JobOverviewModel(page)
-        await page.goto('/dashboard/jobs')
+    test('marks the script of a job on the job', async ({ page }) => {
+        const jobs = new JobsPageModel(page)
+        await page.goto('/dashboard/jobs?entry=5d8e2c71-3b0a-4f6e-9c14-7a2b6e0d1f35-2')
 
-        const file = overview.cell(overview.rows.filter({ hasText: 'sync' }), 'File')
+        const file = jobs.job.fact('Script')
         await expect(file).toHaveText('playground:/orders.ts playground')
         await expect(file.getByText('playground', { exact: true })).toBeVisible()
-        await expect(overview.cell(overview.rows.filter({ hasText: 'every' }).first(), 'File').getByText('playground')).toHaveCount(0)
+
+        await page.goto('/dashboard/jobs?entry=0c3a5d52-7d6e-4b0f-8a3e-4c7a6d9b1e21-0')
+
+        await expect(jobs.job.fact('Script')).toHaveText('every.js')
+        await expect(jobs.job.fact('Script').getByText('playground')).toHaveCount(0)
     })
 
     test('marks the config of a playground script in the list of configs and on its page', async ({ page }) => {

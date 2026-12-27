@@ -36,6 +36,11 @@ export function field(parent: ParentNode, label: string): Element | undefined {
   return [...parent.querySelectorAll('p.label')].find(l => text(l) === label)?.nextElementSibling ?? undefined
 }
 
+// The `dd` of the fact `label` in a list of facts (`dl`, as in ServiceFacts and JobFacts).
+export function fact(parent: ParentNode, label: string): Element | undefined {
+  return [...parent.querySelectorAll('dt')].find(term => text(term) === label)?.nextElementSibling ?? undefined
+}
+
 // MailBody renders an HTML mail into a shadow root, which the queries above don't reach.
 export function shadowRootOf(parent: ParentNode): ShadowRoot {
   const host = [...parent.querySelectorAll('*')].find(el => el.shadowRoot)

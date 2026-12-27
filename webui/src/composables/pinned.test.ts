@@ -42,6 +42,15 @@ describe('pinned entries', () => {
       expect(togglePin(pinned, '/dashboard/jobs?refresh=5')).toEqual([])
     })
 
+    it('pins a job and not the run that is open, another job is another pin', () => {
+      const pinned = togglePin([], '/dashboard/jobs?entry=a-0&job=7001&refresh=5#tab-runs')
+
+      expect(pinned).toEqual(['/dashboard/jobs?entry=a-0'])
+      expect(isPinned(pinned, '/dashboard/jobs?entry=a-0&job=7002')).toBe(true)
+      expect(isPinned(pinned, '/dashboard/jobs?entry=a-1')).toBe(false)
+      expect(isPinned(pinned, '/dashboard/jobs')).toBe(false)
+    })
+
     it('ignores the selected request of a log', () => {
       const pinned = togglePin([], '/dashboard/http/log?request=abc')
 
@@ -127,6 +136,10 @@ describe('pinned entries', () => {
       '/dashboard/ldap',
     ])('the fixed page %s is always available', path => {
       expect(available(path, [])).toBe(true)
+    })
+
+    it('a job and a run of the Jobs page are available, the pin is the job', () => {
+      expect(available('/dashboard/jobs?entry=31646432-3431-6334-6364-336664316464-0&job=7001', [])).toBe(true)
     })
 
     it('the full view of a job run is available', () => {

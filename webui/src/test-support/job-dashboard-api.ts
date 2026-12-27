@@ -15,9 +15,10 @@ export function stubDashboardFetch(events: MockEvent[] = jobs as unknown as Mock
 const routes = viewlessRoutes([
   { path: '/jobs', name: 'jobs' },
   { path: '/jobs/:id', name: 'job' },
+  { path: '/timeline', name: 'timeline' },
   { path: '/config/:id', name: 'config' },
 ])
 
-export function mountAt(component: Component, props: Record<string, unknown>, location: RouteLocationRaw = '/jobs') {
-  return mountWithRoutes(routes, component, props, location)
+export function mountAt(component: Component, props: Record<string, unknown>, location: RouteLocationRaw = '/jobs', attached = false) {
+  return mountWithRoutes(routes, component, props, location, attached)
 }

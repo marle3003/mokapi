@@ -15,14 +15,10 @@ export const {
     removeFilter,
     fieldLabel,
     addableFields,
+    fixedLabel,
 } = createMessageLogFilter<JobLogFilterField>({
     storagePrefix: 'job-jobs-filter',
     fields: [
-        { field: 'name', label: 'Name', trait: 'name' },
+        { field: 'name', label: 'Name', trait: 'name', fixedBy: 'jobName' },
     ],
 })
-
-// Sets the Name chip of the jobs log to the job, as it is stored when the log opens next.
-export function filterByJobName(name: string) {
-    saveFilter(filterStorageKey({}), { ...defaultFilter(), name })
-}

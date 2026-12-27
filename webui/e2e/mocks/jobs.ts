@@ -22,10 +22,11 @@ const cleanupTags = {
     team: "platform",
 }
 
-function jobRun(id: string, name: string, tags: Record<string, string>, time: string, data: Record<string, unknown> & { error?: { message: string } }) {
+// The trait jobId is the id of the job in `GET /api/jobs`: `<file key>-<index of the job in its script>`.
+function jobRun(id: string, name: string, jobId: string, tags: Record<string, string>, time: string, data: Record<string, unknown> & { error?: { message: string } }) {
     return {
         id,
-        traits: { namespace: "job", name },
+        traits: { namespace: "job", name, jobId },
         time,
         ...(data.error ? { failure: { status: 'Error', reason: data.error.message } } : {}),
         data: { duration: 1500, ...data, tags },
@@ -38,6 +39,7 @@ export const jobs = [
         traits: {
             namespace: "job",
             name: "cron",
+            jobId: `${cronTags.fileKey}-0`,
         },
         time: new Date(Date.now()).toISOString(),
         data: {
@@ -58,6 +60,7 @@ export const jobs = [
         traits: {
             namespace: "job",
             name: "cron",
+            jobId: `${cronTags.fileKey}-1`,
         },
         time: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
         failure: { status: 'Error', reason: 'There was an error' },
@@ -89,6 +92,7 @@ export const jobs = [
         traits: {
             namespace: "job",
             name: "cron",
+            jobId: `${cronTags.fileKey}-2`,
         },
         time: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
         data: {
@@ -112,7 +116,7 @@ export const jobs = [
 
     // Older runs with fixed ids and times (a future nextRun stays in the future during a test run), so the log has more than one page (size 10) and two scripts.
     // The traits name equals tags.name, as in the backend.
-    jobRun('7001', 'every', everyTags, '2025-05-01T09:00:00Z', {
+    jobRun('7001', 'every', `${everyTags.fileKey}-0`, everyTags, '2025-05-01T09:00:00Z', {
         schedule: '1m',
         maxRuns: 10,
         runs: 3,
@@ -122,7 +126,7 @@ export const jobs = [
             { level: 'debug', message: 'fetched 12 items from https://mokapi.io/api' },
         ],
     }),
-    jobRun('7002', 'every', everyTags, '2025-05-01T08:59:00Z', {
+    jobRun('7002', 'every', `${everyTags.fileKey}-0`, everyTags, '2025-05-01T08:59:00Z', {
         schedule: '1m',
         maxRuns: 10,
         runs: 2,
@@ -130,14 +134,14 @@ export const jobs = [
         logs: null,
         error: { message: 'connection refused' },
     }),
-    jobRun('7003', 'cron', cronTags, '2025-05-01T08:58:00Z', {
+    jobRun('7003', 'cron', `${cronTags.fileKey}-0`, cronTags, '2025-05-01T08:58:00Z', {
         schedule: '0 * * * *',
         maxRuns: 0,
         runs: 4,
         nextRun: '0001-01-01T00:00:00Z',
         logs: [{ level: 'info', message: 'last run' }],
     }),
-    jobRun('7004', 'cleanup', cleanupTags, '2025-05-01T08:57:00Z', {
+    jobRun('7004', 'cleanup', `${everyTags.fileKey}-1`, cleanupTags, '2025-05-01T08:57:00Z', {
         schedule: '24h',
         maxRuns: -1,
         runs: 1,
@@ -146,7 +150,8 @@ export const jobs = [
     }),
     ...[6, 5, 4, 3, 2, 1, 0].map((minute, i) => {
         const name = i % 2 === 0 ? 'cron' : 'every'
-        return jobRun(`${7005 + i}`, name, name === 'cron' ? cronTags : everyTags, `2025-05-01T08:${String(50 + minute).padStart(2, '0')}:00Z`, {
+        const tags = name === 'cron' ? cronTags : everyTags
+        return jobRun(`${7005 + i}`, name, `${tags.fileKey}-0`, tags, `2025-05-01T08:${String(50 + minute).padStart(2, '0')}:00Z`, {
             schedule: name === 'cron' ? '3s' : '1m',
             maxRuns: -1,
             runs: 10 + i,

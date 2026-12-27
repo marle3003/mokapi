@@ -36,7 +36,7 @@ const overflowing = (page: Page) => page.evaluate(() => {
 // is left out, it scrolled as it did before (a table of its own that is wider than the view). The rows of Bootstrap reach
 // 12 px out of their tab into the padding of the side, which is no scrolling.
 const scrollingSideways = (page: Page) => page.evaluate(() => {
-    const areas = Array.from(document.querySelectorAll('.entry-scroll, .detail-scroll, .detail-panel-place, .sides-left .log-layout, .chain-steps'))
+    const areas = Array.from(document.querySelectorAll('.entry-scroll, .detail-scroll, .detail-panel-place, .sides-left .log-layout, .chain-steps, .job-view .log-layout, .jobs-overview'))
     return areas.filter(area => area.scrollWidth > area.clientWidth + 1).map(area => `${area.tagName.toLowerCase()}.${area.className.trim().split(/\s+/).join('.')} scrollWidth=${area.scrollWidth} clientWidth=${area.clientWidth}`)
 })
 
@@ -141,6 +141,18 @@ const timeline: View[] = [
     view('Timeline with a chain', `/dashboard/timeline?event=${booksChain}`, page => page.getByRole('list', { name: 'Events of the chain' })),
 ]
 
+// The Jobs page (spec dashboard-jobs): jobs or runs on the left, the overview, a job or a run on the right, or only one of them below 760 px.
+// The job `every` has five runs and so bars, its run 7002 failed.
+const everyJob = '0c3a5d52-7d6e-4b0f-8a3e-4c7a6d9b1e21-0'
+const jobs: View[] = [
+    view('Jobs', '/dashboard/jobs', page => page.getByRole('region', { name: 'Jobs', exact: true }).locator('.entry-link')),
+    view('Jobs with a job', `/dashboard/jobs?entry=${everyJob}`, page => page.locator('.run-bar')),
+    view('Jobs, the runs', '/dashboard/jobs#tab-runs', page => page.locator('.sides-left tbody tr')),
+    view('Jobs with a run', '/dashboard/jobs?job=7002', panelOf),
+    view('Jobs with a run of a job', `/dashboard/jobs?entry=${everyJob}&job=7002`, panelOf),
+    view('Jobs with a job that is gone', '/dashboard/jobs?entry=gone', page => page.getByRole('heading', { name: 'Job not found' })),
+]
+
 // The frame of the flat design (spec dashboard-base-design): hairlines and spacing separate header, tabs,
 // tables and logs. A card is only an independent tile of the metrics grid, so a `.card` anywhere else is a
 // card around something (header, tabs, tables, logs, facts) or inside another card. Dialogs aren't part of a
@@ -164,7 +176,7 @@ const cardViolations = (page: Page) => page.evaluate(() => {
 const widths = [1600, 1400, 1000, 768, 700, 390]
 
 test.describe('Dashboard views', () => {
-    for (const { name, path, ready } of [...pages, ...withSelection, ...timeline]) {
+    for (const { name, path, ready } of [...pages, ...withSelection, ...timeline, ...jobs]) {
         test(`${name} is flat and does not scroll horizontally`, async ({ page }) => {
             await page.setViewportSize({ width: widths[0]!, height: 800 })
             await page.goto(path)

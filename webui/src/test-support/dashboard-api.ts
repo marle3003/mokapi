@@ -73,11 +73,12 @@ export function viewlessRoutes(routes: { path: string, name: string }[]): RouteR
 }
 
 // Mounts a component with a memory router that is already at `location`. The router needs a
-// current route that matches before the mount, otherwise vue-router warns about the empty path.
-export async function mountWithRoutes(routes: RouteRecordRaw[], component: Component, props: Record<string, unknown>, location: RouteLocationRaw) {
+// current route that matches before the mount, otherwise vue-router warns about the empty path. A component that teleports its
+// content (the panel of a log) needs to be `attached` to the document, whose element then stays until the test unmounts it.
+export async function mountWithRoutes(routes: RouteRecordRaw[], component: Component, props: Record<string, unknown>, location: RouteLocationRaw, attached = false) {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(location)
-  const wrapper = mount(component, { props, global: { plugins: [router] } })
+  const wrapper = mount(component, { props, global: { plugins: [router] }, ...(attached ? { attachTo: document.body } : {}) })
   await flushPromises()
   return { wrapper, router }
 }

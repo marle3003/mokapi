@@ -6,9 +6,12 @@ import (
 	"mokapi/config/static"
 	"mokapi/try"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 type jobsApiJob struct {
@@ -179,4 +182,34 @@ func (suite *JobsSuite) TestJobsAreSortedByNameThenFile() {
 		order = append(order, j.Name+" "+filepath.Base(j.Tags["file"]))
 	}
 	suite.Equal(expected, order)
+}
+
+// Two scripts can define jobs with the same name, their runs must be told apart by the id of the
+// job list.
+func (suite *JobsSuite) TestRunsOfOneJob() {
+	suite.waitForJob("shared-a.js", func(j jobsApiJob) bool { return j.LastRun != nil })
+	suite.waitForJob("shared-b.js", func(j jobsApiJob) bool { return j.LastRun != nil })
+
+	for _, file := range []string{"shared-a.js", "shared-b.js"} {
+		suite.T().Run(file, func(t *testing.T) {
+			job := suite.jobsOfFile(file)[0]
+
+			try.GetRequest(t, suite.apiUrl("/api/events?traits[namespace]=job&traits[jobId]="+url.QueryEscape(job.Id)), nil,
+				try.HasStatusCode(http.StatusOK),
+				try.AssertBody(func(t *testing.T, body string) {
+					var page struct {
+						Items []struct {
+							Id     string            `json:"id"`
+							Traits map[string]string `json:"traits"`
+						} `json:"items"`
+					}
+					require.NoError(t, json.Unmarshal([]byte(body), &page))
+					evts := page.Items
+					require.Len(t, evts, 1, "only the run of this job")
+					require.Equal(t, job.LastRun.EventId, evts[0].Id)
+					require.Equal(t, job.Id, evts[0].Traits["jobId"])
+				}),
+			)
+		})
+	}
 }

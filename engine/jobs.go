@@ -97,11 +97,16 @@ func (sh *scriptHost) copyJobs() map[int]*jobEntry {
 	return maps.Clone(sh.jobs)
 }
 
+// jobId is the id of the job in the job list, in the url of the dashboard and the trait jobId of its
+// runs. It uses the file key, not tags["fileKey"], which scripts can override.
+func (sh *scriptHost) jobId(index int) string {
+	return fmt.Sprintf("%s-%d", sh.file.Info.Key(), index)
+}
+
 func (sh *scriptHost) toJobInfo(id int, entry *jobEntry) common.JobInfo {
 	snapshot := entry.state.snapshot()
 	info := common.JobInfo{
-		// not tags["fileKey"], which scripts can override
-		Id:       fmt.Sprintf("%s-%d", sh.file.Info.Key(), id),
+		Id:       sh.jobId(id),
 		Name:     entry.tags["name"],
 		Schedule: entry.schedule,
 		MaxRuns:  entry.maxRuns,

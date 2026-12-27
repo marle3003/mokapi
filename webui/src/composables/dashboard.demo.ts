@@ -325,7 +325,7 @@ export function useDemoDashboard() {
                 jobs.value = db.data.jobs ?? []
                 isLoading.value = db.isLoading
             })
-            return { data: jobs, isLoading, close: () => {} }
+            return { data: jobs, isLoading, error: ref<string | null>(null), status: ref<number | undefined>(undefined), retry: () => db.refresh(), close: () => {} }
         },
 
         getConfigs() {

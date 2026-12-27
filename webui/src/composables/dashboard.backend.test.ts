@@ -499,5 +499,65 @@ describe('dashboard backend requests', () => {
 
     expect(jobs.data.value).toEqual([{ name: 'sync' }])
     expect(jobs.isLoading.value).toBe(false)
+    expect(jobs.error.value).toBeNull()
+  })
+
+  describe('failure', () => {
+    function fakeResponse() {
+      const response = reactive<{ data: unknown, error: string | null, status?: number, isLoading: boolean, refresh: () => void, close: () => void }>(
+        { data: null, error: null, status: undefined, isLoading: true, refresh: vi.fn(), close: vi.fn() })
+      useFetch.mockReturnValue(response)
+      return response
+    }
+
+    it('has the reason and the status of a failed request', async () => {
+      const response = fakeResponse()
+      const jobs = (await backend()).getJobs()
+
+      response.error = 'Error: Internal Server Error: boom'
+      response.status = 500
+      response.isLoading = false
+      await nextTick()
+
+      expect(jobs.error.value).toBe('Error: Internal Server Error: boom')
+      expect(jobs.status.value).toBe(500)
+      expect(jobs.data.value).toBeNull()
+    })
+
+    it('has no status for a request that never reached Mokapi', async () => {
+      const response = fakeResponse()
+      const jobs = (await backend()).getJobs()
+
+      response.error = 'TypeError: Failed to fetch'
+      await nextTick()
+
+      expect(jobs.error.value).toBe('TypeError: Failed to fetch')
+      expect(jobs.status.value).toBeUndefined()
+    })
+
+    it('clears the failure with the next success', async () => {
+      const response = fakeResponse()
+      const jobs = (await backend()).getJobs()
+      response.error = 'Error: Internal Server Error: boom'
+      response.status = 500
+      await nextTick()
+
+      response.data = []
+      response.error = null
+      response.status = undefined
+      await nextTick()
+
+      expect(jobs.error.value).toBeNull()
+      expect(jobs.status.value).toBeUndefined()
+    })
+
+    it('asks again on retry', async () => {
+      const response = fakeResponse()
+      const jobs = (await backend()).getJobs()
+
+      jobs.retry()
+
+      expect(response.refresh).toHaveBeenCalledOnce()
+    })
   })
 })

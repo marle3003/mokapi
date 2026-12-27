@@ -20,7 +20,7 @@ vi.mock('@/composables/dashboard', () => ({
       getEvents,
       getServices: () => ({ services, isLoading: servicesLoading, close: () => {} }),
       getMetrics: (type: string) => Object.assign(type === 'app' ? appMetrics : websocketMetrics, { close: () => {} }),
-      getJobs: () => ({ data: jobs, isLoading: ref(false), close: () => {} }),
+      getJobs: () => ({ data: jobs, isLoading: ref(false), error: ref(null), status: ref(undefined), retry: () => {}, close: () => {} }),
     }),
     getMode: () => 'live',
   }),

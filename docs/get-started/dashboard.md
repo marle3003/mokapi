@@ -141,9 +141,9 @@ mailbox shows it in the current tab, also if another tab shows the same entry, s
 through the entries without the tab changing. Ctrl+click, Cmd+click and middle click on an
 entry still open a new tab, see [Service view](#service-view). The same goes for the rows of the logs of a service: a click
 selects the row and shows the request, message or mail on the right side of the view, see
-[Logs of a service](#logs-of-a-service). The rows of the [problems list](#problems), the [jobs log](#jobs), the
+[Logs of a service](#logs-of-a-service). The rows of the [problems list](#problems), the
 log of all services of a protocol and the logs of a Kafka group or client select the row too and show its
-details in the [detail panel](#detail-panel).
+details in the [detail panel](#detail-panel). The runs of the [Jobs](#jobs) page work like the logs of a service.
 
 The dashboard keeps at most 10 tabs. If you open another tab, or the tab doesn't fit into the
 row, Mokapi closes the tab you used least recently. Resizing the window never closes a tab. If
@@ -321,10 +321,10 @@ hides columns the same way.
 
 Click a row of a log to open its details in the detail panel. The panel is docked at the right edge of
 the view, 440 px wide and as high as the view. It has its own scroll bar, so the log stays beside it and
-keeps its scroll position and the selected row. The panel is used by the [jobs log](#runs-tab), the
+keeps its scroll position and the selected row. The panel is used by the
 [problems list](#problems), the log of all services of a protocol,
-the logs of a Kafka group or client and the pages that **Open as tab** leads to. The logs of a service show
-the same content on the right side of the [service view](#logs-of-a-service) instead.
+the logs of a Kafka group or client and the pages that **Open as tab** leads to. The logs of a service and the
+[runs of the Jobs page](#a-run) show the same kind of content on the right side of the page instead.
 
 | Control           | Description                                                                              |
 |-------------------|------------------------------------------------------------------------------------------|
@@ -343,7 +343,7 @@ A log hides columns to keep the main text readable while the panel takes room be
 
 If there are less than 860 px for the list and the panel together, for example in a narrow window, the panel
 covers the whole view. The close button then becomes a button named like the list, for example **Requests**,
-**Messages** or **Runs**. Click it or press `Escape` to get back to the log, at the scroll position and
+**Messages** or **Problems**. Click it or press `Escape` to get back to the log, at the scroll position and
 the row where you left it. The tab bar and the sidebar stay as they are.
 
 Only one panel is open per view. If a view has two logs, for example a Kafka client with its messages and
@@ -597,33 +597,33 @@ data of the last successful load. A [lost connection](#connection-lost) is diffe
 
 ### Jobs
 
-The Jobs page shows your scheduled jobs. A job is a function you register with
+The Jobs page shows your scheduled jobs and their runs. A job is a function you register with
 [cron](/docs/javascript-api/mokapi/cron.md) or [every](/docs/javascript-api/mokapi/every.md) in a
 script. Open the page with the Jobs icon of the activity bar, which is always shown.
 
-The page has two tabs, **Jobs** (the default) and **Runs**.
+The page has the two sides of a [service view](#service-view). The left side has the tabs **Jobs** (the
+default, with the number of jobs) and **Runs**. The right side shows the [overview](#overview-of-the-jobs),
+the selected [job](#a-job) or the selected [run](#a-run). A click on a job or a run shows it on the right,
+and the list stays beside it with its filter and scroll position.
 
 #### Jobs tab
 
-The Jobs tab has one row per registered job, sorted by name:
+The Jobs tab has one line per registered job, sorted by name:
 
-| Column   | Description                                                                                       |
+| Part     | Description                                                                                       |
 |----------|---------------------------------------------------------------------------------------------------|
-| Name     | The name of the job                                                                               |
-| Schedule | The cron expression or the interval of the job                                                    |
-| State    | **Scheduled**, **Finished** or **Cancelled**                                                      |
-| Runs     | `3 / 10` if the job has a limit of runs, otherwise only the number of runs                        |
-| Next Run | The date and, while it's in the future, a countdown, for example `2026-11-16 12:00:00 (in 1h 2min 3s)`. `-` if the job has no further run. |
-| Last Run | The status of the last run and its time. The time links to the run.                               |
-| File     | The script file of the job. It links to the configuration of the script.                          |
+| Name     | The name of the job. A long name is cut off, its schedule stays visible.                          |
+| Schedule | The cron expression or the interval, for example `0 2 * * *` or `1s`                              |
+| failed   | Shown in red if the last run failed                                                               |
+| Next run | A countdown such as `in 2min 57s`, or `Finished` or `Cancelled` if the job has no further run. `due` means the time has come and no new data has arrived yet. |
 
-A job is **Scheduled** while it has a next run. **Finished** means an `every` or `cron` job that
-used all its runs. Mokapi keeps a finished job in the list instead of removing it.
+**Filter jobs** matches the name and the script file and ignores case. **Only failed** shows the jobs whose last
+run failed, and its number counts them. If nothing matches, the list says `Nothing matches the filter` with a
+**Clear filter** button. Mokapi doesn't save these two filters.
 
-Click a row to open the Runs tab, filtered by the name of the job.
-
-If no job is registered, the tab shows "No jobs defined" with links to the documentation of
-`every` and `cron`.
+Click a job to show it on the right. The click replaces the active tab, also if another tab shows the job.
+Ctrl+click, Cmd+click or middle click opens a new tab, see [Tabs](#tabs). Up and down move the focus through the
+list and Enter opens the job.
 
 The name is the name of the script file, for example `jobs.ts`, unless the job sets the `name` tag.
 Jobs of one script therefore share the same name by default. Set the `name` tag in the
@@ -643,75 +643,132 @@ export default function() {
 }
 ```
 
+Two jobs with the same name are still two entries. Each has its own runs.
+
+#### Overview of the jobs
+
+While no job and no run is selected, the right side shows two lists:
+
+- **Failed last** has the 5 runs that failed last with their reason. A click opens the run. It says `No run failed.`
+  if the runs didn't fail, and `No runs yet.` before the first run.
+- **Next runs** has the 5 jobs that run next, the soonest first, with the time and the countdown. A click opens the job.
+  Without a scheduled job it says `Nothing is scheduled.`
+
+#### A job
+
+<img src="/docs/get-started/dashboard-job-details.png" width="700" alt="The stock sync job with its facts, six bars of its runs with the failed one standing out, and the log of its runs" />
+
+A job shows its name and these facts:
+
+| Fact     | Description                                                                                       |
+|----------|---------------------------------------------------------------------------------------------------|
+| Schedule | `every 1m` or `cron 0 2 * * *`                                                                    |
+| Next run | The date and, while it's in the future, a countdown, for example `2026-11-16 12:00:00 (in 1h 2min 3s)`. `Finished` or `Cancelled` without a further run. |
+| Runs     | `3 / 10` if the job has a limit of runs, otherwise only the number of runs                        |
+| Script   | The script file of the job. It links to the configuration of the script.                          |
+| Tags     | The tags you set on the job, except `name`                                                        |
+
+A job is **Finished** when an `every` or `cron` job has used all its runs. Mokapi keeps it in the list, and a
+sentence below the facts explains it, for example `All 6 runs are done (times: 6). It starts again when the script is
+reloaded.` If you reload the script, its jobs start again.
+
+Below the facts, **Runs** shows the bars and the log of this job. A job that hasn't run says `Not run yet.` with the
+time of its first run, and has neither.
+
+The bars show the last 25 runs, the newest on the right. Their color and height show how a run ended: low for
+**Success**, medium for **Warning**, full height for **Error**. A tooltip has the time, the status and the reason, and a
+click opens the run. The bars ignore **Only failed** and the page of the log. With fewer than two runs, there are no
+bars. For a screen reader they are one image with a name such as `1 of the last 6 runs failed`. The rows of the log lead to the same runs with the keyboard.
+
+The log of the job has one line per run: time, the reason of a failure or a warning (otherwise the last message the
+run logged, or `no logs`), the duration and the status. In a narrow right side the duration goes. It works like
+the [Runs tab](#runs-tab), with **Only failed**, paging and **Pause**, and shows only the runs of this job, also if
+another job has the same name. **Pause** stops the log and the bars together. The countdown goes on.
+
+Mokapi keeps the latest 100 runs of every job by default, see
+[`--event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size). If the job ran more
+often, the log ends with `Older runs are no longer kept.` The note isn't shown with **Only failed** or while the log
+is paused. A frequent job doesn't push out the runs of another job. A reload of the script keeps the runs, but
+the number of a run starts at 1 again, so a number can appear twice.
+
+The selected job is part of the address (`?entry=<id>`), so a reload or a shared link opens it again. The id is the one of
+`GET /api/jobs`. If Mokapi doesn't know the job any more, the right side says `Job not found`, because its script was
+reloaded or removed, and the list stays.
+
 #### Runs tab
 
-The Runs tab lists the runs of your jobs, newest first. The log is always shown. Until the first run
-starts, it shows **No runs yet**. An address with `?job=<id>` opens this tab with the run selected.
+The Runs tab lists the runs of all jobs, newest first, also those of jobs that are no longer registered. Until the
+first run starts, it shows **No runs yet**. A run opened from a job (or from **Failed last**) belongs here too:
+the tab Runs is shown with the run on the right. An address with `#tab-runs` or `?job=<id>` opens this tab.
 
-<img src="/docs/get-started/dashboard-jobs-log-panel.png" width="700" alt="The jobs log with the detail panel of a run open on the Logs sub tab" />
-
-The log has these columns:
-
-| Column   | Description                                                                          |
-|----------|--------------------------------------------------------------------------------------|
-| Time     | Time of day, with month and day if the run wasn't today. Hover over it to see the full date. |
-| Run      | The name of the job on the first line, its cron expression or interval below. Ctrl+click, Cmd+click or middle click on the name opens the run in a new tab. |
-| Status   | `Success`, `Warning` or `Error`, the latter in red                                   |
-| Duration | How long the handler ran, for example `45 ms` or `1.2 s`                             |
-
-A run with the status `Error` shows its error in red in place of the schedule: the error of the
-handler, otherwise the first message it logged with level `error`.
+A row has two lines. The first shows the time, the name of the job with its schedule and the status. The second is
+the reason of an error or a warning, otherwise the last message the run logged, otherwise `no logs`. The status is `Success`,
+`Warning` or `Error`, the latter in red. While a run is open beside the log, the **Duration** column is hidden.
 
 Mokapi derives the status from the run. The status is **Error** if the run failed or the script
 logged a message with level `error`, and **Warning** if the script logged a message with level
 `warn`. Otherwise it's **Success**, also if the run has no logs.
 
-Click a row to open the run in the [detail panel](#detail-panel). The selected row is highlighted. While the
-panel is open beside the log, the **Duration** column is hidden. A run with the status `Error` has a box with
-status and reason at the top of the panel. Below it, the panel shows the status, the name and the time
-of the run. Below the head, the panel has two sub
-tabs:
+The toolbar has these controls:
 
-| Sub tab | Content                                                                                           |
-|---------|---------------------------------------------------------------------------------------------------|
-| Logs    | The error of the run, if there was one, and the messages the script logged. This is the default.  |
-| Details | Schedule, Runs, Duration, Next Run and the tags of the job                                        |
+| Control        | Description                                                                                     |
+|----------------|-------------------------------------------------------------------------------------------------|
+| Only failed    | Shows just the runs with the status `Error`. The number counts them and respects the other filters. |
+| Job chip       | `Job: stock sync` shows only the runs of the job you came from. You can only remove it with its x. The page then shows the runs of all jobs and keeps the open run. |
+| Add filter     | The **Name** filter. It's not offered while the job chip is shown.                              |
+| Pause          | Shown while [auto refresh](#auto-refresh) is on                                                 |
 
-The Runs field shows `3 / 10` if the job has a limit of runs, otherwise only the number of runs.
-Next Run shows the date and, while it's in the future, a countdown, for example
-`2026-11-16 12:00:00 (in 1h 2min 3s)`. The countdown keeps running while the log is paused. Next Run
-is `-` if the job has no further run. The tag `file` links to the configuration of the script.
+The **Name** filter matches the name exactly and is case-sensitive, so `Jobs.ts` doesn't find `jobs.ts`. The input
+suggests the names of the runs on the current page. A job that only ran on another page isn't suggested, but you can
+still type its name. Mokapi saves the filter and **Only failed** in the browser and restores them after a reload. They
+are one value for all jobs.
 
-<img src="/docs/get-started/dashboard-job-details.png" width="700" alt="The detail panel of a job run on the Details sub tab with the countdown in Next Run" />
+If **Only failed** or a filter leaves no run, the log says `Nothing matches the filter` with a **Clear filter**
+button, which removes the filter and **Only failed**.
 
-Click **Full details** to show the run in the full view, `/dashboard/jobs/<id>`. A click replaces the
-active tab, Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or
-middle click on the name does the same without selecting the row. The full view shows the same
-information one below the other.
+#### A run
+
+<img src="/docs/get-started/dashboard-jobs-log-panel.png" width="700" alt="The runs of the stock sync job on the left and its third run on the right, with the logged error and the Logs section" />
+
+Click a run, a bar or an entry of **Failed last** to show the run on the right. Above it are `← <job>` (or `← Runs`),
+**Newer**, **Older** and **Full details**. Below them the run shows:
+
+| Part      | Description                                                                                      |
+|-----------|--------------------------------------------------------------------------------------------------|
+| Number    | `Run 3 / 10` with a limit, otherwise `Run 3`, then the name of the job                           |
+| Error     | A box with the error of the handler. It's shown once and not repeated in the facts.              |
+| Facts     | Status (only if there is no error box), time, duration, schedule and script                      |
+| Logs      | The messages the script logged, one line each with its level as text                             |
+
+A run that failed without an exception, because the script only logged with `console.error`, has no error box. Its
+status is **Error** and the message is in the logs. **Show in Timeline** below the logs opens the
+[Timeline](#timeline) with the run selected, so you can see what it sent or called. It isn't shown in the Timeline itself.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the runs of the
-current page. The buttons are disabled at the first and last run of the page. Press `Escape` or
-click **Close** to close the panel. The keys are ignored while you type in an input.
+current page of the log. The buttons are disabled at the first and last run of the page. `Escape` closes the run and shows
+the job or the overview again. The keys are ignored while you type in an input. **Full details** shows the run in the full
+view, `/dashboard/jobs/<id>`, with the same content. A click replaces the active tab, Ctrl+click or Cmd+click opens a new one.
+Ctrl+click, Cmd+click or middle click on a row opens the full view in a new tab without selecting the row.
 
-If the panel covers the view, the button back is called **Runs**. In a narrow
-window, the log also hides the **Duration** column, and on a phone the time moves below the run.
+The selected run is part of the address (`?job=<id>`, with `entry=<job id>` if you came from a job). After a reload,
+the run opens again, and you can copy the address to share it. If Mokapi doesn't keep the event any more, right
+side and the full view show `Run not found` with a note on the event store, and the list stays.
 
-The selected run is part of the address (`?job=<id>`). After a reload, the panel opens again, and
-you can copy the address to share the run. Mokapi only keeps a limited number of events in memory.
-If Mokapi has dropped the event, the panel and the full view show "Job not found".
+#### States and little room
 
-Click **Only failed** above the table to see just the runs with the status `Error`. The number on the
-button counts them and respects the name filter. If there are none, the log shows **Nothing failed**
-and a **Show all runs** button.
+| State                  | Shown                                                                                 |
+|------------------------|---------------------------------------------------------------------------------------|
+| No job registered      | `No jobs defined` with a short example and links to the documentation of `every` and `cron`. Runs of removed jobs stay on the Runs tab. |
+| Load failed            | `Jobs could not be loaded` with the reason and **Try again**                          |
+| Failed reload          | The notice appears above the jobs and runs of the last successful load                |
+| Connection lost        | The banner, and the lists are dimmed, see [Connection lost](#connection-lost)         |
 
-Filter the log with the **Name** chip. Click **+ Add filter**, then **Name**, and type the name of
-a job. The filter matches the name exactly and is case-sensitive, so `Jobs.ts` doesn't find
-`jobs.ts`. The input suggests the names of the runs on the current page. A job that only ran on
-another page isn't suggested, but you can still type its name. Two scripts with the same file name
-share one name unless they set the `name` tag. If no run matches, click **Clear filter** to remove the
-filter and **Only failed**. Mokapi saves both in the browser and restores them after a reload.
+A live update with [auto refresh](#auto-refresh) keeps the selected job and run, the filter, the focus and the scroll
+position. A new run appears at the top of the log and on the right of the bars.
 
-**Pause** is shown while [auto refresh](#auto-refresh) is on.
+Where the area right of the sidebar is narrower than 760 px, the page shows one side at a time, like a
+[service](#little-room). The list comes first with the link **Overview**. A job or a run takes the full width, with the
+button `← Jobs`, `← Runs` or `← <job>` above it.
 
 ### Timeline
 

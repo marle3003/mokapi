@@ -152,9 +152,7 @@ function isServiceAvailable(service: string): boolean {
         </div>
     </div>
 
-    <div v-if="$route.name === getRouteName('jobs').value">
-        <jobs-page />
-    </div>
+    <jobs-page v-if="$route.name === getRouteName('jobs').value" />
 
     <div v-if="$route.name === getRouteName('job').value">
         <job />

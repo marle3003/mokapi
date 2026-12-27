@@ -15,7 +15,7 @@ export function eventSubject(namespace: string, type: string | undefined): strin
         case 'websocket': return type === 'message' ? 'WebSocket message' : 'WebSocket event'
         case 'ldap': return 'LDAP request'
         case 'mail': return 'Mail'
-        case 'job': return 'Job'
+        case 'job': return 'Run'
         default: return 'Event'
     }
 }

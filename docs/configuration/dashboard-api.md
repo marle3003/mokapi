@@ -54,6 +54,26 @@ brackets as a pattern:
 curl -g 'http://localhost:8080/api/events?traits[namespace]=http&traits[name]=Petstore&traits[name]=Orders&http[statusCode]=2xx,!201'
 ```
 
+### Runs of one job
+
+Every run of a job is an event with `traits[namespace]=job`. The trait `jobId` holds the `id` of the job in
+`GET /api/jobs`, so it tells two jobs with the same name apart. Mokapi keeps the latest runs of each job in
+a store of its own, 100 by default, see
+[`--event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size). A frequent job
+doesn't push out the runs of another job.
+
+Take the id from the job list, then ask for its runs:
+
+```bash
+curl -s http://localhost:8080/api/jobs
+curl -g 'http://localhost:8080/api/events?traits[namespace]=job&traits[jobId]=<id>'
+```
+
+The answer is the page of events with `items` and `total`. The `data` of a run has the schedule, the number of the
+run, its duration in milliseconds, the logs and the `error` if the handler threw one. Add `failed=true` to get only the runs
+that failed, see [Failed events](#failed-events). The id changes if the order of the jobs in the script changes, so read
+it again after you reload a script.
+
 ## Failed events
 
 An event that Mokapi rejected, or that failed in Mokapi, in a script or on the way to a receiver, has

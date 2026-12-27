@@ -17,6 +17,7 @@ vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) })
 import * as kafkaMessageFilter from './kafka-message-filter'
 import { provideLogRole } from './log-role'
 import { useHttpRequestLog } from './use-http-request-log'
+import { useJobLog } from './use-job-log'
 import { useLdapRequestLog } from './use-ldap-request-log'
 import { useMailLog } from './use-mail-log'
 import { useMessageLog } from './use-message-log'
@@ -30,6 +31,7 @@ describe('a log that only opens', () => {
     'HTTP requests': () => useHttpRequestLog({ serviceName: 'Petstore' }, ref(null), { storageKey: 'k', http: {} }),
     'messages': () => useMessageLog('kafka', { service: { name: 'Orders' } }, kafkaMessageFilter, ref(null)),
     'mails': () => useMailLog({ service: { name: 'Mail' } }, ref(null)),
+    'job runs': () => useJobLog(ref(null)),
     'LDAP requests': () => useLdapRequestLog({ service: { name: 'Directory' } }, ref(null)),
   }
 

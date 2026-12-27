@@ -320,12 +320,16 @@ export const dashboard: Dashboard = {
         const response = useFetch('/api/jobs')
         const jobs = ref<JobInfo[] | null>(null)
         const isLoading = ref<boolean>(true)
+        const error = ref<string | null>(null)
+        const status = ref<number | undefined>(undefined)
 
         watchEffect(() => {
             jobs.value = response.data ? response.data : null
             isLoading.value = response.isLoading
+            error.value = response.error ?? null
+            status.value = response.status
         })
-        return { data: jobs, isLoading, close: response.close }
+        return { data: jobs, isLoading, error, status, retry: response.refresh, close: response.close }
     },
 
     getConfigs() {

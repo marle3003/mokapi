@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { nameSegments, revealOffset, type EntryKind, type EntryListState, type ListEntry } from '@/composables/entry-list'
+import { nameSegments, type EntryKind, type EntryListState, type ListEntry } from '@/composables/entry-list'
 import { stayInTab } from '@/composables/dashboard-tabs'
-import { listKeyAction, stepIndex } from '@/composables/list-keys'
+import { useEntryFocus } from '@/composables/use-entry-focus'
 import { useTabs } from '@/composables/use-tabs'
 import StateMessage from '@/components/dashboard/StateMessage.vue'
 import TableFilter from '@/components/dashboard/TableFilter.vue'
@@ -57,65 +57,7 @@ const filterText = computed({ get: () => owned().filter.text.value, set: value =
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
 
-function entryLinks(): HTMLElement[] {
-    return [...scroller.value?.querySelectorAll<HTMLElement>('a.entry-link') ?? []]
-}
-
-function onKeydown(event: KeyboardEvent) {
-    const action = listKeyAction(event)
-    const link = (event.target as Element).closest<HTMLElement>('a.entry-link')
-    if (!action || !link) {
-        return
-    }
-    event.preventDefault()
-    if (action === 'open') {
-        link.click()
-        return
-    }
-    const links = entryLinks()
-    links[stepIndex(links.length, links.indexOf(link), action)]?.focus()
-}
-
-// A list that goes away loses its focus without a target. Only a move to something else is forgotten.
-function onFocusout(event: FocusEvent) {
-    const target = event.relatedTarget as Node | null
-    if (target && !scroller.value?.contains(target)) {
-        focused.value = undefined
-    }
-}
-
-function focus() {
-    (entryLinks().find(l => l.tabIndex === 0) ?? entryLinks()[0])?.focus()
-}
-
-// By tag the entry can be in several groups: one of them in view is enough, otherwise a click in a
-// lower group would scroll up to the first one.
-function revealCurrent() {
-    const view = scroller.value
-    if (!view) {
-        return
-    }
-    const area = view.getBoundingClientRect()
-    const offsets = [...view.querySelectorAll('[aria-current]')].map(item => revealOffset(item.getBoundingClientRect(), area))
-    if (offsets.length > 0 && !offsets.includes(0)) {
-        view.scrollTop += offsets[0]!
-    }
-}
-
-onMounted(() => {
-    if (!scroller.value) {
-        return
-    }
-    if (scrollTop.value === undefined) {
-        revealCurrent()
-    } else {
-        scroller.value.scrollTop = scrollTop.value
-    }
-    entryLinks().find(l => l.dataset.entry === focused.value)?.focus({ preventScroll: true })
-})
-
-// another entry (Back, a link elsewhere) can be out of view
-watch(() => props.current, revealCurrent, { flush: 'post' })
+const { onScroll, onKeydown, onFocusout, focus, revealCurrent } = useEntryFocus(scroller, scrollTop, focused, () => props.current)
 
 defineExpose({ focus, revealCurrent })
 </script>
@@ -139,7 +81,7 @@ defineExpose({ focus, revealCurrent })
             </state-message>
             <table-no-match v-else-if="list.filter.noMatch.value" :text="list.filter.term.value" @clear="list.filter.clear()" />
 
-            <div v-else ref="scroller" class="entry-scroll" @scroll="scrollTop = scroller!.scrollTop" @keydown="onKeydown" @focusout="onFocusout">
+            <div v-else ref="scroller" class="entry-scroll" @scroll="onScroll" @keydown="onKeydown" @focusout="onFocusout">
                 <template v-for="(group, groupIndex) in list.groups.value" :key="group.heading ?? ''">
                     <h3 v-if="group.heading" class="entry-group" :title="group.description">{{ group.heading }}</h3>
                     <ul :aria-label="group.heading ?? text.label" class="entry-rows">
@@ -169,87 +111,3 @@ defineExpose({ focus, revealCurrent })
         </template>
     </section>
 </template>
-
-<style scoped>
-.entry-list {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-}
-.entry-toolbar {
-    flex: none;
-    margin-bottom: .5rem;
-}
-.entry-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-}
-.entry-rows {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-/* small and muted: the entries are the content, the group only sorts them */
-.entry-group {
-    margin: 0;
-    padding: .75rem .5rem .25rem;
-    font-size: .75rem;
-    font-weight: 400;
-    color: var(--layout-text-muted);
-}
-.entry-group:first-child {
-    padding-top: .25rem;
-}
-.entry {
-    border-radius: 4px;
-}
-.entry:hover {
-    background-color: var(--layout-hover-background);
-}
-/* no bold: it would break long names at other places */
-.entry.current,
-.entry.current:hover {
-    background-color: var(--layout-selected-background);
-}
-.entry:has(.entry-link:focus-visible) {
-    outline: 2px solid var(--layout-accent);
-    outline-offset: -2px;
-}
-.entry-link {
-    display: flex;
-    align-items: baseline;
-    gap: .5rem;
-    padding: .375rem .5rem;
-    color: var(--layout-text);
-    text-decoration: none;
-    font-size: .9rem;
-}
-.entry-link:focus-visible {
-    outline: 0;
-}
-.entry-name {
-    flex: 1 1 0;
-    min-width: 0;
-    line-height: 1.4;
-    overflow-wrap: break-word;
-}
-.entry-name.deprecated {
-    text-decoration: line-through;
-    color: var(--layout-text-muted);
-}
-.entry-failed,
-.entry-count {
-    flex: none;
-    font-size: .75rem;
-    font-variant-numeric: tabular-nums;
-    color: var(--layout-text-subtle);
-}
-.entry-failed {
-    color: var(--layout-status-error);
-    font-weight: 600;
-}
-.entry.current .entry-count {
-    color: var(--layout-text-muted);
-}
-</style>

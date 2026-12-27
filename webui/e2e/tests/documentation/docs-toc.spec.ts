@@ -63,6 +63,7 @@ test.describe('On this page', () => {
             await expect(toc.getByText('On this page', { exact: true })).toBeVisible()
             await expect(entries).toHaveText([
                 'Filter events',
+                'Runs of one job',
                 'Failed events',
                 'Search',
                 'LDAP entry',

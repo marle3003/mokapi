@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useEventLog, type LogQuery } from '@/composables/use-event-log'
 import { useLiveEvents } from '@/composables/use-live-events'
-import { useLogPause } from '@/composables/log-pause'
+import { useLogPause, type LogPause } from '@/composables/log-pause'
 
 export type LogState = 'loading' | 'failed' | 'empty' | 'nothing-failed' | 'no-match' | 'list'
 
@@ -39,8 +39,10 @@ export function useFilteredLog(askedFor: () => LogQuery, options: {
     filtered: () => boolean
     // set by a log that offers "Only failed", which shows how many events failed
     countFailed?: boolean
+    // the pause of a view that loads more than the log, e.g. the bars of a job: they stand still with it
+    pause?: LogPause
 }) {
-    const pause = useLogPause()
+    const pause = options.pause ?? useLogPause()
     const log = useEventLog(askedFor, pause)
     const { paging, query, isLoading, hasData, error, paused, canPause, togglePause } = log
 

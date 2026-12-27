@@ -3,10 +3,12 @@ import { computed, useId } from 'vue'
 import FilterChipBar from '../../log/FilterChipBar.vue'
 import {
     addableFields, fieldLabel, filterChips, removeFilter,
-    type JobLogFilter, type JobLogFilterField,
+    type JobLogFilter, type JobLogFilterContext, type JobLogFilterField,
 } from '@/composables/job-log-filter'
 
-defineProps<{
+const props = defineProps<{
+    // what the place of the log fixes: the log of one job has no Name filter
+    context: JobLogFilterContext
     // the job names the Name field suggests
     suggestions: string[]
 }>()
@@ -17,8 +19,8 @@ const editing = defineModel<JobLogFilterField | undefined>('editing')
 // The log can be on the page twice (a tab and the panel of another log), so the list needs its own id.
 const nameOptionsId = useId()
 
-const chips = computed(() => filterChips(filter.value, {}))
-const addable = computed(() => addableFields(filter.value, {}))
+const chips = computed(() => filterChips(filter.value, props.context))
+const addable = computed(() => addableFields(filter.value, props.context))
 
 // in place: the log owns the filter object
 function reset(field: JobLogFilterField) {

@@ -823,6 +823,65 @@ describe('dashboard tabs', () => {
     })
   })
 
+  describe('the Jobs page', () => {
+    const job = '31646432-3431-6334-6364-336664316464-0'
+    const jobs = (query: Record<string, string>, hash = '', name = 'jobs') =>
+      viewKey({ name, params: {}, hash, query, fullPath: `/dashboard/jobs?${new URLSearchParams(query)}${hash}` })
+
+    it('has one view key for every job, run and tab, so the frame stays mounted', () => {
+      const key = jobs({})
+      expect(key).toBe('jobs')
+      expect(jobs({ entry: job })).toBe(key)
+      expect(jobs({ entry: job, job: '7001' })).toBe(key)
+      expect(jobs({ job: '7001', refresh: '5' }, '#tab-runs')).toBe(key)
+    })
+
+    it('is the same in the demo dashboard', () => {
+      expect(jobs({ entry: job }, '', 'jobs-demo')).toBe(jobs({}))
+    })
+
+    it('differs for the full view of a run, which is another page', () => {
+      const full = viewKey({ name: 'job', params: { id: '7001' }, hash: '', fullPath: '/dashboard/jobs/7001' })
+      expect(full).toBe('/dashboard/jobs/7001')
+      expect(full).not.toBe(jobs({}))
+    })
+
+    describe('tabs', () => {
+      const at = (query: string) => `/dashboard/jobs${query}`
+
+      it('keeps its job: the run is no part of what the tab shows', () => {
+        expect(tabIdentity(at(`?entry=${job}&job=7001&refresh=5#tab-runs`))).toBe(at(`?entry=${job}`))
+        expect(tabIdentity(at('?job=7001'))).toBe(at(''))
+      })
+
+      it('shows another job in the same tab', () => {
+        let state = withTabs(at(`?entry=${job}`))
+        state = showPath(state, at(`?entry=${job}&job=7001`))
+        state = showPath(state, at('?entry=other'))
+
+        expect(tabPaths(state)).toEqual([at('?entry=other')])
+      })
+
+      it('opens a second tab for a job with Ctrl or middle click, also if a tab shows the Jobs page', () => {
+        const state = openTab(withTabs(at('')), at(`?entry=${job}`))
+
+        expect(tabPaths(state)).toEqual([at(''), at(`?entry=${job}`)])
+        expect(state.active).toBe(idOf(state, 1))
+      })
+
+      it('activates the tab of a job instead of opening another', () => {
+        const state = showPath(withTabs(at(`?entry=${job}`), at('')), at(`?entry=${job}&job=7001`))
+
+        expect(tabPaths(state)).toEqual([at(`?entry=${job}`), at('')])
+        expect(state.active).toBe(idOf(state, 0))
+      })
+
+      it('is called Jobs, whatever job it shows', () => {
+        expect(tabTitle('Dashboard - Jobs')).toBe('Jobs')
+      })
+    })
+  })
+
   describe('viewKey of the search', () => {
     const search = (fullPath: string, name = 'search') => viewKey({ name, params: {}, hash: '', fullPath })
 

@@ -8,6 +8,8 @@ export interface MessageLogFilterContext {
     address?: string
     instance?: string
     clientId?: string
+    // set when the log belongs to one job: the job fixes the name, the storage key stays the same
+    jobName?: string
 }
 
 // The values of the fields, and "Only failed", a switch of its own that no log fixes and that has no chip.

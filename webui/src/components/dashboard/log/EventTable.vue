@@ -12,6 +12,8 @@ export interface EventRow {
     // the protocol of an effect (`HTTP→`) if `failure` is its failure and not the one of the entry: it stands in front of
     // the reason, and the status of the entry stays uncolored
     failedIn?: string
+    // why the entry has a warning, which is no failure: it takes the place of the second line, and its status is in the color of a warning
+    warning?: string
     // the values of the columns that the log has
     service?: string
     status?: string
@@ -23,13 +25,13 @@ export interface EventRow {
 
 <script setup lang="ts" generic="Row extends EventRow">
 import { computed, useId, type Ref } from 'vue'
-import { failedStatusTone, failureReason, failureTone } from '@/composables/event-failure'
+import { failedStatusTone, failureReason, failureTone, type FailureReason, type Tone } from '@/composables/event-failure'
 import { formatClock, formatDuration, usePrettyDates } from '@/composables/usePrettyDate'
 import { useNow } from '@/composables/use-now'
 import LogReason from './LogReason.vue'
 
 // The table of a log with two lines per entry: what it is about, and below it either more of it or
-// why it failed. The reason takes the place of the second line.
+// why it failed or has a warning. The reason takes the place of the second line.
 const props = defineProps<{
     // what the composable of the log returns, see `useLogSelection`
     log: {
@@ -44,6 +46,9 @@ const props = defineProps<{
     serviceColumn?: string
     statusColumn?: string
     durationColumn?: boolean
+    // a log whose first line says it all (the runs of one job, where the name would be the same in every row) has no second
+    // line, and its status closes the row, after the duration
+    oneLine?: boolean
 }>()
 
 defineSlots<{
@@ -60,13 +65,31 @@ const now = useNow(60000)
 // a view can have two logs with the same event
 const idPrefix = useId()
 
+// the reason line and its color: a failure, otherwise a warning
+function reasonOf(row: Row): { reason?: FailureReason, tone?: Tone } {
+    if (row.failure) {
+        return { reason: failureReason(row.failure, props.statusColumn !== undefined, row.failedIn), tone: failureTone(row.failure.status) }
+    }
+    return row.warning ? { reason: { text: row.warning }, tone: 'warning' } : {}
+}
+
 const entries = computed(() => props.rows.map(row => ({
     row,
     time: formatClock(row.time, now.value),
     date: format(row.time),
-    reason: row.failure && failureReason(row.failure, props.statusColumn !== undefined, row.failedIn),
-    tone: row.failure && failureTone(row.failure.status),
+    ...(props.oneLine ? {} : reasonOf(row)),
 })))
+
+// The status takes the color of the failure (not of one of an effect) or of the warning.
+function statusTone(row: Row): Tone | undefined {
+    if (row.failedIn) {
+        return undefined
+    }
+    return failedStatusTone(row.failure) ?? (row.warning ? 'warning' : undefined)
+}
+
+// the columns after the main one that the log has
+const trailing = computed(() => props.oneLine ? ['duration', 'status'] as const : ['status', 'duration'] as const)
 
 // A status such as "EntryAlreadyExists" has no spaces: these are the places where it may wrap.
 function words(status: string): string[] {
@@ -75,14 +98,16 @@ function words(status: string): string[] {
 </script>
 
 <template>
-    <table class="table dataTable selectable log-table">
+    <table class="table dataTable selectable log-table" :class="{ 'one-line': oneLine }">
         <thead>
             <tr>
                 <th scope="col" class="log-time">Time</th>
                 <th scope="col" class="log-main">{{ column }}</th>
                 <th v-if="serviceColumn" scope="col" class="log-service">{{ serviceColumn }}</th>
-                <th v-if="statusColumn" scope="col" class="log-status">{{ statusColumn }}</th>
-                <th v-if="durationColumn" scope="col" class="log-duration">Duration</th>
+                <template v-for="column in trailing" :key="column">
+                    <th v-if="column === 'status' && statusColumn" scope="col" class="log-status">{{ statusColumn }}</th>
+                    <th v-else-if="column === 'duration' && durationColumn" scope="col" class="log-duration">Duration</th>
+                </template>
             </tr>
         </thead>
         <tbody>
@@ -102,14 +127,16 @@ function words(status: string): string[] {
                         <slot name="lead" :row="row" />
                     </button>
                     <log-reason v-if="reason" :id="`${idPrefix}-${row.id}`" :reason="reason" :tone="tone" />
-                    <div v-else class="log-detail"><slot name="detail" :row="row" /></div>
+                    <div v-else-if="!oneLine" class="log-detail"><slot name="detail" :row="row" /></div>
                     <div class="log-time-below">{{ time }}</div>
                 </td>
                 <td v-if="serviceColumn" class="log-service" :title="row.service">{{ row.service }}</td>
-                <td v-if="statusColumn" class="log-status" :class="row.failedIn ? undefined : failedStatusTone(row.failure)">
-                    <template v-for="(word, i) in words(row.status ?? '')" :key="i"><wbr v-if="i > 0">{{ word }}</template>
-                </td>
-                <td v-if="durationColumn" class="log-duration">{{ row.duration === undefined ? '' : formatDuration(row.duration) }}</td>
+                <template v-for="column in trailing" :key="column">
+                    <td v-if="column === 'status' && statusColumn" class="log-status" :class="statusTone(row)">
+                        <template v-for="(word, i) in words(row.status ?? '')" :key="i"><wbr v-if="i > 0">{{ word }}</template>
+                    </td>
+                    <td v-else-if="column === 'duration' && durationColumn" class="log-duration">{{ row.duration === undefined ? '' : formatDuration(row.duration) }}</td>
+                </template>
             </tr>
         </tbody>
     </table>

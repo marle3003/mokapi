@@ -2,19 +2,19 @@
 import { computed, useId } from 'vue'
 import ServiceLoadNotice from '@/components/dashboard/ServiceLoadNotice.vue'
 import { failureTone } from '@/composables/event-failure'
-import { failedLastTarget, statusOfFailure, useFailedLast } from '@/composables/failed-last'
+import { failedLastTarget, statusOfFailure, useFailedLast, type FailedLastType } from '@/composables/failed-last'
 import { describeEvent } from '@/composables/timeline'
 import { formatClock } from '@/composables/usePrettyDate'
 
 // The last failed requests, messages or mails of a service and why they failed, in the overview. A click opens the
-// failure in the tab of its log. The data reloads like a log.
+// failure in the tab of its log. The data reloads like a log. The type `job` is for the runs of all jobs, without a service.
 const props = defineProps<{
-    type: ServiceType
-    serviceName: string
+    type: FailedLastType
+    serviceName?: string
 }>()
 
 const headingId = useId()
-const { state, events, error, hasData, retry, log } = useFailedLast(props.type, () => props.serviceName)
+const { state, events, error, hasData, retry, log } = useFailedLast(props.type, () => props.serviceName ?? '')
 
 const rows = computed(() => events.value.map(event => {
     const { method, target, title } = describeEvent(event)
@@ -27,7 +27,7 @@ const rows = computed(() => events.value.map(event => {
         statusText: event.failure!.status,
         reason: event.failure!.reason,
         tone: failureTone(event.failure!.status),
-        to: failedLastTarget(props.type, props.serviceName, event.id),
+        to: failedLastTarget(props.type, props.serviceName ?? '', event.id),
     }
 }))
 
@@ -54,7 +54,7 @@ const notice = computed(() => error.value !== undefined
                 <span class="failed-status" :title="row.statusText">{{ row.status }}</span>
             </li>
         </ul>
-        <p v-else-if="state === 'nothing-failed'" class="failed-note">Nothing failed.</p>
+        <p v-else-if="state === 'nothing-failed'" class="failed-note">{{ log.nothingFailed }}</p>
         <p v-else-if="state === 'no-requests'" class="failed-note">No {{ log.noun }} yet.</p>
     </section>
 </template>

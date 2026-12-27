@@ -995,6 +995,7 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
 }
 .log-name,
 .log-sub,
+.log-schedule,
 .log-detail,
 .log-reason {
   overflow: hidden;
@@ -1011,7 +1012,8 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
 }
 /* takes what the name leaves over and is cut before the name loses a letter. A name that shrinks by a hair is cut
    by the ellipsis, two letters at once. */
-.log-sub {
+.log-sub,
+.log-schedule {
   flex: 1 1 0;
   min-width: 2.5rem;
   max-width: 11rem;
@@ -1743,7 +1745,7 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
    Opacity compounds, so only leaf values are dimmed: the value after a label is skipped when it
    holds a table, source view, code or buttons, those are dimmed (or left alone) by their own selector. */
 /* The detail panel is not dimmed: it shows one recorded event, which doesn't change. */
-main.connection-lost :is(table, .chain-steps, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane, .detail-header, .detail-section) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header .service-name, .detail-description, .entry-link, .service-facts .service-description, .failed-last-list, .failed-note):not(.log-detail-panel *) {
+main.connection-lost :is(table, .chain-steps, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane, .detail-header, .detail-section) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header .service-name, .detail-description, .entry-link, .service-facts .service-description, .failed-last-list, .failed-note, .next-runs-list):not(.log-detail-panel *) {
   opacity: 0.5;
 }
 /* The dialogs of a parameter and of a header are in the body (the path view is a container, which would hold a
@@ -2331,6 +2333,91 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   border-radius: 4px;
 }
 
+/* The list of entries on the left side of a service (EntryList.vue) and of the Jobs page (JobList.vue): one line per entry, with a
+   hairline between the sides and no card. */
+.entry-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.entry-list .entry-toolbar {
+  flex: none;
+  margin-bottom: .5rem;
+}
+.entry-list .entry-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.entry-list .entry-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* small and muted: the entries are the content, the group only sorts them */
+.entry-list .entry-group {
+  margin: 0;
+  padding: .75rem .5rem .25rem;
+  font-size: .75rem;
+  font-weight: 400;
+  color: var(--layout-text-muted);
+}
+.entry-list .entry-group:first-child {
+  padding-top: .25rem;
+}
+.entry-list .entry {
+  border-radius: 4px;
+}
+.entry-list .entry:hover {
+  background-color: var(--layout-hover-background);
+}
+/* no bold: it would break long names at other places */
+.entry-list .entry.current,
+.entry-list .entry.current:hover {
+  background-color: var(--layout-selected-background);
+}
+.entry-list .entry:has(.entry-link:focus-visible) {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: -2px;
+}
+.entry-list .entry-link {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  padding: .375rem .5rem;
+  color: var(--layout-text);
+  text-decoration: none;
+  font-size: .9rem;
+}
+.entry-list .entry-link:focus-visible {
+  outline: 0;
+}
+.entry-list .entry-name {
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+.entry-list .entry-name.deprecated {
+  text-decoration: line-through;
+  color: var(--layout-text-muted);
+}
+.entry-list .entry-failed,
+.entry-list .entry-count {
+  flex: none;
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--layout-text-subtle);
+}
+.entry-list .entry-failed {
+  color: var(--layout-status-error);
+  font-weight: 600;
+}
+.entry-list .entry.current .entry-count {
+  color: var(--layout-text-muted);
+}
+
+
 .detail-side {
   flex: 1 1 0;
   min-width: 0;
@@ -2448,11 +2535,13 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   overflow-y: auto;
 }
 /* The Bootstrap row of the paging reaches 12 px beyond the edge of the list, which made it scroll sideways. Its content
-   has the same place without the gutter. */
-.two-sides.is-split .sides-left .event-log .log-list > .row {
+   has the same place without the gutter. The same for the log in a job on the right side. */
+.two-sides.is-split .sides-left .event-log .log-list > .row,
+.job-view .event-log .log-list > .row {
   margin-inline: 0;
 }
-.two-sides.is-split .sides-left .event-log .log-list > .row > * {
+.two-sides.is-split .sides-left .event-log .log-list > .row > *,
+.job-view .event-log .log-list > .row > * {
   padding-inline: 0;
 }
 /* In a log tab the request has no button back where both sides are shown, below 760 px the log is out of sight. */
@@ -2959,4 +3048,274 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
+}
+
+/* Jobs: a run (panel, full view, Timeline, search) and the job on the right side of the Jobs page. Hairlines and spacing, no cards. */
+.run-content {
+  font-size: 0.9rem;
+}
+.job-kind {
+  margin: 0;
+  font-size: 0.7rem;
+  color: var(--layout-text-muted);
+}
+.job-name {
+  margin: 0 0 0.6rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+/* the facts of a run and of a job: a small label with its value below, side by side as far as they fit */
+.job-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.75rem;
+  margin: 0 0 0.75rem;
+}
+.job-facts > div {
+  min-width: 0;
+}
+.job-facts dt {
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--layout-text-muted);
+}
+.job-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* the status of a run, in a facts list and as the first line of a row of the log of a job */
+.run-error {
+  color: var(--layout-status-error);
+}
+.run-warning {
+  color: var(--layout-status-other);
+}
+.job-facts :is(.run-error, .run-warning) {
+  font-weight: 600;
+}
+.log-name.run-log {
+  color: var(--layout-text-muted);
+}
+.log-name.run-none {
+  color: var(--layout-text-subtle);
+}
+.run-logs-section h3,
+.job-runs h3 {
+  margin: 1.25rem 0 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.run-logs {
+  border-top: 1px solid var(--layout-row-separator);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.run-logs > div {
+  display: grid;
+  grid-template-columns: 3.4rem minmax(0, 1fr);
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--layout-row-separator);
+  overflow-wrap: anywhere;
+}
+.run-logs b {
+  font-weight: 400;
+  color: var(--layout-text-subtle);
+}
+.run-logs .error,
+.run-logs .error b {
+  color: var(--layout-status-error);
+}
+.run-logs .warn,
+.run-logs .warn b {
+  color: var(--layout-status-other);
+}
+.run-note {
+  margin: 0.4rem 0 0;
+  color: var(--layout-text-muted);
+}
+.run-timeline {
+  margin: 1rem 0 0;
+}
+
+/* the overview of the Jobs page: the parts are one under the other with the same distance */
+.jobs-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.job-page-heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.next-runs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.next-run {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 0.75rem;
+  /* no padding at the sides: time and countdown are on the edges of the rows of Failed last above */
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--layout-row-separator);
+  color: inherit;
+  text-decoration: none;
+}
+.next-run:hover {
+  background-color: var(--layout-table-hover-background);
+}
+.next-runs-list li:last-child .next-run {
+  border-bottom: 0;
+}
+/* In a narrow side time and countdown take most of the line and cut the name to a letter: the name gets its own line. */
+.next-runs {
+  container: next-runs / inline-size;
+}
+@container next-runs (max-width: 360px) {
+  .next-run {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'time countdown' 'job job';
+  }
+  .next-run-time {
+    grid-area: time;
+  }
+  .next-run-countdown {
+    grid-area: countdown;
+  }
+  .next-run-job {
+    grid-area: job;
+  }
+}
+.next-run:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  /* inside, so the edge of the side doesn't cut the ring off */
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.next-run-time,
+.next-run-countdown {
+  color: var(--layout-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.next-run-countdown {
+  text-align: right;
+}
+/* a long name is cut off, its schedule stays visible */
+.next-run-job {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.next-run-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.next-run-schedule {
+  flex: none;
+  color: var(--layout-text-subtle);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.job-state-note {
+  margin: -0.25rem 0 0.75rem;
+  color: var(--layout-text-muted);
+}
+/* the last runs of a job: the height repeats what the color says */
+.run-bars-image {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 30px;
+  margin: 0.1rem 0 0.25rem;
+}
+.run-bar {
+  flex: 0 1 12px;
+  min-width: 4px;
+  height: 12px;
+  border-radius: 1.5px;
+  background-color: var(--layout-text-subtle);
+  cursor: pointer;
+}
+.run-bar-medium {
+  height: 20px;
+  background-color: var(--layout-status-other);
+}
+.run-bar-full {
+  height: 30px;
+  background-color: var(--layout-status-error);
+}
+.run-bar:hover {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: 1px;
+}
+.run-bars-note {
+  margin: 0 0 0.75rem;
+  color: var(--layout-text-subtle);
+  font-size: 0.8rem;
+}
+
+/* The list of jobs on the left of the Jobs page (JobList.vue, with the rows of EntryList). A long name is cut off, its schedule stays
+   visible, and the countdown stands in a column at the right edge. */
+.job-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* the text filter takes what Only failed leaves */
+.job-toolbar .table-filter {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+.job-row-line {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  line-height: 1.4;
+}
+.job-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-row-schedule {
+  flex: none;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--layout-text-subtle);
+  font-size: 0.8rem;
+}
+.job-row-next {
+  flex: none;
+  min-width: 5rem;
+  text-align: right;
+  color: var(--layout-text-muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.no-jobs-docs {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+}
+/* below the log of a job: a note, no content */
+.run-note.job-runs-gone {
+  margin-top: 0;
+  font-size: 0.8rem;
+  color: var(--layout-text-subtle);
 }

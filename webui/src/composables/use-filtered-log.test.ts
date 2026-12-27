@@ -11,6 +11,7 @@ vi.mock('@/composables/dashboard', () => ({
 
 import { loadFailureText, logState, useFilteredLog } from './use-filtered-log'
 import { answer, fail, recordEventRequests } from '@/test-support/event-requests'
+import { useLogPause } from './log-pause'
 
 describe('logState', () => {
   const answer = { total: 0, failedOnly: false, filtered: false }
@@ -56,7 +57,7 @@ describe('useFilteredLog', () => {
   const rows = () => api.rows()
   const count = () => api.count()
 
-  async function mountLog(options: { countFailed?: boolean } = { countFailed: true }) {
+  async function mountLog(options: { countFailed?: boolean, pause?: ReturnType<typeof useLogPause> } = { countFailed: true }) {
     await router.push('/log')
     wrapper = mount(defineComponent({
       setup() {
@@ -282,5 +283,52 @@ describe('useFilteredLog', () => {
     expect(api.requests).toHaveLength(sent + 2)
     expect(log.failedCount.value).toBe(5)
     expect(shownIds()).toEqual(['a'])
+  })
+
+  describe('with the pause of another request', () => {
+    // what a view with a log and something beside it that loads other events (the bars of a job) does
+    it('is paused and resumed by it, and is the pause that the log shows', async () => {
+      const pause = useLogPause()
+      await mountLog({ countFailed: true, pause })
+      await answer(rows(), ['a'])
+      const sent = api.requests.length
+
+      pause.toggle()
+      await nextTick()
+
+      expect(log.paused.value).toBe(true)
+      expect(rows().close).toHaveBeenCalledOnce()
+      expect(api.requests).toHaveLength(sent)
+
+      log.togglePause()
+      await nextTick()
+
+      expect(pause.paused.value).toBe(false)
+      expect(api.requests.length).toBeGreaterThan(sent)
+    })
+
+    it('ends the pause for the other request too when the filter changes', async () => {
+      const pause = useLogPause()
+      await mountLog({ countFailed: true, pause })
+      await answer(rows(), ['a'])
+      pause.toggle()
+      await nextTick()
+
+      filter.failed = true
+      await nextTick()
+
+      expect(pause.paused.value).toBe(false)
+    })
+
+    it('has a pause of its own without one, which nothing else shares', async () => {
+      await mountLog()
+      await answer(rows(), ['a'])
+
+      log.togglePause()
+      await nextTick()
+
+      expect(log.paused.value).toBe(true)
+      expect(useLogPause().paused.value).toBe(false)
+    })
   })
 })

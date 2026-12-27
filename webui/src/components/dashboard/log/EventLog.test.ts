@@ -260,6 +260,21 @@ describe('EventLog', () => {
             expect(log.filter!.failed).toBe(false)
         })
 
+        it('says Nothing failed in its own words only with a title for a filter without a match, and Clear filter switches Only failed off', async () => {
+            const log = logModel({ state: 'nothing-failed' })
+            log.filter!.failed = true
+            const wrapper = mount(EventLog, {
+                props: { log, noun: 'run', title: 'Recent Jobs', noMatchTitle: 'Nothing matches the filter' },
+                slots: { empty: () => h('p'), table: () => h('table') },
+            })
+
+            expect(wrapper.get('h3').text()).toBe('Nothing matches the filter')
+            expect(button(wrapper as ReturnType<typeof mountLog>, 'Show all runs')).toBeUndefined()
+            await button(wrapper as ReturnType<typeof mountLog>, 'Clear filter')!.trigger('click')
+
+            expect(log.filter!.failed).toBe(false)
+        })
+
         it('offers to clear a filter without a match', async () => {
             const log = logModel({ state: 'no-match' })
             const wrapper = mountLog(log)
@@ -315,6 +330,19 @@ describe('EventLog', () => {
 
             expect(wrapper.text()).toContain('No events yet')
             expect(wrapper.text()).toContain('Events show up here.')
+        })
+
+        it('has its own title for a filter without a match, and still offers to clear it', async () => {
+            const log = logModel({ state: 'no-match' })
+            const wrapper = mountChains(log, { noMatchTitle: 'Nothing matches the filter' })
+
+            expect(wrapper.get('h3').text()).toBe('Nothing matches the filter')
+            await button(wrapper as ReturnType<typeof mountLog>, 'Clear filter')!.trigger('click')
+            expect(log.clearFilter).toHaveBeenCalledOnce()
+        })
+
+        it('keeps the title of the noun without that text', () => {
+            expect(mountChains(logModel({ state: 'no-match' })).get('h3').text()).toBe('No chain matches the filter')
         })
 
         it('counts its entries in the paging', () => {

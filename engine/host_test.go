@@ -154,13 +154,21 @@ func (j stubJob) NextRun() time.Time { return j.next }
 
 type stubScheduler struct {
 	removed []Job
+	// registered are the functions of the jobs, so a test can run them
+	registered []func()
 }
 
-func (*stubScheduler) Start()                                               {}
-func (*stubScheduler) Close()                                               {}
-func (*stubScheduler) Every(string, func(), common.JobOptions) (Job, error) { return nil, nil }
-func (*stubScheduler) Cron(string, func(), common.JobOptions) (Job, error)  { return nil, nil }
-func (s *stubScheduler) Remove(job Job)                                     { s.removed = append(s.removed, job) }
+func (*stubScheduler) Start() {}
+func (*stubScheduler) Close() {}
+func (s *stubScheduler) Every(_ string, do func(), _ common.JobOptions) (Job, error) {
+	s.registered = append(s.registered, do)
+	return nil, nil
+}
+func (s *stubScheduler) Cron(_ string, do func(), _ common.JobOptions) (Job, error) {
+	s.registered = append(s.registered, do)
+	return nil, nil
+}
+func (s *stubScheduler) Remove(job Job) { s.removed = append(s.removed, job) }
 
 func newTestHost(jobs map[int]*jobEntry) *scriptHost {
 	return &scriptHost{
@@ -381,13 +389,14 @@ func TestScriptHost_ListJobs(t *testing.T) {
 }
 
 func TestScriptHost_JobRunWithoutStoredEvent(t *testing.T) {
-	// A store manager without stores makes PushEvent fail ("no store found").
 	sh := newTestHost(map[int]*jobEntry{})
 	sh.sm = events.NewStoreManager(nil)
 	sh.engine = &Engine{app: &mokapiruntime.App{Monitor: monitor.New()}}
 	entry := newTestEntry(-1, stubJob{})
 	sh.jobs[0] = entry
 	run := sh.newJobFunc(func(string) {}, entry, 0)
+	// without its store PushEvent fails ("no store found")
+	sh.sm.ResetStores(events.NewTraits().WithNamespace("job"))
 
 	before := time.Now()
 	run()
@@ -461,6 +470,96 @@ func TestScriptHost_JobRunIsAnEventOfItsOwn(t *testing.T) {
 
 		r.Len(t, causes, 2)
 		r.NotEqual(t, causes[0], causes[1])
+	})
+}
+
+func TestScriptHost_JobRunsOfOneJob(t *testing.T) {
+	newJobHost := func(sm *events.StoreManager, scheduler *stubScheduler, storeSize int64) *scriptHost {
+		sh := newTestHost(map[int]*jobEntry{})
+		sh.sm = sm
+		sh.engine = &Engine{
+			scheduler: scheduler,
+			app:       &mokapiruntime.App{Monitor: monitor.New()},
+			cfgEvent:  static.Event{Store: map[string]static.Store{"default": {Size: storeSize}}},
+		}
+		return sh
+	}
+	runsOf := func(sm *events.StoreManager, jobId string) []events.Event {
+		return sm.GetEvents(events.NewTraits().WithNamespace("job").With("jobId", jobId))
+	}
+
+	t.Run("jobId is the id of the job list", func(t *testing.T) {
+		scheduler := &stubScheduler{}
+		sm := events.NewStoreManager(nil)
+		sh := newJobHost(sm, scheduler, 10)
+
+		_, err := sh.Every("1m", func(string) {}, common.JobOptions{})
+		r.NoError(t, err)
+		_, err = sh.Cron("* * * * *", func(string) {}, common.JobOptions{})
+		r.NoError(t, err)
+		for _, do := range scheduler.registered {
+			do()
+		}
+
+		jobs := sh.listJobs()
+		r.Len(t, jobs, 2)
+		for _, job := range jobs {
+			evts := runsOf(sm, job.Id)
+			r.Len(t, evts, 1, job.Id)
+			r.Equal(t, job.Id, evts[0].Traits.Get("jobId"))
+			r.Equal(t, evts[0].Id, job.LastRun.EventId)
+		}
+	})
+
+	t.Run("a frequent job does not remove the runs of another job", func(t *testing.T) {
+		scheduler := &stubScheduler{}
+		sm := events.NewStoreManager(nil)
+		sh := newJobHost(sm, scheduler, 2)
+		_, _ = sh.Every("1s", func(string) {}, common.JobOptions{})
+		_, _ = sh.Every("1h", func(string) {}, common.JobOptions{})
+
+		scheduler.registered[1]()
+		for i := 0; i < 5; i++ {
+			scheduler.registered[0]()
+		}
+
+		jobs := sh.listJobs()
+		r.Len(t, runsOf(sm, jobs[0].Id), 2, "limited to the size of its own store")
+		r.Len(t, runsOf(sm, jobs[1].Id), 1)
+	})
+
+	t.Run("a reload keeps the runs and adds no second store", func(t *testing.T) {
+		sm := events.NewStoreManager(nil)
+		first := &stubScheduler{}
+		_, _ = newJobHost(sm, first, 10).Every("1m", func(string) {}, common.JobOptions{})
+		first.registered[0]()
+
+		second := &stubScheduler{}
+		reloaded := newJobHost(sm, second, 10)
+		_, _ = reloaded.Every("1m", func(string) {}, common.JobOptions{})
+		second.registered[0]()
+
+		jobId := reloaded.listJobs()[0].Id
+		r.Len(t, runsOf(sm, jobId), 2)
+		r.Len(t, sm.GetStores(events.NewTraits().WithNamespace("job").With("jobId", jobId)), 1)
+	})
+
+	t.Run("a run that throws has its duration", func(t *testing.T) {
+		scheduler := &stubScheduler{}
+		sm := events.NewStoreManager(nil)
+		sh := newJobHost(sm, scheduler, 10)
+		_, _ = sh.Every("1m", func(string) {
+			time.Sleep(20 * time.Millisecond)
+			panic("job failed")
+		}, common.JobOptions{})
+
+		scheduler.registered[0]()
+
+		job := sh.listJobs()[0]
+		exec := runsOf(sm, job.Id)[0].Data.(*common.JobExecution)
+		r.Equal(t, "job failed", exec.Error.Message)
+		r.GreaterOrEqual(t, exec.Duration, int64(20))
+		r.Equal(t, exec.Duration, job.LastRun.Duration)
 	})
 }
 

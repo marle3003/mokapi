@@ -1,14 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   addableFields,
   defaultFilter,
-  filterByJobName,
   filterChips,
   filterStorageKey,
+  fixedLabel,
   removeFilter,
-  loadFilter,
   restoreFilter,
-  saveFilter,
   toEventQuery,
   type JobLogFilter,
 } from './job-log-filter'
@@ -57,40 +55,27 @@ describe('job log filter', () => {
   })
 })
 
-describe('filterByJobName', () => {
-  afterEach(() => localStorage.clear())
+describe('job log filter of one job', () => {
+  const context = { jobName: 'every' }
 
-  it('saves a filter with the name for the jobs log', () => {
-    filterByJobName('cron')
+  it('fixes the name: neither chip nor query nor field to add, the job says it', () => {
+    const filter = filterWith({ name: 'cron' })
 
-    expect(loadFilter(filterStorageKey({}))).toEqual(filterWith({ name: 'cron' }))
+    expect(filterChips(filter, context)).toEqual([])
+    expect(toEventQuery(filter, context)).toEqual({})
+    expect(addableFields(defaultFilter(), context)).toEqual([])
   })
 
-  it('switches Only failed off, so that all runs of the job show', () => {
-    saveFilter(filterStorageKey({}), { ...defaultFilter(), failed: true })
-
-    filterByJobName('cron')
-
-    expect(loadFilter(filterStorageKey({})).failed).toBe(false)
+  it('has the name of the job as label of every run', () => {
+    expect(fixedLabel('jobName', context)).toEqual([{ name: 'name', value: 'every' }])
+    expect(fixedLabel('jobName', {})).toEqual([])
   })
 
-  it('replaces the filter that was saved before', () => {
-    filterByJobName('cron')
-    filterByJobName('every')
-
-    expect(loadFilter(filterStorageKey({}))).toEqual(filterWith({ name: 'every' }))
+  it('keeps Only failed in the query', () => {
+    expect(toEventQuery(filterWith({ failed: true }), context)).toEqual({ failed: true })
   })
 
-  describe('when saving fails', () => {
-    afterEach(() => vi.restoreAllMocks())
-
-    // setItem throws when the storage is full (QuotaExceededError) or blocks writes but allows reads.
-    it('does not throw', () => {
-      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-        throw new DOMException('full', 'QuotaExceededError')
-      })
-
-      expect(() => filterByJobName('cron')).not.toThrow()
-    })
+  it('is saved once for all jobs, as Only failed is', () => {
+    expect(filterStorageKey(context)).toBe(filterStorageKey({}))
   })
 })

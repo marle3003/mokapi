@@ -83,7 +83,7 @@ const panels = [
     { id: '273cd167-f5a5-4da1-969e-d44213686491', shows: 'A test mail', subject: 'Mail', notFound: 'Mail not found' }),
   viewOf('job panel', loadJobDashboard,
     async (api, eventId) => api.mountAt((await import('./job/log/JobDetailPanel.vue')).default, { eventId }),
-    { id: '7001', shows: 'sync started', subject: 'Job', notFound: 'Job not found' }),
+    { id: '7001', shows: 'sync started', subject: 'Run', notFound: 'Run not found' }),
 ]
 
 const fullViews = [
@@ -111,7 +111,7 @@ const fullViews = [
     { id: 'a1289b9b-aff7-4c53-92a0-808c7ce7d907', shows: 'dc=mokapi,dc=io', subject: 'LDAP request', notFound: 'LDAP request not found' }),
   viewOf('job view', loadJobDashboard,
     async (api, id) => api.mountAt((await import('./job/Job.vue')).default, {}, { name: 'job', params: { id } }),
-    { id: '7001', shows: 'sync started', subject: 'Job', notFound: 'Job not found' }),
+    { id: '7001', shows: 'sync started', subject: 'Run', notFound: 'Run not found' }),
   viewOf('mail view', loadMailDashboard,
     async (api, id) => api.mountAt((await import('./mail/Mail.vue')).default, {}, { name: 'smtpMail', params: { id } }),
     { id: '20230223-084925.763-4196@mokapi.io', shows: 'A test mail', subject: 'Mail', notFound: 'Mail not found',
@@ -238,7 +238,7 @@ describe('job view, a run that is gone', () => {
     const { wrapper } = await api.mountAt((await import('./job/Job.vue')).default, {}, { name: 'job', params: { id: unknownId } })
     mounted.push(wrapper)
 
-    expect(wrapper.get('h3').text()).toBe('Job not found')
+    expect(wrapper.get('h3').text()).toBe('Run not found')
     expect(wrapper.text()).toContain('Mokapi keeps only the latest events')
     expect(wrapper.find('.card').exists()).toBe(false)
   })

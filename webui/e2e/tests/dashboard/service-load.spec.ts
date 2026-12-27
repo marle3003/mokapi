@@ -191,7 +191,7 @@ test.describe('Event view: a failed load', () => {
         { protocol: 'mail', url: '/dashboard/mail/mail/mails/20230223-084925.763-4196@mokapi.io', api: '/api/services/mail/messages/20230223-084925.763-4196@mokapi.io',
             subject: 'Mail', notFound: 'Mail not found', loaded: 'Mail Body' },
         { protocol: 'job', url: '/dashboard/jobs/7001', api: '/api/events/7001',
-            subject: 'Job', notFound: 'Job not found', loaded: 'Logs' },
+            subject: 'Run', notFound: 'Run not found', loaded: 'Logs' },
     ]
 
     for (const view of views) {

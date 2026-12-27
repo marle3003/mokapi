@@ -13,7 +13,7 @@ describe('eventSubject', () => {
     ['websocket', 'connection', 'WebSocket event'],
     ['ldap', 'search', 'LDAP request'],
     ['mail', undefined, 'Mail'],
-    ['job', undefined, 'Job'],
+    ['job', undefined, 'Run'],
   ])('names a %s event of the type %s like its panel does: %s', (namespace, type, subject) => {
     expect(eventSubject(namespace, type)).toBe(subject)
   })

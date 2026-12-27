@@ -366,6 +366,36 @@ describe('log selection in the frame of a service', () => {
       expect(step()).toMatchObject({ logPage: 3, dashboardTab: 7 })
     })
 
+    describe('opening a row by id (openAsStep)', () => {
+      it('opens the row on the page that the caller names, a view that knows better than the paging (the bars of a job)', async () => {
+        page = 1
+        await mountLog('opener', '/entry?refresh=5')
+
+        await selection.openAsStep('c', 4)
+
+        await locationIs('/entry?refresh=5&request=c')
+        expect(step()).toMatchObject({ logPage: 4, dashboardTab: 7 })
+      })
+
+      it('is the page of the paging without one', async () => {
+        page = 2
+        await mountLog('opener', '/entry')
+
+        await selection.openAsStep('c')
+
+        expect(step()).toMatchObject({ logPage: 2 })
+      })
+
+      it('adds a step that Back leaves', async () => {
+        await mountLog('opener', '/entry')
+
+        await selection.openAsStep('c', 1)
+        router.back()
+
+        await locationIs('/entry')
+      })
+    })
+
     it('keeps other parameters and the hash', async () => {
       await mountLog('opener', '/entry?refresh=5#tab-requests')
 

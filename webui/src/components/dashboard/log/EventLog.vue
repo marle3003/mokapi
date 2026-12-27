@@ -50,6 +50,9 @@ const props = defineProps<{
     subject?: string
     // the title of the empty log where it doesn't name the entries (`No events yet` for the chains of the Timeline)
     emptyTitle?: string
+    // the title of a filter without a match where the noun doesn't say it (`Nothing matches the filter` of the jobs). Only failed
+    // without a failure is such a filter then, and Clear filter switches it off.
+    noMatchTitle?: string
 }>()
 
 defineEmits<{ removeEntry: [] }>()
@@ -132,10 +135,13 @@ if (outsideOfFrame) {
                 <state-message v-else-if="log.state === 'empty'" :title="emptyTitle ?? `No ${plural} yet`">
                     <slot name="empty" />
                 </state-message>
+                <state-message v-else-if="log.state === 'nothing-failed' && noMatchTitle" :title="noMatchTitle">
+                    <button type="button" class="btn btn-outline-secondary btn-compact" @click="log.filter!.failed = false">Clear filter</button>
+                </state-message>
                 <state-message v-else-if="log.state === 'nothing-failed'" title="Nothing failed">
                     <button type="button" class="btn btn-outline-secondary btn-compact" @click="log.filter!.failed = false">Show all {{ plural }}</button>
                 </state-message>
-                <state-message v-else-if="log.state === 'no-match'" :title="`No ${noun} matches the filter`">
+                <state-message v-else-if="log.state === 'no-match'" :title="noMatchTitle ?? `No ${noun} matches the filter`">
                     <button type="button" class="btn btn-outline-secondary btn-compact" @click="log.clearFilter?.()">Clear filter</button>
                 </state-message>
 

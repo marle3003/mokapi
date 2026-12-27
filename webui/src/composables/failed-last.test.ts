@@ -49,7 +49,26 @@ describe('failedLastLog', () => {
   })
 })
 
+describe('failedLastLog of jobs', () => {
+  it('asks for the runs of all jobs, and names them runs', () => {
+    const log = failedLastLog('job')
+
+    expect(log.labels).toEqual([{ name: 'namespace', value: 'job' }])
+    expect(log.http).toBeUndefined()
+    expect(log.noun).toBe('runs')
+  })
+
+  it('says "No run failed." and for the services "Nothing failed."', () => {
+    expect(failedLastLog('job').nothingFailed).toBe('No run failed.')
+    expect(types.map(type => failedLastLog(type, 'x').nothingFailed)).toEqual(Array(types.length).fill('Nothing failed.'))
+  })
+})
+
 describe('failedLastTarget', () => {
+  it('opens the failed run of a job on the Jobs page, the runs of all jobs beside it', () => {
+    expect(failedLastTarget('job', '', 'run-1')).toEqual({ name: 'jobs', query: { job: 'run-1' }, hash: '' })
+  })
+
   it.each([
     ['http', 'requests', 'request'],
     ['ldap', 'requests', 'request'],

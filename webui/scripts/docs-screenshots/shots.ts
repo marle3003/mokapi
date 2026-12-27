@@ -58,6 +58,14 @@ async function serviceListLoaded(page: Page, noun: string) {
   await page.getByTestId('service-version').waitFor()
 }
 
+// A job of the Jobs page on the right side, with its facts and its runs. A job with fewer than two runs has no bars.
+async function openJob(page: Page, name: string) {
+  await page.getByRole('list', { name: 'Jobs' }).getByRole('link', { name: new RegExp(`^${name}`) }).click()
+  await page.getByRole('heading', { name: 'Runs', exact: true }).waitFor()
+  await page.getByRole('table', { name: jobLog.log }).locator('tbody tr').first().waitFor()
+  await page.waitForLoadState('networkidle')
+}
+
 const getStarted: Shot[] = [
   {
     name: 'overview',
@@ -118,22 +126,24 @@ const getStarted: Shot[] = [
   {
     name: 'jobs-log-panel',
     file: 'get-started/dashboard-jobs-log-panel.png',
-    url: `${dashboard}/jobs#tab-runs`,
+    url: `${dashboard}/jobs`,
     steps: async (page) => {
-      await openRow(page, jobLog, (rows) => rows.filter({ hasText: 'kafka.ts' }), 0)
+      // the stock sync, whose third run logged an error: its run on the right, the runs of the job on the left
+      await openJob(page, 'stock sync')
+      const run = page.getByRole('table', { name: jobLog.log }).locator('tbody tr').filter({ hasText: 'warehouse API did not answer' })
+      await run.first().getByRole('cell').first().click()
+      await page.getByRole('region', { name: jobLog.panel }).getByRole('heading', { name: 'Logs' }).waitFor()
+      await page.waitForLoadState('networkidle') // the panel loads the details of the selected run
     },
   },
   {
     name: 'job-details',
     file: 'get-started/dashboard-job-details.png',
-    url: `${dashboard}/jobs#tab-runs`,
+    url: `${dashboard}/jobs`,
     steps: async (page) => {
-      const { panel } = await openRow(page, jobLog, (rows) => rows.filter({ hasText: 'kafka.ts' }), 0)
-      await panel.getByRole('tab', { name: 'Details', exact: true }).click()
-      await panel.getByText('Next Run').waitFor()
+      // the stock sync has used all its runs: its facts, the bars with the failed run and the runs of the job
+      await openJob(page, 'stock sync')
     },
-    // the Tags table shows the path of the script on this machine
-    clip: async () => ({ x: 0, y: 0, width: 1400, height: 722 }),
   },
   {
     name: 'endpoint-example-validate',

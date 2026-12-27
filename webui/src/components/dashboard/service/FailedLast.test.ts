@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { loadHttpDashboard, loadKafkaDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
+import { loadHttpDashboard, loadJobDashboard, loadKafkaDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
@@ -176,5 +176,59 @@ describe('FailedLast of a message service', () => {
     const { wrapper } = await mountFailedLast('kafka', 'Kafka World', kafka.mountAt)
 
     expect(wrapper.get('p').text()).toBe('No messages yet.')
+  })
+})
+
+describe('FailedLast of the jobs', () => {
+  let jobs: typeof import('@/test-support/job-dashboard-api')
+
+  // the failed runs of the job mock (e2e/mocks/jobs.ts), the newest first
+  const failedRuns = ['8134', '7002']
+
+  beforeEach(async () => {
+    jobs = await loadJobDashboard()
+    FailedLast = (await import('./FailedLast.vue')).default
+  })
+
+  afterEach(resetDashboard)
+
+  const mountJobs = async () => {
+    const { wrapper, router } = await jobs.mountAt(FailedLast, { type: 'job' })
+    await flushPromises()
+    return { wrapper, router }
+  }
+
+  it('shows the failed runs of all jobs with the name and schedule of the job, the reason and the status', async () => {
+    const { wrapper } = await mountJobs()
+
+    expect(rows(wrapper)).toHaveLength(2)
+    const row = rows(wrapper)[1]
+    expect(text(row.get('a').element)).toBe('every (every 1m)')
+    expect(row.find('.badge').exists()).toBe(false)
+    expect(text(row.get('.failed-reason').element)).toBe('connection refused')
+    expect(text(row.get('.failed-status').element)).toBe('Error')
+    expect(row.classes()).toContain('failed-error')
+  })
+
+  it('leads each run to the Jobs page with the run selected and the runs of all jobs beside it', async () => {
+    const { wrapper, router } = await mountJobs()
+
+    expect(rows(wrapper).map(row => row.get('a').attributes('href'))).toEqual(
+      failedRuns.map(id => router.resolve({ name: 'jobs', query: { job: id } }).href))
+  })
+
+  it('says that no run failed when there are runs', async () => {
+    jobs.stubDashboardFetch(jobs.jobs.filter(run => !('failure' in run)) as never)
+    const { wrapper } = await mountJobs()
+
+    expect(wrapper.find('ul').exists()).toBe(false)
+    expect(wrapper.get('p').text()).toBe('No run failed.')
+  })
+
+  it('says that there are no runs yet when no job ran', async () => {
+    jobs.stubDashboardFetch([])
+    const { wrapper } = await mountJobs()
+
+    expect(wrapper.get('p').text()).toBe('No runs yet.')
   })
 })

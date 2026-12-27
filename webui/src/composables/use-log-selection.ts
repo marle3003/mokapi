@@ -39,9 +39,10 @@ export function useLogSelection(key: string, log: {
         return router.replace({ query: withSelection(route.query, key, id), hash: route.hash })
     }
 
-    // the step to the request is Back's way back to the log
-    function openAsStep(id: string) {
-        const location = { query: withSelection(route.query, key, id), hash: route.hash, state: pageState(log.page?.() ?? 1) }
+    // the step to the request is Back's way back to the log. A view that knows the page of the row better than the paging
+    // does (the bars of a job) names it.
+    function openAsStep(id: string, page = log.page?.() ?? 1) {
+        const location = { query: withSelection(route.query, key, id), hash: route.hash, state: pageState(page) }
         return router.push(stayInTab(location, tabs?.activeId.value ?? null))
     }
 
@@ -140,7 +141,7 @@ export function useLogSelection(key: string, log: {
     }, { immediate: true })
     onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
-    return { selectedId, select, close, onRowClick, onLinkClick, neighbours, selectNeighbour }
+    return { selectedId, select, close, onRowClick, onLinkClick, openAsStep, neighbours, selectNeighbour }
 }
 
 // The `<table>` of a log whose template ref `name` is on a component such as EventTable.

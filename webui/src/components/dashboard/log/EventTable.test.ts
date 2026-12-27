@@ -19,7 +19,7 @@ function logModel() {
     return { selectedId: ref<string>(), onRowClick: vi.fn(), onLinkClick: vi.fn((e: MouseEvent) => e.preventDefault()) }
 }
 
-function mountTable(rows: EventRow[], props: { serviceColumn?: string, statusColumn?: string, durationColumn?: boolean } = {}, log = logModel()) {
+function mountTable(rows: EventRow[], props: { serviceColumn?: string, statusColumn?: string, durationColumn?: boolean, oneLine?: boolean } = {}, log = logModel()) {
     return mount(EventTable, {
         props: { log, rows, column: 'Mail', ...props },
         slots: {
@@ -97,6 +97,90 @@ describe('EventTable', () => {
         const wrapper = mountTable([row({ failure: { status: '400 Bad Request', reason: 'no' } })])
 
         expect(wrapper.get('.log-reason').classes()).toContain('warning')
+    })
+
+    describe('with a warning', () => {
+        it('shows its reason in place of the second line, as a warning', () => {
+            const wrapper = mountTable([row({ warning: 'retrying after a timeout' })])
+
+            const line = wrapper.get('.log-reason')
+            expect(line.classes()).toContain('warning')
+            expect(line.element.textContent?.trim()).toBe('retrying after a timeout')
+            expect(line.attributes('title')).toBe('retrying after a timeout')
+            expect(wrapper.find('.log-detail').exists()).toBe(false)
+            expect(wrapper.get('.log-entry').attributes('aria-describedby')).toBe(line.attributes('id'))
+        })
+
+        it('colors the status column as a warning', () => {
+            const wrapper = mountTable([row({ status: 'Warning', warning: 'slow' })], { statusColumn: 'Status' })
+
+            expect(cell(wrapper, 'status').classes()).toEqual(['log-status', 'warning'])
+        })
+
+        it('leaves the status of an entry without a warning as it was', () => {
+            const wrapper = mountTable([row({ status: 'Success' })], { statusColumn: 'Status' })
+
+            expect(cell(wrapper, 'status').classes()).toEqual(['log-status'])
+        })
+
+        it('gives way to a failure', () => {
+            const wrapper = mountTable([row({ warning: 'slow', failure: { status: 'Rejected', reason: 'no' } })])
+
+            expect(wrapper.get('.log-reason').classes()).toContain('error')
+            expect(wrapper.get('.log-reason').text()).toContain('no')
+            expect(wrapper.text()).not.toContain('slow')
+        })
+    })
+
+    describe('with one line per row', () => {
+        const mountOneLine = (fields: Partial<EventRow> = {}) => mountTable(
+            [row({ status: 'Error', duration: 1234, failure: { status: 'Script error', reason: 'boom' }, ...fields })],
+            { statusColumn: 'Status', durationColumn: true, oneLine: true },
+        )
+
+        it('has no second line: the first line says it all', () => {
+            const wrapper = mountOneLine()
+
+            expect(wrapper.find('.log-reason').exists()).toBe(false)
+            expect(wrapper.find('.log-detail').exists()).toBe(false)
+            expect(wrapper.get('a.log-entry').text()).toBe('lead a')
+            expect(wrapper.get('a.log-entry').attributes('aria-describedby')).toBeUndefined()
+        })
+
+        it('has no second line for a warning either, but the status is still in its color', () => {
+            const wrapper = mountOneLine({ failure: undefined, warning: 'slow' })
+
+            expect(wrapper.find('.log-reason').exists()).toBe(false)
+            expect(cell(wrapper, 'status').classes()).toContain('warning')
+        })
+
+        it('puts the duration before the status, which closes the row', () => {
+            const wrapper = mountOneLine()
+
+            expect(headers(wrapper)).toEqual(['Time', 'Mail', 'Duration', 'Status'])
+            expect(wrapper.findAll('tbody td').map(td => td.classes()[0])).toEqual(['log-time', 'log-main', 'log-duration', 'log-status'])
+            expect(cell(wrapper, 'duration').text()).toBe('1.2 s')
+            expect(cell(wrapper, 'status').text()).toBe('Error')
+        })
+
+        it('is marked, so that the stylesheet can set the row in one line', () => {
+            expect(mountOneLine().get('table').classes()).toContain('one-line')
+        })
+
+        it('keeps what the default has: the status in the color of the failure and the time below the line for little room', () => {
+            const wrapper = mountOneLine({ failure: { status: 'Rejected', reason: 'no' } })
+
+            expect(cell(wrapper, 'status').classes()).toContain('error')
+            expect(wrapper.find('.log-time-below').exists()).toBe(true)
+        })
+    })
+
+    it('has two lines and the status before the duration unless the log asks for one line', () => {
+        const wrapper = mountTable([row({ status: 'ok', duration: 5 })], { statusColumn: 'Status', durationColumn: true })
+
+        expect(headers(wrapper)).toEqual(['Time', 'Mail', 'Status', 'Duration'])
+        expect(wrapper.get('table').classes()).not.toContain('one-line')
+        expect(wrapper.find('.log-detail').exists()).toBe(true)
     })
 
     describe('with the effect that failed (failedIn)', () => {

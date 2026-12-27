@@ -8,6 +8,8 @@ import { useLiveEvents } from '@/composables/use-live-events'
 import { mailLogLabels } from '@/composables/use-mail-log'
 import { messageLogLabels } from '@/composables/use-message-log'
 import { tabHash } from '@/composables/service-tabs'
+import { runLink } from '@/composables/job-sides'
+import { jobLogLabels } from '@/composables/use-job-log'
 import * as kafkaMessageFilter from '@/composables/kafka-message-filter'
 import * as mqttMessageFilter from '@/composables/mqtt-message-filter'
 import * as websocketMessageFilter from '@/composables/websocket-message-filter'
@@ -16,8 +18,11 @@ import type { HttpEventFilter } from '@/types/dashboard'
 // The last failures of a service, for its overview: the events of its main log that failed, and a click opens the
 // failure in the tab of that log. A webhook call is no request of the service, and a request without a failure of the
 // log filter is no failure of the service, so each protocol says which events its log shows.
+// The overview of the Jobs page works the same way for the runs of all jobs (`job`), which have no service.
 
 export const failedLastSize = 5
+
+export type FailedLastType = ServiceType | 'job'
 
 // What the log of a service asks for, and where a click on one of its events leads to
 interface FailedLastLog {
@@ -28,25 +33,36 @@ interface FailedLastLog {
     selection: string
     // what the log holds, "No requests yet."
     noun: string
+    // what is said if the log has events but none of them failed
+    nothingFailed: string
 }
 
 const messageFilters = { kafka: kafkaMessageFilter, mqtt: mqttMessageFilter, websocket: websocketMessageFilter }
 
-export function failedLastLog(type: ServiceType, serviceName: string): FailedLastLog {
+export function failedLastLog(type: FailedLastType, serviceName = ''): FailedLastLog {
+    if (type === 'job') {
+        return { labels: jobLogLabels(), tab: 'runs', selection: 'job', noun: 'runs', nothingFailed: 'No run failed.' }
+    }
     const noun = logLabel(type).toLowerCase()
+    const nothingFailed = 'Nothing failed.'
     switch (type) {
         case 'http':
-            return { labels: httpRequestLogLabels({ serviceName }), http: { webhook: false }, tab: 'requests', selection: 'request', noun }
+            return { labels: httpRequestLogLabels({ serviceName }), http: { webhook: false }, tab: 'requests', selection: 'request', noun, nothingFailed }
         case 'ldap':
-            return { labels: ldapRequestLogLabels({ service: { name: serviceName } }), tab: 'requests', selection: 'request', noun }
+            return { labels: ldapRequestLogLabels({ service: { name: serviceName } }), tab: 'requests', selection: 'request', noun, nothingFailed }
         case 'mail':
-            return { labels: mailLogLabels({ service: { name: serviceName } }), tab: 'mails', selection: 'message', noun }
+            return { labels: mailLogLabels({ service: { name: serviceName } }), tab: 'mails', selection: 'message', noun, nothingFailed }
         default:
-            return { labels: messageLogLabels(type, { service: { name: serviceName } }, messageFilters[type]), tab: 'messages', selection: 'message', noun }
+            return {
+                labels: messageLogLabels(type, { service: { name: serviceName } }, messageFilters[type]), tab: 'messages', selection: 'message', noun, nothingFailed,
+            }
     }
 }
 
-export function failedLastTarget(type: ServiceType, serviceName: string, eventId: string): RouteLocationRaw {
+export function failedLastTarget(type: FailedLastType, serviceName: string, eventId: string): RouteLocationRaw {
+    if (type === 'job') {
+        return runLink(eventId, undefined, {})
+    }
     const { tab, selection } = failedLastLog(type, serviceName)
     return { ...serviceRoute(type, serviceName), query: { [selection]: eventId }, hash: tabHash(tab) }
 }
@@ -80,7 +96,7 @@ export function failedLastState({ loadFailed, failures, events }: { loadFailed: 
 
 // The failed events of the main log of the service, newest first, reloaded like the log. Only a service without any
 // failure asks for its events at all.
-export function useFailedLast(type: ServiceType, serviceName: () => string) {
+export function useFailedLast(type: FailedLastType, serviceName: () => string) {
     const log = computed(() => failedLastLog(type, serviceName()))
     const query = () => ({ labels: log.value.labels, http: log.value.http, page: 1 })
 

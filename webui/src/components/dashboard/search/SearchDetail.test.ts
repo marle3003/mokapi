@@ -300,7 +300,7 @@ describe('SearchDetail', () => {
 
       it.each([
         ['kafka', 'Kafka event not found'], ['mqtt', 'MQTT event not found'], ['websocket', 'WebSocket event not found'],
-        ['ldap', 'LDAP request not found'], ['mail', 'Mail not found'], ['job', 'Job not found'],
+        ['ldap', 'LDAP request not found'], ['mail', 'Mail not found'], ['job', 'Run not found'],
       ])('names a %s event that is gone: %s', async (namespace, title) => {
         const { el } = await mountDetail(`?q=zzz&selected=${encode(searchKeyOf({ kind: 'event', namespace, id: 'no-such-event' }))}`)
 
