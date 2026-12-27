@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { formatDateTime } from '../../../../../e2e/tests/helpers/format'
 import { loadJobDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { fact, text } from '@/test-support/dom-queries'
+import { fact, single, text } from '@/test-support/dom-queries'
 import type { MockEvent } from '@/test-support/dashboard-api'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
@@ -15,6 +15,9 @@ const success = '7001'
 const failed = '7002'
 const warning = '81344'
 const withoutLogs = '7004'
+const failedWithLog = '8134'
+// no `logs` at all, and a limit of -1: it runs without one
+const withoutLogsAtAll = '8234'
 const everyFileKey = '0c3a5d52-7d6e-4b0f-8a3e-4c7a6d9b1e21'
 
 // a run that failed with console.error and no exception: the backend sets a failure for it too
@@ -53,6 +56,12 @@ describe('JobDetailPanel', () => {
       expect(text(el.querySelector('h2'))).toBe('every')
     })
 
+    it.each([[withoutLogsAtAll, 'Run 1'], ['7003', 'Run 4']])('counts the run %s of a job without a limit as a plain number', async (id, kind) => {
+      const { el } = await mountPanel(id)
+
+      expect(text(el.querySelector('.job-kind'))).toBe(kind)
+    })
+
     it('has no sub tabs, the content is one page', async () => {
       const { el } = await mountPanel(success)
 
@@ -76,7 +85,20 @@ describe('JobDetailPanel', () => {
       const { el } = await mountPanel(failed)
 
       expect(fact(el, 'Status')).toBeUndefined()
-      expect(fact(el, 'Time')).toBeDefined()
+      expect(text(fact(el, 'Time'))).toBe(formatDateTime('2025-05-01T08:59:00Z'))
+    })
+
+    it('shows its error once above the facts, and its error log as one line with the level as text and a link in the message', async () => {
+      const { el } = await mountPanel(failedWithLog)
+
+      const box = single([...el.querySelectorAll('.problem-why')], 'the error box')
+      expect(text(box)).toContain('There was an error')
+      expect(occurrences(el.textContent!, 'There was an error')).toBe(1)
+      expect(box.compareDocumentPosition(el.querySelector('dl.job-facts')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const line = single([...el.querySelectorAll('.run-logs > div')], 'the log lines')
+      expect(text(line.querySelector('b'))).toBe('error')
+      expect(text(line.querySelector('span'))).toContain('an error message, see')
+      expect(line.querySelector('a')?.getAttribute('href')).toBe('https://mokapi.io')
     })
 
     it('has no box for a run that only logged with console.error, its status is Error in the facts and the text is in the logs', async () => {
@@ -136,7 +158,10 @@ describe('JobDetailPanel', () => {
 
       const line = el.querySelector('.run-logs > div')!
       expect(line.classList).toContain('warn')
+      expect(text(line.querySelector('b'))).toBe('warn')
+      expect(text(line.querySelector('span'))).toContain('a warning message, see')
       expect(line.querySelector('a')!.getAttribute('href')).toBe('https://mokapi.io')
+      expect(el.querySelector('.problem-why')).toBeNull()
     })
 
     it('is a region named Logs', async () => {
@@ -147,9 +172,11 @@ describe('JobDetailPanel', () => {
       expect(heading.closest('section')!.getAttribute('aria-labelledby')).toBe(heading.id)
     })
 
-    it.each([[failed], [withoutLogs]])('says what fills the logs of the run %s that logged nothing', async (id) => {
+    it.each([[failed, 'every'], [withoutLogs, 'cleanup'], [withoutLogsAtAll, 'cron']])('says what fills the logs of the run %s that logged nothing, under the name %s', async (id, name) => {
       const { el } = await mountPanel(id)
 
+      expect(text(el.querySelector('h2'))).toBe(name)
+      expect(text(el.querySelector('.run-logs-section h3'))).toBe('Logs')
       expect(el.querySelector('.run-logs')).toBeNull()
       expect(text(el.querySelector('.run-logs-section p'))).toBe('This run logged nothing. Use console.log() in the script to see values here.')
     })

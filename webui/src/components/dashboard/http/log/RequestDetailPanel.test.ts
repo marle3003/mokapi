@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { answerBefore } from '@/test-support/dashboard-api'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { content, openTab, selectedTab, tabNames } from '@/test-support/dom-queries'
+import { content, openTab, selectedTab, tabNames, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the response body is shown through SourceView, which pulls in ace
@@ -20,6 +20,11 @@ const booksInvalid = 'dd000007-0000-4000-8000-000000000007'
 const booksGet = 'dd000012-0000-4000-8000-000000000012'
 // POST /books with handlers without changes: groups at steps 6-8 and 10-11
 const booksIdle = 'dd000004-0000-4000-8000-000000000004'
+
+// POST of the overridden operation: the override of the mock was applied to the first request, and
+// not to the second one, because a handler started a stream
+const overridden = '0e000020-0000-4000-8000-000000000002'
+const overrideSkipped = '0e000010-0000-4000-8000-000000000001'
 
 async function mountPanel(requestId: string) {
   const { wrapper } = await api.mountAt(RequestDetailPanel, { requestId }, '/http/log/Books API')
@@ -123,6 +128,21 @@ describe('http RequestDetailPanel response', () => {
     expect(content(panel).querySelector('pre')?.textContent).toContain('"title": "The Pragmatic Programmer"')
   })
 
+  it('shows the parameters and body of the request in Request, the headers of both in Headers', async () => {
+    const panel = await mountPanel(booksPost)
+
+    await openTab(panel, 'Request')
+    expect(selectedTab(panel)).toEqual(['Request'])
+    expect(text(content(panel))).toContain('dryRun')
+    expect(text(content(panel))).toContain('Andrew Hunt')
+
+    await openTab(panel, 'Headers')
+    expect(selectedTab(panel)).toEqual(['Headers'])
+    for (const header of ['Accept', 'X-Trace', 'Location', '/books/42', 'X-Request-Id']) {
+      expect(text(content(panel))).toContain(header)
+    }
+  })
+
   describe('Trace', () => {
     const steps = (panel: Awaited<ReturnType<typeof mountPanel>>) => [...content(panel).querySelectorAll('ol > li')]
     // number, title and the parts of the summary, separated like the layout separates them
@@ -153,11 +173,28 @@ describe('http RequestDetailPanel response', () => {
       expect(texts[8]).toContain('9 Response spec response "201" · content type negotiated · body from data')
     })
 
+    it('puts the override between the handler and the response, with its changes and no diff', async () => {
+      const panel = await mountPanel(overridden)
+      await openTab(panel, 'Trace')
+
+      expect(steps(panel)).toHaveLength(8)
+      expect(steps(panel)[5].getAttribute('data-kind')).toBe('handler')
+      expect(steps(panel)[5].textContent).toContain('Handler')
+      const override = steps(panel)[6]
+      expect(override.getAttribute('data-kind')).toBe('override')
+      expect(override.textContent).toContain('Override')
+      expect(override.textContent).toContain('503 after 2000 ms')
+      expect([...override.querySelectorAll('ul.changes li')].map(li => li.textContent?.trim())).toEqual(['statusCode 404 → 503', 'data: 1 change'])
+      expect(override.querySelector('[aria-label="Response changes"]')).toBeNull()
+      expect(steps(panel)[7].getAttribute('data-kind')).toBe('response')
+    })
+
     it('links the operation', async () => {
       const panel = await mountPanel(booksPost)
       await openTab(panel, 'Trace')
 
-      expect(steps(panel)[0].querySelector('a')).not.toBeNull()
+      expect(selectedTab(panel)).toEqual(['Trace'])
+      expect(text(steps(panel)[0].querySelector('a'))).toBe('POST /books')
     })
 
     it('lists the changes of a handler', async () => {
@@ -165,6 +202,8 @@ describe('http RequestDetailPanel response', () => {
       await openTab(panel, 'Trace')
 
       const handler = handlerStep(panel, 'addBook')
+      // the sixth step, as in the list of the trace
+      expect(steps(panel)[5].querySelector('.summary')?.textContent).toContain('"addBook"')
       expect(handler.textContent).toContain('3 ms')
       const changes = [...handler.querySelectorAll('ul.changes li')].map(li => li.textContent?.replace(/\s+/g, ' ').trim())
       expect(changes).toEqual([
@@ -172,7 +211,9 @@ describe('http RequestDetailPanel response', () => {
         'headers.Location + "/books/42"',
         'data: 3 changes',
       ])
-      expect(handler.querySelector('.diff')).toBeNull()
+      // a summary instead of a diff, in the whole tab
+      expect(content(panel).querySelector('.diff')).toBeNull()
+      expect(handler.textContent).not.toContain('data.title')
       expect(handler.textContent).toContain('book 42 created')
     })
 
@@ -231,14 +272,19 @@ describe('http RequestDetailPanel response', () => {
         await flushPromises()
 
         expect(numbers(panel)).toEqual(['1', '2', '3', '4', '5', '6-8', '6', '7', '8', '9', '10-11', '12', '13', '14'])
+        expect(steps(panel)[6].textContent).toContain('"cors"')
+        expect(steps(panel)[8].textContent).toContain('"audit"')
         expect(group(panel, '6-8').querySelector('button')?.textContent?.trim()).toBe('Hide')
         expect(group(panel, '6-8').querySelector('button')?.getAttribute('aria-expanded')).toBe('true')
+        expect(group(panel, '6-8').querySelector('button')?.getAttribute('aria-label')).toBe('Hide 3 handlers without changes')
         expect(group(panel, '10-11').querySelector('button')?.getAttribute('aria-expanded')).toBe('false')
+        expect(group(panel, '10-11').querySelector('button')?.getAttribute('aria-label')).toBe('Show 2 handlers without changes')
 
         ;(group(panel, '6-8').querySelector('button') as HTMLElement).click()
         await flushPromises()
 
         expect(numbers(panel)).toEqual(['1', '2', '3', '4', '5', '6-8', '9', '10-11', '12', '13', '14'])
+        expect(group(panel, '6-8').querySelector('button')?.getAttribute('aria-expanded')).toBe('false')
       })
 
       it('sums up the changes of a handler with changes next to a group', async () => {
@@ -254,12 +300,17 @@ describe('http RequestDetailPanel response', () => {
       const panel = await mountPanel(booksPost)
       await openTab(panel, 'Trace')
       const handler = handlerStep(panel, 'addBook')
+      const buttonNamed = (name: string) => [...handler.querySelectorAll('button')].find(b => text(b) === name)
+      expect(handler.querySelector('button')?.textContent).toContain('Show request/response')
+      expect(buttonNamed('request')).toBeUndefined()
       expect(handler.querySelector('pre')).toBeNull()
 
       ;(handler.querySelector('button') as HTMLElement).click()
       await flushPromises()
 
       expect(handler.querySelector('button')?.textContent).toContain('Hide request/response')
+      expect(buttonNamed('request')).toBeDefined()
+      expect(buttonNamed('response')).toBeDefined()
       const sources = [...handler.querySelectorAll('pre')].map(pre => pre.textContent)
       expect(sources).toHaveLength(2)
       expect(sources[0]).toContain('"title": "The Pragmatic Programmer"')
@@ -280,8 +331,6 @@ describe('http RequestDetailPanel summary', () => {
 
   afterEach(resetDashboard)
 
-  // the override of the mock was applied to this request
-  const overridden = '0e000020-0000-4000-8000-000000000002'
   const newPetCall = 'ee000001-0000-4000-8000-000000000001'
   const scriptError = 'a5348a42-b69d-409f-8698-044d2ba845a3'
 
@@ -363,17 +412,26 @@ describe('http RequestDetailPanel summary', () => {
     const panel = await mountPanel(booksPost)
 
     expect(links(panel)).toEqual({ Operation: 'POST /books', API: 'Books API' })
+    expect(panel.findAll('dl a').map(a => [a.text(), a.attributes('href')])).toEqual([
+      ['POST /books', '/http/services/Books%20API/paths/books/post'],
+      ['Books API', '/http/services/Books%20API'],
+    ])
+    expect(panel.text()).not.toContain('Specification')
   })
 
   it('says that no operation matches and links to the paths of the API', async () => {
     serve(booksGet, event => {
       delete event.traits.path
+      delete event.traits.method
     })
     const panel = await mountPanel(booksGet)
 
     expect(links(panel)).toEqual({ Operation: 'none matches, see all paths', API: 'Books API' })
     const paths = panel.findAll('a').find(a => a.text() === 'all paths')!
     expect(paths.attributes('href')).toBe('/http/services/Books%20API')
+    expect(panel.findAll('a').find(a => a.text() === 'Books API')).toBeDefined()
+    expect(panel.findAll('a').filter(a => a.text().startsWith('GET'))).toEqual([])
+    expect(panel.text()).not.toContain('Specification')
   })
 
   it('has no API link for a request without an API', async () => {
@@ -392,8 +450,14 @@ describe('http RequestDetailPanel summary', () => {
     })
     const panel = await mountPanel(overridden)
 
-    expect(panel.get('[data-testid="override"]').text()).toContain('503')
+    expect(panel.get('[data-testid="override"]').text()).toBe('503 after 2000 ms')
     expect(links(panel).Warning).toBe('Deprecated')
+  })
+
+  it('shows that the override was not applied, because a handler started a stream', async () => {
+    const panel = await mountPanel(overrideSkipped)
+
+    expect(panel.get('[data-testid="override"]').text()).toBe('not applied: a handler started a stream')
   })
 
   it('shows webhook and script of a webhook call, and no client IP', async () => {

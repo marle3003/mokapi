@@ -944,7 +944,7 @@ function orderMessage(id: string, m: { offset: number, clientId: string, orderId
     }
 }
 
-function getChannelInfo(c: (typeof clusters)[number]["topics"][number]) {
+export function getChannelInfo(c: (typeof clusters)[number]["topics"][number]) {
     return {
         name: c.name,
         ...c.summary === undefined ? {} : { summary: c.summary },

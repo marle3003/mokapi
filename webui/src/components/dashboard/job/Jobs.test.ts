@@ -4,7 +4,7 @@ import { defineComponent, h, nextTick, ref, type Component } from 'vue'
 import type { LogRole } from '@/composables/log-role'
 import { formatDateTime } from '../../../../e2e/tests/helpers/format'
 import { loadJobDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { single, text } from '@/test-support/dom-queries'
+import { addFilter, single, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
@@ -18,6 +18,7 @@ const failed = '7002'
 const failedWithLog = '8134'
 const warning = '81344'
 const withoutLogs = '7004'
+const withoutLogsAtAll = '8234'
 // the jobs of the mock: the id is the one of `GET /api/jobs`
 const everyJob = { id: '0c3a5d52-7d6e-4b0f-8a3e-4c7a6d9b1e21-0', name: 'every' }
 const cronJobWithWarning = { id: '6f5cab53-9f51-4bbe-bb32-fe41ee71d542-2', name: 'cron' }
@@ -59,7 +60,9 @@ describe('Jobs', () => {
     expect(text(cell(success, 'status'))).toBe('Success')
     expect(text(cell(success, 'duration'))).toBe('1.5 s')
     expect(cell(success, 'time').getAttribute('title')).toBe(formatDateTime('2025-05-01T09:00:00Z'))
-    expect(row(success).querySelector('a')!.getAttribute('href')).toBe(router.resolve({ name: 'job', params: { id: success } }).href)
+    const link = single([...row(success).querySelectorAll('a')], 'the links of the row')
+    expect(link.getAttribute('href')).toBe(router.resolve({ name: 'job', params: { id: success } }).href)
+    expect(text(link)).toBe('every1m')
     expect(row(success).querySelector('.badge')).toBeNull()
   })
 
@@ -82,8 +85,8 @@ describe('Jobs', () => {
   })
 
   it('says that a filter has no match also for Only failed without a failed run, and Clear filter switches it off', async () => {
-    const { jobs, rows, state } = await mountJobs()
-    api.stubDashboardFetch([])
+    // the one run of cleanup succeeded
+    const { jobs, rows, state } = await mountJobs(`?entry=${cleanupJob.id}#tab-runs`, { role: 'owner', props: { job: cleanupJob } })
     await jobs.get('button.only-failed').trigger('click')
     await flushPromises()
 
@@ -91,12 +94,25 @@ describe('Jobs', () => {
     expect(text(jobs.get('.state-message button').element)).toBe('Clear filter')
     expect(jobs.text()).not.toContain('Nothing failed')
 
-    api.stubDashboardFetch()
     await jobs.get('.state-message button').trigger('click')
     await flushPromises()
 
     expect(jobs.get('button.only-failed').attributes('aria-pressed')).toBe('false')
-    expect(rows().length).toBeGreaterThan(0)
+    expect(text(jobs.get('.entry-chip-label').element)).toBe('Job: cleanup')
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('shows 10 runs of a page with its paging, Add filter and Pause, and no rows that collapse', async () => {
+    localStorage.setItem('page_size', '10')
+
+    const { jobs, rows } = await mountJobs('?refresh=5')
+
+    expect(rows()).toHaveLength(10)
+    expect(text(jobs.element)).toContain('Showing 10 of 14 runs')
+    expect(jobs.find('.filter-add').exists()).toBe(true)
+    expect(text(jobs.get('.log-pause button').element)).toBe('Pause')
+    expect(jobs.find('tbody .collapse-row').exists()).toBe(false)
+    expect(jobs.find('table [data-bs-toggle="collapse"]').exists()).toBe(false)
   })
 
   it('says what fills a log without runs', async () => {
@@ -108,14 +124,36 @@ describe('Jobs', () => {
     expect(text(jobs.element)).toContain('A run shows up here as soon as a job of one of your scripts starts.')
   })
 
-  it('says in its own words that a filter has no match', async () => {
+  it('says in its own words that a filter has no match, and keeps its chip while the runs of the mock are there', async () => {
     localStorage.setItem('job-jobs-filter', JSON.stringify({ name: 'nothing' }))
-    api.stubDashboardFetch([])
 
-    const { jobs, state } = await mountJobs()
+    const { jobs, rows, state } = await mountJobs()
 
     expect(state()).toBe('Nothing matches the filter')
     expect(text(jobs.get('button.btn-outline-secondary').element)).toBe('Clear filter')
+    expect(jobs.findAll('.filter-chip-label').map(chip => text(chip.element))).toEqual(['Name: nothing'])
+    expect(rows()).toHaveLength(0)
+  })
+
+  it('suggests the names of the loaded rows in the popover of Name, which is the only filter on offer', async () => {
+    const { jobs, rows } = await mountJobs()
+    expect(rows()).toHaveLength(14)
+
+    const offered = await addFilter(jobs, 'Name')
+
+    expect(offered).toEqual(['Name'])
+    expect(jobs.findAll('datalist option').map(option => option.attributes('value'))).toEqual(['cleanup', 'cron', 'every'])
+  })
+
+  it('suggests only the names of the rows that the filter leaves', async () => {
+    localStorage.setItem('job-jobs-filter', JSON.stringify({ name: 'cron' }))
+    const { jobs, rows } = await mountJobs()
+    expect(rows()).toHaveLength(8)
+
+    await jobs.get('.filter-chip-label').trigger('click')
+    await flushPromises()
+
+    expect(jobs.findAll('datalist option').map(option => option.attributes('value'))).toEqual(['cron'])
   })
 
   describe('in the frame of the Jobs page', () => {
@@ -131,12 +169,15 @@ describe('Jobs', () => {
         expect(line(warning, 'reason')).toBe('a warning message, see https://mokapi.io')
         expect(row(warning).querySelector('.log-reason')!.classList).toContain('warning')
         expect(line(withoutLogs, 'detail')).toBe('no logs')
+        expect(line(withoutLogsAtAll, 'detail')).toBe('no logs')
       })
 
       it('colors the status of a run with a warning', async () => {
         const { cell } = await mountJobs()
 
         expect(cell(warning, 'status').classList).toContain('warning')
+        expect(text(cell(warning, 'status'))).toBe('Warning')
+        expect(text(cell(failed, 'status'))).toBe('Error')
       })
 
       it('offers the name filter and has no chip', async () => {

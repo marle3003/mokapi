@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
@@ -131,6 +132,10 @@ describe('HttpOverrideCard', () => {
 
     expect(text(card.get('.invalid-feedback').element)).toBe('The code must be between 400 and 499')
     expect(apply(card).attributes('disabled')).toBeDefined()
+
+    await card.get('#override-code').setValue('418')
+    expect(card.find('.invalid-feedback').exists()).toBe(false)
+    expect(apply(card).attributes('disabled')).toBeUndefined()
   })
 
   it('disables Apply while nothing is set or the form is invalid', async () => {
@@ -192,10 +197,12 @@ describe('HttpOverrideCard', () => {
   it('shows the active override filled into the form', async () => {
     const card = await mountOpen()
 
-    expect(text(card.get('[data-testid="override-active"]').element)).toMatch(/^Active since \d{2}:\d{2} · applies after all handlers$/)
+    const since = dayjs('2023-02-14T10:30:00+01:00').format('HH:mm')
+    expect(text(card.get('[data-testid="override-active"]').element)).toBe(`Active since ${since} · applies after all handlers`)
     expect((select(card).element as HTMLSelectElement).value).toBe('default')
     expect((card.get('#override-code').element as HTMLInputElement).value).toBe('503')
     expect((delay(card).element as HTMLInputElement).value).toBe('2000')
+    expect(remove(card).attributes('disabled')).toBeUndefined()
   })
 
   it('shows no active state without an override', async () => {

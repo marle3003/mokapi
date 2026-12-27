@@ -85,6 +85,7 @@ describe('HttpTrace', () => {
       expect(diff).toContain('"statusCode": 503')
       expect(diff).toContain('"message": "unavailable"')
       expect(overrideStep(wrapper).find('.changes').exists()).toBe(false)
+      expect(overrideStep(wrapper).get('pre.diff').attributes('aria-label')).toBe('Response changes')
     })
 
     it('has no action, logs or Show request/response', () => {
@@ -99,6 +100,10 @@ describe('HttpTrace', () => {
       const step = overrideStep(wrapper)
       expect(step.findAll('.summary > span').map(span => span.text())).toEqual(['Override', 'not applied: a handler started a stream'])
       expect(step.find('.changes').exists()).toBe(false)
+
+      const full = overrideStep(mount(HttpTrace, { props: { event: eventOf(overrideSkipped) } }))
+      expect(full.findAll('.summary > span').map(span => span.text())).toEqual(['Override', 'not applied: a handler started a stream'])
+      expect(full.find('pre.diff').exists()).toBe(false)
     })
   })
 })

@@ -429,12 +429,15 @@ test.describe('Connection lost: stale data is dimmed', () => {
         const log = new HttpRequestLogModel(page)
         await expect(log.rows).toHaveCount(12)
         await expect(log.panel.tab('Response')).toBeVisible()
+        await log.panel.tab('Headers').click()
+        const headers = log.panel.content.getByRole('table').first()
+        await expect(headers).toBeVisible()
         await expectNotDimmed(log.table)
 
         await disconnect(page)
 
         await expectDimmed(log.table)
-        await expectNotDimmed(log.addFilter, log.pause, log.panel.tab('Response'))
+        await expectNotDimmed(log.addFilter, log.pause, log.panel.tab('Headers'), headers, log.panel.element.locator('dd').first())
         await expectEffectiveOpacity(log.panel.content, 1)
         await expect(log.rows).toHaveCount(12)
     })

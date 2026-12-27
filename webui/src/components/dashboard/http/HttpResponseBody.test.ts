@@ -168,8 +168,9 @@ describe('HttpResponseBody', () => {
       expect((select(wrapper).element as HTMLSelectElement).selectedOptions[0].text).toBe('Newest first')
     })
 
-    it('lists the oldest kept message first with Oldest first and keeps the eviction line', async () => {
+    it('lists the oldest kept message first with Oldest first and keeps the eviction line, page 2 continues forward, the choice stays for the next view', async () => {
       const { wrapper } = await mountStream(evictedStream)
+      expect(select(wrapper).element).toHaveProperty('value', 'newest')
 
       await chooseOrder(wrapper, 'oldest')
 
@@ -178,6 +179,18 @@ describe('HttpResponseBody', () => {
       expect(shown[0]).toBe('1171')
       expect(shown[24]).toBe('1195')
       expect(wrapper.text()).toContain('1200 events sent, the oldest 1170 are no longer kept')
+
+      await wrapper.get('a[aria-label="Next"]').trigger('click')
+      await flushPromises()
+
+      expect(numbers(wrapper)).toEqual(['1196', '1197', '1198', '1199', '1200'])
+
+      // the next view of a stream, the test does not write the storage
+      const { wrapper: next } = await mountStream(evictedStream)
+
+      expect(select(next).element).toHaveProperty('value', 'oldest')
+      expect((select(next).element as HTMLSelectElement).selectedOptions[0].text).toBe('Oldest first')
+      expect(numbers(next)[0]).toBe('1171')
     })
 
     it('goes back to page 1 with one request when the order changes on page 2', async () => {

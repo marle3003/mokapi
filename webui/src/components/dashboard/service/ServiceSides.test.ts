@@ -388,12 +388,12 @@ describe('ServiceSides', () => {
 
       it('names the link above its list after it, the other tabs keep Overview', async () => {
         const { wrapper } = await mountFrame(`${petstore}#tab-webhooks`, props)
-        expect(wrapper.get('.overview-link').text()).toBe('Calls')
+        expect(wrapper.findAll('.overview-link').map(link => link.text())).toEqual(['Calls'])
 
         await wrapper.get('[role="tab"]').trigger('click')
         await flushPromises()
 
-        expect(wrapper.get('.overview-link').text()).toBe('Overview')
+        expect(wrapper.findAll('.overview-link').map(link => link.text())).toEqual(['Overview'])
       })
 
       it('shows that side in the full width, named after the tab, with a button back to the list', async () => {

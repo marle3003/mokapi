@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
+import { loadHttpDashboard, loadJobDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { field, region, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
@@ -51,5 +51,24 @@ describe('Config', () => {
     const wrapper = await mountConfig('unknown')
 
     expect(text(wrapper.element)).toBe('Config not found')
+  })
+})
+
+describe('Config of a playground script', () => {
+  let jobs: typeof import('@/test-support/job-dashboard-api')
+
+  beforeEach(async () => {
+    jobs = await loadJobDashboard()
+    Config = (await import('./Config.vue')).default
+  })
+
+  afterEach(resetDashboard)
+
+  it('shows its URL as the playground names it and marks it with a badge', async () => {
+    const { wrapper } = await jobs.mountAt(Config, { id: '5d8e2c71-3b0a-4f6e-9c14-7a2b6e0d1f35' }, '/jobs')
+
+    const url = field(region(wrapper.element, 'Info'), 'URL')!
+    expect(text(url)).toBe('playground:/orders.ts playground')
+    expect(text(url.querySelector('.badge'))).toBe('playground')
   })
 })

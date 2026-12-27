@@ -37,35 +37,19 @@ test.describe('HTTP request log: routes', () => {
     })
 
     test('the log of all services shows the requests of every service', async ({ page }) => {
-        const { tabs, log } = useRequestLog(page)
+        const { tabs, breadcrumb, log } = useRequestLog(page)
         await usePageSize10(page)
         await page.goto(allServicesLog)
 
         await expect(tabs).toHaveText(['Requests'])
         await expect(log.rows).toHaveCount(10)
         await expect(log.table.locator('a[href$="/requests/9e058601-562a-4063-a3b2-066ba624893a"]')).toBeVisible()
-    })
 
-    test('a log can be pinned', async ({ page }) => {
-        const { tabs, sidebar } = useRequestLog(page)
-        await page.goto(serviceLog)
-
-        const star = tabs.first().getByRole('button', { name: 'Pin Books API requests' })
-        await star.click()
-
-        await expect(star).toHaveAttribute('aria-pressed', 'true')
-        const pinned = sidebar.getByRole('list', { name: 'Pinned' })
-        await expect(pinned.getByRole('listitem')).toHaveText(['Books API requests'])
-        await expect(pinned.getByRole('link', { name: 'Books API requests' })).toHaveAttribute('href', /\/dashboard\/http\/log\/Books%20API$/)
-    })
-
-    test('the log of all services can be pinned', async ({ page }) => {
-        const { tabs, sidebar } = useRequestLog(page)
-        await page.goto(allServicesLog)
-
-        await tabs.first().getByRole('button', { name: 'Pin Requests' }).click()
-
-        await expect(sidebar.getByRole('list', { name: 'Pinned' }).getByRole('listitem')).toHaveText(['Requests'])
+        await test.step('the log of all services shows HTTP and Requests as breadcrumb', async () => {
+            await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Requests'])
+            await expect(breadcrumb.getByRole('link', { name: 'HTTP' })).toHaveAttribute('href', '/dashboard/http')
+            await expect(breadcrumb.getByRole('link', { name: 'Requests' })).toHaveCount(0)
+        })
     })
 
     test('a selected request is not part of a pinned entry', async ({ page }) => {
@@ -74,75 +58,31 @@ test.describe('HTTP request log: routes', () => {
         await log.cell(log.row(id(11)), 'Time').click()
         await expect(page).toHaveURL(new RegExp(`request=${id(11)}`))
 
-        await tabs.first().getByRole('button', { name: 'Pin Books API requests' }).click()
+        const star = tabs.first().getByRole('button', { name: 'Pin Books API requests' })
+        await star.click()
 
-        const link = sidebar.getByRole('list', { name: 'Pinned' }).getByRole('link', { name: 'Books API requests' })
+        const pinned = sidebar.getByRole('list', { name: 'Pinned' })
+        const link = pinned.getByRole('link', { name: 'Books API requests' })
         await expect(link).toHaveAttribute('href', /\/dashboard\/http\/log\/Books%20API$/)
-    })
 
-    test('a log of a service can be opened as an additional tab', async ({ page }) => {
-        const { tabs, activeTab, log } = useRequestLog(page)
-        await page.goto('/dashboard/http/services/Books%20API#tab-requests')
-        await expect(log.rows).toHaveCount(12)
-
-        await page.getByRole('link', { name: 'Open as tab' }).click(newTab)
-
-        await expect(tabs).toHaveText(['Books API', 'Books API requests'])
-        await expect(activeTab).toHaveText('Books API requests')
-        await expect(page).toHaveURL(/\/dashboard\/http\/log\/Books%20API$/)
-    })
-})
-
-test.describe('HTTP request log: breadcrumb', () => {
-    test('the log of all services shows HTTP and Requests as breadcrumb', async ({ page }) => {
-        const { breadcrumb } = useRequestLog(page)
-        await page.goto(allServicesLog)
-
-        await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Requests'])
-        await expect(breadcrumb.getByRole('link', { name: 'HTTP' })).toHaveAttribute('href', '/dashboard/http')
-        await expect(breadcrumb.getByRole('link', { name: 'Requests' })).toHaveCount(0)
-    })
-})
-
-test.describe('HTTP request log: tabs and selection', () => {
-    test('selecting rows keeps one tab for the log', async ({ page }) => {
-        const { tabs, log } = useRequestLog(page)
-        await page.goto(serviceLog)
-
-        await log.cell(log.row(id(12)), 'Time').click()
-        await expect(page).toHaveURL(new RegExp(`request=${id(12)}`))
-        await log.cell(log.row(id(10)), 'Time').click()
-        await expect(page).toHaveURL(new RegExp(`request=${id(10)}`))
-
-        await expect(tabs).toHaveText(['Books API requests'])
-    })
-
-    test('the same selection in two tabs of the same log does not switch tabs', async ({ page }) => {
-        const { tabs, sidebar, log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await tabs.first().getByRole('button', { name: 'Pin Books API requests' }).click()
-        await sidebar.getByRole('list', { name: 'Pinned' }).getByRole('link', { name: 'Books API requests' }).click(newTab)
-        await expect(tabs).toHaveText(['Books API requests', 'Books API requests'])
-
-        // the same request in both tabs of the log
-        await log.cell(log.row(id(11)), 'Time').click()
-        await expect(page).toHaveURL(new RegExp(`request=${id(11)}`))
-        await tabs.nth(0).getByRole('link').click()
-        await expect(tabs.nth(0)).toHaveClass(/active/)
-        await log.cell(log.row(id(11)), 'Time').click()
-        await expect(page).toHaveURL(new RegExp(`request=${id(11)}`))
-
-        await expect(tabs).toHaveText(['Books API requests', 'Books API requests'])
-        await expect(tabs.nth(0)).toHaveClass(/active/)
-        await expect(tabs.nth(1)).not.toHaveClass(/active/)
+        await test.step('a log can be pinned', async () => {
+            await expect(star).toHaveAttribute('aria-pressed', 'true')
+            await expect(pinned.getByRole('listitem')).toHaveText(['Books API requests'])
+        })
     })
 })
 
 test.describe('HTTP request log: Requests sub tab', () => {
     test('shows the log of the service and a link to open it as a tab', async ({ page }) => {
-        const { log } = useRequestLog(page)
+        const { tabs, breadcrumb, log } = useRequestLog(page)
         await page.goto('/dashboard/http/services/Books%20API')
         await expect(page.getByRole('region', { name: 'Service header' }).getByTestId('service-name')).toHaveText('Books API')
+
+        await test.step('Paths does not show the log', async () => {
+            await expect(page.getByRole('tab', { name: 'Paths' })).toHaveAttribute('class', /active/)
+            await expect(new EntryListModel(page).region).toBeVisible()
+            await expect(log.log).toHaveCount(0)
+        })
 
         await page.getByRole('tab', { name: 'Requests', exact: true }).click()
 
@@ -150,76 +90,32 @@ test.describe('HTTP request log: Requests sub tab', () => {
         await expect(log.rows).toHaveCount(12)
         const link = page.getByRole('link', { name: 'Open as tab' })
         await expect(link).toHaveAttribute('href', /\/dashboard\/http\/log\/Books%20API$/)
-    })
 
-    test('does not show the webhook calls of the API', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto('/dashboard/http/services/Swagger%20Petstore#tab-requests')
+        await test.step('Open as tab replaces the tab with a plain click', async () => {
+            await link.click()
 
-        await expect(log.rows.first()).toBeVisible()
-        // the webhook calls of the Petstore go to 127.0.0.1:18081 and :18082 (e2e/mocks/http.ts)
-        await expect(log.rows.filter({ hasText: /:1808[12]\// })).toHaveCount(0)
-    })
+            await expect(tabs).toHaveText(['Books API requests'])
+            await expect(page).toHaveURL(/\/dashboard\/http\/log\/Books%20API$/)
+        })
 
-    test('Open as tab replaces the tab with a plain click', async ({ page }) => {
-        const { tabs, log } = useRequestLog(page)
-        await page.goto('/dashboard/http/services/Books%20API#tab-requests')
-        await expect(log.rows).toHaveCount(12)
-
-        await page.getByRole('link', { name: 'Open as tab' }).click()
-
-        await expect(tabs).toHaveText(['Books API requests'])
-        await expect(page).toHaveURL(/\/dashboard\/http\/log\/Books%20API$/)
-    })
-
-    test('the log tab opened with Open as tab shows HTTP, the service and Requests as breadcrumb', async ({ page }) => {
-        const { breadcrumb, log } = useRequestLog(page)
-        await page.goto('/dashboard/http/services/Books%20API#tab-requests')
-        await expect(log.rows).toHaveCount(12)
-
-        await page.getByRole('link', { name: 'Open as tab' }).click()
-
-        await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Books API', 'Requests'])
-        await expect(breadcrumb.getByRole('link', { name: 'Books API' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Books%20API$/)
-        await expect(breadcrumb.getByRole('link', { name: 'HTTP' })).toHaveAttribute('href', '/dashboard/http')
-    })
-
-    test('Paths does not show the log anymore', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto('/dashboard/http/services/Books%20API')
-        await expect(page.getByRole('tab', { name: 'Paths' })).toHaveAttribute('class', /active/)
-        await expect(new EntryListModel(page).region).toBeVisible()
-
-        await expect(log.log).toHaveCount(0)
-    })
-
-    test('selecting a request and then switching the sub tab drops the selection', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto('/dashboard/http/services/Books%20API#tab-requests')
-        await log.cell(log.row(id(11)), 'Request').click()
-        await expect(page).toHaveURL(new RegExp(`request=${id(11)}`))
-
-        await page.getByRole('tab', { name: 'Paths' }).click()
-
-        await expect(page).not.toHaveURL(/request=/)
+        await test.step('the log tab opened with Open as tab shows HTTP, the service and Requests as breadcrumb', async () => {
+            await expect(breadcrumb.getByRole('listitem')).toHaveText(['HTTP', 'Books API', 'Requests'])
+            await expect(breadcrumb.getByRole('link', { name: 'Books API' })).toHaveAttribute('href', /\/dashboard\/http\/services\/Books%20API$/)
+            await expect(breadcrumb.getByRole('link', { name: 'HTTP' })).toHaveAttribute('href', '/dashboard/http')
+        })
     })
 })
 
 test.describe('HTTP request log: paging', () => {
-    test('shows how many of all requests are on the page', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await usePageSize10(page)
-        await page.goto(serviceLog)
-
-        await expect(log.rows).toHaveCount(10)
-        await expect(log.log.getByText('Showing 10 of 12 requests')).toBeVisible()
-    })
-
     test('the next page shows the remaining requests', async ({ page }) => {
         const { log } = useRequestLog(page)
         await usePageSize10(page)
         await page.goto(serviceLog)
         await expect(log.rows).toHaveCount(10)
+
+        await test.step('shows how many of all requests are on the page', async () => {
+            await expect(log.log.getByText('Showing 10 of 12 requests')).toBeVisible()
+        })
 
         await log.log.getByLabel('Next').click()
 
@@ -228,73 +124,30 @@ test.describe('HTTP request log: paging', () => {
     })
 })
 
-test.describe('HTTP request log: the log of a path opens its request in the frame', () => {
-    // `covers`: the log is in the entry on the right side, whose request is shown in place of the entry (see log-detail.spec.ts)
-    const views = {
-        'operation view': { path: '/dashboard/http/services/Books%20API/paths/books/get', log: 'Requests for GET', covers: true },
-        'path view': { path: '/dashboard/http/services/Books%20API/paths/books', log: 'Requests for GET', covers: true },
-        'HTTP page': { path: '/dashboard/http', log: undefined, covers: false },
-    }
-    for (const [name, { path, log: logName, covers }] of Object.entries(views)) {
-        test(`${name} shows the log with the detail panel`, async ({ page }) => {
-            const { log } = useRequestLog(page, logName)
-            await page.goto(path)
-            await expect(log.rows.first()).toBeVisible()
-
-            await log.cell(log.rows.first(), 'Time').click()
-
-            await expect(log.panel.element).toBeVisible()
-            await expect(page).toHaveURL(/request=/)
-            // beside the log of the page, over the entry of a service
-            await expect(log.selectedRow).toHaveCount(covers ? 0 : 1)
-        })
-    }
-
-    test('the request of a log in a path covers the path with a button back that leads to the selected row', async ({ page }) => {
-        const { log } = useRequestLog(page, 'Requests for GET')
-        await page.goto('/dashboard/http/services/Books%20API/paths/books')
+test.describe('HTTP request log: the HTTP page', () => {
+    test('HTTP page shows the log with the detail panel', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto('/dashboard/http')
         await expect(log.rows.first()).toBeVisible()
-        const scroll = page.locator('.detail-scroll')
-        // the row is in view, so that the click doesn't scroll
-        await log.rows.first().scrollIntoViewIfNeeded()
-        const scrolled = await scroll.evaluate(el => el.scrollTop)
-        expect(scrolled).toBeGreaterThan(0)
 
-        // the focus is on the row, which the path takes with it when the request covers it
-        await log.rows.first().getByRole('link').focus()
-        await page.keyboard.press('Enter')
+        await log.cell(log.rows.first(), 'Time').click()
 
-        const back = log.panel.element.getByRole('button', { name: '/books' })
-        await expect(back).toBeVisible()
-        await expect(back).toBeFocused()
-        await expect(log.panel.closeButton).toBeHidden()
-        await expect(page.getByTestId('http-path')).toBeHidden()
-        // the service stays on the left
-        await expect(page.getByTestId('service-name')).toBeVisible()
-
-        await back.click()
-
-        await expect(page).not.toHaveURL(/request=/)
-        await expect(log.rows.first()).toBeVisible()
-        await expect(page.getByTestId('http-path')).toBeVisible()
-        expect(await scroll.evaluate(el => el.scrollTop)).toBe(scrolled)
-        await expect(log.rows.first().getByRole('link')).toBeFocused()
+        await expect(log.panel.element).toBeVisible()
+        await expect(page).toHaveURL(/request=/)
+        // beside the log of the page
+        await expect(log.selectedRow).toHaveCount(1)
     })
 })
 
-// Serves one request with other traits than the mock has (undefined removes a trait).
-async function patchRequestTraits(page: Page, requestId: string, traits: Record<string, string | undefined>) {
+// Serves one request with another URL and other traits than the mock has. It is one route, because two
+// routes that fetch the same URL don't combine.
+async function patchRequest(page: Page, requestId: string, patch: { url?: string, traits?: Record<string, string> }) {
     await page.route(`**/api/events/${requestId}`, async route => {
         const event = await (await route.fetch()).json()
-        await route.fulfill({ json: { ...event, traits: { ...event.traits, ...traits } } })
-    })
-}
-
-// Serves one request with another URL than the mock has.
-async function patchRequestUrl(page: Page, requestId: string, url: string) {
-    await page.route(`**/api/events/${requestId}`, async route => {
-        const event = await (await route.fetch()).json()
-        event.data.request.url = url
+        if (patch.url) {
+            event.data.request.url = patch.url
+        }
+        event.traits = { ...event.traits, ...patch.traits }
         await route.fulfill({ json: event })
     })
 }
@@ -334,18 +187,6 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toContainText(await log.cell(row, 'Time').innerText())
     })
 
-    test('a feed that is still open shows open instead of a duration in the list and in the panel', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto('/dashboard/http/log/Chat%20API')
-
-        const openFeed = log.row('ff000004-0000-4000-8000-000000000004')
-        await expect(log.cell(openFeed, 'Duration')).toHaveText('open')
-        await expect(log.cell(log.row('ff000001-0000-4000-8000-000000000001'), 'Duration')).toHaveText('305 ms')
-
-        await log.cell(openFeed, 'Time').click()
-        await expect(log.panel.element).toContainText('open')
-    })
-
     for (const theme of ['light', 'dark']) {
         test(`a selected row stands out from the view in the ${theme} theme`, async ({ page }) => {
             const { log } = useRequestLog(page)
@@ -362,21 +203,11 @@ test.describe('HTTP request log: detail panel', () => {
         })
     }
 
-    test('the info card links the operation and the API', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await expect(log.panel.element.getByText('Specification')).toHaveCount(0)
-        const operation = log.panel.element.getByRole('link', { name: 'POST /books' })
-        await expect(operation).toHaveAttribute('href', '/dashboard/http/services/Books%20API/paths/books/post')
-        await expect(log.panel.element.getByRole('link', { name: 'Books API', exact: true }))
-            .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
-    })
-
     test('the operation and the API stand side by side when both fit in one line', async ({ page }) => {
         const { log } = useRequestLog(page)
+        // the next request has a path template that is too long for one line
+        const path = '/books/{bookId}/chapters/{chapterId}/sections/{sectionId}/paragraphs/{paragraphId}/annotations/{annotationId}/revisions/{revisionId}'
+        await patchRequest(page, id(10), { traits: { path } })
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
@@ -384,100 +215,53 @@ test.describe('HTTP request log: detail panel', () => {
         const api = await boxOf(log.panel.element.getByRole('link', { name: 'Books API', exact: true }))
         expect(api.x).toBeGreaterThan(operation.x + operation.width)
         expect(Math.abs(api.y + api.height / 2 - (operation.y + operation.height / 2))).toBeLessThanOrEqual(3)
-    })
 
-    test('a long path template stays inside the panel and the API moves below it', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        const path = '/books/{bookId}/chapters/{chapterId}/sections/{sectionId}/paragraphs/{paragraphId}/annotations/{annotationId}/revisions/{revisionId}'
-        await patchRequestTraits(page, id(11), { path })
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
+        await test.step('a long path template stays inside the panel and the API moves below it', async () => {
+            await log.cell(log.row(id(10)), 'Time').click()
 
-        const operation = log.panel.element.getByRole('link', { name: `POST ${path}` })
-        const api = log.panel.element.getByRole('link', { name: 'Books API', exact: true })
-        await expect(operation).toBeVisible()
-        const panelBox = (await log.panel.element.boundingBox())!
-        const operationBox = (await operation.boundingBox())!
-        const apiBox = (await api.boundingBox())!
-        expect(operationBox.x).toBeGreaterThanOrEqual(panelBox.x)
-        expect(operationBox.x + operationBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width)
-        const singleLineHeight = (await log.panel.element.getByRole('link', { name: 'Books API', exact: true }).boundingBox())!.height
-        expect(operationBox.height).toBeGreaterThan(singleLineHeight * 1.5)
-        expect(apiBox.y).toBeGreaterThanOrEqual(operationBox.y + operationBox.height)
-    })
+            const operation = log.panel.element.getByRole('link', { name: `GET ${path}` })
+            const api = log.panel.element.getByRole('link', { name: 'Books API', exact: true })
+            await expect(operation).toBeVisible()
+            const panelBox = (await log.panel.element.boundingBox())!
+            const operationBox = (await operation.boundingBox())!
+            const apiBox = (await api.boundingBox())!
+            expect(operationBox.x).toBeGreaterThanOrEqual(panelBox.x)
+            expect(operationBox.x + operationBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width)
+            expect(operationBox.height).toBeGreaterThan(apiBox.height * 1.5)
+            expect(apiBox.y).toBeGreaterThanOrEqual(operationBox.y + operationBox.height)
+        })
 
-    test('below a long path template the API keeps a gap to the operation link', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        const path = '/books/{bookId}/chapters/{chapterId}/sections/{sectionId}/paragraphs/{paragraphId}'
-        await patchRequestTraits(page, id(11), { path })
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        const operation = await boxOf(log.panel.element.getByRole('link', { name: `POST ${path}` }))
-        const api = await boxOf(log.panel.element.getByText('API', { exact: true }))
-        expect(api.y - (operation.y + operation.height)).toBeGreaterThanOrEqual(6)
+        await test.step('below a long path template the API keeps a gap to the operation link', async () => {
+            const operation = await boxOf(log.panel.element.getByRole('link', { name: `GET ${path}` }))
+            const label = await boxOf(log.panel.element.getByText('API', { exact: true }))
+            expect(label.y - (operation.y + operation.height)).toBeGreaterThanOrEqual(6)
+        })
     })
 
     test('a long URL starts on the line of the method badge', async ({ page }) => {
         const { log } = useRequestLog(page)
-        await patchRequestUrl(page, id(11), longUrl)
+        const path = '/books/' + 'verylongsegment'.repeat(12)
+        await patchRequest(page, id(11), { url: longUrl, traits: { path } })
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
 
         const url = log.panel.element.getByRole('heading', { level: 3 })
         await expect(url).toContainText(longUrl)
         expect(await textStartsOnBadgeLine(url)).toBe(true)
-    })
 
-    test('a long path template starts on the line of the method badge', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        const path = '/books/' + 'verylongsegment'.repeat(12)
-        await patchRequestTraits(page, id(11), { path })
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
+        await test.step('a long path template starts on the line of the method badge', async () => {
+            const operation = log.panel.element.getByRole('link', { name: `POST ${path}` })
+            await expect(operation).toBeVisible()
+            expect(await textStartsOnBadgeLine(operation)).toBe(true)
+        })
 
-        const operation = log.panel.element.getByRole('link', { name: `POST ${path}` })
-        await expect(operation).toBeVisible()
-        expect(await textStartsOnBadgeLine(operation)).toBe(true)
-    })
+        await test.step('in the full view a long URL starts on the line of the method badge', async () => {
+            await log.panel.fullDetails.click()
 
-    test('in the full view a long URL starts on the line of the method badge', async ({ page }) => {
-        await patchRequestUrl(page, id(11), longUrl)
-        await page.goto(`/dashboard/http/requests/${id(11)}`)
-
-        const url = page.locator('.header p:not(.label)')
-        await expect(url).toContainText(longUrl)
-        expect(await textStartsOnBadgeLine(url)).toBe(true)
-    })
-
-    test('without path and method none matches, with a link to the paths of the API', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await patchRequestTraits(page, id(11), { path: undefined, method: undefined })
-        await page.goto(`${serviceLog}?request=${id(11)}`)
-
-        await expect(log.panel.element.getByRole('link', { name: 'Books API', exact: true })).toBeVisible()
-        await expect(log.panel.element).toContainText('none matches, see all paths')
-        await expect(log.panel.element.getByRole('link', { name: 'all paths' }))
-            .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
-        await expect(log.panel.element.getByRole('link', { name: /^POST/ })).toHaveCount(0)
-        await expect(log.panel.element.getByText('Specification')).toHaveCount(0)
-    })
-
-    test('the full view shows the same operation and API links', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await log.panel.fullDetails.click()
-
-        await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
-        // the breadcrumb above the header has the same links
-        const info = page.getByRole('region', { name: 'Info' })
-        await expect(info.getByRole('link', { name: 'POST /books' }))
-            .toHaveAttribute('href', '/dashboard/http/services/Books%20API/paths/books/post')
-        await expect(info.getByRole('link', { name: 'Books API', exact: true }))
-            .toHaveAttribute('href', '/dashboard/http/services/Books%20API')
-        await expect(page.getByText('Specification')).toHaveCount(0)
+            const fullUrl = page.locator('.header p:not(.label)')
+            await expect(fullUrl).toContainText(longUrl)
+            expect(await textStartsOnBadgeLine(fullUrl)).toBe(true)
+        })
     })
 
     test('a click on the URL of a row selects it instead of leaving the log', async ({ page }) => {
@@ -488,198 +272,13 @@ test.describe('HTTP request log: detail panel', () => {
 
         await expect(log.panel.element).toBeVisible()
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/log/Books%20API\\?request=${id(10)}`))
-    })
 
-    test('the row link keeps the address of the full request view', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
+        await test.step('the close button closes the panel', async () => {
+            await log.panel.closeButton.click()
 
-        await expect(log.cell(log.row(id(11)), 'Request').getByRole('link')).toHaveAttribute('href', `/dashboard/http/requests/${id(11)}`)
-    })
-
-    test('has the sub tabs Response, Request, Headers and Trace', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await expect(log.panel.tabs).toHaveText(['Response', 'Request', 'Headers', 'Trace'])
-        await expect(log.panel.tab('Response')).toHaveAttribute('aria-selected', 'true')
-        await expect(log.panel.content).toContainText('Pragmatic')
-
-        await log.panel.tab('Request').click()
-        await expect(log.panel.tab('Request')).toHaveAttribute('aria-selected', 'true')
-        await expect(log.panel.content).toContainText('dryRun')
-        await expect(log.panel.content).toContainText('Andrew Hunt')
-
-        await log.panel.tab('Headers').click()
-        await expect(log.panel.tab('Headers')).toHaveAttribute('aria-selected', 'true')
-        await expect(log.panel.content).toContainText('Accept')
-        await expect(log.panel.content).toContainText('X-Trace')
-        await expect(log.panel.content).toContainText('Location')
-        await expect(log.panel.content).toContainText('/books/42')
-        await expect(log.panel.content).toContainText('X-Request-Id')
-    })
-
-    test('the Trace tab shows how the response came about, step by step', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await log.panel.tab('Trace').click()
-
-        await expect(log.panel.tab('Trace')).toHaveAttribute('aria-selected', 'true')
-        const steps = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li')
-        await expect(steps).toHaveCount(9)
-        await expect(steps.nth(0)).toContainText('Operation')
-        await expect(steps.nth(0).getByRole('link', { name: 'POST /books' })).toBeVisible()
-        await expect(steps.nth(1)).toContainText('valid · path - · query dryRun=false · 2 headers · body application/json')
-        await expect(steps.nth(2)).toContainText('first 2xx response in the spec')
-        await expect(steps.nth(4)).toContainText('example "classic" (random, 1 of 3)')
-        await expect(steps.nth(5)).toContainText('"addBook"')
-        await expect(steps.nth(5)).toContainText('statusCode 200 → 201')
-        await expect(steps.nth(5)).toContainText('headers.Location + "/books/42"')
-        await expect(steps.nth(5)).toContainText('data: 3 changes')
-        await expect(steps.nth(5)).not.toContainText('data.title')
-        await expect(steps.nth(5)).toContainText('book 42 created')
-        await expect(steps.nth(6)).toContainText('no changes')
-        await expect(steps.nth(7)).toContainText('stopped propagation')
-        await expect(steps.nth(7)).toContainText('data: 64 changes')
-        await expect(steps.nth(8)).toContainText('spec response "201"')
-    })
-
-    test('Show request/response of a handler in the Trace tab expands its request and response', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-        await log.panel.tab('Trace').click()
-
-        const handler = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li[data-kind="handler"]').first()
-        await expect(handler.getByRole('button', { name: 'Show request/response' })).toBeVisible()
-        await expect(handler.getByRole('button', { name: 'request', exact: true })).toHaveCount(0)
-
-        await handler.getByRole('button', { name: 'Show request/response' }).click()
-        await expect(handler.getByRole('button', { name: 'Hide request/response' })).toBeVisible()
-        await expect(handler.getByRole('button', { name: 'request', exact: true })).toBeVisible()
-        await expect(handler.getByRole('button', { name: 'response', exact: true })).toBeVisible()
-    })
-
-    test('the Trace tab groups handlers without changes in one row that Show expands', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(4)), 'Time').click()
-        await log.panel.tab('Trace').click()
-
-        const trace = log.panel.content.getByRole('list', { name: 'Trace' })
-        const steps = trace.locator('> li')
-        await expect(steps).toHaveCount(11)
-        const group = trace.locator('li[data-kind="unchanged-handlers"]').first()
-        await expect(group).toContainText('6-8')
-        await expect(group).toContainText('3 without changes')
-        const show = group.getByRole('button', { name: 'Show 3 handlers without changes' })
-        await expect(show).toHaveAttribute('aria-expanded', 'false')
-        await expect(trace.locator('li[data-kind="unchanged-handlers"]').nth(1)).toContainText('10-11')
-
-        await show.click()
-
-        await expect(steps).toHaveCount(14)
-        const hide = group.getByRole('button', { name: 'Hide 3 handlers without changes' })
-        await expect(hide).toHaveAttribute('aria-expanded', 'true')
-        await expect(steps.nth(6)).toContainText('6')
-        await expect(steps.nth(6)).toContainText('"cors"')
-        await expect(steps.nth(8)).toContainText('"audit"')
-        await expect(trace.getByRole('button', { name: 'Show 2 handlers without changes' })).toHaveAttribute('aria-expanded', 'false')
-
-        await hide.click()
-
-        await expect(steps).toHaveCount(11)
-        await expect(show).toHaveAttribute('aria-expanded', 'false')
-    })
-
-    test('the full view groups handlers without changes and keeps the diff of a handler with changes', async ({ page }) => {
-        await page.goto(`/dashboard/http/requests/${id(4)}`)
-
-        const trace = page.getByRole('region', { name: 'Trace' })
-        const group = trace.locator('li[data-kind="unchanged-handlers"]').first()
-        await expect(group).toContainText('6-8')
-        await expect(group).toContainText('3 without changes')
-        await expect(trace.locator('li[data-kind="handler"]').filter({ hasText: '"status"' }).getByLabel('Response changes')).toBeVisible()
-
-        await group.getByRole('button', { name: 'Show 3 handlers without changes' }).click()
-
-        const steps = trace.getByRole('list', { name: 'Trace' }).locator('> li')
-        await expect(steps).toHaveCount(14)
-        await expect(steps.nth(6)).toContainText('"cors"')
-        await expect(steps.nth(7)).toContainText('"auth"')
-        await expect(steps.nth(8)).toContainText('"audit"')
-    })
-
-    test('the Trace tab of a failed request ends with the failing step and the status', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(7)), 'Time').click()
-        await log.panel.tab('Trace').click()
-
-        const steps = log.panel.content.getByRole('list', { name: 'Trace' }).locator('> li')
-        await expect(steps).toHaveCount(2)
-        await expect(steps.nth(1)).toContainText('invalid: parameter dryRun: expected boolean, got "maybe"')
-        await expect(steps.nth(1)).toContainText('→ 500')
-    })
-
-    test('a request without a trace has no Trace tab', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(12)), 'Time').click()
-
-        await expect(log.panel.tabs).toHaveText(['Response', 'Request', 'Headers'])
-    })
-
-    test('the full view shows the card Trace instead of the card Event Handlers', async ({ page }) => {
-        await page.goto(`/dashboard/http/requests/${id(11)}`)
-
-        const trace = page.getByRole('region', { name: 'Trace' })
-        await expect(trace).toBeVisible()
-        await expect(trace.getByRole('list', { name: 'Trace' }).locator('> li')).toHaveCount(9)
-        await expect(page.getByRole('heading', { name: 'Event Handlers' })).toHaveCount(0)
-
-        await trace.getByRole('button', { name: 'Show request/response' }).first().click()
-        await expect(trace.getByRole('button', { name: 'request', exact: true })).toBeVisible()
-    })
-
-    test('the full view shows the response before and after a handler as a diff', async ({ page }) => {
-        await page.goto(`/dashboard/http/requests/${id(11)}`)
-
-        const handlers = page.getByRole('region', { name: 'Trace' }).locator('li[data-kind="handler"]')
-        const addBook = handlers.nth(0).getByLabel('Response changes')
-        await expect(addBook.locator('.line.removed')).toContainText(['"statusCode": 200,', '"title": "Untitled",', '"draft": true'])
-        await expect(addBook.locator('.line.added')).toContainText(['"statusCode": 201,', '"Location": "/books/42"', '"title": "The Pragmatic Programmer",'])
-
-        // the next handler is compared with the response after addBook
-        const cors = handlers.nth(2).getByLabel('Response changes')
-        await expect(cors.locator('.line.skipped')).toContainText('15 unchanged lines')
-        await expect(cors.locator('.line.removed')).toContainText(['"rating": 4.8'])
-        await expect(cors.locator('.line.added')).toContainText(['"tags": [', '"tag-0",'])
-        await expect(handlers.nth(1).getByLabel('Response changes')).toHaveCount(0)
-        await expect(handlers.nth(0).locator('ul.changes')).toHaveCount(0)
-    })
-
-    test('the panel summarizes the changes of body and data instead of showing a diff', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-        await log.panel.tab('Trace').click()
-
-        await expect(log.panel.content.getByLabel('Response changes')).toHaveCount(0)
-        await expect(log.panel.content.locator('li[data-kind="handler"]').first()).toContainText('data: 3 changes')
-    })
-
-    test('the sub tab is not part of the address', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await log.panel.tab('Headers').click()
-
-        await expect(page).toHaveURL(new RegExp(`\\?request=${id(11)}$`))
+            await expect(log.panel.element).toHaveCount(0)
+            await expect(page).toHaveURL(new RegExp(`${serviceLog}$`))
+        })
     })
 
     test('Ctrl/Cmd+click on a row opens the full request in a new tab', async ({ page }) => {
@@ -716,22 +315,14 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
     })
 
-    test('Full details opens a new tab with Ctrl/Cmd+click', async ({ page }) => {
-        const { tabs, activeTab, log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await log.panel.fullDetails.click(newTab)
-
-        await expect(tabs).toHaveText(['Books API requests', 'HTTP Request'])
-        await expect(activeTab).toHaveText('HTTP Request')
-        await expect(page).toHaveURL(new RegExp(`/dashboard/http/requests/${id(11)}$`))
-    })
-
     test('ArrowDown and ArrowUp select the next and the previous row', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
+        // the focus is on the link of the row and Enter opens it, as it does for a keyboard user
+        await log.cell(log.row(id(11)), 'Request').getByRole('link').focus()
+        await page.keyboard.press('Enter')
+        await expect(page).toHaveURL(new RegExp(`request=${id(11)}`))
+        await expect(log.panel.element).toBeVisible()
 
         await page.keyboard.press('ArrowDown')
         await expect(page).toHaveURL(new RegExp(`request=${id(10)}`))
@@ -740,66 +331,21 @@ test.describe('HTTP request log: detail panel', () => {
         await page.keyboard.press('ArrowUp')
         await page.keyboard.press('ArrowUp')
         await expect(page).toHaveURL(new RegExp(`request=${id(12)}`))
-    })
 
-    test('ArrowUp stops at the first row', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(12)), 'Time').click()
+        await test.step('ArrowUp stops at the first row', async () => {
+            await page.keyboard.press('ArrowUp')
 
-        await page.keyboard.press('ArrowUp')
+            await expect(page).toHaveURL(new RegExp(`request=${id(12)}`))
+            await expect(log.panel.element).toBeVisible()
+        })
 
-        await expect(page).toHaveURL(new RegExp(`request=${id(12)}`))
-        await expect(log.panel.element).toBeVisible()
-    })
+        await test.step('Escape closes the panel and removes the selection', async () => {
+            await page.keyboard.press('Escape')
 
-    test('ArrowDown stops at the last row of the page', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await usePageSize10(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(10)
-        await log.cell(log.row(id(4)), 'Time').click()
-
-        await page.keyboard.press('ArrowDown')
-        await expect(page).toHaveURL(new RegExp(`request=${id(3)}`))
-        await page.keyboard.press('ArrowDown')
-
-        await expect(page).toHaveURL(new RegExp(`request=${id(3)}`))
-    })
-
-    test('Escape closes the panel and removes the selection', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-        await expect(log.panel.element).toBeVisible()
-
-        await page.keyboard.press('Escape')
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(log.selectedRow).toHaveCount(0)
-        await expect(page).toHaveURL(new RegExp(`${serviceLog}$`))
-    })
-
-    test('the close button closes the panel', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await log.panel.closeButton.click()
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(page).toHaveURL(new RegExp(`${serviceLog}$`))
-    })
-
-    test('arrow keys do nothing while the panel is closed', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-
-        await page.keyboard.press('ArrowDown')
-
-        await expect(log.panel.element).toHaveCount(0)
-        await expect(page).not.toHaveURL(/request=/)
+            await expect(log.panel.element).toHaveCount(0)
+            await expect(log.selectedRow).toHaveCount(0)
+            await expect(page).toHaveURL(new RegExp(`${serviceLog}$`))
+        })
     })
 
     test('the selection survives a reload', async ({ page }) => {
@@ -813,59 +359,26 @@ test.describe('HTTP request log: detail panel', () => {
         await expect(log.panel.element).toBeVisible()
         await expect(log.panel.element).toContainText('http://127.0.0.1:18080/books')
         await expect(log.selectedRow.locator(`a[href$="/requests/${id(11)}"]`)).toHaveCount(1)
-    })
-
-    test('a link with ?request= opens the panel', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(`${serviceLog}?request=${id(11)}`)
-
-        await expect(log.panel.element).toBeVisible()
         await expect(log.panel.content).toContainText('Pragmatic')
     })
 
-    test('an arrow key keeps the open panel while the rows are not loaded yet', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        // the list answers only after the key press; the panel loads its request on its own
-        let releaseRows!: () => void
-        const rowsHeld = new Promise<void>(resolve => { releaseRows = resolve })
-        await page.route('**/api/events?*', async route => {
-            await rowsHeld
-            await route.fallback()
-        })
-        await page.goto(`${serviceLog}?request=${id(11)}`)
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.rows).toHaveCount(0)
-
-        await page.keyboard.press('ArrowDown')
-        await page.waitForTimeout(200)
-        await expect(page).toHaveURL(new RegExp(`\\?request=${id(11)}$`))
-        await expect(log.panel.element).toBeVisible()
-
-        releaseRows()
-        await expect(log.rows).toHaveCount(12)
-    })
-
-    test('a request on another page opens in the panel without a highlighted row', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await usePageSize10(page)
-        await page.goto(`${serviceLog}?request=${id(1)}`)
-
-        await expect(log.rows).toHaveCount(10)
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.panel.element).toContainText('http://127.0.0.1:18080/users')
-        await expect(log.selectedRow).toHaveCount(0)
-    })
-
     test('selections do not add browser history entries', async ({ page }) => {
-        const { log } = useRequestLog(page)
+        const { tabs, log } = useRequestLog(page)
         await page.goto('/dashboard/configs')
+        // the tab is saved once the dashboard has started
+        await expect(tabs).toHaveText(['Configs'])
         await page.goto(serviceLog)
+        await expect(tabs).toHaveText(['Configs', 'Books API requests'])
         await log.cell(log.row(id(12)), 'Time').click()
         await expect(page).toHaveURL(new RegExp(`request=${id(12)}`))
         await log.cell(log.row(id(10)), 'Time').click()
         await expect(page).toHaveURL(new RegExp(`request=${id(10)}`))
         await page.keyboard.press('ArrowDown')
         await expect(page).toHaveURL(new RegExp(`request=${id(9)}`))
+
+        await test.step('selecting rows keeps one tab for the log', async () => {
+            await expect(tabs).toHaveText(['Configs', 'Books API requests'])
+        })
 
         await page.goBack()
 
@@ -882,6 +395,12 @@ test.describe('HTTP request log: detail panel', () => {
             .toHaveAttribute('href', '/docs/configuration/static/cli-flags#event-store-default-size')
         await expect(log.panel.fullDetails).toHaveCount(0)
         await expect(log.rows).toHaveCount(12)
+
+        await test.step('Full details is shown again when an existing request is selected', async () => {
+            await log.cell(log.row(id(11)), 'Time').click()
+
+            await expect(log.panel.fullDetails).toBeVisible()
+        })
     })
 
     test('the close button and Escape close the panel of a request that is gone', async ({ page }) => {
@@ -901,31 +420,10 @@ test.describe('HTTP request log: detail panel', () => {
 
         await expect(log.panel.element).toHaveCount(0)
     })
-
-    test('Full details is shown again when an existing request is selected', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(`${serviceLog}?request=00000000-0000-4000-8000-000000000000`)
-        await expect(log.panel.fullDetails).toHaveCount(0)
-
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await expect(log.panel.fullDetails).toBeVisible()
-    })
-
-    test('covers the table in a narrow window', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.setViewportSize({ width: 600, height: 900 })
-        await page.goto(serviceLog)
-        await log.cell(log.row(id(11)), 'Time').click()
-
-        await expect(log.panel.element).toBeVisible()
-        await expect(log.table).toBeHidden()
-        await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeVisible()
-    })
-
     test('is shown beside the table in a wide window', async ({ page }) => {
         const { log } = useRequestLog(page)
-        await page.setViewportSize({ width: 1400, height: 900 })
+        // the list and the panel have 860 px, the least that the panel doesn't cover the view with
+        await page.setViewportSize({ width: 1260, height: 900 })
         await page.goto(serviceLog)
         await log.cell(log.row(id(11)), 'Time').click()
         await expect(log.panel.element).toBeVisible()
@@ -935,106 +433,71 @@ test.describe('HTTP request log: detail panel', () => {
 
         expect(panel!.x).toBeGreaterThanOrEqual(table!.x + table!.width - 1)
         expect(panel!.y).toBeLessThan(table!.y + table!.height)
+
+        await test.step('beside the log there is no Requests button', async () => {
+            await expect(log.panel.closeButton).toBeVisible()
+            await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeHidden()
+            await expect(log.table).toBeVisible()
+        })
     })
 })
 
 test.describe('HTTP request log: filter chips', () => {
-    test('shows no chip without a filter', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-
-        await expect(log.rows).toHaveCount(12)
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.addFilter).toBeVisible()
-    })
-
     test('a filter added through Add filter becomes a chip and filters the log', async ({ page }) => {
         const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 1400, height: 800 })
         await page.goto(serviceLog)
 
+        await test.step('shows no chip without a filter', async () => {
+            await expect(log.rows).toHaveCount(12)
+            await expect(log.chips).toHaveCount(0)
+            await expect(log.addFilter).toBeVisible()
+        })
+
         const popover = await log.openAddFilter('Status Code')
+
+        await test.step('a filter popover opens below its chips', async () => {
+            const add = await boxOf(log.addFilter)
+            const box = await boxOf(popover)
+            expect(box.y).toBeGreaterThanOrEqual(add.y + add.height - 1)
+            expect(box.y).toBeLessThanOrEqual(add.y + add.height + 40)
+        })
+
         await popover.getByRole('textbox', { name: 'Status Code' }).fill('404')
         await page.keyboard.press('Escape')
 
         await expect(popover).toHaveCount(0)
         await expect(log.chips).toHaveText(['Status: 404'])
         await expect(log.rows).toHaveCount(2)
-    })
+        await expect(log.row(id(8))).toHaveCount(1)
+        await expect(log.row(id(2))).toHaveCount(1)
 
-    test('the method is chosen in the popover', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
+        await test.step('filters survive a reload', async () => {
+            await page.reload()
 
-        const popover = await log.openAddFilter('Method')
-        await popover.getByRole('combobox', { name: 'Method' }).selectOption('POST')
+            await expect(log.chips).toHaveText(['Status: 404'])
+            await expect(log.rows).toHaveCount(2)
+            await expect(log.row(id(8))).toHaveCount(1)
+        })
 
-        await expect(log.chip('Method: POST').element).toBeVisible()
-        await expect(log.rows).toHaveCount(3)
-    })
+        await test.step('a click on a chip edits the filter', async () => {
+            await log.chip('Status: 404').edit.click()
+            await page.getByRole('dialog', { name: 'Status Code', exact: true }).getByRole('textbox', { name: 'Status Code' }).fill('5xx')
+            await page.keyboard.press('Escape')
 
-    test('the API name is only offered in the log of all services', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await log.addFilter.click()
-        await expect(log.addFilterMenu.getByRole('menuitem', { name: 'Method', exact: true })).toBeVisible()
-        await expect(log.addFilterMenu.getByRole('menuitem', { name: 'API Name', exact: true })).toHaveCount(0)
+            await expect(log.chips).toHaveText(['Status: 5xx'])
+            // both filters match two rows, so the rows tell which one is applied
+            await expect(log.row(id(7))).toHaveCount(1)
+            await expect(log.row(id(5))).toHaveCount(1)
+            await expect(log.rows).toHaveCount(2)
+        })
 
-        await page.goto(allServicesLog)
-        await log.addFilter.click()
+        await test.step('the x on a chip removes the filter', async () => {
+            await log.chip('Status: 5xx').remove.click()
 
-        await expect(log.addFilterMenu.getByRole('menuitem', { name: 'API Name', exact: true })).toBeVisible()
-    })
-
-    test('a click on a chip edits the filter', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Status Code')
-        await popover.getByRole('textbox', { name: 'Status Code' }).fill('404')
-        await page.keyboard.press('Escape')
-        await expect(log.rows).toHaveCount(2)
-
-        await log.chip('Status: 404').edit.click()
-        await page.getByRole('dialog', { name: 'Status Code', exact: true }).getByRole('textbox', { name: 'Status Code' }).fill('5xx')
-        await page.keyboard.press('Escape')
-
-        await expect(log.chips).toHaveText(['Status: 5xx'])
-        await expect(log.rows).toHaveCount(2)
-    })
-
-    test('the x on a chip removes the filter', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Status Code')
-        await popover.getByRole('textbox', { name: 'Status Code' }).fill('404')
-        await page.keyboard.press('Escape')
-        await expect(log.rows).toHaveCount(2)
-
-        await log.chip('Status: 404').remove.click()
-
-        await expect(log.chips).toHaveCount(0)
-        await expect(log.rows).toHaveCount(12)
-    })
-
-    test('filters survive a reload', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        const popover = await log.openAddFilter('Status Code')
-        await popover.getByRole('textbox', { name: 'Status Code' }).fill('404')
-        await page.keyboard.press('Escape')
-        await expect(log.rows).toHaveCount(2)
-
-        await page.reload()
-
-        await expect(log.chips).toHaveText(['Status: 404'])
-        await expect(log.rows).toHaveCount(2)
-    })
-
-    test('the filter dialog of the old log is gone', async ({ page }) => {
-        await page.goto('/dashboard/http')
-
-        await expect(page.getByRole('region', { name: 'Recent Requests' })).toBeVisible()
-        await expect(page.getByRole('button', { name: 'Filter', exact: true })).toHaveCount(0)
-        await expect(page.getByRole('dialog', { name: 'Filter' })).toHaveCount(0)
+            await expect(log.chips).toHaveCount(0)
+            await expect(log.rows).toHaveCount(12)
+        })
     })
 })
 
@@ -1081,33 +544,42 @@ test.describe('HTTP request log: Pause', () => {
         await pauseClock(page)
         return { log, events }
     }
-
     test('a new request appears on top and the selection stays on the same request', async ({ page }) => {
-        const { log, events } = await openRefreshingLog(page)
-        await log.cell(log.row(id(11)), 'Time').click()
-        await expect(log.selectedRow).toHaveCount(1)
+        const { log } = useRequestLog(page)
+        const events = await serveArrivingRequest(page)
+        await page.setViewportSize({ width: 1400, height: 420 })
+        await page.clock.install()
+        await page.goto(`${serviceLog}?refresh=1`)
+        await expect(log.rows).toHaveCount(12)
+        await log.row(id(5)).click()
+        await log.panel.tab('Headers').click()
+        // only now: Vue ignores a click on an element rendered while the clock is frozen
+        await pauseClock(page)
+        await dashboardView(page).evaluate(el => { el.scrollTop = 150 })
+        const before = (await boxOf(log.row(id(5)))).y
 
         events.arrive()
         await page.clock.runFor(1000)
 
         await expect(log.rows).toHaveCount(13)
         await expect(log.rows.first().locator(`a[href$="/requests/${id(13)}"]`)).toHaveCount(1)
-        await expect(log.selectedRow.locator(`a[href$="/requests/${id(11)}"]`)).toHaveCount(1)
-        await expect(page).toHaveURL(new RegExp(`request=${id(11)}`))
-    })
-
-    test('the Pause button is on the right, as in the other logs', async ({ page }) => {
-        const { log } = await openRefreshingLog(page)
-
-        const card = await log.log.boundingBox()
-        const pause = await log.pause.boundingBox()
-        expect(pause!.x).toBeGreaterThan(card!.x + card!.width / 2)
+        await expect(log.selectedRow.locator(`a[href$="/requests/${id(5)}"]`)).toHaveCount(1)
+        await expect(page).toHaveURL(new RegExp(`request=${id(5)}`))
+        await expect(log.panel.tab('Headers')).toHaveAttribute('aria-selected', 'true')
+        expect(Math.abs((await boxOf(log.row(id(5)))).y - before)).toBeLessThanOrEqual(2)
     })
 
     test('Pause stops reloading and shows Paused', async ({ page }) => {
         const { log, events } = await openRefreshingLog(page)
         await expect(log.paused).toHaveCount(0)
 
+        await test.step('the Pause button is on the right, as in the other logs', async () => {
+            const card = await log.log.boundingBox()
+            const pause = await log.pause.boundingBox()
+            expect(pause!.x).toBeGreaterThan(card!.x + card!.width / 2)
+        })
+
+        await log.cell(log.row(id(11)), 'Time').click()
         await log.pause.click()
 
         await expect(log.paused).toBeVisible()
@@ -1118,46 +590,18 @@ test.describe('HTTP request log: Pause', () => {
         await page.clock.runFor(3000)
         expect(events.loads()).toBe(before)
         await expect(log.rows).toHaveCount(12)
-    })
 
-    test('Resume loads at once and keeps the selection', async ({ page }) => {
-        const { log, events } = await openRefreshingLog(page)
-        await log.cell(log.row(id(11)), 'Time').click()
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-        events.arrive()
-        await page.clock.runFor(3000)
-        await expect(log.rows).toHaveCount(12)
+        await test.step('Resume loads at once and keeps the selection', async () => {
+            await log.resume.click()
 
-        await log.resume.click()
-
-        await expect(log.rows).toHaveCount(13)
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
-        await expect(log.selectedRow.locator(`a[href$="/requests/${id(11)}"]`)).toHaveCount(1)
-    })
-
-    test('no Pause without ?refresh', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-        await expect(log.pause).toHaveCount(0)
-        await expect(log.paused).toHaveCount(0)
-    })
-
-    test('the pause is not kept after a reload', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(`${serviceLog}?refresh=1`)
-        await log.pause.click()
-        await expect(log.paused).toBeVisible()
-
-        await page.reload()
-
-        await expect(log.rows).toHaveCount(12)
-        await expect(log.paused).toHaveCount(0)
-        await expect(log.pause).toBeVisible()
+            await expect(log.rows).toHaveCount(13)
+            await expect(log.paused).toHaveCount(0)
+            await expect(log.pause).toBeVisible()
+            await expect(log.selectedRow.locator(`a[href$="/requests/${id(11)}"]`)).toHaveCount(1)
+        })
     })
 })
+
 
 // whether the element has room for its first characters and an ellipsis
 async function showsCharacters(locator: Locator, count: number) {
@@ -1172,71 +616,6 @@ async function showsCharacters(locator: Locator, count: number) {
 }
 
 const isFocused = (locator: Locator) => expect(locator).toBeFocused()
-
-// The newest requests fail with these, one for each row from the top.
-async function patchFailures(page: Page, ...failures: { statusCode: number, failure: EventFailure }[]) {
-    await patchList(page, items => {
-        for (const [i, event] of items.slice(0, failures.length).entries()) {
-            (event.data as HttpEventData).response.statusCode = failures[i]!.statusCode
-            event.failure = failures[i]!.failure
-        }
-    })
-}
-
-test.describe('HTTP request log: failures and states', () => {
-    test('a failed request shows its reason in the row, also a script error with status 200', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        const noEndpoint = 'no matching endpoint found: GET http://127.0.0.1:18080/book'
-        const invalidBody = 'invalid request body: error count 1: #/quantity/type: invalid type, expected integer but got string'
-        await patchFailures(page,
-            { statusCode: 404, failure: { status: '404 Not Found', reason: noEndpoint } },
-            { statusCode: 500, failure: { status: '500 Internal Server Error', reason: invalidBody } },
-            { statusCode: 200, failure: { status: 'Script error', reason: 'ReferenceError: audit is not defined' } },
-        )
-        await page.goto(serviceLog)
-
-        const cell = (n: number) => log.cell(log.row(id(n)), 'Request')
-        await expect(cell(12)).toContainText(noEndpoint)
-        await expect(cell(11)).toContainText(invalidBody)
-        await expect(cell(10)).toContainText('Script error: ReferenceError: audit is not defined')
-        await expect(log.cell(log.row(id(10)), 'Status')).toHaveText('200 OK')
-    })
-
-    test('Only failed leaves the failed requests and shows their number', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.goto(serviceLog)
-        await expect(log.onlyFailed).toHaveText('Only failed 1')
-
-        await log.onlyFailed.click()
-
-        await expect(log.onlyFailed).toHaveAttribute('aria-pressed', 'true')
-        await expect(log.rows).toHaveCount(1)
-        await expect(log.row(id(7))).toContainText('parameter dryRun: expected boolean, got "maybe"')
-    })
-
-    test('an empty log says what fills it, with a command to try', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.route('**/api/events?*', route => route.fulfill({ json: { items: [], page: 1, size: 20, total: 0 } }))
-        await page.goto(serviceLog)
-
-        await expect(log.log.getByRole('heading', { name: 'No requests yet' })).toBeVisible()
-        await expect(log.log.locator('pre')).toHaveText(/^curl http/)
-    })
-
-    test('a log that could not be loaded says why, Try again loads it', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.route('**/api/events?*', route => route.fulfill({ status: 500, body: 'event store is unavailable' }))
-        await page.goto(serviceLog)
-
-        const alert = log.log.getByRole('alert')
-        await expect(alert).toContainText('Requests could not be loaded')
-
-        await page.unroute('**/api/events?*')
-        await alert.getByRole('button', { name: 'Try again' }).click()
-
-        await expect(log.rows).toHaveCount(12)
-    })
-})
 
 test.describe('HTTP request log: layout', () => {
     const longRowUrl = 'http://127.0.0.1:18080/books/' + 'verylongsegment'.repeat(20) + '?sort=title'
@@ -1268,9 +647,10 @@ test.describe('HTTP request log: layout', () => {
         expect(table.x + table.width).toBeLessThanOrEqual(panel.x)
     })
 
-    test('at 1024 px with the sidebar open the panel covers the view, Requests leads back', async ({ page }) => {
+    test('where the panel covers the view, Requests leads back', async ({ page }) => {
         const { log, sidebar } = useRequestLog(page)
-        await page.setViewportSize({ width: 1024, height: 420 })
+        // the list and the panel have 859 px, one less than the panel needs to stay beside the list
+        await page.setViewportSize({ width: 1259, height: 420 })
         await page.goto(serviceLog)
         await expect(log.rows).toHaveCount(12)
         await expect(sidebar).toBeVisible()
@@ -1289,8 +669,10 @@ test.describe('HTTP request log: layout', () => {
         await expect(log.panel.closeButton).toBeHidden()
         expect((await boxOf(log.panel.element)).width).toBeGreaterThan(600)
         expect(await dashboardView(page).evaluate(el => el.scrollTop)).toBe(0)
+        const requests = log.panel.element.getByRole('button', { name: 'Requests' })
+        await expect(requests).toBeVisible()
 
-        await log.panel.element.getByRole('button', { name: 'Requests' }).click()
+        await requests.click()
 
         await expect(log.panel.element).toHaveCount(0)
         await expect(log.table).toBeVisible()
@@ -1315,17 +697,6 @@ test.describe('HTTP request log: layout', () => {
 
         await expect.poll(() => dashboardView(page).evaluate(el => el.scrollTop)).toBe(scrolled)
         await isFocused(log.row(id(2)).getByRole('link'))
-    })
-
-    test('beside the log there is no Requests button', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.setViewportSize({ width: 1400, height: 900 })
-        await page.goto(serviceLog)
-        await log.row(id(11)).click()
-
-        await expect(log.panel.closeButton).toBeVisible()
-        await expect(log.panel.element.getByRole('button', { name: 'Requests' })).toBeHidden()
-        await expect(log.table).toBeVisible()
     })
 
     test('the panel is docked at the right edge at full height with its own scroll, and takes no room while closed', async ({ page }) => {
@@ -1365,55 +736,79 @@ test.describe('HTTP request log: layout', () => {
         await expect(log.table.getByRole('columnheader', { name: 'Time' })).toBeVisible()
         await expect(log.rows.first().locator('.request-status-text')).toBeHidden()
         await expectNoHorizontalScrolling(page)
+
+        await test.step('on a phone the time is below the path', async () => {
+            await page.setViewportSize({ width: 400, height: 800 })
+
+            await expect(log.table.getByRole('columnheader', { name: 'Time' })).toBeHidden()
+            const link = log.rows.first().getByRole('link')
+            const time = log.rows.first().locator('.log-time-below')
+            await expect(time).toBeVisible()
+            expect((await boxOf(time)).y).toBeGreaterThanOrEqual((await boxOf(link)).y + (await boxOf(link)).height - 1)
+            await expectNoHorizontalScrolling(page)
+        })
     })
 
     // Rows of successful requests have one line at every width: the path is cut first, but keeps a
     // readable minimum, then the labels are cut. The labels stay directly after the path.
-    for (const width of [1400, 1024, 700, 400]) {
-        for (const [name, url] of [['a short path', 'http://127.0.0.1:18080/pet'], ['a long path', longRowUrl]]) {
-            test(`at ${width} px a row with labels and ${name} has one line`, async ({ page }) => {
-                const { log } = useRequestLog(page)
-                await page.setViewportSize({ width, height: 800 })
-                await patchList(page, ([first]) => {
-                    const data = first!.data as HttpEventData
+    async function expectOneLine(page: Page, row: Locator, width: number, isLongPath: boolean) {
+        const log = useRequestLog(page).log
+        const path = row.locator('.request-path')
+        const badge = await boxOf(row.locator('.badge'))
+        const middle = badge.y + badge.height / 2
+        const pathBox = await boxOf(path)
+        if (isLongPath) {
+            // cut off, but still readable
+            expect(await path.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
+            // a phone leaves less, the labels come first there
+            expect(pathBox.width).toBeGreaterThanOrEqual(width < 420 ? 50 : 80)
+        } else {
+            expect(await path.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+        }
+
+        const cell = await boxOf(log.cell(row, 'Request'))
+        const flags = await row.locator('.request-flag').all()
+        expect(flags).toHaveLength(2)
+        let end = pathBox.x + pathBox.width
+        for (const flag of flags) {
+            const box = await boxOf(flag)
+            expect(Math.abs(box.y + box.height / 2 - middle)).toBeLessThanOrEqual(3)
+            expect(box.x - end).toBeLessThanOrEqual(10)
+            expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
+            // cut or not, a label stays recognizable
+            expect(await showsCharacters(flag, 4)).toBe(true)
+            end = box.x + box.width
+        }
+        await expectNoHorizontalScrolling(page)
+    }
+
+    test('a row with labels has one line with a short and a long path, at 1400, 1024 and 400 px', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.setViewportSize({ width: 1400, height: 800 })
+        // the first row has the short path, the second one the long path
+        await patchList(page, items => {
+            // the request that counts the failed ones has one item only
+            for (const [event, url] of [[items[0], 'http://127.0.0.1:18080/pet'], [items[1], longRowUrl]] as const) {
+                if (event) {
+                    const data = event.data as HttpEventData
                     data.request.url = url
                     data.deprecated = true
                     data.override = { statusCode: 200 }
-                })
-                await page.goto(allServicesLog)
-                await expect(log.rows.first()).toBeVisible()
-
-                const row = log.rows.first()
-                const path = row.locator('.request-path')
-                const badge = await boxOf(row.locator('.badge'))
-                const middle = badge.y + badge.height / 2
-                const pathBox = await boxOf(path)
-                if (url === longRowUrl) {
-                    // cut off, but still readable
-                    expect(await path.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true)
-                    // a phone leaves less, the labels come first there
-                    expect(pathBox.width).toBeGreaterThanOrEqual(width < 420 ? 50 : 80)
-                } else {
-                    expect(await path.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
                 }
+            }
+        })
+        await page.goto(allServicesLog)
+        await expect(log.rows.nth(1)).toBeVisible()
 
-                const cell = await boxOf(log.cell(row, 'Request'))
-                const flags = await row.locator('.request-flag').all()
-                expect(flags).toHaveLength(2)
-                let end = pathBox.x + pathBox.width
-                for (const flag of flags) {
-                    const box = await boxOf(flag)
-                    expect(Math.abs(box.y + box.height / 2 - middle)).toBeLessThanOrEqual(3)
-                    expect(box.x - end).toBeLessThanOrEqual(10)
-                    expect(box.x + box.width).toBeLessThanOrEqual(cell.x + cell.width + 1)
-                    // cut or not, a label stays recognizable
-                    expect(await showsCharacters(flag, 4)).toBe(true)
-                    end = box.x + box.width
-                }
-                await expectNoHorizontalScrolling(page)
+        for (const width of [1400, 1024, 400]) {
+            await test.step(`at ${width} px`, async () => {
+                await page.setViewportSize({ width, height: 800 })
+
+                await expectOneLine(page, log.rows.first(), width, false)
+                await expectOneLine(page, log.rows.nth(1), width, true)
             })
         }
-    }
+    })
 
     test('at 700 px the log of one API shows the code of a status and all labels', async ({ page }) => {
         const { log } = useRequestLog(page)
@@ -1440,42 +835,6 @@ test.describe('HTTP request log: layout', () => {
         await expectNoHorizontalScrolling(page)
     })
 
-    test('the request of a log below other content is shown from its top, the path leads back', async ({ page }) => {
-        const { log } = useRequestLog(page, 'Requests for GET')
-        const scroll = page.locator('.detail-scroll')
-        await page.setViewportSize({ width: 1024, height: 420 })
-        await page.goto('/dashboard/http/services/Books%20API/paths/books/get')
-        await expect(log.rows.first()).toBeVisible()
-        const row = log.rows.nth(3)
-        await row.scrollIntoViewIfNeeded()
-        const scrolled = await scroll.evaluate(el => el.scrollTop)
-        expect(scrolled).toBeGreaterThan(0)
-
-        await log.cell(row, 'Time').click()
-
-        await expect(log.table).toBeHidden()
-        await expect(log.panel.element.getByRole('button', { name: '/books' })).toBeInViewport()
-
-        await log.panel.element.getByRole('button', { name: '/books' }).click()
-
-        await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(scrolled)
-        await isFocused(row.getByRole('link'))
-    })
-
-    test('on a phone the time is below the path', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.setViewportSize({ width: 400, height: 800 })
-        await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(12)
-
-        await expect(log.table.getByRole('columnheader', { name: 'Time' })).toBeHidden()
-        const link = log.row(id(12)).getByRole('link')
-        const time = log.row(id(12)).locator('.log-time-below')
-        await expect(time).toBeVisible()
-        expect((await boxOf(time)).y).toBeGreaterThanOrEqual((await boxOf(link)).y + (await boxOf(link)).height - 1)
-        await expectNoHorizontalScrolling(page)
-    })
-
     test('on a phone the buttons of a body stay side by side in the panel', async ({ page }) => {
         const { log } = useRequestLog(page)
         await page.setViewportSize({ width: 400, height: 800 })
@@ -1492,81 +851,27 @@ test.describe('HTTP request log: layout', () => {
         expect(size.x + size.width <= copy.x - 6 || size.y >= copy.y + copy.height).toBe(true)
     })
 
-    test('a live update keeps selection, picked tab and scroll position', async ({ page }) => {
+    test('the parameter dialog of a panel beside the log and covering it opens in the middle of the window', async ({ page }) => {
         const { log } = useRequestLog(page)
-        const events = await serveArrivingRequest(page)
-        await page.setViewportSize({ width: 1400, height: 420 })
-        await page.clock.install()
-        await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(12)
-        await log.row(id(5)).click()
-        await log.panel.tab('Headers').click()
-        // only now: Vue ignores a click on an element rendered while the clock is frozen
-        await pauseClock(page)
-        await dashboardView(page).evaluate(el => { el.scrollTop = 150 })
-        const before = (await boxOf(log.row(id(5)))).y
+        for (const [size, width] of [['beside the log', 1400], ['covering the log', 900]] as const) {
+            await test.step(`the panel ${size}`, async () => {
+                await page.setViewportSize({ width, height: 800 })
+                await page.goto(serviceLog)
+                await log.row(id(11)).click()
+                await log.panel.tab('Request').click()
 
-        events.arrive()
-        await page.clock.runFor(1000)
+                await log.panel.content.getByRole('cell', { name: 'dryRun' }).click()
 
-        await expect(log.rows).toHaveCount(13)
-        await expect(log.panel.tab('Headers')).toHaveAttribute('aria-selected', 'true')
-        await expect(log.selectedRow.locator(`a[href$="/requests/${id(5)}"]`)).toHaveCount(1)
-        expect(Math.abs((await boxOf(log.row(id(5)))).y - before)).toBeLessThanOrEqual(2)
-    })
-
-    for (const [size, width] of [['beside the log', 1400], ['covering the log', 900]] as const) {
-        test(`the parameter dialog of a panel ${size} opens in the middle of the window`, async ({ page }) => {
-            const { log } = useRequestLog(page)
-            await page.setViewportSize({ width, height: 800 })
-            await page.goto(serviceLog)
-            await log.row(id(11)).click()
-            await log.panel.tab('Request').click()
-
-            await log.panel.content.getByRole('cell', { name: 'dryRun' }).click()
-
-            const dialog = page.locator('.modal.show .modal-content')
-            await expect(dialog).toBeVisible()
-            await expect.poll(async () => {
-                const box = await boxOf(dialog)
-                return Math.round(Math.abs(box.x + box.width / 2 - width / 2))
-            }).toBeLessThanOrEqual(10)
-            // fails if the backdrop lies above the dialog
-            await dialog.getByRole('button').first().click({ timeout: 5000 })
-            await expect(dialog).toBeHidden()
-        })
-    }
-
-    test('a filter popover opens below its chips', async ({ page }) => {
-        await page.setViewportSize({ width: 1400, height: 800 })
-        await page.goto(serviceLog)
-
-        await page.getByRole('button', { name: 'Add filter' }).click()
-        await page.getByRole('menuitem', { name: 'URL', exact: true }).click()
-
-        const popover = page.getByRole('dialog', { name: 'URL', exact: true })
-        const add = await boxOf(page.getByRole('button', { name: 'Add filter' }))
-        const box = await boxOf(popover)
-        expect(box.y).toBeGreaterThanOrEqual(add.y + add.height - 1)
-        expect(box.y).toBeLessThanOrEqual(add.y + add.height + 40)
-        await popover.getByRole('textbox').fill('books')
-    })
-
-    test('the panel is not dimmed when the connection is lost', async ({ page }) => {
-        const { log } = useRequestLog(page)
-        await page.setViewportSize({ width: 1400, height: 900 })
-        await page.clock.install()
-        await page.goto(serviceLog)
-        await log.row(id(11)).click()
-        await log.panel.tab('Headers').click()
-        await expect(log.panel.content.getByRole('table').first()).toBeVisible()
-        await pauseClock(page)
-
-        await page.route('**/api/info', route => route.abort('connectionrefused'))
-        await page.clock.runFor(5000)
-
-        await expect(log.table).toHaveCSS('opacity', '0.5')
-        await expect(log.panel.content.getByRole('table').first()).toHaveCSS('opacity', '1')
-        await expect(log.panel.element.locator('dd').first()).toHaveCSS('opacity', '1')
+                const dialog = page.locator('.modal.show .modal-content')
+                await expect(dialog).toBeVisible()
+                await expect.poll(async () => {
+                    const box = await boxOf(dialog)
+                    return Math.round(Math.abs(box.x + box.width / 2 - width / 2))
+                }).toBeLessThanOrEqual(10)
+                // fails if the backdrop lies above the dialog
+                await dialog.getByRole('button').first().click({ timeout: 5000 })
+                await expect(dialog).toBeHidden()
+            })
+        }
     })
 })

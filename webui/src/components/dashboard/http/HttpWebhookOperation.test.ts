@@ -48,7 +48,7 @@ describe('HttpWebhookOperation', () => {
     expect(header.get('h1').text()).toBe('newPet')
     expect(pressed(view)).toEqual(['POST'])
     // the dialogs of a parameter and of a header keep their content
-    expect([...view.get('[data-testid="http-operation"]').element.querySelectorAll('.card')].filter(card => !card.closest('.modal'))).toHaveLength(0)
+    expect([...view.get('[data-testid="http-webhook"]').element.querySelectorAll('.card')].filter(card => !card.closest('.modal'))).toHaveLength(0)
   })
 
   it('has the sections of every operation, then the calls', async () => {

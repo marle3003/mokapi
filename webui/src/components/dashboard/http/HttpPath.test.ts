@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { defineComponent, h, type PropType } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
+import { json, refreshAll } from '@/test-support/dashboard-api'
 import { text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
@@ -290,6 +291,26 @@ describe('HttpPath', () => {
 
     expect(buttons(view)[0]!.text()).toContain('override')
     expect(view.get('[data-testid="override-badge"]').text()).toBe('override')
+  })
+
+  // The override form is part of the operation. A load of the operations must not mount the form again, or
+  // what the user typed would be lost.
+  it('keeps an open override form with what is typed when the operations are loaded again', async () => {
+    const long = '/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod'
+    const mock = api.apps.find(a => a.name === 'Swagger Petstore')!.paths.find(p => p.path === long)!.operations
+    const operations = mock.map(o => ({ ...o, override: undefined })) as unknown as HttpOperation[]
+    let answer = () => json(operations)
+    answerOperationsWith(() => answer())
+    const { view } = await mountPath(pathOf(long))
+    await view.get('button[aria-controls]').trigger('click')
+    await view.get('#override-delay').setValue('42')
+
+    answer = () => json(operations.map(o => ({ ...o, responses: [...o.responses!, { statusCode: '4XX' }] })))
+    await refreshAll()
+
+    const options = view.get('#override-status').findAll('option').map(o => o.text())
+    expect(options).toContain('4XX')
+    expect((view.get('#override-delay').element as HTMLInputElement).value).toBe('42')
   })
 
   describe('while the operations load', () => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadJobDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
+import { jobList } from '../../../../e2e/mocks/jobs'
 import { fact, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
@@ -65,6 +66,18 @@ describe('JobFacts', () => {
     const { el, router } = await mountFacts(job())
 
     expect(fact(el, 'Script')!.querySelector('a')!.getAttribute('href')).toBe(router.resolve({ name: 'config', params: { id: fileKey } }).href)
+  })
+
+  it('marks the script of a job that runs from the playground, not the script of a file', async () => {
+    const jobOf = (name: string) => jobList.find(info => info.name === name)! as unknown as JobInfo
+
+    const playground = fact((await mountFacts(jobOf('sync'))).el, 'Script')!
+    expect(text(playground)).toBe('playground:/orders.ts playground')
+    expect(text(playground.querySelector('.badge'))).toBe('playground')
+
+    const file = fact((await mountFacts(jobOf('every'))).el, 'Script')!
+    expect(text(file)).toBe('every.js')
+    expect(file.querySelector('.badge')).toBeNull()
   })
 
   it('shows the tags that the script gave the job, not the ones Mokapi sets', async () => {

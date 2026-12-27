@@ -3,6 +3,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { answerBefore, type MockEvent } from '@/test-support/dashboard-api'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { flushPromises } from '@vue/test-utils'
+import { hasElementWithText } from '@/test-support/dom-queries'
 
 // the response body is shown through SourceView, which pulls in ace
 vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
@@ -163,9 +164,11 @@ describe('http Request response body', () => {
     const { events } = await import('@/test-support/http-dashboard-api')
     const view = await mountRequest(events.find(e => e.id === openFeed) as MockEvent, ...messagesOf(events, openFeed))
 
-    expect(view.text()).toContain('open')
+    expect(hasElementWithText(view.element, 'open')).toBe(true)
     expect(view.text()).not.toContain('[ms]')
-    expect(part(view, 'Body').findAll('table[aria-label="Events"] tbody tr')).toHaveLength(1)
+    const messages = part(view, 'Body').findAll('table[aria-label="Events"] tbody tr')
+    expect(messages).toHaveLength(1)
+    expect(messages[0]!.text()).toContain('order created')
   })
 
   it('shows the stream body in a part of its own with the tabs at the top', async () => {
@@ -239,6 +242,17 @@ describe('http Request trace', () => {
     expect(trace.findAll('ol > li')).toHaveLength(9)
   })
 
+  it('links the operation and the API in the region Info, without a Specification', async () => {
+    const view = await mountBooks(booksPost)
+
+    const info = view.get('[aria-label="Info"]')
+    expect(info.findAll('a').map(a => [a.text(), a.attributes('href')])).toEqual([
+      ['POST /books', '/http/services/Books%20API/paths/books/post'],
+      ['Books API', '/http/services/Books%20API'],
+    ])
+    expect(view.text()).not.toContain('Specification')
+  })
+
   it('shows the Trace before the Request', async () => {
     const view = await mountBooks(booksPost)
 
@@ -260,6 +274,7 @@ describe('http Request trace', () => {
     await handler.get('button').trigger('click')
 
     expect(handler.findAll('.accordion pre')).toHaveLength(2)
+    expect(handler.findAll('button').map(b => b.text())).toEqual(expect.arrayContaining(['request', 'response']))
   })
 
   describe('response diff of a handler', () => {
@@ -305,7 +320,7 @@ describe('http Request trace', () => {
     it('skips long runs of unchanged lines', async () => {
       const handler = await handlerOf('cors')
 
-      expect(handler.find('.diff .skipped').text()).toMatch(/^⋯ \d+ unchanged lines$/)
+      expect(handler.find('.diff .skipped').text()).toBe('⋯ 15 unchanged lines')
     })
 
     it('shows no diff for a handler that changed nothing', async () => {
@@ -362,6 +377,7 @@ describe('http Request trace', () => {
 
       const handler = view.findAll('ol > li[data-kind="handler"]').find(li => li.text().includes('"status"'))!
       expect(handler.findAll('.diff .line.added').map(l => l.text().replace(/^[+-]/, '').trim())).toEqual(['"statusCode": 201,'])
+      expect(handler.find('.diff').attributes('aria-label')).toBe('Response changes')
     })
   })
 })
@@ -411,5 +427,39 @@ describe('http Request load state', () => {
     expect(view.get('h3').text()).toBe('HTTP request not found')
     expect(view.text()).toContain('Mokapi keeps only the latest events')
     expect(view.find('[role="alert"]').exists()).toBe(false)
+  })
+})
+
+// The webhook calls of the Petstore in the mock dashboard API (e2e/mocks/http.ts)
+describe('http Request of a webhook call', () => {
+  const unreachable = 'ee000002-0000-4000-8000-000000000002'
+  const rejected = 'ee000003-0000-4000-8000-000000000003'
+  let api: typeof import('@/test-support/http-dashboard-api')
+
+  beforeEach(async () => {
+    api = await loadHttpDashboard()
+    Request = (await import('./Request.vue')).default
+  })
+
+  afterEach(resetDashboard)
+
+  const mountCall = (id: string) => api.mountAt(Request, {}, `/http/requests/${id}`)
+
+  it('shows the error, the script and no Client IP for a call without response', async () => {
+    const { wrapper: view, router } = await mountCall(unreachable)
+
+    expect(view.get('[data-testid="error"]').text()).toContain('connection refused')
+    const script = view.findAll('a').find(a => a.text() === 'foo.json')!
+    expect(script.attributes('href')).toBe(router.resolve({ name: 'config', params: { id: 'b6fea8ac-56c7-4e73-a9c0-6887640bdca8' } }).href)
+    expect(view.text()).not.toContain('Client IP')
+    expect(part(view, 'Response').text()).toContain('No response was received.')
+    expect(part(view, 'Request').text()).toContain('source')
+  })
+
+  it('shows the reason and the body of a response that does not match the specification', async () => {
+    const { wrapper: view } = await mountCall(rejected)
+
+    expect(view.get('[data-testid="error"]').text()).toContain('response status code 500 is not defined in the webhook petUpdated')
+    expect(part(view, 'Response').text()).toContain('internal error')
   })
 })

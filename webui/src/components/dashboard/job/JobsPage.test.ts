@@ -257,6 +257,40 @@ describe('JobsPage', () => {
 
       expect(page.find('.entry-chip').exists()).toBe(false)
       expect(rows()).toHaveLength(14)
+      expect(text(region(page.element, 'Job details').querySelector('.problem-why'))).toContain('connection refused')
+    })
+
+    it('says Run not found beside the runs of all jobs for a run that does not exist', async () => {
+      const { page, rows } = await mountPage('?job=unknown')
+
+      expect(text(region(page.element, 'Job details').querySelector('h2'))).toBe('Run not found')
+      expect(rows()).toHaveLength(14)
+    })
+
+    it('keeps the run when the chip of its job is removed, and shows the runs of all jobs', async () => {
+      const { page, router, rows, selectedRows } = await mountPage(`?entry=${everyJob}&job=${failedRun}`)
+      expect(rows()).toHaveLength(5)
+
+      await click(page.get('.entry-chip-remove').element)
+
+      expect(router.currentRoute.value.fullPath).toBe(`/jobs?job=${failedRun}`)
+      expect(page.find('.entry-chip').exists()).toBe(false)
+      expect(rows()).toHaveLength(14)
+      expect(selectedRows().map(row => row.getAttribute('data-event-id'))).toEqual([failedRun])
+      expect(text(region(page.element, 'Job details').querySelector('.problem-why'))).toContain('connection refused')
+    })
+
+    it('leads back to the job with the button back, which shows its runs again with none selected', async () => {
+      const { page, router, entries, right } = await mountPage(`?entry=${everyJob}&job=${failedRun}`)
+
+      const back = [...region(page.element, 'Job details').querySelectorAll('button')].find(button => text(button) === 'every')!
+      await click(back)
+
+      expect(router.currentRoute.value.query).toEqual({ entry: everyJob })
+      expect(text(right().get('h2.job-name').element)).toBe('every')
+      expect(page.findAll('.job-runs tbody tr')).toHaveLength(5)
+      expect(page.findAll('.job-runs tbody tr[aria-selected="true"]')).toHaveLength(0)
+      expect(entries().filter(entry => entry.getAttribute('aria-current') === 'page').map(entry => entry.getAttribute('data-entry'))).toEqual([everyJob])
     })
   })
 

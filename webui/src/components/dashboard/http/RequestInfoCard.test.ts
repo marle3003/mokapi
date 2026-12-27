@@ -111,6 +111,7 @@ describe('RequestInfoCard', () => {
             })
             expect(field(card, 'Operation')).toBeUndefined()
             expect(field(card, 'API')).toBeUndefined()
+            expect(field(card, 'Error')).toBeUndefined()
         })
 
         it('links the script config by its file name', () => {

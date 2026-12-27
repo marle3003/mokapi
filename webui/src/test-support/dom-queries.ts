@@ -70,6 +70,22 @@ export async function openTab(panel: Panel, name: string) {
   await flushPromises()
 }
 
+// The menu of Add filter, opened: the fields it offers, as the user reads them.
+export async function addFilterMenu(view: Panel) {
+  await view.get('.filter-add button').trigger('click')
+  await flushPromises()
+  return view.findAll('.filter-menu [role="menuitem"]').map(item => item.text())
+}
+
+// Opens the popover of `field` through Add filter, like the user does (the editor of the field is inside of it).
+// Returns the fields the menu offered, so a test can say which ones.
+export async function addFilter(view: Panel, field: string) {
+  const offered = await addFilterMenu(view)
+  await view.findAll('.filter-menu [role="menuitem"]').find(item => item.text() === field)!.trigger('click')
+  await flushPromises()
+  return offered
+}
+
 // A click like the one of a user: it bubbles and is cancelable, so that a handler can prevent the navigation of a link.
 export async function click(element: Element | null | undefined) {
   element!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))

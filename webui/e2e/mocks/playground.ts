@@ -19,7 +19,7 @@ export default function () {
         })
 }
 
-const script = {
+export const script = {
     name: 'orders.ts',
     source: `import { on } from 'mokapi'
 
@@ -34,7 +34,7 @@ export default function () {
 }
 
 // the last line belongs to a request of the Petstore in http.ts
-const lines = [
+export const lines = [
     { seq: 1, time: '2024-12-01T10:00:00Z', level: 'info', message: 'script loaded' },
     { seq: 2, time: '2024-12-01T10:00:05Z', level: 'warn', message: 'no order id in the request' },
     { seq: 3, time: '2024-12-01T10:00:10Z', level: 'info', message: 'order requested', eventId: '9e058601-562a-4063-a3b2-066ba624893a' }

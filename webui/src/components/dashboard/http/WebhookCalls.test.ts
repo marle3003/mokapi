@@ -29,6 +29,7 @@ async function mountCalls(props: Record<string, unknown> = {}, query = '') {
     first: [...row.querySelectorAll('.log-entry > *')].map(part => text(part)).join(' '),
     second: text(row.querySelector('.log-detail, .log-reason')),
     status: text(row.querySelector('.log-status')),
+    duration: text(row.querySelector('.log-duration')),
   }))
   return { wrapper, router, table, headers, rows }
 }
@@ -99,6 +100,7 @@ describe('WebhookCalls', () => {
       [unreachable, 'POST newPet', 'failed'],
       [delivered, 'POST newPet', '200'],
     ])
+    expect(rows.find(row => row.id === delivered)!.duration).toBe('27 ms')
   })
 
   it('shows the webhook and its method in the first line and the URL of the call in the second', async () => {
@@ -282,11 +284,17 @@ describe('WebhookCalls in the frame of a service', () => {
     })
 
     it('shows the selected call as marked row, with Newer and Older', async () => {
-      const { wrapper } = await mountAs('owner', {}, `/http/services/Swagger Petstore?request=${unreachable}#tab-webhooks`)
+      const { wrapper, router } = await mountAs('owner', {}, `/http/services/Swagger Petstore?request=${unreachable}#tab-webhooks`)
 
       expect(wrapper.get('tr[aria-selected="true"]').attributes('data-event-id')).toBe(unreachable)
       await back()
       expect(place.querySelectorAll('[aria-label="Request details"] button[aria-disabled]')).toHaveLength(0)
+
+      const older = [...place.querySelectorAll('[aria-label="Request details"] button')].find(b => text(b) === 'Older') as HTMLElement
+      older.click()
+
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(`/http/services/Swagger%20Petstore?request=${delivered}#tab-webhooks`))
+      await vi.waitFor(() => expect(wrapper.get('tr[aria-selected="true"]').attributes('data-event-id')).toBe(delivered))
     })
   })
 })

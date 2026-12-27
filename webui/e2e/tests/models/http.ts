@@ -84,7 +84,7 @@ export class HttpRequestLogModel extends EventLogModel<'API Name' | 'Method' | '
     }
 }
 
-type StreamPart = 'Method' | 'Path' | 'Kind' | 'Status' | 'Time' | 'Duration'
+type StreamPart = 'Method' | 'Path' | 'Kind' | 'Time'
 
 // The streams log of an API (Streaming tab and its own dashboard tab): toolbar above region "Recent Streams",
 // panel "Request details". A stream has two lines: method and path, then format and number of events.
@@ -107,12 +107,12 @@ export class HttpStreamLogModel extends EventLogModel<'Method' | 'URL' | 'Reques
             case 'Method': return this.entry(row).locator('.badge')
             case 'Path': return this.entry(row).locator('.log-name')
             case 'Kind': return this.detail(row)
-            default: return this.cellOf(row, part.toLowerCase() as 'status' | 'time' | 'duration')
+            case 'Time': return this.cellOf(row, 'time')
         }
     }
 }
 
-type WebhookCallPart = 'Webhook' | 'Method' | 'URL' | 'Status' | 'Time' | 'Duration'
+type WebhookCallPart = 'Webhook' | 'URL' | 'Status' | 'Time'
 
 // The webhook calls of an API or of one webhook operation: toolbar above region "Recent Webhook Calls", panel "Request details".
 // The calls on the left (the tab Webhooks after a click on a call) are named "Webhook Calls". A call has two lines: method and
@@ -131,9 +131,8 @@ export class HttpWebhookCallsModel extends EventLogModel {
     cell(row: Locator, part: WebhookCallPart): Locator {
         switch (part) {
             case 'Webhook': return this.entry(row).locator('.log-name')
-            case 'Method': return this.entry(row).locator('.badge')
             case 'URL': return this.detail(row)
-            default: return this.cellOf(row, part.toLowerCase() as 'status' | 'time' | 'duration')
+            default: return this.cellOf(row, part.toLowerCase() as 'status' | 'time')
         }
     }
 }

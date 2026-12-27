@@ -96,6 +96,10 @@ test.describe('Kafka request log', () => {
             await expect(messages(page).panel.element).toBeVisible()
             await expect(log.panel.element).toHaveCount(0)
             await expect(page).toHaveURL(new RegExp(`\\?message=${consumer1Message}$`))
+            // the log of the messages of the client: its 4 messages, the selected one, and no chip of an entry (the client view is no frame)
+            await expect(messages(page).rows).toHaveCount(4)
+            await expect(messages(page).selectedRow).toHaveCount(1)
+            await expect(messages(page).entryChip).toHaveCount(0)
         })
 
         test('a link with both opens the message panel and drops the request without a history entry', async ({ page }) => {

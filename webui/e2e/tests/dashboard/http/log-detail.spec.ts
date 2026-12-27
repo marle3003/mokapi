@@ -174,6 +174,16 @@ test.describe('HTTP requests in a frame: the way back', () => {
         await opened.left.panel.element.getByRole('button', { name: '/books' }).click()
 
         await expectEntryBack({ ...opened, page })
+
+        // the focus is on the link of the row, as expectEntryBack saw
+        await test.step('opened with Enter on the link of the row, the button back has the focus and the service stays on the left', async () => {
+            await page.keyboard.press('Enter')
+
+            const back = opened.left.panel.element.getByRole('button', { name: '/books' })
+            await expect(back).toBeVisible()
+            await expect(back).toBeFocused()
+            await expect(page.getByTestId('service-name')).toBeVisible()
+        })
     })
 
     test('Forward shows the request again', async ({ page }) => {
@@ -371,20 +381,30 @@ test.describe('HTTP requests in a frame: room', () => {
     })
 
     test('shows the request in the full width below 760 px, with a button back to the path', async ({ page }) => {
-        const { left, sides, entryLog } = useLogs(page)
-        await page.setViewportSize(withRoom(759))
+        const { left, sides, entryLog, scroll } = useLogs(page)
+        // low, so that the log is below the fold of the path
+        await page.setViewportSize({ ...withRoom(759), height: 420 })
         await page.goto(booksPath)
-        await entryLog.cell(entryLog.row(id(8)), 'Time').click()
+        const row = entryLog.row(id(8))
+        await expect(row).toBeVisible()
+        await row.scrollIntoViewIfNeeded()
+        const scrolled = await scrollTop(scroll)
+        expect(scrolled).toBeGreaterThan(0)
+        await entryLog.cell(row, 'Time').click()
 
         await expect(left.panel.element).toBeVisible()
         await expect(sides.left).toBeHidden()
         const back = left.panel.element.getByRole('button', { name: '/books' })
         await expect(back).toBeVisible()
+        // the request is shown from its top, not from the scroll position of the path
+        await expect(back).toBeInViewport()
         await back.click()
 
         await expect(page).toHaveURL(booksPath)
         await expect(page.getByTestId('http-path')).toBeVisible()
         await expect(sides.left).toBeHidden()
+        await expect.poll(() => scrollTop(scroll)).toBe(scrolled)
+        await expect(row.getByRole('link')).toBeFocused()
     })
 
     test('shows the request in a log tab with a button back to the log below 760 px', async ({ page }) => {

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { formatDateTime } from '../../../../e2e/tests/helpers/format'
 import { loadKafkaDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { single, text } from '@/test-support/dom-queries'
+import { addFilter, addFilterMenu, single, text } from '@/test-support/dom-queries'
+import { newId } from '@/test-support/new-event-id'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the dashboard tab in which the user is, and the page that a link leads to
@@ -17,15 +18,22 @@ vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/so
 let api: typeof import('@/test-support/kafka-dashboard-api')
 let KafkaMessages: typeof import('./KafkaMessages.vue').default
 
-const newId = (n: number) => `a0000000-0000-4000-8000-00000000000${n}`
 const topic = 'mokapi.shop.products'
+const templateTopic = 'orders.{region}.{eventType}'
 
-// The message log of one cluster, of all clusters or of one topic.
-async function mountMessages(place: 'cluster' | 'all' | 'topic' = 'cluster', query = '') {
+// The message log of one cluster, of all clusters, of one topic, of a template of topics or of one client.
+async function mountMessages(place: 'cluster' | 'all' | 'topic' | 'template' | 'client' = 'cluster', query = '') {
   const service = api.clusters[0] as unknown as KafkaService
   const serviceName = encodeURIComponent(service.name)
-  const props = { all: {}, cluster: { service }, topic: { service, addressName: topic } }[place]
-  const path = { all: '/kafka/log/x', cluster: `/kafka/log/${serviceName}`, topic: `/kafka/service/${serviceName}/topics/${topic}` }[place]
+  const props = {
+    all: {}, cluster: { service }, topic: { service, addressName: topic }, template: { service, addressName: templateTopic },
+    client: { service, clientId: 'consumer-1', hideWhenEmpty: true },
+  }[place]
+  const topicPath = (name: string) => `/kafka/service/${serviceName}/topics/${encodeURIComponent(name)}`
+  const path = {
+    all: '/kafka/log/x', cluster: `/kafka/log/${serviceName}`, topic: topicPath(topic), template: topicPath(templateTopic),
+    client: `/kafka/service/${serviceName}/clients/consumer-1`,
+  }[place]
   const { wrapper: messages, router } = await api.mountAt(KafkaMessages, props, `${path}${query}`)
 
   const rows = () => [...messages.element.querySelectorAll('tbody tr')]
@@ -188,6 +196,89 @@ describe('KafkaMessages', () => {
     expect(panelText).toContain('Event store size')
     expect(panelText).not.toContain('Full details')
     expect(rows()).toHaveLength(13)
+  })
+
+  it('opens the panel with the message of the address', async () => {
+    const { messages } = await mountMessages('cluster', `?message=${newId(1)}`)
+
+    expect(text(messages.get('[aria-label="Message details"] [role="tabpanel"]').element)).toContain('GGOEWXXX0829')
+  })
+
+  it('hides the log of a client without messages', async () => {
+    const service = api.clusters[0] as unknown as KafkaService
+    const { wrapper } = await api.mountAt(KafkaMessages, { service, clientId: 'consumer', hideWhenEmpty: true },
+      `/kafka/service/${encodeURIComponent(service.name)}/clients/consumer`)
+
+    expect((wrapper.element as HTMLElement).style.display).toBe('none')
+  })
+
+  it('keeps the log of a client when its filter has no result', async () => {
+    localStorage.setItem('kafka-messages-filter-Kafka World-client-consumer-1', JSON.stringify({ partition: '9' }))
+
+    const { messages, rows } = await mountMessages('client')
+
+    expect((messages.element as HTMLElement).style.display).not.toBe('none')
+    expect(messages.findAll('.filter-chip-label').map(chip => chip.text())).toEqual(['Partition: 9'])
+    expect(rows()).toHaveLength(0)
+  })
+
+  // Add filter, the editor of the field, Escape: as the user adds a filter
+  async function filterBy(messages: Awaited<ReturnType<typeof mountMessages>>['messages'], field: string, value: string) {
+    await addFilter(messages, field)
+    const editor = messages.get('.filter-popover')
+    await editor.get(field === 'Cluster' ? 'select' : 'input').setValue(value)
+    await editor.trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+  }
+
+  it.each([
+    ['Topic', topic, 8, newId(1)],
+    ['Client', 'consumer-1', 4, newId(1)],
+  ])('has the filter %s, which keeps the messages of %s', async (field, value, count, id) => {
+    const { messages, rows, row } = await mountMessages()
+
+    await filterBy(messages, field, value)
+
+    expect(messages.findAll('.filter-chip-label').map(chip => chip.text())).toEqual([`${field}: ${value}`])
+    expect(rows()).toHaveLength(count)
+    expect(row(id)).toBeDefined()
+  })
+
+  it('has the filter Cluster, which the log of all clusters offers', async () => {
+    const { messages, rows } = await mountMessages('all')
+
+    await filterBy(messages, 'Cluster', 'Kafka World')
+
+    expect(messages.findAll('.filter-chip-label').map(chip => chip.text())).toEqual(['Cluster: Kafka World'])
+    expect(rows()).toHaveLength(13)
+  })
+
+  it.each([
+    ['all', ['Cluster', 'Topic', 'Partition', 'Client']],
+    ['cluster', ['Topic', 'Partition', 'Client']],
+    ['topic', ['Partition', 'Client']],
+    ['template', ['Partition', 'Client']],
+    ['client', ['Topic', 'Partition']],
+  ] as const)('does not offer the fields that the log of %s fixes', async (place, fields) => {
+    const { messages } = await mountMessages(place)
+
+    expect(await addFilterMenu(messages)).toEqual(fields)
+  })
+
+  it('keeps a filter for each place of the log', async () => {
+    localStorage.setItem('kafka-messages-filter-Kafka World', JSON.stringify({ partition: '1' }))
+
+    const cluster = await mountMessages('cluster')
+    expect(cluster.messages.findAll('.filter-chip-label').map(chip => chip.text())).toEqual(['Partition: 1'])
+    expect(cluster.rows()).toHaveLength(1)
+
+    const forTopic = await mountMessages('topic')
+    expect(forTopic.messages.findAll('.filter-chip-label')).toHaveLength(0)
+    expect(forTopic.rows()).toHaveLength(8)
+
+    const forClient = await mountMessages('client')
+    expect(forClient.messages.findAll('.filter-chip-label')).toHaveLength(0)
+    expect(forClient.rows()).toHaveLength(4)
   })
 
   it('has the visible heading "Messages" in the view of a client', async () => {

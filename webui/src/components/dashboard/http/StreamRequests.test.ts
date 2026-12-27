@@ -210,11 +210,14 @@ describe('StreamRequests in the frame of a service', () => {
   })
 
   it('closes the panel with its button back and leaves the log without a selection', async () => {
-    const { router } = await mountOwner(`?request=${sseChat}`)
+    const { wrapper, router } = await mountOwner(`?request=${sseChat}`)
     await vi.waitFor(() => expect(place.querySelector('.log-detail-back')).not.toBeNull())
 
     place.querySelector<HTMLElement>('.log-detail-back')!.click()
 
     await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBeUndefined())
+    expect(router.currentRoute.value.fullPath).toBe('/http/services/Chat%20API#tab-streaming')
+    expect(place.querySelector('[aria-label="Request details"]')).toBeNull()
+    expect(wrapper.findAll('tbody tr')).toHaveLength(4)
   })
 })

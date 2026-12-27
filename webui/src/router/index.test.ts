@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { tabTitle } from '@/composables/dashboard-tabs'
+import { routeTitle } from '@/composables/route-title'
 import router from './index'
 
 describe('route /compare/:tool', () => {
@@ -46,5 +48,13 @@ describe('the old address of an HTTP operation', () => {
     expect(route.name).toBe('httpEndpoint')
     expect(route.params).toEqual({ service: 'Books API', endpoint: ['books', 'get'] })
     expect(route.fullPath).toBe('/dashboard/http/services/Books%20API/paths/books/get?request=dd000008#tab-requests')
+  })
+})
+
+describe('the title of a dashboard tab', () => {
+  it('names the service and the path of an HTTP endpoint', () => {
+    const route = router.resolve('/dashboard/http/services/Swagger%20Petstore/paths/pet')
+
+    expect(tabTitle(routeTitle(route))).toBe('HTTP Endpoint – Swagger Petstore/pet')
   })
 })

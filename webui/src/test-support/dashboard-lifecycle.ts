@@ -34,6 +34,10 @@ export function loadJobDashboard() {
   return loadDashboard(() => import('./job-dashboard-api'))
 }
 
+export function loadPlaygroundDashboard() {
+  return loadDashboard(() => import('./playground-dashboard-api'))
+}
+
 export function loadKafkaDashboard() {
   return loadDashboard(() => import('./kafka-dashboard-api'))
 }

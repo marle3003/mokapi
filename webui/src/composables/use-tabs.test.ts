@@ -110,6 +110,27 @@ describe('useTabs', () => {
     })
   })
 
+  it('stays in the active tab when a selection is added to a page that two tabs show', async () => {
+    const tabs = await useTabs()
+    await router.push('/dashboard/service/pet')
+    await tabs.openInNewTab('/dashboard/service/pet')
+    const [first, second] = tabs.tabs.value.map(t => t.id)
+    expect(tabs.activeId.value).toBe(second)
+
+    await router.replace({ path: '/dashboard/service/pet', query: { request: 'a' } })
+
+    expect(tabs.activeId.value).toBe(second)
+    expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service/pet', '/dashboard/service/pet'])
+
+    // the link of the first tab names it in the history state, which a selection keeps (the memory history of the test doesn't)
+    tabs.activate(first)
+    await router.push({ path: '/dashboard/service/pet', state: { dashboardTab: first } })
+    await router.replace({ path: '/dashboard/service/pet', query: { request: 'a' }, state: { dashboardTab: first } })
+
+    expect(tabs.activeId.value).toBe(first)
+    expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service/pet', '/dashboard/service/pet'])
+  })
+
   it('activates the tab that shows the target for a link that names no tab', async () => {
     const tabs = await useTabs()
     await tabs.openInNewTab('/dashboard/service/pet')
@@ -129,6 +150,7 @@ describe('useTabs', () => {
 
     expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service', '/dashboard/service'])
     expect(tabs.activeId.value).toBe(tabs.tabs.value[1].id)
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard/service')
   })
 
   it('closes the active tab and shows the one next to it', async () => {
@@ -139,6 +161,80 @@ describe('useTabs', () => {
 
     expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service'])
     expect(router.currentRoute.value.path).toBe('/dashboard/service')
+  })
+
+  it('shows the tab on the right when the first tab is active and closed', async () => {
+    const tabs = await useTabs()
+    await tabs.openInNewTab('/dashboard/configs')
+    const [first] = tabs.tabs.value.map(t => t.id)
+    tabs.activate(first)
+    await router.push('/dashboard/service')
+
+    await tabs.close(first)
+
+    expect(paths(tabs.tabs.value)).toEqual(['/dashboard/configs'])
+    expect(tabs.activeId.value).toBe(tabs.tabs.value[0].id)
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard/configs')
+  })
+
+  it('restores tabs saved by the earlier version, without ids, and closes one of them', async () => {
+    localStorage.setItem('dashboard-tabs', JSON.stringify({
+      tabs: [
+        { path: '/dashboard', lastActive: 1 },
+        { path: '/dashboard/configs', lastActive: 3 },
+        { path: '/dashboard/service/pet', lastActive: 2 },
+      ],
+      active: '/dashboard/configs',
+    }))
+    await router.push('/dashboard/configs')
+
+    const tabs = await useTabs()
+
+    expect(paths(tabs.tabs.value)).toEqual(['/dashboard', '/dashboard/configs', '/dashboard/service/pet'])
+    expect(tabs.activeId.value).toBe(tabs.tabs.value[1].id)
+    expect(new Set(tabs.tabs.value.map(t => t.id)).size).toBe(3)
+
+    await tabs.close(tabs.tabs.value[2].id)
+
+    expect(paths(tabs.tabs.value)).toEqual(['/dashboard', '/dashboard/configs'])
+    expect(tabs.activeId.value).toBe(tabs.tabs.value[1].id)
+  })
+
+  it('leaves one active Overview and the address as they are when the only tab is closed', async () => {
+    await router.push('/dashboard')
+    const tabs = await useTabs()
+    expect(paths(tabs.tabs.value)).toEqual(['/dashboard'])
+    const navigations: string[] = []
+    router.afterEach((to, _from, failure) => { if (!failure) navigations.push(to.fullPath) })
+
+    await tabs.close(tabs.activeId.value!)
+
+    expect(paths(tabs.tabs.value)).toEqual(['/dashboard'])
+    expect(tabs.activeId.value).toBe(tabs.tabs.value[0].id)
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard')
+    expect(navigations).toEqual([])
+  })
+
+  describe('the start URL of the dashboard', () => {
+    const saved = [
+      { id: 1, path: '/dashboard', lastActive: 1 },
+      { id: 2, path: '/dashboard/service', lastActive: 3 },
+      { id: 3, path: '/dashboard/configs', lastActive: 2 },
+    ]
+
+    it.each([
+      ['the tab that was active last time, also when it is not the Overview', 3, '/dashboard/configs'],
+      ['the most recently active tab when the saved active tab matches no tab', 'missing', '/dashboard/service'],
+    ])('shows %s and adds no tab', async (_name, active, shown) => {
+      localStorage.setItem('dashboard-tabs', JSON.stringify({ tabs: saved, active }))
+      await router.push('/dashboard')
+
+      const tabs = await useTabs()
+
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(shown))
+      expect(paths(tabs.tabs.value)).toEqual(['/dashboard', '/dashboard/service', '/dashboard/configs'])
+      expect(tabs.tabs.value.find(t => t.id === tabs.activeId.value)?.path).toBe(shown)
+    })
   })
 
   it('describes a path by the title of its route', async () => {

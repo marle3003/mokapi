@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
-import { click, tableRows, text } from '@/test-support/dom-queries'
+import { addFilterMenu, click, tableRows, text } from '@/test-support/dom-queries'
 import { defineComponent, h, ref, type Component } from 'vue'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
@@ -51,8 +51,10 @@ describe('Requests', () => {
   })
 
   it('shows no override label when the override was not applied', async () => {
-    const [, skipped] = await mountRequests()
+    const rows = await mountRequests()
+    const skipped = rows[1]
 
+    expect(rows).toHaveLength(2)
     expect(skipped).toBeDefined()
     expect([...skipped!.querySelectorAll('.request-flag')].map(f => f.textContent)).not.toContain('override')
   })
@@ -66,14 +68,22 @@ describe('Requests log', () => {
     Requests = (await import('./Requests.vue')).default
   })
 
-  afterEach(resetDashboard)
+  // a log with a selected request listens to the keys of the window until it is unmounted
+  const mountedLogs: VueWrapper[] = []
+
+  afterEach(() => {
+    mountedLogs.splice(0).forEach(wrapper => wrapper.unmount())
+    resetDashboard()
+  })
 
   // the Books API of the mock: one request failed, POST /books with an invalid parameter
   const invalid = 'dd000007-0000-4000-8000-000000000007'
   const scriptError = 'a5348a42-b69d-409f-8698-044d2ba845a3'
+  const booksId = (n: number) => `dd0000${String(n).padStart(2, '0')}-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`
 
   async function mountLog(serviceName = 'Books API', query = '') {
     const { wrapper, router } = await api.mountAt(Requests, { serviceName }, `/http/log/x${query}`)
+    mountedLogs.push(wrapper)
     return { wrapper, router }
   }
   type Log = Awaited<ReturnType<typeof mountLog>>['wrapper']
@@ -86,13 +96,16 @@ describe('Requests log', () => {
   const onlyFailed = (log: Log) => log.findAll('button').find(b => b.text().startsWith('Only failed'))!
 
   it('lists time, request, status and duration of one API', async () => {
-    const { wrapper } = await mountLog()
+    const { wrapper, router } = await mountLog()
 
     expect(headers(wrapper)).toEqual(['Time', 'Request', 'Status', 'Duration'])
     const [time, , status, duration] = tableRows(table(wrapper))[0]!
     expect(time).toMatch(/^02-14 \d\d:\d\d:\d\d$/)
-    expect([...rows(wrapper)[0]!.querySelector('a')!.children].map(e => text(e))).toEqual(['GET', '/books'])
+    const link = rows(wrapper)[0]!.querySelector('a')!
+    expect([...link.children].map(e => text(e))).toEqual(['GET', '/books'])
     expect([status, duration]).toEqual(['200 OK', '25 ms'])
+    // the full view of the request, which a click on the link doesn't follow but a new tab does
+    expect(link.getAttribute('href')).toBe(router.resolve({ name: 'httpRequest', params: { id: booksId(12) } }).href)
   })
 
   it('has the API as well in the log of all APIs', async () => {
@@ -140,6 +153,7 @@ describe('Requests log', () => {
 
     const failed = row(wrapper, scriptError)
     expect(text(failed.querySelector('.request-reason')!)).toBe('Script error: An example script error message')
+    expect(text(failed.querySelector('.request-status')!)).toBe('200 OK')
     expect(failed.querySelector('.request-status span')!.className).toBe('')
   })
 
@@ -149,6 +163,139 @@ describe('Requests log', () => {
     const link = [...table(wrapper).querySelectorAll('a')].find(a => a.querySelector('.request-query'))!
     expect(link.title).toMatch(/^http:\/\//)
     expect(link.title.endsWith(text(link.querySelector('.request-query')!)!)).toBe(true)
+  })
+
+  it('does not show the webhook calls of the API', async () => {
+    const { wrapper } = await mountLog('Swagger Petstore')
+
+    // the webhook calls of the Petstore go to 127.0.0.1:18081 and :18082 (e2e/mocks/http.ts), the row shows only the path
+    const urls = [...table(wrapper).querySelectorAll('a')].map(a => a.title)
+    expect(urls.length).toBeGreaterThan(0)
+    expect(urls.filter(url => /:1808[12]\//.test(url))).toEqual([])
+  })
+
+  it('shows open instead of a duration for a feed that is still open, in the list and in the panel', async () => {
+    const openFeed = 'ff000004-0000-4000-8000-000000000004'
+    const { wrapper } = await mountLog('Chat API', `?request=${openFeed}`)
+
+    expect(text(row(wrapper, openFeed).querySelector('.log-duration'))).toBe('open')
+    expect(text(row(wrapper, 'ff000001-0000-4000-8000-000000000001').querySelector('.log-duration'))).toBe('305 ms')
+    expect(text(wrapper.get('[aria-label="Request details"] .request-facts').element)).toContain('open')
+  })
+
+  describe('stream label', () => {
+    // the label of each row of the log, in the order of the rows
+    const flagsOf = (log: Log) => rows(log).map(tr => [...tr.querySelectorAll('.request-flag')].map(flag => text(flag)))
+
+    it('marks every stream of the Chat API', async () => {
+      const { wrapper } = await mountLog('Chat API')
+
+      expect(flagsOf(wrapper)).toEqual([['stream'], ['stream'], ['stream'], ['stream']])
+    })
+
+    it('marks the streams of the log of an endpoint', async () => {
+      const { wrapper } = await api.mountAt(Requests, { serviceName: 'Chat API', path: '/chat', method: 'GET' }, '/http/log/x')
+      mountedLogs.push(wrapper)
+
+      expect(flagsOf(wrapper)).toEqual([['stream']])
+    })
+
+    it('marks the streams of the Chat API in the log of all APIs', async () => {
+      localStorage.setItem('http-requests-filter', JSON.stringify({ service: { checkbox: true, state: 'Single', value: ['Chat API'] } }))
+
+      const { wrapper } = await api.mountAt(Requests, {}, '/http/log/x')
+      mountedLogs.push(wrapper)
+
+      expect(flagsOf(wrapper)).toEqual([['stream'], ['stream'], ['stream'], ['stream']])
+    })
+
+    it('marks no request that is not a stream', async () => {
+      const { wrapper } = await mountLog('Books API')
+
+      expect(rows(wrapper).length).toBeGreaterThan(0)
+      expect(flagsOf(wrapper).flat()).not.toContain('stream')
+    })
+  })
+
+  describe('selection', () => {
+    const pageSize10 = () => localStorage.setItem('page_size', '10')
+    const keydown = (key: string) => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      return flushPromises()
+    }
+    const selectedIds = (log: Log) => rows(log).filter(tr => tr.getAttribute('aria-selected') === 'true').map(tr => tr.getAttribute('data-event-id'))
+
+    it('stops at the last row of the page with ArrowDown', async () => {
+      pageSize10()
+      const { wrapper, router } = await mountLog('Books API', `?request=${booksId(4)}`)
+      expect(rows(wrapper)).toHaveLength(10)
+
+      await keydown('ArrowDown')
+      expect(router.currentRoute.value.query.request).toBe(booksId(3))
+
+      await keydown('ArrowDown')
+      expect(router.currentRoute.value.query.request).toBe(booksId(3))
+      expect(selectedIds(wrapper)).toEqual([booksId(3)])
+    })
+
+    it('keeps the open panel on an arrow key while the rows are not loaded yet', async () => {
+      const mock = fetch
+      let releaseRows!: () => void
+      const rowsHeld = new Promise<void>(resolve => { releaseRows = resolve })
+      // the list answers only after the key press, the panel loads its request on its own
+      answer(url => url.pathname === '/api/events' ? rowsHeld.then(() => mock(url.pathname + url.search)) : undefined)
+      const { wrapper, router } = await mountLog('Books API', `?request=${booksId(11)}`)
+      await vi.waitFor(() => expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(true))
+      expect(wrapper.findAll('tbody tr')).toHaveLength(0)
+
+      await keydown('ArrowDown')
+
+      expect(router.currentRoute.value.fullPath).toBe(`/http/log/x?request=${booksId(11)}`)
+      expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(true)
+
+      releaseRows()
+      await vi.waitFor(() => expect(rows(wrapper)).toHaveLength(12))
+      expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(true)
+    })
+
+    it('opens a request of another page in the panel without a highlighted row', async () => {
+      pageSize10()
+      const { wrapper } = await mountLog('Books API', `?request=${booksId(1)}`)
+
+      expect(rows(wrapper)).toHaveLength(10)
+      expect(text(wrapper.get('[aria-label="Request details"] h3').element)).toContain('http://127.0.0.1:18080/users')
+      expect(selectedIds(wrapper)).toEqual([])
+    })
+  })
+
+  describe('Pause', () => {
+    const buttonNames = (log: Log) => log.findAll('button').map(b => b.text())
+
+    it('is offered with ?refresh only, and then shows Paused', async () => {
+      const without = (await mountLog()).wrapper
+      expect(without.text()).not.toContain('Paused')
+      expect(buttonNames(without)).not.toContain('Pause')
+
+      const refreshing = (await mountLog('Books API', '?refresh=5')).wrapper
+      expect(buttonNames(refreshing)).toContain('Pause')
+      expect(refreshing.text()).not.toContain('Paused')
+      await button(refreshing, 'Pause').trigger('click')
+      expect(refreshing.text()).toContain('Paused')
+    })
+  })
+
+  describe('Add filter', () => {
+    it('offers the API name only in the log of all APIs', async () => {
+      const one = await addFilterMenu((await mountLog()).wrapper)
+      // the log of all APIs has no service name at all
+      const { wrapper: allLogs } = await api.mountAt(Requests, {}, '/http/log/x')
+      mountedLogs.push(allLogs)
+      const all = await addFilterMenu(allLogs)
+
+      expect(one).toContain('Method')
+      expect(one).not.toContain('API Name')
+      expect(all).toContain('API Name')
+    })
   })
 
   it('opens the panel with Newer and Older for a selected row', async () => {
@@ -163,6 +310,9 @@ describe('Requests log', () => {
   it('keeps the picked tab after the panel was closed', async () => {
     const { wrapper, router } = await mountLog('Books API', `?request=${invalid}`)
     await wrapper.findAll('[role="tab"]').find(t => t.text() === 'Headers')!.trigger('click')
+    await flushPromises()
+    // the picked tab is not part of the address
+    expect(router.currentRoute.value.fullPath).toBe(`/http/log/x?request=${invalid}`)
     await wrapper.get('.btn-close').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBeUndefined())
 
@@ -180,6 +330,8 @@ describe('Requests log', () => {
       await flushPromises()
 
       expect(onlyFailed(wrapper).attributes('aria-pressed')).toBe('true')
+      // the one that is left is the request that failed, with its reason
+      expect(text(row(wrapper, invalid)?.querySelector('.request-reason'))).toBe('parameter dryRun: expected boolean, got "maybe"')
       expect(rows(wrapper)).toHaveLength(1)
       expect(onlyFailed(wrapper).text().replace(/\s+/g, ' ')).toBe('Only failed 1')
     })
