@@ -39,12 +39,15 @@ test.describe('The path view answers to its own width', () => {
             const [a, b] = [(await request(page).boundingBox())!, (await response(page).boundingBox())!]
             return b.x > a.x + a.width - 1
         }
+        const viewWidth = async () => (await page.locator('.operation-view').boundingBox())!.width
         expect(await side()).toBe(true)
+        expect(await viewWidth()).toBeGreaterThanOrEqual(700)
 
-        await page.setViewportSize({ width: 1400, height: 900 })
+        await page.setViewportSize({ width: 1540, height: 900 })
 
         // the list and the sidebar take room: the view is below 700 px
         await expect.poll(side).toBe(false)
+        expect(await viewWidth()).toBeLessThan(700)
         const [a, b] = [(await request(page).boundingBox())!, (await response(page).boundingBox())!]
         expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1)
     })

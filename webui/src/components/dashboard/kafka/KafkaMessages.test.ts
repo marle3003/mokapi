@@ -6,8 +6,10 @@ import { loadKafkaDashboard, resetDashboard } from '@/test-support/dashboard-lif
 import { single, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
-// the dashboard tab in which the user is
-vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
+// the dashboard tab in which the user is, and the page that a link leads to
+vi.mock('@/composables/use-tabs', () => ({
+  useTabs: () => ({ activeId: ref(7), dashboardPathOf: (link: HTMLAnchorElement) => link.getAttribute('href') ?? undefined }),
+}))
 // the detail panel of a selected row needs source view and ace
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
@@ -222,7 +224,7 @@ describe('KafkaMessages in the frame of a service', () => {
     place.remove()
   })
 
-  async function mountAs(role: 'owner' | 'opener', props: Record<string, unknown>, query = '') {
+  async function mountAs(role: 'owner' | 'opener' | 'link', props: Record<string, unknown>, query = '') {
     const { withLogRole } = await import('@/test-support/log-role-host')
     const service = api.clusters[0] as unknown as KafkaService
     return api.mountAt(withLogRole(KafkaMessages, role), { service, ...props }, `/kafka/service/Kafka%20World/topics/${topic}${query}`)
@@ -275,6 +277,18 @@ describe('KafkaMessages in the frame of a service', () => {
 
     await vi.waitFor(() => expect(router.currentRoute.value.query.message).toBeDefined())
     expect(router.currentRoute.value.hash).toBe('#tab-messages')
+    expect(wrapper.find('[aria-label="Message details"]').exists()).toBe(false)
+  })
+
+  it('goes to the page of the message when a row of the log in a search is clicked, without a panel', async () => {
+    const { wrapper, router } = await mountAs('link', { addressName: topic })
+    const row = wrapper.get('tbody tr')
+    const page = row.get('a').attributes('href')!
+    expect(page).toContain('/kafka/message')
+
+    await row.trigger('click')
+
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(page))
     expect(wrapper.find('[aria-label="Message details"]').exists()).toBe(false)
   })
 

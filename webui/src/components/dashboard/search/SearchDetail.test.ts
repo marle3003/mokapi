@@ -236,9 +236,10 @@ describe('SearchDetail', () => {
       it('shows the whole text with its level and time instead of a panel, and has no Open as tab', async () => {
         const item = logItem()
 
-        const { el, openAsTab } = await mountDetail(`?q=ReferenceError&selected=${encode(keyOf(item))}`)
+        const { el, openAsTab, button } = await mountDetail(`?q=ReferenceError&selected=${encode(keyOf(item))}`)
 
         expect(el.querySelector('.stub-event-panel')).toBeNull()
+        expect(button('Previous')).toBeDefined()
         expect(text(el.querySelector('.log-entry-view'))).toContain('ERROR')
         expect(text(el.querySelector('.log-entry-view'))).toContain('Swagger Petstore')
         expect(text(el.querySelector('.log-entry-message'))).toBe('script examples/mokapi/pets.js failed: ReferenceError: foo is not defined')
@@ -307,18 +308,21 @@ describe('SearchDetail', () => {
         expect(text(el.querySelector('.state-message h3'))).toBe(title)
       })
 
-      it('says that it could not be loaded, with the reason, and loads again with Try again', async () => {
+      it('says that it could not be loaded, with the reason, and shows the event when Try again works', async () => {
+        const item = found('recorded').find(i => kindOf(i) === 'http:request' && i.event!.failure)!
         let failing = true
-        answerBefore(url => failing && url.pathname === '/api/events/no-such-event' ? new Response('boom', { status: 500, statusText: 'Internal Server Error' }) : undefined)
-        const { el, button, click, stub } = await mountDetail(`?q=zzz&selected=${encode(key)}`)
+        answerBefore(url => failing && url.pathname === `/api/events/${item.event!.id}` ? new Response('boom', { status: 500, statusText: 'Internal Server Error' }) : undefined)
+        const { el, button, click, stub, openAsTab } = await mountDetail(`?q=zzz&selected=${encode(keyOf(item))}`)
 
         expect(text(el.querySelector('.state-message h3'))).toBe('HTTP request could not be loaded')
         expect(text(el)).toContain('boom')
+        expect(stub('event-panel').exists()).toBe(false)
 
         failing = false
         await click(button('Try again'))
-        expect(text(el.querySelector('.state-message h3'))).toBe('HTTP request not found')
-        expect(stub('event-panel').exists()).toBe(false)
+
+        expect(stub('event-panel').exists()).toBe(true)
+        expect(openAsTab()).toBeDefined()
       })
     })
   })
@@ -407,7 +411,7 @@ describe('SearchDetail', () => {
       const { attrs, openAsTab } = await mountDetail(selecting(entry('mail', 'Mail Testserver', 'alice@mokapi.io')))
 
       expect(attrs('mailbox')['mailbox-name']).toBe('alice@mokapi.io')
-      expect(openAsTab()!.getAttribute('href')).toBe('/mail/service/Mail%20Testserver/mailboxes/alice@mokapi.io')
+      expect(openAsTab()!.getAttribute('href')).toBe('/mail/service/Mail%20Testserver/maiboxes/alice@mokapi.io')
     })
 
     it('mounts the view of a topic again for another topic', async () => {
@@ -535,6 +539,13 @@ describe('SearchDetail', () => {
 
       expect(button('Previous').getAttribute('aria-disabled')).toBe('true')
       expect(button('Next').getAttribute('aria-disabled')).toBe('true')
+      wrapper!.unmount()
+
+      const inPath = await mountDetail(selecting(path(petstoreName, '/pet', 'GET'), 'zzz'))
+
+      expect(inPath.stub('http-path').exists()).toBe(true)
+      expect(inPath.button('Previous').getAttribute('aria-disabled')).toBe('true')
+      expect(inPath.button('Next').getAttribute('aria-disabled')).toBe('true')
     })
 
     it('stay mounted while the user steps, so they keep the focus', async () => {

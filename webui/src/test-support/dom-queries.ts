@@ -70,6 +70,12 @@ export async function openTab(panel: Panel, name: string) {
   await flushPromises()
 }
 
+// A click like the one of a user: it bubbles and is cancelable, so that a handler can prevent the navigation of a link.
+export async function click(element: Element | null | undefined) {
+  element!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  await flushPromises()
+}
+
 // the content of the selected sub tab
 export function content(panel: Panel) {
   return panel.get('[role="tabpanel"]').element

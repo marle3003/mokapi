@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { answerBefore } from '@/test-support/dashboard-api'
+import { answerBefore, refreshAll, requestCount } from '@/test-support/dashboard-api'
 import { loadTimelineDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { labelled, text } from '@/test-support/dom-queries'
 
@@ -10,8 +10,8 @@ vi.mock('../log/EventPanel.vue', async () => {
   const { defineComponent, h } = await import('vue')
   return {
     default: defineComponent({
-      props: { event: { type: Object, default: undefined } },
-      setup: (props) => () => h('div', { class: 'panel-stub' }, (props.event as { id?: string } | undefined)?.id ?? 'missing'),
+      props: { event: { type: Object, default: undefined }, embedded: Boolean },
+      setup: (props) => () => h('div', { class: 'panel-stub', 'data-embedded': String(props.embedded) }, (props.event as { id?: string } | undefined)?.id ?? 'missing'),
     }),
   }
 })
@@ -29,14 +29,23 @@ const jobRun = '7001'
 const failedJob = '7002'
 const plainJob = '7003'
 const orphan = '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a05'
+const rejected = 'a0000000-0000-4000-8000-000000000009'
+// requests that answered 404 and 500 on purpose, they have no failure
+const deliberate404 = 'dd000008-0000-4000-8000-000000000008'
+const deliberate500 = 'dd000005-0000-4000-8000-000000000005'
 
 // The room of the frame is the body of the dashboard. jsdom has no layout, so the test says how wide it is.
 let room = 1200
+const attachedTimelines: { unmount: () => void }[] = []
 
 // `pageSize` 1000 puts every chain on one page, so a test finds its entries
-async function mountTimeline(query = '', pageSize = 1000) {
+// `attached` puts the Timeline into the document, for a test of the focus
+async function mountTimeline(query = '', pageSize = 1000, attached = false) {
   localStorage.setItem('page_size', String(pageSize))
-  const { wrapper: timeline, router } = await api.mountAt(Timeline, {}, `/timeline${query}`)
+  const { wrapper: timeline, router } = await api.mountAt(Timeline, {}, `/timeline${query}`, attached)
+  if (attached) {
+    attachedTimelines.push(timeline)
+  }
 
   const entries = () => [...timeline.element.querySelectorAll('.sides-left tbody tr')]
   // the entry of a chain, found by the link to the full view of its root
@@ -71,6 +80,7 @@ describe('Timeline', () => {
   })
 
   afterEach(() => {
+    attachedTimelines.splice(0).forEach(timeline => timeline.unmount())
     delete (Element.prototype as Partial<Element>).scrollIntoView
     vi.restoreAllMocks()
     resetDashboard()
@@ -141,6 +151,19 @@ describe('Timeline', () => {
       expect(timeline.findAll('tbody tr').length).toBeGreaterThan(0)
     })
 
+    it('keeps the chains when a reload fails and says why above them', async () => {
+      const { timeline, entry, steps } = await mountTimeline(`?event=${books}`)
+      answerBefore(url => url.pathname === '/api/events' ? new Response('database is locked', { status: 500, statusText: 'Internal Server Error' }) : undefined)
+
+      await refreshAll()
+
+      const alert = text(timeline.get('.sides-left [role="alert"]').element)
+      expect(alert).toContain('Timeline could not be loaded')
+      expect(alert).toContain('database is locked')
+      expect(entry(books)).toBeDefined()
+      expect(steps()).toHaveLength(4)
+    })
+
     it('says Select an entry on the right while no chain is open', async () => {
       const { right } = await mountTimeline()
 
@@ -204,7 +227,7 @@ describe('Timeline', () => {
       const { secondLine } = await mountTimeline()
 
       expect(secondLine(books)).toBe('→ Kafka, MQTT 2')
-      expect(secondLine('dd000008-0000-4000-8000-000000000008')).toBe('Books API')
+      expect(secondLine(deliberate404)).toBe('Books API')
       expect(secondLine(orphan)).toBe('caused by an event that is no longer kept')
     })
 
@@ -214,20 +237,31 @@ describe('Timeline', () => {
       expect(secondLine(plainJob)).toBe('')
     })
 
-    it('are the chains, not their events', async () => {
-      const { entry } = await mountTimeline()
+    it('are the chains, not their events, the newest first', async () => {
+      const { timeline, entries, entry } = await mountTimeline()
 
       expect(entry(kafkaEffect)).toBeUndefined()
       expect(entry(books)).toBeDefined()
+      // the job runs of the mock are the newest roots
+      expect(text(entries()[0].querySelector('.badge'))).toBe('Job')
+      const [, shown, total] = text(timeline.get('.small.text-muted').element)!.match(/^Showing (\d+) of (\d+) chains$/)!
+      expect(shown).toBe(total)
+      expect(entries()).toHaveLength(Number(total))
     })
 
     it('show the reason of a failed root in the error color and the status of a failed root colored', async () => {
       const { entry } = await mountTimeline()
 
-      const row = entry(failedJob)
-      expect(row.querySelector('.log-reason')!.classList.contains('error')).toBe(true)
-      expect(text(row.querySelector('.log-reason'))).toBe('connection refused')
-      expect(row.querySelector('.log-status')!.classList.contains('error')).toBe(true)
+      const job = entry(failedJob)
+      expect(job.querySelector('.log-reason')!.classList.contains('error')).toBe(true)
+      expect(text(job.querySelector('.log-reason'))).toBe('connection refused')
+      expect(job.querySelector('.log-status')!.classList.contains('error')).toBe(true)
+      // the Kafka message that the mock rejected
+      const message = entry(rejected)
+      expect(text(message.querySelector('.log-reason'))).toBe('unknown topic mokapi.shop.payments')
+      expect(message.querySelector('.log-reason')!.classList.contains('error')).toBe(true)
+      expect(text(message.querySelector('.log-status'))).toBe('Rejected')
+      expect(message.querySelector('.log-status')!.classList.contains('error')).toBe(true)
     })
 
     it('name the protocol of a failed effect before the reason and leave the status of the root uncolored', async () => {
@@ -248,19 +282,24 @@ describe('Timeline', () => {
       expect(entry(books).querySelector('.log-reason')!.classList.contains('warning')).toBe(true)
     })
 
-    it('show the status of a failure without a reason in the second line of an effect', async () => {
+    it('show the status of a failure without a reason in the second line of an effect, and colored for a root', async () => {
       api.events.find(event => event.id === mqttEffect)!.failure = { status: 'Busy', reason: '' }
+      api.events.find(event => event.id === deliberate404)!.failure = { status: '404 Not Found', reason: '' }
 
-      const { secondLine } = await mountTimeline()
+      const { entry, secondLine } = await mountTimeline()
 
       expect(secondLine(books)).toBe('MQTT: Busy')
+      expect(entry(deliberate404).querySelector('.log-status')!.classList.contains('warning')).toBe(true)
+      expect(secondLine(deliberate404)).toBe('Books API')
     })
 
     it('do not color a status that a script returned on purpose', async () => {
       const { entry } = await mountTimeline()
 
       // a 500 without a failure
-      expect(entry('dd000005-0000-4000-8000-000000000005').querySelector('.log-status')!.className).toBe('log-status')
+      const status = entry(deliberate500).querySelector('.log-status')!
+      expect(text(status)).toBe('500')
+      expect(status.className).toBe('log-status')
     })
 
     it('link the full view of the root', async () => {
@@ -328,12 +367,25 @@ describe('Timeline', () => {
       expect(router.currentRoute.value.query.event).toBe(kafkaEffect)
     })
 
-    it('opens the chain of an effect in the address with that event selected', async () => {
-      const { currentStep, entry, stepTitles } = await mountTimeline(`?event=${mqttEffect}`)
+    it('puts the details of the event below the chain, with one pair of Newer and Older', async () => {
+      const { timeline, right } = await mountTimeline(`?event=${jobRun}`)
 
-      expect(currentStep()).toBe('sensors/456/data')
-      expect(stepTitles()).toHaveLength(4)
-      expect(entry(books).getAttribute('aria-selected')).toBe('true')
+      expect(timeline.get('.panel-stub').attributes('data-embedded')).toBe('true')
+      const names = right().findAll('button').map(b => text(b.element))
+      expect(names.filter(name => name === 'Newer')).toHaveLength(1)
+      expect(names.filter(name => name === 'Older')).toHaveLength(1)
+    })
+
+    it.each([
+      ['an effect', mqttEffect, books, 4, 'sensors/456/data'],
+      ['a root', jobRun, jobRun, 3, 'every (every 1m)'],
+    ])('opens the chain of %s in the address with that event selected', async (_, event, root, stepCount, selectedTitle) => {
+      const { timeline, currentStep, entry, steps } = await mountTimeline(`?event=${event}`)
+
+      expect(steps()).toHaveLength(stepCount)
+      expect(currentStep()).toBe(selectedTitle)
+      expect(entry(root).getAttribute('aria-selected')).toBe('true')
+      expect(text(timeline.get('.panel-stub').element)).toBe(event)
     })
 
     it('closes the chain with Escape, the Protocols menu first, also from a checkbox of it', async () => {
@@ -356,6 +408,20 @@ describe('Timeline', () => {
 
       await key('Escape', timeline.get('.dropdown-menu input').element)
 
+      expect(timeline.get('.dropdown-menu').classes()).not.toContain('show')
+    })
+
+    it('keeps the Protocols menu open while the focus moves from its button to a checkbox', async () => {
+      const { timeline, button, click } = await mountTimeline()
+      await click(button(/^Protocols/))
+      const checkbox = timeline.get('.dropdown-menu input').element
+
+      button(/^Protocols/).dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: checkbox }))
+      await flushPromises()
+      expect(timeline.get('.dropdown-menu').classes()).toContain('show')
+
+      checkbox.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }))
+      await flushPromises()
       expect(timeline.get('.dropdown-menu').classes()).not.toContain('show')
     })
 
@@ -383,16 +449,33 @@ describe('Timeline', () => {
       expect(button('Older').getAttribute('aria-disabled')).toBeNull()
     })
 
+    it('keeps the focus on Older while the chains change', async () => {
+      const { currentStep, button, click } = await mountTimeline(`?event=${books}`, 1000, true)
+      button('Older').focus()
+      expect(document.activeElement).toBe(button('Older'))
+
+      await click(button('Older'))
+
+      expect(currentStep()).not.toBe('POST /books')
+      expect(document.activeElement).toBe(button('Older'))
+    })
+
     it('keeps the selected chain on the right when a filter hides it, with no entry marked', async () => {
-      const { timeline, steps, button, click } = await mountTimeline('?event=dd000008-0000-4000-8000-000000000008')
+      const { timeline, steps, button, router, key, click } = await mountTimeline(`?event=${deliberate404}`)
       expect(steps()).toHaveLength(1)
 
       await click(button('With effects'))
 
       expect(steps()).toHaveLength(1)
+      expect(text(timeline.get('.panel-stub').element)).toBe(deliberate404)
       expect(timeline.find('tr[aria-selected="true"]').exists()).toBe(false)
       expect(button('Newer').getAttribute('aria-disabled')).toBe('true')
       expect(button('Older').getAttribute('aria-disabled')).toBe('true')
+
+      await key('ArrowDown')
+
+      expect(router.currentRoute.value.query.event).not.toBe(deliberate404)
+      expect(timeline.findAll('tr[aria-selected="true"]')).toHaveLength(1)
     })
 
     it('scrolls the chain on the right to its top for another chain', async () => {
@@ -425,6 +508,7 @@ describe('Timeline', () => {
 
       await click(button('With effects'))
 
+      expect(button('With effects').getAttribute('aria-pressed')).toBe('true')
       expect(entries()).toHaveLength(2)
       expect(entry(books)).toBeDefined()
       expect(entry(jobRun)).toBeDefined()
@@ -523,10 +607,38 @@ describe('Timeline', () => {
       expect(text(timeline.get('.log-pause button').element)).toBe('Resume')
     })
 
+    it('stops the reload, and Resume asks for the events again', async () => {
+      const { timeline } = await mountTimeline('?refresh=5')
+      const loads = () => requestCount('/api/events')
+      expect(loads()).toBe(1)
+
+      await timeline.get('.log-pause button').trigger('click')
+      await refreshAll()
+      expect(loads()).toBe(1)
+
+      await timeline.get('.log-pause button').trigger('click')
+      await flushPromises()
+      expect(loads()).toBe(2)
+      await refreshAll()
+      expect(loads()).toBe(3)
+    })
+
     it('is not offered without a reload interval', async () => {
       const { timeline } = await mountTimeline()
 
       expect(timeline.find('.log-pause').exists()).toBe(false)
+    })
+
+    it('keeps the filter and the pause when a chain is selected', async () => {
+      const { timeline, entry, button, click } = await mountTimeline('?refresh=5')
+      await click(button('With effects'))
+      await timeline.get('.log-pause button').trigger('click')
+
+      await click(entry(books).querySelector('td')!)
+
+      expect(timeline.find('.panel-stub').exists()).toBe(true)
+      expect(text(timeline.get('.log-pause').element)).toContain('Paused')
+      expect(button('With effects').getAttribute('aria-pressed')).toBe('true')
     })
 
     it('stays on when a filter changes', async () => {

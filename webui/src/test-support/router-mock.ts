@@ -15,6 +15,9 @@ export function routerMock() {
       const route = getCurrentInstance()!.appContext.config.globalProperties.$route
       return {
         get params() { return route.params },
+        // the Export button of a service and its dialogs
+        get query() { return route.query },
+        get meta() { return route.meta },
         service: (name: string, type: string) => ({ name: `${type}Service`, params: { service: name } }),
       }
     },

@@ -54,6 +54,11 @@ export function loadTimelineDashboard() {
   return loadDashboard(() => import('./timeline-dashboard-api'))
 }
 
+// The mail mock calls `open` when it is evaluated, and the overview mock imports it.
+export function loadOverviewDashboard() {
+  return loadDashboard(() => import('./overview-dashboard-api'), { open: () => 'icon' })
+}
+
 // The mail mock calls `open` when it is evaluated, and the search mock imports it.
 export function loadSearchDashboard() {
   return loadDashboard(() => import('./search-dashboard-api'), { open: () => 'icon' })

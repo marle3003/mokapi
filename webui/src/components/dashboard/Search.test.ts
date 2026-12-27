@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { refreshAll } from '@/test-support/dashboard-api'
 import { loadSearchDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { text } from '@/test-support/dom-queries'
 
@@ -110,6 +111,23 @@ describe('Search', () => {
       expect(router.currentRoute.value.query.selected).toBeUndefined()
       expect(left().style.display).toBe('')
       expect(right()).toBeNull()
+    })
+
+    it('shows the new results in the list after the button back to the results', async () => {
+      room = 700
+      const { el, rows, left, click, router } = await mountSearch('?q=pet&refresh=20')
+      // the guard of the real router keeps ?refresh with every step (router/index.test.ts)
+      router.beforeEach((to, from) => from.query.refresh && !to.query.refresh ? { ...to, query: { ...to.query, refresh: from.query.refresh } } : undefined)
+      await click(rows()[0]!)
+      expect(left().style.display).toBe('none')
+
+      api.newEventsArrive(1)
+      await refreshAll()
+      await click(el.querySelector<HTMLButtonElement>('.detail-back')!)
+
+      expect(left().style.display).toBe('')
+      expect(text(el.querySelector('.search-notice'))).toContain('1 new result')
+      expect(el.querySelector('button[aria-label="Show new results"]')).not.toBeNull()
     })
 
     it('keeps the list mounted behind the result, so it keeps its text and results', async () => {

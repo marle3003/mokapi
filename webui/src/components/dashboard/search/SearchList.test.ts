@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { refreshAll } from '@/test-support/dashboard-api'
 import { loadSearchDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { text } from '@/test-support/dom-queries'
 
@@ -194,10 +195,11 @@ describe('SearchList', () => {
 
   describe('the results', () => {
     it('lists the groups in the order Recorded, Defined, Files, each with its first 6 results', async () => {
-      const { el, titles } = await mountList('?q=chat')
+      const { el, titles, group } = await mountList('?q=chat')
 
       expect([...el.querySelectorAll('.search-group-head')].map(h => text(h)?.replace(/ Show all.*/, ''))).toEqual(['Recorded', 'Defined', 'Files'])
       expect(titles().length).toBe(6 + 6 + 2)
+      expect(['Recorded', 'Defined', 'Files'].map(name => group(name).querySelectorAll('a.search-item').length)).toEqual([6, 6, 2])
     })
 
     it('has the number of every group in its chip and All is their sum', async () => {
@@ -255,7 +257,7 @@ describe('SearchList', () => {
     })
 
     it('has the protocols with their numbers in the select, which changes the results and the numbers of the chips', async () => {
-      const { el, chips, router } = await mountList('?q=mokapi')
+      const { el, chips, chip, router } = await mountList('?q=mokapi')
       const select = el.querySelector<HTMLSelectElement>('select[aria-label="Protocol"]')!
       expect([...select.options].map(o => text(o))).toEqual(['Protocol', 'HTTP (3)', 'Kafka (13)', 'MQTT (1)', 'LDAP (16)', 'Mail (8)'])
 
@@ -266,8 +268,18 @@ describe('SearchList', () => {
       expect(router.currentRoute.value.query.protocol).toBe('kafka')
       // files belong to no protocol, the select keeps its numbers: they follow the text and not the protocol
       expect(chips().map(c => text(c))).toEqual(['All 13', 'Recorded 10', 'Defined 3', 'Files 0'])
+      expect(chip('Files').disabled).toBe(true)
       expect(select.value).toBe('kafka')
       expect([...select.options].map(o => text(o))).toEqual(['Protocol', 'HTTP (3)', 'Kafka (13)', 'MQTT (1)', 'LDAP (16)', 'Mail (8)'])
+
+      // the first option removes the restriction
+      select.value = ''
+      select.dispatchEvent(new Event('change'))
+      await flushPromises()
+
+      expect(router.currentRoute.value.query.protocol).toBeUndefined()
+      expect(chip('Files').disabled).toBe(false)
+      expect(select.value).toBe('')
     })
 
     it('shows no select where no result has a protocol', async () => {
@@ -390,20 +402,26 @@ describe('SearchList', () => {
       expect(el.querySelector('.search-note')!.textContent).toBe('Searching...')
     })
 
-    it('keeps the last results and dims them while the next search runs', async () => {
-      const { el, titles, search, type, key, input } = await mountList('?q=pet')
+    it('keeps the last results and dims them while the next search runs, then lists the new ones', async () => {
+      const { el, titles, type, key, input } = await mountList('?q=pet')
       const real = vi.mocked(globalThis.fetch).getMockImplementation()!
       const before = titles()
-      vi.mocked(globalThis.fetch).mockImplementation(() => new Promise(() => undefined))
+      const answers: (() => void)[] = []
+      vi.mocked(globalThis.fetch).mockImplementation((...args) => new Promise(resolve => answers.push(() => resolve(real(...args)))))
 
-      await type('pets')
-      await search.searchNow()
+      await type('quarterly')
       await key('Enter', input())
 
       expect(titles()).toEqual(before)
       expect(el.querySelector('.search-list')!.classList.contains('is-dimmed')).toBe(true)
       expect(text(el.querySelector('.search-note'))).toBe('Searching...')
-      vi.mocked(globalThis.fetch).mockImplementation(real)
+
+      answers.forEach(answer => answer())
+      await flushPromises()
+
+      expect(titles()).toEqual(['Quarterly report'])
+      expect(el.querySelector('.search-list')!.classList.contains('is-dimmed')).toBe(false)
+      expect(el.querySelector('.search-note')).toBeNull()
     })
   })
 
@@ -481,7 +499,7 @@ describe('SearchList', () => {
 
   describe('a failed search', () => {
     it('says Search failed with the reason, and searches again with Try again', async () => {
-      const { el, button, click } = await mountList('?q=crash')
+      const { el, button, click, titles, type, key, input } = await mountList('?q=crash')
 
       expect(parts(el.querySelector('.search-warning'))).toEqual(['Search failed', 'Try again'])
       expect(text(el.querySelector('.search-warning'))).toContain('index closed')
@@ -491,6 +509,14 @@ describe('SearchList', () => {
       await click(button('Try again'))
 
       expect(asked().length).toBe(before + 3)
+      expect(parts(el.querySelector('.search-warning'))).toEqual(['Search failed', 'Try again'])
+      expect(text(el.querySelector('.search-warning'))).toContain('index closed')
+
+      await type('quarterly')
+      await key('Enter', input())
+
+      expect(el.querySelector('.search-warning')).toBeNull()
+      expect(titles()).toEqual(['Quarterly report'])
     })
   })
 
@@ -517,6 +543,18 @@ describe('SearchList', () => {
 
       await key('ArrowUp', rows()[0]!)
       expect(document.activeElement).toBe(input())
+    })
+
+    it('leads from the input to the selected result, which stays selected', async () => {
+      const { el, input, rows, click, key } = await mountList('?q=pet')
+      await click(rows()[1]!)
+      input().focus()
+
+      await key('ArrowDown')
+
+      expect(document.activeElement).toBe(rows()[1])
+      expect(rows()[1]!.getAttribute('aria-current')).toBe('true')
+      expect(el.querySelectorAll('a.search-item[aria-current="true"]').length).toBe(1)
     })
 
     it('moves the focus along the results while none is selected, and stops at the last one', async () => {
@@ -593,34 +631,7 @@ describe('SearchList', () => {
     })
   })
   describe('new results', () => {
-    // The mock API has no events that arrive. A check asks for the recorded events and more than a page (the shown ones and 21
-    // more), it is answered with `count` events that are newer than any other.
-    function newEventsArrive(count: number) {
-      const fetchMock = vi.mocked(globalThis.fetch)
-      const real = fetchMock.getMockImplementation()!
-      const template = api.events.find(e => e.traits.namespace === 'http')!
-      fetchMock.mockImplementation(async (input, init) => {
-        const response = await real(input, init)
-        const url = String(input)
-        const isCheck = url.includes('group=recorded') && Number(new URL(url, 'http://dashboard').searchParams.get('limit')) > 20
-        if (!isCheck) {
-          return response
-        }
-        const body = await response.clone().json()
-        const arrived = Array.from({ length: count }, (_, i) => {
-          const id = `arrived${i}`
-          const time = new Date(Date.now() + (count - i) * 1000).toISOString()
-          return { type: 'Event', title: id, fragments: [], params: { type: 'event', id, 'traits.namespace': 'http' }, time, event: { ...template, id, time } }
-        })
-        return new Response(JSON.stringify({ ...body, results: [...arrived, ...body.results ?? []] }), { status: 200, headers: { 'content-type': 'application/json' } })
-      })
-    }
-    const refresh = async () => {
-      const { useRefreshManager } = await import('@/composables/refresh-manager')
-      useRefreshManager().refreshAll()
-      await flushPromises()
-    }
-    const notice = (el: HTMLElement) => el.querySelector<HTMLElement>('.search-notice')
+        const notice = (el: HTMLElement) => el.querySelector<HTMLElement>('.search-notice')
     const show = (el: HTMLElement) => [...el.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === 'Show new results')
 
     it('has its live region before the first notice, with the number in it and Show beside it', async () => {
@@ -629,8 +640,8 @@ describe('SearchList', () => {
       expect(text(region)).toBe('')
       expect(show(el)).toBeUndefined()
 
-      newEventsArrive(2)
-      await refresh()
+      api.newEventsArrive(2)
+      await refreshAll()
 
       expect(el.querySelector('.search-notice [role="status"]')).toBe(region)
       expect(text(region)).toBe('2 new results')
@@ -641,21 +652,21 @@ describe('SearchList', () => {
     it('says 1 new result and 20+ new results', async () => {
       const { el } = await mountList('?q=pet&refresh=20')
 
-      newEventsArrive(1)
-      await refresh()
+      api.newEventsArrive(1)
+      await refreshAll()
       expect(text(notice(el))).toContain('1 new result')
       expect(text(notice(el))).not.toContain('1 new results')
 
-      newEventsArrive(25)
-      await refresh()
+      api.newEventsArrive(25)
+      await refreshAll()
       expect(text(notice(el))).toContain('20+ new results')
     })
 
     it('stands between the chips and the list, not inside of the scrolling list', async () => {
       const { el } = await mountList('?q=pet&refresh=20')
-      newEventsArrive(2)
+      api.newEventsArrive(2)
 
-      await refresh()
+      await refreshAll()
 
       const scroller = el.querySelector('.search-scroll')!
       expect(scroller.contains(notice(el))).toBe(false)
@@ -669,8 +680,8 @@ describe('SearchList', () => {
       await router.replace({ query: { ...router.currentRoute.value.query, selected: key } })
       const before = { titles: titles(), chips: chips().map(c => text(c)) }
 
-      newEventsArrive(2)
-      await refresh()
+      api.newEventsArrive(2)
+      await refreshAll()
 
       expect(titles()).toEqual(before.titles)
       expect(chips().map(c => text(c))).toEqual(before.chips)
@@ -679,9 +690,9 @@ describe('SearchList', () => {
 
     it('is shown above "Nothing contains" when the search found nothing', async () => {
       const { el } = await mountList('?q=zzz&refresh=20')
-      newEventsArrive(1)
+      api.newEventsArrive(1)
 
-      await refresh()
+      await refreshAll()
 
       expect(text(el.querySelector('.search-notice'))).toContain('1 new result')
       expect(el.querySelector('.search-scroll .search-state h3')).not.toBeNull()
@@ -689,9 +700,9 @@ describe('SearchList', () => {
 
     it('is shown above a filter without a match', async () => {
       const { el } = await mountList('?q=quarterly&protocol=http&group=recorded&refresh=20')
-      newEventsArrive(1)
+      api.newEventsArrive(1)
 
-      await refresh()
+      await refreshAll()
 
       expect(text(el.querySelector('.search-notice'))).toContain('1 new result')
       expect(text(el.querySelector('.search-state h3'))).toBe('No HTTP result in Recorded')
@@ -699,8 +710,8 @@ describe('SearchList', () => {
 
     it('goes away while the text of the input is not searched', async () => {
       const { el, type } = await mountList('?q=pet&refresh=20')
-      newEventsArrive(2)
-      await refresh()
+      api.newEventsArrive(2)
+      await refreshAll()
       expect(text(notice(el))).toContain('2 new results')
 
       await type('pe')
@@ -715,8 +726,8 @@ describe('SearchList', () => {
         const scroller = el.querySelector<HTMLElement>('.search-scroll')!
         scroller.scrollTop = 80
         scroller.dispatchEvent(new Event('scroll'))
-        newEventsArrive(2)
-        await refresh()
+        api.newEventsArrive(2)
+        await refreshAll()
         vi.mocked(globalThis.fetch).mockClear()
 
         show(el)!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
@@ -731,8 +742,8 @@ describe('SearchList', () => {
 
       it('keeps the selection, also if the result is not in the new list', async () => {
         const { el, router } = await mountList('?q=pet&refresh=20&selected=config%3Aunknown')
-        newEventsArrive(1)
-        await refresh()
+        api.newEventsArrive(1)
+        await refreshAll()
 
         show(el)!.click()
         await flushPromises()
@@ -742,8 +753,8 @@ describe('SearchList', () => {
 
       it('puts the focus on the first result', async () => {
         const { el, rows } = await mountList('?q=pet&refresh=20')
-        newEventsArrive(1)
-        await refresh()
+        api.newEventsArrive(1)
+        await refreshAll()
         show(el)!.focus()
 
         show(el)!.click()
@@ -754,8 +765,8 @@ describe('SearchList', () => {
 
       it('puts the focus in the input if there is no result', async () => {
         const { el, input } = await mountList('?q=zzz&refresh=20')
-        newEventsArrive(1)
-        await refresh()
+        api.newEventsArrive(1)
+        await refreshAll()
         show(el)!.focus()
 
         show(el)!.click()
@@ -766,8 +777,8 @@ describe('SearchList', () => {
 
       it('does not take the focus away from another place', async () => {
         const { el, chip } = await mountList('?q=pet&refresh=20')
-        newEventsArrive(1)
-        await refresh()
+        api.newEventsArrive(1)
+        await refreshAll()
         show(el)!.focus()
         const real = vi.mocked(globalThis.fetch).getMockImplementation()!
         const finish: (() => void)[] = []
@@ -787,8 +798,8 @@ describe('SearchList', () => {
 
       it('is there again if the search fails, with Try again', async () => {
         const { el, button } = await mountList('?q=pet&refresh=20')
-        newEventsArrive(1)
-        await refresh()
+        api.newEventsArrive(1)
+        await refreshAll()
         vi.mocked(globalThis.fetch).mockImplementation(() => Promise.resolve(new Response('{"message":"index closed"}', { status: 500 })))
 
         show(el)!.click()
@@ -859,13 +870,31 @@ describe('SearchList', () => {
       expect(document.activeElement).toBe(searchAgain(el))
     })
 
-    it('searches again with the same text', async () => {
-      const { el } = await mountList('?q=pet')
-      vi.mocked(globalThis.fetch).mockClear()
+    it('searches again with the same text, lists the newest event first and keeps the selected result', async () => {
+      const { el, router, titles } = await mountList('?q=pet')
+      const selected = [...el.querySelectorAll<HTMLElement>('li[data-search-key]')][2]!.dataset.searchKey!
+      await router.replace({ query: { q: 'pet', selected } })
+      const before = titles()
+      const fetchMock = vi.mocked(globalThis.fetch)
+      const real = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (input, init) => {
+        const response = await real(input, init)
+        if (!String(input).includes('group=recorded')) {
+          return response
+        }
+        const body = await response.json()
+        const newest = { ...body.results[0], title: 'newest event', fragments: [], params: { ...body.results[0].params, id: 'newest' } }
+        return new Response(JSON.stringify({ ...body, results: [newest, ...body.results].slice(0, 6), total: body.total + 1 }), { status: 200, headers: { 'content-type': 'application/json' } })
+      })
+      fetchMock.mockClear()
 
       searchAgain(el)!.click()
       await flushPromises()
 
+      expect(before).not.toContain('newest event')
+      expect(titles()[0]).toBe('newest event')
+      expect(router.currentRoute.value.query).toEqual({ q: 'pet', selected })
+      expect(el.querySelectorAll('a.search-item[aria-current="true"]')).toHaveLength(1)
       expect(asked()).toHaveLength(3)
     })
   })

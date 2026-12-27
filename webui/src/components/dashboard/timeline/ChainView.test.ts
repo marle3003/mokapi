@@ -124,6 +124,7 @@ describe('ChainView', () => {
       const row = rows()[1]
       expect(text(row.get('.log-reason').element)).toBe('Script error: x is not defined')
       expect(text(row.get('.log-detail').element)).toBe('mqtt-sensor.js')
+      expect(row.findAll('.log-reason, .log-detail').map(line => text(line.element))).toEqual(['Script error: x is not defined', 'mqtt-sensor.js'])
     })
 
     it('keeps the service of a failed root below its reason', async () => {

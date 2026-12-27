@@ -15,11 +15,9 @@ export class JobsPageModel {
     readonly overviewLink: Locator
     readonly right: Locator
     readonly back: Locator
-    readonly failedLast: Locator
     readonly failedRuns: Locator
     readonly nextRuns: Locator
     readonly nextRunRows: Locator
-    readonly loading: Locator
     readonly loadFailed: Locator
     readonly emptyState: Locator
     readonly job: JobViewModel
@@ -36,11 +34,9 @@ export class JobsPageModel {
         this.overviewLink = this.left.getByRole('button', { name: /^Overview/ })
         this.right = page.locator('.detail-side')
         this.back = this.right.locator('.detail-back')
-        this.failedLast = this.right.getByRole('region', { name: 'Failed last' })
-        this.failedRuns = this.failedLast.locator('li.failed-row')
+        this.failedRuns = this.right.getByRole('region', { name: 'Failed last' }).locator('li.failed-row')
         this.nextRuns = this.right.getByRole('region', { name: 'Next runs' })
         this.nextRunRows = this.nextRuns.getByRole('listitem')
-        this.loading = page.getByText('Loading jobs...')
         this.loadFailed = page.getByRole('heading', { name: 'Jobs could not be loaded' })
         this.emptyState = page.getByText('No jobs defined')
         this.job = new JobViewModel(this.right)
@@ -78,28 +74,18 @@ export class JobsPageModel {
 
 // A job on the right side: name, facts, the bars of its last runs and the log of its runs (`JobLogModel`).
 export class JobViewModel {
-    readonly kind: Locator
     readonly name: Locator
     readonly note: Locator
-    readonly runs: Locator
     readonly bars: Locator
     readonly bar: Locator
-    readonly barsNote: Locator
-    readonly olderGone: Locator
     readonly notRunYet: Locator
-    readonly notFound: Locator
 
     constructor(private side: Locator) {
-        this.kind = side.locator('.job-kind')
         this.name = side.locator('h2.job-name')
         this.note = side.locator('.job-state-note')
-        this.runs = side.getByRole('region', { name: 'Runs', exact: true })
         this.bars = side.getByRole('img', { name: /runs failed$/ })
         this.bar = side.locator('.run-bar')
-        this.barsNote = side.locator('.run-bars-note')
-        this.olderGone = side.getByText('Older runs are no longer kept.')
         this.notRunYet = side.getByText(/^Not run yet\./)
-        this.notFound = side.getByRole('heading', { name: 'Job not found' })
     }
 
     // The value of a fact (`dt` and `dd`) of the job or run.

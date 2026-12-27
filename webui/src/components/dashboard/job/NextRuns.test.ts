@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { countdownSeconds, withClock } from '@/test-support/countdown'
 import { text } from '@/test-support/dom-queries'
 import NextRuns from './NextRuns.vue'
 
@@ -45,6 +46,16 @@ describe('NextRuns', () => {
     expect(text(first.get('.next-run-time').element)).toMatch(/^(\d\d-\d\d )?\d\d:\d\d:\d\d$/)
     expect(text(first.get('.next-run-countdown').element)).toMatch(/^in 3min \d+s$/)
   })
+
+  it('counts the next run down every second', () => withClock(async () => {
+    const { wrapper } = await mountNextRuns([job('a', 'sync', '5m', inMinutes(3))])
+    const countdown = () => countdownSeconds(text(rows(wrapper)[0].get('.next-run-countdown').element))
+    const before = countdown()
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(countdown()).toBe(before - 2)
+  }))
 
   it('shows five jobs at most', async () => {
     const jobs = Array.from({ length: 8 }, (_, i) => job(`j${i}`, `job-${i}`, '1m', inMinutes(i + 1)))

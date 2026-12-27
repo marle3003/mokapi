@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import type { Component } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, type RouteLocationRaw } from 'vue-router'
@@ -51,6 +52,29 @@ export function stubDashboardFetch(services: Record<string, unknown> = {}) {
   })
 }
 
+// The mock API has no events that arrive. A check asks for the recorded events and more than a page (the shown ones and 21
+// more), it is answered with `count` events that are newer than any other.
+export function newEventsArrive(count: number) {
+  const fetchMock = vi.mocked(globalThis.fetch)
+  const real = fetchMock.getMockImplementation()!
+  const template = events.find(e => e.traits.namespace === 'http')!
+  fetchMock.mockImplementation(async (input, init) => {
+    const response = await real(input, init)
+    const url = String(input)
+    const isCheck = url.includes('group=recorded') && Number(new URL(url, 'http://dashboard').searchParams.get('limit')) > 20
+    if (!isCheck) {
+      return response
+    }
+    const body = await response.clone().json()
+    const arrived = Array.from({ length: count }, (_, i) => {
+      const id = `arrived${i}`
+      const time = new Date(Date.now() + (count - i) * 1000).toISOString()
+      return { type: 'Event', title: id, fragments: [], params: { type: 'event', id, 'traits.namespace': 'http' }, time, event: { ...template, id, time } }
+    })
+    return new Response(JSON.stringify({ ...body, results: [...arrived, ...body.results ?? []] }), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+}
+
 // The routes that the search links to and that Open as tab leads to, as in src/router/index.ts.
 const routes = viewlessRoutes([
   { path: '/search', name: 'search' },
@@ -75,7 +99,7 @@ const routes = viewlessRoutes([
   { path: '/kafka/service/:service/topics/:topic', name: 'kafkaTopic' },
   { path: '/mqtt/service/:service/topics/:topic', name: 'mqttTopic' },
   { path: '/websocket/service/:service/channels/:channel', name: 'websocketChannel' },
-  { path: '/mail/service/:service/mailboxes/:name', name: 'smtpMailbox' },
+  { path: '/mail/service/:service/maiboxes/:name', name: 'smtpMailbox' },
 ])
 
 // Mounts a component with a memory router at `location`. The view is attached to the document, because the search moves and

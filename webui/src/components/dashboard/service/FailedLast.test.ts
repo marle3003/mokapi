@@ -202,6 +202,9 @@ describe('FailedLast of the jobs', () => {
     const { wrapper } = await mountJobs()
 
     expect(rows(wrapper)).toHaveLength(2)
+    const newest = rows(wrapper)[0]
+    expect(text(newest.get('a').element)).toBe('cron (every 3s)')
+    expect(text(newest.get('.failed-reason').element)).toBe('There was an error')
     const row = rows(wrapper)[1]
     expect(text(row.get('a').element)).toBe('every (every 1m)')
     expect(row.find('.badge').exists()).toBe(false)

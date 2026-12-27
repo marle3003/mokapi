@@ -229,12 +229,14 @@ describe('ServiceSides', () => {
     })
 
     it('shows the overview for the name of the service, and the entry again after a click on a list entry', async () => {
-      const { wrapper } = await mountFrame(`${petstore}/paths/pet`, { entryKey: '/pet' })
+      const { wrapper, router } = await mountFrame(`${petstore}/paths/pet`, { entryKey: '/pet' })
 
       await click(wrapper, '[data-testid="service-name"]')
 
       expect(has(wrapper, '.entry')).toBe(false)
       expect(wrapper.get('.overview').text()).toBe('overview of the service')
+      // the overview is state of the frame: the address stays the one of the entry
+      expect(router.currentRoute.value.fullPath).toBe(`${petstore}/paths/pet`)
 
       await click(wrapper, 'a.entry-link')
 
@@ -541,6 +543,15 @@ describe('ServiceSides', () => {
         expect(has(wrapper, '.log-detail-panel')).toBe(false)
       })
 
+      it('ignores a selection on a tab that has no log and no list: its content has the full width', async () => {
+        const { wrapper } = await mountFrame(`${petstore}?request=r1#tab-servers`, props)
+
+        expect(selectedTab(wrapper)).toBe('Servers')
+        expect(has(wrapper, '.servers-table')).toBe(true)
+        expect(has(wrapper, '.log-detail-panel')).toBe(false)
+        expect(has(wrapper, '.detail-side')).toBe(false)
+      })
+
       it('ignores a selection on a tab that is not a log of the frame', async () => {
         const { wrapper } = await mountFrame(`${petstore}/webhooks/updated/post?request=r1`, { ...props, entryKey: 'updated' })
 
@@ -687,7 +698,7 @@ describe('ServiceSides', () => {
         expect(has(wrapper, '.entry')).toBe(false)
       })
 
-      it('the tab Paths shows the list of the paths and the overview', async () => {
+      it('the tab Paths shows the list of the paths and the overview, and Back leads to the entry with its request again', async () => {
         const { wrapper, router } = await mountFrame(entryWithRequest, { ...props, entryKey: '/pet', logEntry: chip })
 
         await tab(wrapper, 'Paths').trigger('click')
@@ -697,6 +708,13 @@ describe('ServiceSides', () => {
         expect(has(wrapper, '.sides-left .paths-list')).toBe(true)
         expect(has(wrapper, '.log-detail-panel')).toBe(false)
         expect(wrapper.get('.overview').text()).toBe('overview of the service')
+
+        router.back()
+        await locationIs(router, entryWithRequest)
+        await flushPromises()
+
+        expect(row(wrapper, '.sides-left', 'r1').attributes('aria-selected')).toBe('true')
+        expect(wrapper.get('.detail-panel-place .log-detail-panel').text()).toContain('request r1')
       })
 
       it('a link of Failed last shows the whole log with the failure on the right', async () => {

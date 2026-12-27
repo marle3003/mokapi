@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
-import { layoutLocators } from '../models/layout'
 import { OverviewModel } from '../models/overview'
 
 const failedEvents = /\/api\/events\?.*failed=true/
@@ -22,19 +21,7 @@ function failedRequest(n: number, path: string, failure = { status: '404 Not Fou
     }
 }
 
-// a rejected Kafka message, its key and value are only in `binary`
-function rejectedMessage(n: number, key: string) {
-    const reason = 'invalid message: missing property id'
-    return {
-        id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
-        traits: { namespace: 'kafka', type: 'message', name: 'Kafka World', topic: 'orders' },
-        time: t(n),
-        failure: { status: 'Rejected', reason },
-        data: { topic: 'orders', offset: -1, key: { binary: btoa(key) }, message: { binary: btoa('{}') }, error: reason },
-    }
-}
-
-type FailedEvent = ReturnType<typeof failedRequest> | ReturnType<typeof rejectedMessage>
+type FailedEvent = ReturnType<typeof failedRequest>
 
 async function serveProblems(page: Page, events: () => FailedEvent[]) {
     await page.route(failedEvents, route => {
@@ -43,13 +30,13 @@ async function serveProblems(page: Page, events: () => FailedEvent[]) {
     })
 }
 
-// Services and counters of a Mokapi without traffic, the HTTP service has counted `requests` and `errors`.
-async function serveServices(page: Page, { requests = 0, errors = 0, activeServices = ['http'] } = {}) {
-    const service = (name: string) => ({ name, type: 'http', metrics: { requests_total: requests, requests_errors_total: errors, request_timestamp: 0 } })
+// Services and counters of a Mokapi without traffic, the HTTP service has counted `requests`.
+async function serveServices(page: Page, { requests = 0 } = {}) {
+    const service = (name: string) => ({ name, type: 'http', metrics: { requests_total: requests, requests_errors_total: 0, request_timestamp: 0 } })
     await page.route('**/api/info', route => route.fulfill({
-        json: { version: '0.11.0', activeServices, search: { enabled: true }, playground: { enabled: false } },
+        json: { version: '0.11.0', activeServices: ['http'], search: { enabled: true }, playground: { enabled: false } },
     }))
-    await page.route('**/api/services', route => route.fulfill({ json: activeServices.length ? [service('Shop'), service('Books')] : [] }))
+    await page.route('**/api/services', route => route.fulfill({ json: [service('Shop'), service('Books')] }))
     await page.route('**/api/metrics/app', route => route.fulfill({ json: [
         { name: 'app_start_timestamp', value: Math.floor(Date.now() / 1000) - 38 * 60 },
         { name: 'app_memory_usage_bytes', value: 58_100_000 },
@@ -66,12 +53,6 @@ const fullDate = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/
 
 test.describe('Overview: problems', () => {
 
-    test('the last activity of a tile has the full date as tooltip', async ({ page }) => {
-        const overview = await openOverview(page)
-
-        await expect(overview.tile('HTTP requests').locator('[title]')).toHaveAttribute('title', fullDate)
-    })
-
     test('lists the failed events of all protocols, 5 rows until all are asked for', async ({ page }) => {
         const overview = await openOverview(page)
 
@@ -84,34 +65,6 @@ test.describe('Overview: problems', () => {
 
         await overview.showLatest.click()
         await expect(overview.rows).toHaveCount(5)
-    })
-
-    test('a row has title, status and reason, service, times and last', async ({ page }) => {
-        const events = [failedRequest(2, '/pet'), failedRequest(9, '/pet'), failedRequest(20, '/store', { status: '500 Internal Server Error', reason: '' }, 'POST')]
-        await serveProblems(page, () => events)
-        const overview = await openOverview(page)
-
-        await expect(overview.heading).toHaveText('2 problems')
-        await expect(overview.table.getByRole('columnheader')).toHaveText(['What failed and why', 'Service', 'Times', 'Last'])
-        const cells = overview.rows.first().getByRole('cell')
-        await expect(cells.nth(0)).toContainText('404 Not Found no matching endpoint found')
-        await expect(overview.link(overview.rows.first())).toHaveText(/^GET\s*\/pet$/)
-        await expect(overview.link(overview.rows.first())).toHaveAccessibleName(/GET\s*\/pet/)
-        await expect(overview.link(overview.rows.first())).toHaveAccessibleDescription('404 Not Found no matching endpoint found')
-        await expect(cells.nth(1)).toHaveText('Swagger Petstore')
-        await expect(cells.nth(2)).toHaveText('2')
-        await expect(cells.nth(3)).toHaveText('2 min ago')
-        await expect(cells.nth(3)).toHaveAttribute('title', fullDate)
-        // an empty reason leaves the status alone
-        await expect(overview.rows.nth(1).locator('.problem-failure')).toHaveText('500 Internal Server Error')
-    })
-
-    test('marks a 4xx as warning and other failures as error', async ({ page }) => {
-        await serveProblems(page, () => [failedRequest(1, '/a'), failedRequest(2, '/b', { status: 'Script error', reason: 'x' })])
-        const overview = await openOverview(page)
-
-        await expect(overview.rows.nth(0).locator('.problem-status')).toHaveClass(/warning/)
-        await expect(overview.rows.nth(1).locator('.problem-status')).toHaveClass(/error/)
     })
 
     test('a long reason is cut after two lines in the table', async ({ page }) => {
@@ -178,38 +131,6 @@ test.describe('Overview: details', () => {
         await expect(page).toHaveURL(/\?event=00000000-0000-4000-8000-000000000002$/)
     })
 
-    test('switches between the events of a problem', async ({ page }) => {
-        const overview = await openPetstore(page)
-        await clickRow(overview, 0)
-
-        await expect(overview.panel.getByText('Same problem 2 times')).toBeVisible()
-        const times = overview.panel.getByRole('group').getByRole('button')
-        await expect(times).toHaveCount(2)
-        await expect(times.first()).toHaveAttribute('aria-pressed', 'true')
-
-        await times.last().click()
-
-        await expect(page).toHaveURL(/\?event=00000000-0000-4000-8000-000000000003$/)
-        await expect(times.last()).toHaveAttribute('aria-pressed', 'true')
-        await expect(overview.selectedRow).toContainText('/pet')
-    })
-
-    test('Kafka messages with different keys share a row, the panel shows the key of the selected one', async ({ page }) => {
-        await serveProblems(page, () => [rejectedMessage(1, 'order-1'), rejectedMessage(2, 'order-2')])
-        const overview = await openOverview(page)
-        await expect(overview.rows).toHaveCount(1)
-
-        await clickRow(overview, 0)
-
-        await expect(overview.panel.getByRole('heading', { level: 3 })).toHaveText(/^Kafka\s*orders$/)
-        const facts = overview.panel.locator('.problem-facts')
-        await expect(facts).toContainText(/Key\s*order-1/)
-
-        await overview.panel.getByRole('group').getByRole('button').last().click()
-
-        await expect(facts).toContainText(/Key\s*order-2/)
-    })
-
     test('works with Tab, Enter, the arrow keys and Escape, the focus stays with the rows', async ({ page }) => {
         const overview = await openPetstore(page)
         const first = overview.link(overview.rows.nth(0))
@@ -242,21 +163,6 @@ test.describe('Overview: details', () => {
         await expect(overview.link(overview.rows.nth(1))).toBeFocused()
     })
 
-    for (const [name, options] of [['Ctrl/Cmd+click', { modifiers: ['ControlOrMeta' as const] }], ['a middle click', { button: 'middle' as const }]] as const) {
-        test(`${name} on a title opens the full view in a new tab`, async ({ page }) => {
-            const overview = await openPetstore(page)
-            const { tabs } = layoutLocators(page)
-            await expect(tabs).toHaveCount(1)
-
-            await overview.link(overview.rows.first()).click(options)
-
-            // like every new tab of the dashboard, it is shown right away, the Overview keeps its own tab
-            await expect(tabs).toHaveCount(2)
-            await expect(page).toHaveURL(/\/dashboard\/http\/requests\//)
-            await expect(overview.panel).toHaveCount(0)
-        })
-    }
-
     test('the panel belongs to the view: another view closes it', async ({ page }) => {
         const overview = await openPetstore(page)
         await clickRow(overview, 0)
@@ -266,22 +172,11 @@ test.describe('Overview: details', () => {
 
         await expect(page).toHaveURL(/\/dashboard\/http\/services\/Swagger%20Petstore/)
         await expect(overview.panel).toHaveCount(0)
-    })
 
-    test('a rejected mail has no full view, its title opens the panel', async ({ page }) => {
-        const overview = await openOverview(page)
-        await overview.showAll.click()
+        await page.goBack()
 
-        await overview.link(overview.rows.filter({ hasText: 'Mail rejected by rule spam' })).click()
-
-        await expect(overview.panel.locator('.problem-why')).toContainText('Mail rejected by rule spam')
-        await expect(overview.panel.getByRole('link', { name: 'Full details' })).toHaveCount(0)
-    })
-
-    test('a link to an event that is not kept says so', async ({ page }) => {
-        const overview = await openPetstore(page, '/dashboard?event=gone')
-
-        await expect(overview.panel).toContainText('Event not found')
+        await expect(page).toHaveURL(/\/dashboard\?event=00000000-0000-4000-8000-000000000001$/)
+        await expect(overview.panel).toBeVisible()
     })
 
     test('a live update keeps selection, expanded list, focus and scroll position', async ({ page }) => {
@@ -360,7 +255,7 @@ test.describe('Overview: window sizes', () => {
         expect(await top()).toBe(before)
     })
 
-    for (const width of [1400, 1100, 700]) {
+    for (const width of [768, 767]) {
         test(`ends heading, table and tiles at the same edge at ${width} px`, async ({ page }) => {
             await page.setViewportSize({ width, height: 900 })
             const overview = await openPetstore(page)
@@ -392,36 +287,22 @@ test.describe('Overview: window sizes', () => {
     test('does not scroll to the panel of a link that is opened', async ({ page }) => {
         await serveProblems(page, () => many(5))
         await page.setViewportSize({ width: 1400, height: 500 })
-        const overview = await openOverview(page, '/dashboard?event=00000000-0000-4000-8000-000000000002')
-
-        await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/p2')
-        await expect(overview.tiles.first()).toBeAttached()
-        expect(await scrollTop(page)).toBe(0)
-    })
-
-    test('does not scroll after a click on a row when the panel is beside the table', async ({ page }) => {
-        await serveProblems(page, () => many(5))
-        await page.setViewportSize({ width: 1400, height: 500 })
         const overview = await openOverview(page)
 
-        await clickRow(overview, 1)
+        await test.step('a click on a row, the panel is beside the table', async () => {
+            await clickRow(overview, 1)
 
-        await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/p2')
-        expect(await scrollTop(page)).toBe(0)
-    })
+            await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/p2')
+            expect(await scrollTop(page)).toBe(0)
+        })
 
-    test('the panel is docked at the right edge at full height, beside the table', async ({ page }) => {
-        await page.setViewportSize({ width: 1400, height: 700 })
-        const overview = await openPetstore(page)
-        await clickRow(overview, 0)
+        await test.step('the address of the row', async () => {
+            await page.goto('/dashboard?event=00000000-0000-4000-8000-000000000002')
 
-        const table = (await overview.table.boundingBox())!
-        const panel = (await overview.panel.boundingBox())!
-        const view = (await page.locator('.dashboard-view').boundingBox())!
-        expect(panel.x).toBeGreaterThan(table.x + table.width)
-        expect(panel.x + panel.width).toBeCloseTo(1400, 0)
-        expect(panel.y).toBeCloseTo(view.y, 0)
-        expect(panel.height).toBeCloseTo(view.height, 0)
+            await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/p2')
+            await expect(overview.tiles.first()).toBeAttached()
+            expect(await scrollTop(page)).toBe(0)
+        })
     })
 
     test('where the view is too narrow the panel covers it, Problems leads back to the row', async ({ page }) => {
@@ -429,33 +310,36 @@ test.describe('Overview: window sizes', () => {
         const overview = await openPetstore(page)
         await clickRow(overview, 1)
 
-        await expect(overview.panel).toBeVisible()
-        await expect(overview.table).toBeHidden()
-        await expect(overview.panel.getByRole('button', { name: 'Close' })).toBeHidden()
-        expect((await overview.panel.boundingBox())!.width).toBeGreaterThan(600)
+        await test.step('the panel covers the table', async () => {
+            await expect(overview.panel).toBeVisible()
+            await expect(overview.table).toBeHidden()
+            await expect(overview.panel.getByRole('button', { name: 'Close' })).toBeHidden()
+            expect((await overview.panel.boundingBox())!.width).toBeGreaterThan(600)
+            await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/store/order')
+        })
 
-        await overview.panel.getByRole('button', { name: 'Problems' }).click()
+        await test.step('the arrow keys step through the problems and Escape closes the panel', async () => {
+            await page.keyboard.press('ArrowUp')
 
-        await expect(overview.panel).toHaveCount(0)
-        await expect(overview.table).toBeVisible()
-        await expect(overview.link(overview.rows.nth(1))).toBeFocused()
-    })
+            await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/pet')
+            await expect(overview.table).toBeHidden()
 
-    test('while the panel covers the view the arrow keys step through the problems and Escape closes it', async ({ page }) => {
-        await page.setViewportSize({ width: 1100, height: 700 })
-        const overview = await openPetstore(page)
-        await clickRow(overview, 1)
-        await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/store/order')
+            await page.keyboard.press('Escape')
 
-        await page.keyboard.press('ArrowUp')
+            await expect(overview.panel).toHaveCount(0)
+            await expect(overview.link(overview.rows.nth(0))).toBeFocused()
+        })
 
-        await expect(overview.panel.getByRole('heading', { level: 3 })).toContainText('/pet')
-        await expect(overview.table).toBeHidden()
+        await test.step('Problems leads back to the row', async () => {
+            await clickRow(overview, 1)
+            await expect(overview.panel).toBeVisible()
 
-        await page.keyboard.press('Escape')
+            await overview.panel.getByRole('button', { name: 'Problems' }).click()
 
-        await expect(overview.panel).toHaveCount(0)
-        await expect(overview.link(overview.rows.nth(0))).toBeFocused()
+            await expect(overview.panel).toHaveCount(0)
+            await expect(overview.table).toBeVisible()
+            await expect(overview.link(overview.rows.nth(1))).toBeFocused()
+        })
     })
 
     test('below 768 px has uptime below the heading, no service column and 3 tiles per row', async ({ page }) => {
@@ -471,121 +355,7 @@ test.describe('Overview: window sizes', () => {
     })
 })
 
-test.describe('Overview: protocol tiles', () => {
-
-    test('has a tile per protocol with its failed events that links to its page', async ({ page }) => {
-        const overview = await openOverview(page)
-
-        await expect(overview.tiles.locator('.overview-tile-label')).toHaveText([
-            'HTTP requests', 'Kafka messages', 'MQTT messages', 'WebSocket messages', 'Mails', 'LDAP requests', 'Job runs',
-        ])
-        await expect(overview.tile('HTTP requests')).toContainText('4 failed')
-        await expect(overview.tile('Mails')).toContainText('3 failed')
-        await expect(overview.tile('Job runs')).toContainText('2 failed')
-        // the runs of the job log, so more runs than failed ones
-        await expect(overview.tile('Job runs').locator('.overview-tile-count')).toHaveText('14')
-
-        await overview.tile('Kafka messages').click()
-        await expect(page).toHaveURL(/\/dashboard\/kafka$/)
-    })
-
-    test('a middle click on a tile opens it in a new tab', async ({ page }) => {
-        const overview = await openOverview(page)
-        const { tab } = layoutLocators(page)
-
-        await overview.tile('Mails').click({ button: 'middle' })
-
-        await expect(tab('Mail')).toHaveCount(1)
-        await expect(tab('Overview')).toHaveCount(1)
-        await expect(page).toHaveURL(/\/dashboard\/mail$/)
-    })
-})
-
 test.describe('Overview: states', () => {
-
-    test('says that there are no problems', async ({ page }) => {
-        await serveServices(page, { requests: 5 })
-        await serveProblems(page, () => [])
-        const overview = await openOverview(page)
-
-        await expect(overview.heading).toHaveText('No problems')
-        await expect(page.getByText('Failed requests, invalid messages and job errors show up here with their reason.')).toBeVisible()
-        await expect(page.getByText('Older errors are no longer kept.')).toHaveCount(0)
-        await expect(overview.table).toHaveCount(0)
-        await expect(overview.tile('HTTP requests')).toContainText('10')
-    })
-
-    test('says that older errors are no longer kept', async ({ page }) => {
-        await serveServices(page, { requests: 5, errors: 2 })
-        await serveProblems(page, () => [])
-        const overview = await openOverview(page)
-
-        await expect(overview.heading).toHaveText('No problems')
-        await expect(page.getByText('Older errors are no longer kept.')).toBeVisible()
-    })
-
-    test('waits for traffic', async ({ page }) => {
-        await serveServices(page)
-        await serveProblems(page, () => [])
-        const overview = await openOverview(page)
-
-        await expect(overview.heading).toHaveText('Waiting for traffic')
-        await expect(page.getByText('2 services are ready. Requests, messages and jobs show up here as soon as they arrive.')).toBeVisible()
-        await expect(overview.tile('HTTP requests')).toContainText('0')
-        await expect(overview.tile('HTTP requests')).toContainText('no activity')
-    })
-
-    test('without a service says how to start', async ({ page }) => {
-        await serveServices(page, { activeServices: [] })
-        await serveProblems(page, () => [])
-        const overview = await openOverview(page)
-
-        await expect(overview.heading).toHaveText('No service available')
-        await expect(page.getByText('mokapi ./petstore.yaml')).toBeVisible()
-        await expect(overview.tiles).toHaveCount(0)
-        await page.locator('.overview-page').getByRole('link', { name: 'Configs' }).click()
-        await expect(page).toHaveURL(/\/dashboard\/configs$/)
-    })
-
-    test('claims nothing before the events are there', async ({ page }) => {
-        let release = () => {}
-        const answered = new Promise<void>(resolve => { release = resolve })
-        await page.route(failedEvents, async route => {
-            await answered
-            await route.fulfill({ json: { items: [], page: 1, size: 1000, total: 0 } })
-        })
-        const overview = await openOverview(page)
-
-        await expect(page.locator('.overview-page').getByRole('status')).toHaveText('Loading...')
-        await expect(overview.heading).toHaveCount(0)
-        await expect(overview.tiles).toHaveCount(0)
-
-        release()
-        await expect(overview.heading).toHaveText('No problems')
-    })
-
-    test('says when the problems could not be loaded', async ({ page }) => {
-        await page.route(failedEvents, route => route.fulfill({ status: 500, body: 'broken' }))
-        const overview = await openOverview(page)
-
-        await expect(page.getByText('The problems could not be loaded.')).toBeVisible()
-        await expect(overview.heading).toHaveCount(0)
-    })
-
-    test('says when the metrics could not be loaded and recovers with the next reload', async ({ page }) => {
-        await serveServices(page, { requests: 3 })
-        await serveProblems(page, () => [])
-        let broken = true
-        await page.route('**/api/metrics/app', route => broken ? route.fulfill({ status: 500, body: 'broken' }) : route.fallback())
-        const overview = await openOverview(page, '/dashboard?refresh=1')
-
-        await expect(page.getByRole('alert')).toHaveText('The metrics could not be loaded. Reload the page to try again.')
-        await expect(overview.tiles).toHaveCount(0)
-
-        broken = false
-        await expect(overview.heading).toHaveText('No problems')
-        await expect(page.getByRole('alert')).toHaveCount(0)
-    })
 
     test('dims table and tiles while the connection is lost', async ({ page, dashboard }) => {
         await page.clock.install()

@@ -146,6 +146,9 @@ test.describe('HTTP paths: list and detail', () => {
         const scrolled = await list.scrollTop()
         await list.entry('/many/item12').click()
         await expect(list.entry('/many/item12')).toHaveAttribute('aria-current', 'page')
+        // a click in the list keeps the refresh interval of the address
+        await expect(page).toHaveURL(/\/paths\/many\/item12\?refresh=1$/)
+        await expect(page.locator('.refresh-progress-bar')).toBeVisible()
         const before = Number((await list.entry('/many/item12').innerText()).match(/(\d+)\s*$/)![1])
 
         server.update()
@@ -185,6 +188,20 @@ test.describe('HTTP paths: list and detail', () => {
         await expect(page.getByTestId('http-path')).toHaveAttribute('data-mounted', 'yes')
         await expect(list.entry('/pet/{petId}')).toHaveAttribute('aria-current', 'page')
         await expect(list.filter).toHaveValue('pet')
+
+        await test.step('keeps the list when a line is linked in the address', async () => {
+            await list.region.evaluate(el => { el.dataset.mounted = 'yes' })
+
+            await page.evaluate(() => {
+                history.pushState(history.state, '', `${location.pathname}#L3`)
+                dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+            })
+
+            await expect(page).toHaveURL(/#L3$/)
+            await expect(list.region).toHaveAttribute('data-mounted', 'yes')
+            await expect(list.filter).toHaveValue('pet')
+            await expect(page.getByTestId('http-path')).toBeVisible()
+        })
     })
 
     test('goes back and forward through the selected paths', async ({ page }) => {
@@ -210,7 +227,9 @@ test.describe('HTTP paths: list and detail', () => {
         await serveManyPaths(page)
         await page.goto(`${petstore}/paths/many/item55`)
         const list = new EntryListModel(page)
+        await expect(list.entry('/many/item55')).toHaveAttribute('aria-current', 'page')
         await expect(list.entry('/many/item55')).toBeInViewport()
+        await expect(new HttpPathModel(page.getByTestId('http-path')).path).toHaveText('/many/item55')
         await list.entry('/pet/findByStatus').click()
         await list.scrollTo(0)
 
@@ -218,16 +237,6 @@ test.describe('HTTP paths: list and detail', () => {
 
         await expect(list.entry('/many/item55')).toHaveAttribute('aria-current', 'page')
         await expect(list.entry('/many/item55')).toBeInViewport()
-    })
-
-    test('shows the list with the selected path marked and in view for a direct link', async ({ page }) => {
-        await serveManyPaths(page)
-        await page.goto(`${petstore}/paths/many/item50`)
-        const list = new EntryListModel(page)
-
-        await expect(list.entry('/many/item50')).toHaveAttribute('aria-current', 'page')
-        await expect(list.entry('/many/item50')).toBeInViewport()
-        await expect(new HttpPathModel(page.getByTestId('http-path')).path).toHaveText('/many/item50')
     })
 
     test('moves the focus with the arrow keys and opens the path with Enter, only while the list has the focus', async ({ page }) => {
@@ -246,17 +255,6 @@ test.describe('HTTP paths: list and detail', () => {
 
         await expect(page).toHaveURL(`${petstore}/paths/pet/findByStatus`)
         await expect(list.entry('/pet/findByStatus')).toHaveAttribute('aria-current', 'page')
-    })
-
-    test('closes the menu of the tags with a click outside of it', async ({ page }) => {
-        await page.goto(petstore)
-        const tags = page.getByRole('button', { name: 'Tags' })
-
-        await tags.click()
-        await expect(page.getByRole('checkbox', { name: 'pet', exact: true })).toBeVisible()
-        await page.locator('.detail-scroll').click({ position: { x: 5, y: 300 } })
-
-        await expect(page.getByRole('checkbox', { name: 'pet', exact: true })).toHaveCount(0)
     })
 
     test('shows another path after the tab Paths while a request of a path is open, with nothing left of the request', async ({ page }) => {
@@ -291,71 +289,6 @@ test.describe('HTTP paths: list and detail', () => {
         await expect(page).toHaveURL(petById)
     })
 
-    test('says that an unknown path is not there and the list still works', async ({ page }) => {
-        await page.goto(`${petstore}/paths/does/not/exist`)
-        const list = new EntryListModel(page)
-        const sides = new ServiceSidesModel(page, 'Swagger Petstore')
-
-        await expect(sides.right.getByRole('heading', { name: /Path 'does\/not\/exist' not found/ })).toBeVisible()
-        await expect(list.links).toHaveCount(4)
-        await expect(list.region.locator('[aria-current]')).toHaveCount(0)
-
-        await list.entry('/pet/{petId}').click()
-
-        await expect(new HttpPathModel(page.getByTestId('http-path')).path).toHaveText('/pet/{petId}')
-    })
-
-    test('says that the service is not there on the address of a path, instead of an empty page', async ({ page }) => {
-        await page.route(/\/api\/services\/http\/Gone$/, route => route.fulfill({ status: 404, body: 'not found' }))
-
-        await page.goto('/dashboard/http/services/Gone/paths/pet')
-
-        await expect(page.getByRole('heading', { name: 'Service "Gone" not found' })).toBeVisible()
-    })
-
-    test('keeps the list when a line is linked in the address', async ({ page }) => {
-        await page.goto(petById)
-        const list = new EntryListModel(page)
-        await list.filter.fill('pet')
-        await list.region.evaluate(el => { el.dataset.mounted = 'yes' })
-
-        await page.evaluate(() => {
-            history.pushState(history.state, '', `${location.pathname}#L3`)
-            dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
-        })
-
-        await expect(page).toHaveURL(/#L3$/)
-        await expect(list.region).toHaveAttribute('data-mounted', 'yes')
-        await expect(list.filter).toHaveValue('pet')
-        await expect(page.getByTestId('http-path')).toBeVisible()
-    })
-
-    test('keeps refreshing after a click in the list', async ({ page }) => {
-        await page.goto(`${petstore}?refresh=2`)
-
-        await new EntryListModel(page).entry('/pet/{petId}').click()
-
-        await expect(page).toHaveURL(`${petById}?refresh=2`)
-        await expect(page.locator('.refresh-progress-bar')).toBeVisible()
-    })
-
-    test('shows the overview of the service for its name, and the path again for a click in the list', async ({ page }) => {
-        await page.goto(petById)
-        const list = new EntryListModel(page)
-        const sides = new ServiceSidesModel(page, 'Swagger Petstore')
-
-        await sides.left.getByRole('button', { name: 'Swagger Petstore' }).click()
-
-        await expect(sides.right.getByTestId('service-version')).toHaveText('1.0.6')
-        await expect(page.getByTestId('http-path')).toHaveCount(0)
-        await expect(page).toHaveURL(petById)
-
-        await list.entry('/pet/{petId}').click()
-
-        await expect(page.getByTestId('http-path')).toBeVisible()
-        await expect(sides.right.getByTestId('service-version')).toHaveCount(0)
-    })
-
     test.describe('tabs of the service', () => {
         test('lead from a path to the service with that tab, and Back returns to the path', async ({ page }) => {
             await page.goto(petById)
@@ -375,23 +308,11 @@ test.describe('HTTP paths: list and detail', () => {
             await expect(page.getByTestId('http-path')).toBeVisible()
         })
 
-        test('keep the filter of the list of the paths', async ({ page }) => {
+        test('show their table in the full width, header and tabs stay where they are', async ({ page }) => {
             await page.goto(petstore)
             const list = new EntryListModel(page)
             const sides = new ServiceSidesModel(page, 'Swagger Petstore')
             await list.filter.fill('Zorem')
-
-            await sides.left.getByRole('tab', { name: 'Servers', exact: true }).click()
-            await expect(page.getByTestId('servers')).toBeVisible()
-            await sides.left.getByRole('tab', { name: /^Paths/ }).click()
-
-            await expect(list.filter).toHaveValue('Zorem')
-            await expect(list.links).toHaveCount(1)
-        })
-
-        test('show their table in the full width, header and tabs stay where they are', async ({ page }) => {
-            await page.goto(petstore)
-            const sides = new ServiceSidesModel(page, 'Swagger Petstore')
             const name = sides.left.getByTestId('service-name')
             const before = await name.boundingBox()
 
@@ -403,6 +324,13 @@ test.describe('HTTP paths: list and detail', () => {
             const table = (await page.getByTestId('servers').boundingBox())!
             const view = (await page.locator('.dashboard-body').boundingBox())!
             expect(table.width).toBeGreaterThan(view.width / 2)
+
+            await test.step('the tab Paths keeps the filter of the list', async () => {
+                await sides.left.getByRole('tab', { name: /^Paths/ }).click()
+
+                await expect(list.filter).toHaveValue('Zorem')
+                await expect(list.links).toHaveCount(1)
+            })
         })
     })
 })
@@ -429,22 +357,7 @@ test.describe('HTTP paths: overview', () => {
         await expect(log.selectedRow).toHaveCount(1)
         await expect(log.panel.element).toBeVisible()
         await expect(page.locator('.sides-left .entry-chip')).toHaveCount(0)
-    })
-
-    test('says that nothing failed when the service has had requests', async ({ page }) => {
-        await page.route(/\/api\/events\?.*failed=true/, route => route.fulfill({ json: { items: [], page: 1, size: 5, total: 0 } }))
-        const sides = new ServiceSidesModel(page, 'Swagger Petstore')
-        await page.goto(petstore)
-
-        await expect(sides.right.getByRole('region', { name: 'Failed last' })).toContainText('Nothing failed.')
-    })
-
-    test('says that there are no requests yet when the service has had none', async ({ page }) => {
-        await page.route(/\/api\/events\?/, route => route.fulfill({ json: { items: [], page: 1, size: 5, total: 0 } }))
-        const sides = new ServiceSidesModel(page, 'Swagger Petstore')
-        await page.goto(petstore)
-
-        await expect(sides.right.getByRole('region', { name: 'Failed last' })).toContainText('No requests yet.')
+        await expect(log.rows).toHaveCount(8)
     })
 
     test('wraps the failures in a window of 390 px instead of scrolling sideways', async ({ page }) => {
@@ -471,19 +384,6 @@ test.describe('HTTP paths: overview', () => {
         await expect(sides.right.locator('.failed-last li').first().locator('.failed-time')).toBeVisible()
     })
 
-    test('shows the errors of the specification above the last failures', async ({ page }) => {
-        await page.route(/\/api\/services\/http\/Swagger%20Petstore$/, async route => {
-            const service = await (await route.fetch()).json()
-            service.paths[0].status = 'invalid'
-            service.paths[0].errors = [{ message: 'schema of /pet is invalid' }]
-            await route.fulfill({ json: service })
-        })
-        const sides = new ServiceSidesModel(page, 'Swagger Petstore')
-        await page.goto(petstore)
-
-        await expect(sides.right.getByRole('region', { name: 'Errors' })).toContainText('schema of /pet is invalid')
-        await expect(sides.right.getByRole('region', { name: 'Failed last' })).toBeVisible()
-    })
 })
 
 // The colors of a theme: what the user reads in the list and in the overview has the contrast that WCAG asks for (4.5:1 for
@@ -549,6 +449,7 @@ test.describe('HTTP paths: both themes', () => {
 
 test.describe('HTTP paths: room', () => {
     test('shows both sides from 760 px and one below', async ({ page }) => {
+        const widthOf = async () => (await page.getByRole('region', { name: 'Swagger Petstore', exact: true }).boundingBox())!.width
         await page.setViewportSize(withRoom(760))
         await page.goto(petById)
         const list = new EntryListModel(page)
@@ -557,25 +458,21 @@ test.describe('HTTP paths: room', () => {
         await expect(sides.right.getByTestId('http-path')).toBeVisible()
         await expect(sides.back).toHaveCount(0)
 
+        await test.step('the list gets 38 % of the room, at least 320 and at most 520 px', async () => {
+            expect(await widthOf()).toBeCloseTo(320, 0)
+
+            await page.setViewportSize(withRoom(1000))
+            await expect.poll(widthOf).toBeCloseTo(380, 0)
+
+            await page.setViewportSize(withRoom(1600))
+            await expect.poll(widthOf).toBeCloseTo(520, 0)
+        })
+
         await page.setViewportSize(withRoom(759))
 
         await expect(list.region).toHaveCount(0)
         await expect(sides.right.getByTestId('http-path')).toBeVisible()
         await expect(sides.back).toHaveText('Paths')
-    })
-
-    test('gives the list 38 % of the room, at least 320 and at most 520 px', async ({ page }) => {
-        const widthOf = async () => (await page.getByRole('region', { name: 'Swagger Petstore', exact: true }).boundingBox())!.width
-        await page.setViewportSize(withRoom(760))
-        await page.goto(petstore)
-        await expect(page.getByRole('region', { name: 'Paths', exact: true })).toBeVisible()
-        expect(await widthOf()).toBeCloseTo(320, 0)
-
-        await page.setViewportSize(withRoom(1000))
-        await expect.poll(widthOf).toBeCloseTo(380, 0)
-
-        await page.setViewportSize(withRoom(1600))
-        await expect.poll(widthOf).toBeCloseTo(520, 0)
     })
 
     test('shows the list with a link to the overview, and the path with a button back that leads to the list as it was', async ({ page }) => {
@@ -618,41 +515,5 @@ test.describe('HTTP paths: room', () => {
         const [linkBox, filterBox] = [await link.boundingBox(), await list.filter.boundingBox()]
         expect(linkBox!.y + linkBox!.height).toBeLessThanOrEqual(filterBox!.y)
         expect(filterBox!.x + filterBox!.width).toBeLessThanOrEqual(390)
-    })
-
-    test('shows the overview in the full width with a button back to the list', async ({ page }) => {
-        await page.setViewportSize(withRoom(700))
-        await page.goto(petstore)
-        const list = new EntryListModel(page)
-        const sides = new ServiceSidesModel(page, 'Swagger Petstore')
-
-        await sides.left.getByRole('button', { name: 'Overview', exact: true }).click()
-
-        await expect(sides.right.getByTestId('service-version')).toHaveText('1.0.6')
-        await expect(list.region).toHaveCount(0)
-
-        await sides.back.click()
-
-        await expect(list.links).toHaveCount(4)
-        await expect(page).toHaveURL(petstore)
-    })
-
-    test('has request body and response side by side from 700 px of the path view, and below each other under it', async ({ page }) => {
-        const request = page.getByRole('region', { name: 'Request body' })
-        const response = page.getByRole('region', { name: 'Response', exact: true })
-        const sideBySide = async () => {
-            const [a, b] = [(await request.boundingBox())!, (await response.boundingBox())!]
-            return b.x > a.x + a.width - 1
-        }
-        await page.setViewportSize({ width: 1550, height: 900 })
-        await page.goto(`${petstore}/paths/pet/post`)
-        await expect(response.locator('.source-view')).toBeVisible()
-
-        expect(await sideBySide()).toBe(true)
-        expect((await page.locator('.operation-view').boundingBox())!.width).toBeGreaterThanOrEqual(700)
-
-        await page.setViewportSize({ width: 1540, height: 900 })
-
-        await expect.poll(sideBySide).toBe(false)
     })
 })

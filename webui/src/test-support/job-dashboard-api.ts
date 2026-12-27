@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { RouteLocationRaw } from 'vue-router'
+import type { RouteLocationRaw, RouterHistory } from 'vue-router'
 import { jobs } from '../../e2e/mocks/jobs'
 import { mountWithRoutes, stubFetch, viewlessRoutes, type MockEvent } from './dashboard-api'
 
@@ -19,6 +19,6 @@ const routes = viewlessRoutes([
   { path: '/config/:id', name: 'config' },
 ])
 
-export function mountAt(component: Component, props: Record<string, unknown>, location: RouteLocationRaw = '/jobs', attached = false) {
-  return mountWithRoutes(routes, component, props, location, attached)
+export function mountAt(component: Component, props: Record<string, unknown>, location: RouteLocationRaw = '/jobs', attached = false, history?: RouterHistory) {
+  return mountWithRoutes(routes, component, props, location, attached, history)
 }

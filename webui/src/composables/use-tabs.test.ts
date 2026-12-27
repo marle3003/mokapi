@@ -72,6 +72,18 @@ describe('useTabs', () => {
       expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service/pet', '/dashboard/service/pet'])
     })
 
+    it('stays in the tab when the entry gives way to the service that another tab shows', async () => {
+      const tabs = await useTabs()
+      await tabs.openInNewTab('/dashboard/service/pet')
+      const [other, mine] = tabs.tabs.value.map(t => t.id)
+
+      await router.replace({ path: '/dashboard/service', state: { dashboardTab: mine } })
+
+      expect(tabs.activeId.value).toBe(mine)
+      expect(other).not.toBe(mine)
+      expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service', '/dashboard/service'])
+    })
+
     it('stays in the tab with Back and Forward, which bring the state of the history entry', async () => {
       const { tabs, list } = await twoTabsOnTheService()
       await router.push({ path: '/dashboard/service/pet', state: { dashboardTab: list } })
@@ -171,12 +183,15 @@ describe('useTabs', () => {
 
     it('changes nothing in the Search tab that is shown, but asks to focus the input again', async () => {
       const tabs = await useTabs()
-      await tabs.openSearch()
+      const address = '/dashboard/search?q=pet&selected=event%3Ahttp%3Ae1'
+      await tabs.openInNewTab(address)
       const focused = tabs.searchFocus.value
 
       await tabs.openSearch()
 
       expect(searchTabs(tabs)).toHaveLength(1)
+      expect(paths(tabs.tabs.value)).toEqual(['/dashboard/service', address])
+      expect(router.currentRoute.value.fullPath).toBe(address)
       expect(tabs.searchFocus.value).toBe(focused + 1)
     })
 

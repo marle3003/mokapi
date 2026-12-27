@@ -851,6 +851,17 @@ describe('useSearch', () => {
       expect(router.currentRoute.value.hash).toBe('')
       expect((search.selectionLocation(keyOf('recorded4')) as { hash: string }).hash).toBe('')
     })
+
+    it('drops the hash with a new text, which leaves the selected result', async () => {
+      await open(`/search?q=pet&selected=${encodeURIComponent(keyOf('recorded2'))}#tab-configs`)
+
+      search.inputText.value = 'order'
+      await search.searchNow()
+
+      expect(address().q).toBe('order')
+      expect(address().selected).toBeUndefined()
+      expect(router.currentRoute.value.hash).toBe('')
+    })
   })
   describe('checking for new results', () => {
     const refresh = async () => {

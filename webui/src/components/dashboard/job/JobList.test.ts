@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { countdownSeconds, withClock } from '@/test-support/countdown'
 import { text } from '@/test-support/dom-queries'
 import JobList from './JobList.vue'
 
@@ -45,6 +46,26 @@ describe('JobList', () => {
     expect(rows().map(row => text(row.get('.job-row-schedule').element))).toEqual(['30m', '24h', '1s', '15m'])
     expect(rows().map(row => text(row.get('.job-row-next').element))).toEqual([expect.stringMatching(/^in 3min \d+s$/), expect.stringMatching(/^in 3min \d+s$/), 'Finished', 'Cancelled'])
   })
+
+  it('counts the next run down every second', () => withClock(async () => {
+    const { rows } = await mountList()
+    const next = () => text(rows()[0].get('.job-row-next').element)
+    const before = countdownSeconds(next())
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(countdownSeconds(next())).toBe(before - 2)
+  }))
+
+  it('says due once the time of the next run has come and no new data arrived', () => withClock(async () => {
+    const soon = job('e', 'soon', '2s', { nextRun: new Date(Date.now() + 2000).toISOString() })
+    const { rows } = await mountList({ jobs: [soon] })
+    expect(text(rows()[0].get('.job-row-next').element)).toMatch(/^in \ds$/)
+
+    await vi.advanceTimersByTimeAsync(4000)
+
+    expect(text(rows()[0].get('.job-row-next').element)).toBe('due')
+  }))
 
   it('says failed for a job whose last run failed', async () => {
     const { rows } = await mountList()

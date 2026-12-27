@@ -1,7 +1,10 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
-import type { MockEvent } from '@/test-support/dashboard-api'
+import { jobList } from '../../../../e2e/mocks/jobs'
+import { formatDateTime } from '../../../../e2e/tests/helpers/format'
+import { countdownSeconds, withClock } from '@/test-support/countdown'
+import { refreshAll, requestCount, type MockEvent } from '@/test-support/dashboard-api'
 import { loadJobDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { fact, text } from '@/test-support/dom-queries'
 
@@ -112,13 +115,35 @@ describe('JobView', () => {
     it('ignore Only failed and the page of the log', async () => {
       const job = jobInfo()
       api.stubDashboardFetch(runsOf(job, 30, no => no === 29 ? { error: 'boom' } : {}))
-      const { bars, rows, onlyFailed } = await mountJobView(job)
+      const { wrapper, bars, rows, onlyFailed } = await mountJobView(job)
+      const image = () => wrapper.get('[role="img"]').attributes('aria-label')
+
+      // 30 runs, 25 on a page
+      await wrapper.findAll('.page-link').find(link => link.text() === '2')!.trigger('click')
+      await flushPromises()
+
+      expect(rows()).toHaveLength(5)
+      expect(bars()).toHaveLength(25)
+      expect(image()).toBe('1 of the last 25 runs failed')
 
       await onlyFailed().trigger('click')
       await flushPromises()
 
       expect(rows()).toHaveLength(1)
       expect(bars()).toHaveLength(25)
+      expect(image()).toBe('1 of the last 25 runs failed')
+    })
+
+    it('have the time, the status and the reason of the run in their title', async () => {
+      const job = jobList.find(info => info.name === 'every')! as unknown as JobInfo
+      api.stubDashboardFetch()
+
+      const { bars } = await mountJobView(job)
+
+      expect(bars().map(bar => bar.attributes('title')).slice(3)).toEqual([
+        `${formatDateTime('2025-05-01T08:59:00Z')} Error: connection refused`,
+        `${formatDateTime('2025-05-01T09:00:00Z')} Success`,
+      ])
     })
 
     it('open the run of the bar with a step in the history, which keeps the job', async () => {
@@ -167,6 +192,24 @@ describe('JobView', () => {
 
       expect(wrapper.get('table').classes()).toContain('one-line')
       expect(rows().map(row => text(row.get('.log-entry').element))).toEqual(['ran 3', 'ran 2', 'ran 1'])
+    })
+
+    it('shows a new run on top of the log and on the right of the bars after a reload', async () => {
+      const job = jobInfo({ runs: 5 })
+      const events = runsOf(job, 5, no => no === 3 ? { error: 'boom' } : {})
+      api.stubDashboardFetch(events)
+      const { wrapper, bars, rows } = await mountJobView(job, '&refresh=5')
+      expect(bars()).toHaveLength(5)
+
+      events.unshift(run(job, 6))
+      await refreshAll()
+
+      expect(rows()).toHaveLength(6)
+      expect(rows()[0].attributes('data-event-id')).toBe(`run-${job.id}-6`)
+      expect(bars()).toHaveLength(6)
+      expect(bars()[5].attributes('title')).toContain(`${formatDateTime('2025-05-01T09:06:00Z')} Success`)
+      expect(wrapper.get('[role="img"]').attributes('aria-label')).toBe('1 of the last 6 runs failed')
+      expect(text(wrapper.get('h2').element)).toBe('every')
     })
 
     it('is below the heading Runs', async () => {
@@ -263,28 +306,39 @@ describe('JobView', () => {
   })
 
   describe('Pause', () => {
-    it('stops the bars and the log together, Resume loads both again', async () => {
+    it('stops the bars and the log together, Resume loads both again, the countdown goes on', () => withClock(async () => {
       const job = jobInfo()
       const events = runsOf(job, 3)
       api.stubDashboardFetch(events)
       const { wrapper, bars, rows } = await mountJobView(job, '&refresh=5')
-      const reload = async () => {
-        (await import('@/composables/refresh-manager')).useRefreshManager().refreshAll()
-        await flushPromises()
-      }
+      const nextRun = () => countdownSeconds(text(fact(wrapper.element, 'Next run')))
+      const pauseButton = () => wrapper.get('.log-actions button')
 
-      await wrapper.get('.log-actions button').trigger('click')
+      // a reload brings a new run while the page runs
       events.unshift(run(job, 4))
-      await reload()
+      await refreshAll()
+      expect(bars()).toHaveLength(4)
+      expect(wrapper.find('.log-actions .badge').exists()).toBe(false)
 
-      expect(bars()).toHaveLength(3)
-      expect(rows()).toHaveLength(3)
+      await pauseButton().trigger('click')
+      expect(text(wrapper.get('.log-actions .badge').element)).toBe('Paused')
+      expect(text(pauseButton().element)).toBe('Resume')
+      const loaded = requestCount('/api/events')
+      const before = nextRun()
+      events.unshift(run(job, 5))
+      await refreshAll()
+      await vi.advanceTimersByTimeAsync(3000)
 
-      await wrapper.get('.log-actions button').trigger('click')
-      await flushPromises()
-
+      expect(requestCount('/api/events')).toBe(loaded)
       expect(bars()).toHaveLength(4)
       expect(rows()).toHaveLength(4)
-    })
+      expect(nextRun()).toBe(before - 3)
+
+      await pauseButton().trigger('click')
+      await flushPromises()
+
+      expect(bars()).toHaveLength(5)
+      expect(rows()).toHaveLength(5)
+    }))
   })
 })

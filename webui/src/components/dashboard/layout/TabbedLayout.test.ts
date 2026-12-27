@@ -37,6 +37,10 @@ describe('TabbedLayout: opening the search', () => {
   afterEach(() => {
     wrapper.unmount()
     layout.closeOverlay()
+    // the state of the sidebar is shared by all tests
+    if (!layout.isSidebarOpen(false)) {
+      layout.toggleSidebar(false)
+    }
     vi.unstubAllGlobals()
   })
 
@@ -61,5 +65,28 @@ describe('TabbedLayout: opening the search', () => {
     await nextTick()
 
     expect(sidebar().exists()).toBe(true)
+  })
+
+  it('leaves a collapsed sidebar of a wide window collapsed', async () => {
+    layout.toggleSidebar(false)
+    mountLayout(false)
+    expect(sidebar().exists()).toBe(false)
+
+    searchFocus.current.value++
+    await nextTick()
+
+    expect(sidebar().exists()).toBe(false)
+    expect(layout.isSidebarOpen(false)).toBe(false)
+  })
+
+  it('keeps the overlay of the sidebar of a narrow window closed', async () => {
+    mountLayout(true)
+    expect(sidebar().exists()).toBe(false)
+
+    searchFocus.current.value++
+    await nextTick()
+
+    expect(sidebar().exists()).toBe(false)
+    expect(layout.isSidebarOpen(true)).toBe(false)
   })
 })

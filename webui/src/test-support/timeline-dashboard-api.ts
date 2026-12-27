@@ -31,6 +31,6 @@ const routes = viewlessRoutes([
   { path: '/jobs/:id', name: 'job' },
 ])
 
-export function mountAt(component: Component, props: Record<string, unknown>, location: RouteLocationRaw = { name: 'timeline' }) {
-  return mountWithRoutes(routes, component, props, location)
+export function mountAt(component: Component, props: Record<string, unknown>, location: RouteLocationRaw = { name: 'timeline' }, attached = false) {
+  return mountWithRoutes(routes, component, props, location, attached)
 }

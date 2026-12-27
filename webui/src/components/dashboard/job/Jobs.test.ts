@@ -180,6 +180,7 @@ describe('Jobs', () => {
         expect(text(row(success).querySelector('.log-entry'))).toBe('fetched 12 items from https://mokapi.io/api')
         expect(text(row(failed).querySelector('.log-entry'))).toBe('connection refused')
         expect(text(cell(success, 'duration'))).toBe('1.5 s')
+        expect(text(cell(failed, 'status'))).toBe('Error')
         expect(cell(failed, 'status').classList).toContain('error')
       })
 

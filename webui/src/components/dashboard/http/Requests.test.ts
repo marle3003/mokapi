@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { flushPromises } from '@vue/test-utils'
-import { tableRows, text } from '@/test-support/dom-queries'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { click, tableRows, text } from '@/test-support/dom-queries'
 import { defineComponent, h, ref, type Component } from 'vue'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
@@ -9,9 +9,23 @@ vi.mock('@/router', async () => (await import('@/test-support/router-mock')).rou
 vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
 // the detail panel of a selected row needs source view and ace for its Event Handlers
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
+// the body of the response in the panel is shown by SourceView, which pulls in ace
+vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
 
 let api: typeof import('@/test-support/http-dashboard-api')
 let Requests: typeof import('./Requests.vue').default
+
+const saveFilter = (serviceName: string, filter: object) =>
+  localStorage.setItem(`http-requests-filter-${serviceName}`, JSON.stringify(filter))
+
+// answers of /api/services, everything else stays the mock data
+function answer(handler: (url: URL) => Promise<Response> | undefined) {
+  const mock = fetch
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) =>
+    handler(new URL(String(input), 'http://localhost')) ?? mock(input)))
+}
+const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body),
+  { status, headers: { 'content-type': 'application/json' } }))
 
 // POST of the long path of the Petstore mock: its newest request got the override, the older one
 // didn't because a handler started a stream (e2e/mocks/http.ts, `overrideEvents`)
@@ -70,17 +84,6 @@ describe('Requests log', () => {
   const row = (log: Log, id: string) => rows(log).find(tr => tr.querySelector(`a[href$="/requests/${id}"]`))!
   const button = (log: Log, name: string) => log.findAll('button').find(b => b.text().replace(/\s+/g, ' ') === name)!
   const onlyFailed = (log: Log) => log.findAll('button').find(b => b.text().startsWith('Only failed'))!
-  const saveFilter = (serviceName: string, filter: object) =>
-    localStorage.setItem(`http-requests-filter-${serviceName}`, JSON.stringify(filter))
-
-  // answers of /api/services, everything else stays the mock data
-  function answer(handler: (url: URL) => Promise<Response> | undefined) {
-    const mock = fetch
-    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) =>
-      handler(new URL(String(input), 'http://localhost')) ?? mock(input)))
-  }
-  const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body),
-    { status, headers: { 'content-type': 'application/json' } }))
 
   it('lists time, request, status and duration of one API', async () => {
     const { wrapper } = await mountLog()
@@ -246,7 +249,8 @@ describe('Requests log', () => {
       await button(wrapper, 'Show all requests').trigger('click')
       await flushPromises()
 
-      expect(rows(wrapper).length).toBeGreaterThan(0)
+      // all requests of the Chat API that are none of a stream
+      expect(rows(wrapper)).toHaveLength(4)
       expect(onlyFailed(wrapper).attributes('aria-pressed')).toBe('false')
     })
 
@@ -269,6 +273,7 @@ describe('Requests log', () => {
 // The log of a path in the frame of a service (see `LogRole`): on the left it is filtered by the path and owns the selection, in the
 // path view on the right it only opens a request.
 describe('Requests in the frame of a service', () => {
+  const mountedBoth: VueWrapper[] = []
   let Role: Component
   // the right side of the service, where the panel of the log on the left is shown
   let place: HTMLElement
@@ -291,6 +296,7 @@ describe('Requests in the frame of a service', () => {
   })
 
   afterEach(() => {
+    mountedBoth.splice(0).forEach(wrapper => wrapper.unmount())
     resetDashboard()
     place.remove()
   })
@@ -341,6 +347,95 @@ describe('Requests in the frame of a service', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.query.request).toBeDefined())
     expect(wrapper.find('[aria-label="Request details"]').exists()).toBe(false)
     expect(wrapper.find('[aria-selected="true"]').exists()).toBe(false)
+  })
+
+  // The log of the path on the right and, once a request is open, the log on the left, as the frame mounts them: the first stays mounted
+  // behind the request. `logs()` has the log of the entry (`opener`) and the log on the left (`owner`, there from the first click on).
+  async function mountBoth(query = '') {
+    const logOf = (role: 'owner' | 'opener') => h('div', { class: role, key: role }, h(Role, { role, serviceName: 'Books API', path: '/books', method: 'POST' }))
+    // after the reset of the modules: the router of the adapter is the one that provides the route
+    const { useRoute } = await import('vue-router')
+    const Both = defineComponent({
+      setup() {
+        const route = useRoute()
+        return () => [route.query.request ? logOf('owner') : null, logOf('opener')]
+      },
+    })
+    const { wrapper, router } = await api.mountAt(Both, {}, `/http/services/Books%20API/paths/books/post${query}`, true)
+    mountedBoth.push(wrapper)
+    const root = wrapper.element as Element
+    const logs = () => ({
+      owner: root.querySelector<HTMLElement>('.owner'),
+      opener: root.querySelector<HTMLElement>('.opener')!,
+    })
+    return { router, logs }
+  }
+
+  const rowsOf = (log: HTMLElement | null) => [...log!.querySelectorAll('tbody tr')]
+  const buttonOf = (log: HTMLElement | null, label: RegExp) => [...log!.querySelectorAll('button')].find(b => label.test(text(b)!))
+  const onlyFailedOf = (log: HTMLElement | null) => buttonOf(log, /^Only failed/)!
+  const isPaused = (log: HTMLElement | null) => text(log!.querySelector('.log-pause .badge')) === 'Paused'
+
+  it('shows the filter that was set on the left in the log of the path when the request is closed: Only failed on and off', async () => {
+    const { router, logs } = await mountBoth()
+    expect(rowsOf(logs().opener)).toHaveLength(3)
+    await click(rowsOf(logs().opener)[0])
+    expect(router.currentRoute.value.query.request).toBe('dd000011-0000-4000-8000-000000000011')
+    await vi.waitFor(() => expect(place.querySelector('[aria-label="Request details"]')).not.toBeNull())
+
+    await click(onlyFailedOf(logs().owner))
+    expect(rowsOf(logs().owner)).toHaveLength(1)
+    router.back()
+    await flushPromises()
+
+    expect(onlyFailedOf(logs().opener).getAttribute('aria-pressed')).toBe('true')
+    expect(rowsOf(logs().opener)).toHaveLength(1)
+    await click(rowsOf(logs().opener)[0])
+    await click(onlyFailedOf(logs().owner))
+    expect(rowsOf(logs().owner)).toHaveLength(3)
+    router.back()
+    await flushPromises()
+
+    expect(onlyFailedOf(logs().opener).getAttribute('aria-pressed')).toBe('false')
+    expect(rowsOf(logs().opener)).toHaveLength(3)
+  })
+
+  it('pauses only the log it belongs to: Pause is on the left, and runs again there after a click in the log of the path', async () => {
+    const { logs } = await mountBoth('?refresh=5')
+    await click(buttonOf(logs().opener, /^Pause$/))
+    expect(isPaused(logs().opener)).toBe(true)
+
+    await click(rowsOf(logs().opener)[0])
+
+    expect(buttonOf(logs().owner, /^Pause$/)).toBeDefined()
+    expect(isPaused(logs().owner)).toBe(false)
+    await click(buttonOf(logs().owner, /^Pause$/))
+    expect(isPaused(logs().owner)).toBe(true)
+  })
+
+  it('keeps the path and the request when a filter has no match, and Clear filter clears the filter only', async () => {
+    const getRequest = 'dd000008-0000-4000-8000-000000000008'
+    saveFilter('Books API-/books-GET', { response: { statusCode: { checkbox: true, value: '418' } } })
+    // the fetch stub doesn't filter by status code
+    answer(url => url.searchParams.has('http[statusCode]') ? reply({ items: [], page: 1, size: 25, total: 0 }) : undefined)
+    const { wrapper, router } = await mountAs('owner', { path: '/books', method: 'GET' }, `?request=${getRequest}`)
+    const filterChips = () => wrapper.element.querySelectorAll('ul[aria-label="Active filters"] li')
+    const rows = () => [...wrapper.element.querySelectorAll('tbody tr')]
+
+    expect(wrapper.text()).toContain('No request matches the filter')
+    expect(filterChips()).toHaveLength(1)
+    expect(wrapper.get('.entry-chip').text()).toBe('Path: GET /books')
+    await vi.waitFor(() => expect(place.querySelector('[aria-label="Request details"]')).not.toBeNull())
+
+    const clear = wrapper.findAll('button').find(b => b.text() === 'Clear filter')!
+    await clear.trigger('click')
+    await flushPromises()
+
+    expect(filterChips()).toHaveLength(0)
+    expect(wrapper.get('.entry-chip').text()).toBe('Path: GET /books')
+    expect(rows()).toHaveLength(6)
+    expect(rows().filter(tr => tr.getAttribute('aria-selected') === 'true').map(tr => tr.getAttribute('data-event-id'))).toEqual([getRequest])
+    expect(router.currentRoute.value.fullPath).toBe(`/http/services/Books%20API/paths/books?request=${getRequest}`)
   })
 
   describe('the panel of the log on the left', () => {

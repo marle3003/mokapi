@@ -1,7 +1,7 @@
 import { test, expect } from '../models/fixture-dashboard'
 import type { Locator, Page } from '@playwright/test'
 import { badgeLineCount } from '../helpers/table'
-import { EntryListModel } from '../models/entry-list'
+import { EntryListModel, ServiceSidesModel } from '../models/entry-list'
 
 // Elements whose right edge is beyond the viewport and that no ancestor scrolls (like the docs
 // readability spec), so the failure message names the cause.
@@ -30,13 +30,13 @@ const overflowing = (page: Page) => page.evaluate(() => {
     return { viewport, scrollWidth: document.documentElement.scrollWidth, sticksOut: sticksOut.slice(0, 8) }
 })
 
-// The list and the right side of a service scroll vertically, on their own, so do the chains of the Timeline on the left and the
+// The list and the right side of a service scroll vertically, on their own, so do the results of the search, the chains of the Timeline on the left and the
 // chain on the right. `overflowing` takes them for a scroll area that holds whatever sticks out, so this names the one that would
 // have to scroll sideways. The view of a tab in the full width
 // is left out, it scrolled as it did before (a table of its own that is wider than the view). The rows of Bootstrap reach
 // 12 px out of their tab into the padding of the side, which is no scrolling.
 const scrollingSideways = (page: Page) => page.evaluate(() => {
-    const areas = Array.from(document.querySelectorAll('.entry-scroll, .detail-scroll, .detail-panel-place, .sides-left .log-layout, .chain-steps, .job-view .log-layout, .jobs-overview'))
+    const areas = Array.from(document.querySelectorAll('.entry-scroll, .detail-scroll, .detail-panel-place, .sides-left .log-layout, .chain-steps, .job-view .log-layout, .jobs-overview, .search-scroll'))
     return areas.filter(area => area.scrollWidth > area.clientWidth + 1).map(area => `${area.tagName.toLowerCase()}.${area.className.trim().split(/\s+/).join('.')} scrollWidth=${area.scrollWidth} clientWidth=${area.clientWidth}`)
 })
 
@@ -153,6 +153,14 @@ const jobs: View[] = [
     view('Jobs with a job that is gone', '/dashboard/jobs?entry=gone', page => page.getByRole('heading', { name: 'Job not found' })),
 ]
 
+// The search (spec dashboard-search): the results on the left, the selected one on the right, or only one of them below 760 px.
+// The request of the Petstore is a result of the query.
+const searchResult = 'event%3Ahttp%3Aa5348a42-b69d-409f-8698-044d2ba845a3'
+const search: View[] = [
+    view('Search', '/dashboard/search?q=findByStatus', page => page.locator('a.search-item')),
+    view('Search with a result', `/dashboard/search?q=findByStatus&selected=${searchResult}`, regionOf('Request details')),
+]
+
 // The frame of the flat design (spec dashboard-base-design): hairlines and spacing separate header, tabs,
 // tables and logs. A card is only an independent tile of the metrics grid, so a `.card` anywhere else is a
 // card around something (header, tabs, tables, logs, facts) or inside another card. Dialogs aren't part of a
@@ -176,7 +184,7 @@ const cardViolations = (page: Page) => page.evaluate(() => {
 const widths = [1600, 1400, 1000, 768, 700, 390]
 
 test.describe('Dashboard views', () => {
-    for (const { name, path, ready } of [...pages, ...withSelection, ...timeline, ...jobs]) {
+    for (const { name, path, ready } of [...pages, ...withSelection, ...timeline, ...jobs, ...search]) {
         test(`${name} is flat and does not scroll horizontally`, async ({ page }) => {
             await page.setViewportSize({ width: widths[0]!, height: 800 })
             await page.goto(path)
@@ -202,45 +210,44 @@ test.describe('Dashboard views', () => {
     }
 })
 
-// The list of a service (paths, topics) answers to the room of the left side: one line per entry with its name and the
-// numbers at the right edge.
+// Room of the area right of the sidebar (activity bar 56 px, sidebar 280 px): the list and the selected entry are side by side
+// from 760 px, below that only one of them is shown (see http/list-detail.spec.ts). The two windows are the two sides of that
+// breakpoint, the widths in between are the same layout as one of them. That the list fits at every width is in the matrix.
+const atBreakpoint = [{ width: 760 + 56 + 280, bothSides: true }, { width: 759 + 56 + 280, bothSides: false }]
+
+// The list of a service answers to the room of the left side: one line per entry with its name and the number at the right
+// edge. EntryList is the same component for paths and topics, the text of a topic is in kafka/list-detail.spec.ts.
 test.describe('Lists of a service', () => {
-    const http = { path: '/dashboard/http/services/Swagger%20Petstore', noun: 'paths' as const, entry: '/pet/{petId}', count: /\s\d+$/ }
-    const kafka = { path: '/dashboard/kafka/service/Kafka%20World', noun: 'topics' as const, entry: 'mokapi.shop.products', count: /\s10$/ }
-    // the left side has all the room below 760 px, and from there its width follows the window, see http/list-detail.spec.ts
-    const widths = [1600, 1400, 1000, 700, 390]
+    for (const { width, bothSides } of atBreakpoint) {
+        test(`the paths at ${width} px are lines with the name and the count at the right edge, in the list`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 800 })
+            await page.goto(petstore)
+            const list = new EntryListModel(page, 'paths')
 
-    for (const width of widths) {
-        for (const { path, noun, entry, count } of [http, kafka]) {
-            test(`the ${noun} at ${width} px are lines with the name and the count at the right edge, in the list`, async ({ page }) => {
-                await page.setViewportSize({ width, height: 800 })
-                await page.goto(path)
-                const list = new EntryListModel(page, noun)
-
-                const line = list.entry(entry)
-                await expect(line).toBeVisible()
-                await expect(line).toHaveText(count, { useInnerText: true })
-                await expect(list.region.getByRole('table')).toHaveCount(0)
-                await expect(list.region.getByRole('columnheader')).toHaveCount(0)
-                const box = (await line.boundingBox())!
-                const scroller = (await list.scroller.boundingBox())!
-                expect(box.x).toBeGreaterThanOrEqual(scroller.x)
-                expect(box.x + box.width).toBeLessThanOrEqual(scroller.x + scroller.width + 1)
-                // the count is the last thing of the line, at its right edge
-                const countEnd = await line.evaluate(el => {
-                    const range = document.createRange()
-                    range.selectNodeContents(el)
-                    return Math.max(...[...range.getClientRects()].map(rect => rect.right)) - el.getBoundingClientRect().right
-                })
-                expect(countEnd).toBeLessThanOrEqual(1)
+            const line = list.entry('/pet/{petId}')
+            await expect(line).toBeVisible()
+            await expect(new ServiceSidesModel(page, 'Swagger Petstore').right).toHaveCount(bothSides ? 1 : 0)
+            await expect(line).toHaveText(/\s\d+$/, { useInnerText: true })
+            await expect(list.region.getByRole('table')).toHaveCount(0)
+            await expect(list.region.getByRole('columnheader')).toHaveCount(0)
+            const box = (await line.boundingBox())!
+            const scroller = (await list.scroller.boundingBox())!
+            expect(box.x).toBeGreaterThanOrEqual(scroller.x)
+            expect(box.x + box.width).toBeLessThanOrEqual(scroller.x + scroller.width + 1)
+            // the count is the last thing of the line, at its right edge
+            const countEnd = await line.evaluate(el => {
+                const range = document.createRange()
+                range.selectNodeContents(el)
+                return Math.max(...[...range.getClientRects()].map(rect => rect.right)) - el.getBoundingClientRect().right
             })
-        }
+            expect(countEnd).toBeLessThanOrEqual(1)
+        })
     }
 
     // a path that is longer than the list breaks after a slash, it is neither cut off nor scrolled
     test('a long path wraps in the list and is not cut off', async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 800 })
-        await page.goto(http.path)
+        await page.goto(petstore)
         const list = new EntryListModel(page, 'paths')
 
         const longPath = list.entry('/Zorem/ipsum/dolor/sit/amet/consetetur/sadipscing/elitr/sed/diam/nonumy/eirmod')
@@ -258,42 +265,37 @@ test.describe('Lists of a service', () => {
 // The tables of the other tabs and the views of an entry answer to the width of the view (container `view` of the tab,
 // see dashboard.css), which is the window less the activity bar, the sidebar (overlay below 768 px) and the padding.
 test.describe('Tables and views of a service', () => {
-    const http = { path: '/dashboard/http/services/Swagger%20Petstore' }
-    const kafka = { path: '/dashboard/kafka/service/Kafka%20World' }
-
     test('the groups of a topic keep Name, State, Members and Lag in a narrow view and fit without scrolling', async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 800 })
-        await page.goto(`${kafka.path}/topics/mokapi.shop.products#tab-groups`)
-
+        const groups = `${kafka}/topics/mokapi.shop.products#tab-groups`
         const table = page.getByRole('table', { name: 'Topic Groups' })
+
+        await page.setViewportSize({ width: 1400, height: 800 })
+        await page.goto(groups)
+        await expect(table.getByRole('columnheader'))
+            .toHaveText(['Name', 'State', 'Protocol', 'Generation', 'Last Rebalancing', 'Members', 'Lag'])
+
+        await page.setViewportSize({ width: 390, height: 800 })
         await expect(table.getByRole('columnheader')).toHaveText(['Name', 'State', 'Members', 'Lag'])
         // the table has its own scroll area (`table-responsive-sm`), which is empty if everything fits
         expect(await table.evaluate(el => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(0)
     })
 
-    test('the groups of a topic have all columns in a wide view', async ({ page }) => {
-        await page.setViewportSize({ width: 1400, height: 800 })
-        await page.goto(`${kafka.path}/topics/mokapi.shop.products#tab-groups`)
-
-        await expect(page.getByRole('table', { name: 'Topic Groups' }).getByRole('columnheader'))
-            .toHaveText(['Name', 'State', 'Protocol', 'Generation', 'Last Rebalancing', 'Members', 'Lag'])
-    })
-
     // the methods are buttons in the view of a path, no longer a column of the table of the paths
-    for (const width of [1400, 1000, 700]) {
+    for (const { width, bothSides } of atBreakpoint) {
         test(`the three methods of a path stay in one line at ${width} px`, async ({ page }) => {
             await page.setViewportSize({ width, height: 800 })
-            await page.goto(`${http.path}/paths/pet/%7BpetId%7D`)
+            await page.goto(`${petstore}/paths/pet/%7BpetId%7D`)
 
             const methods = page.getByRole('group', { name: 'Method' })
             await expect(methods.getByRole('button')).toHaveCount(3)
+            await expect(new EntryListModel(page, 'paths').region).toHaveCount(bothSides ? 1 : 0)
             expect(await badgeLineCount(methods)).toBe(1)
         })
     }
 
     test('the time of an update in the Configs tab stays in one line', async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 800 })
-        await page.goto(`${http.path}#tab-configs`)
+        await page.goto(`${petstore}#tab-configs`)
 
         const update = page.getByRole('table', { name: 'Configs' }).getByRole('row').nth(1).getByRole('cell').nth(2)
         await expect(update).toHaveText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/)
