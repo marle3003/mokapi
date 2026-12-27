@@ -102,7 +102,7 @@ func (sh *scriptHost) Run() (err error) {
 // Every and Cron are only called from the script's event loop (single caller). That keeps the
 // id allocation in Cron safe without holding jobsMu across scheduler.Cron, whose inline
 // immediate run would otherwise deadlock or invert the lock order with the scheduler's mutex.
-func (sh *scriptHost) Every(every string, handler func(cause string), opt common.JobOptions) (int, error) {
+func (sh *scriptHost) Every(every string, handler func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
 	// The scheduler may run the job immediately. Holding the lock until the job is
 	// registered makes the first run wait, so it can look up its own job.
 	sh.jobsMu.Lock()
@@ -121,7 +121,7 @@ func (sh *scriptHost) Every(every string, handler func(cause string), opt common
 	return id, nil
 }
 
-func (sh *scriptHost) Cron(expr string, handler func(cause string), opt common.JobOptions) (int, error) {
+func (sh *scriptHost) Cron(expr string, handler func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
 	id := sh.nextJobId()
 
 	entry := sh.newJobEntry(expr, opt)
@@ -180,7 +180,7 @@ func (sh *scriptHost) ensureJobStore(jobId string) {
 	sh.sm.SetStore(int(sh.engine.cfgEvent.Store["default"].Size), t)
 }
 
-func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id int) func() {
+func (sh *scriptHost) newJobFunc(handler func(cause string, eventLogger func(level, message string)), entry *jobEntry, id int) func() {
 	jobId := sh.jobId(id)
 	sh.ensureJobStore(jobId)
 	t := events.NewTraits().WithNamespace("job").WithName(entry.tags["name"]).With("jobId", jobId)
@@ -207,6 +207,7 @@ func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id
 		// point to it, and its time is the start of the run
 		origin := events.Begin("")
 		start := origin.Time
+		jobLog := newRunLog(exec.AppendLog)
 
 		defer func() {
 			exec.Duration = time.Since(start).Milliseconds()
@@ -219,7 +220,7 @@ func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id
 				sh.writeOutput("error", exec.Error.Message, origin.Id)
 			}
 
-			sh.endEventHandler()
+			jobLog.Close()
 
 			evt, err := sh.sm.PushFrom(origin, &exec, t)
 			if err != nil {
@@ -233,9 +234,7 @@ func (sh *scriptHost) newJobFunc(handler func(cause string), entry *jobEntry, id
 			})
 		}()
 
-		sh.startEventHandler(sh.withOutput(exec.AppendLog, origin.Id))
-
-		handler(origin.Id)
+		handler(origin.Id, sh.withOutput(jobLog.Write, origin.Id))
 	}
 }
 
@@ -323,10 +322,11 @@ func (sh *scriptHost) logEvent(configuredLevel, eventLevel string, args ...any) 
 
 	message := fmt.Sprint(args...)
 	sh.eventLoggerMu.RLock()
-	defer sh.eventLoggerMu.RUnlock()
+	eventLogger := sh.eventLogger
+	sh.eventLoggerMu.RUnlock()
 	switch {
-	case sh.eventLogger != nil:
-		sh.eventLogger(eventLevel, message)
+	case eventLogger != nil:
+		eventLogger(eventLevel, message)
 	case capture:
 		sh.writeOutput(eventLevel, message, "")
 	}
@@ -572,15 +572,6 @@ func getScriptPath(u *url.URL) string {
 		return u.Path
 	}
 	return u.Opaque
-}
-
-func (sh *scriptHost) startEventHandler(eventLog func(level, message string)) {
-	sh.SetEventLogger(eventLog)
-}
-
-// Function to end the event handler context
-func (sh *scriptHost) endEventHandler() {
-	sh.SetEventLogger(nil)
 }
 
 func getDeepCopy(args []any) []string {

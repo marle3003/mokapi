@@ -25,8 +25,8 @@ func TestModule_Cron(t *testing.T) {
 			name: "register cron handler",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var cron string
-				var handler func(cause string)
-				host.CronFunc = func(every string, do func(cause string), opt common.JobOptions) {
+				var handler func(cause string, eventLogger func(level, message string))
+				host.CronFunc = func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) {
 					cron = every
 					handler = do
 				}
@@ -38,7 +38,7 @@ func TestModule_Cron(t *testing.T) {
 				`)
 				r.NoError(t, err)
 				r.Equal(t, "* * * * *", cron)
-				handler("")
+				handler("", nil)
 				v, err := evalOnLoop(loop, "test")
 				r.NoError(t, err)
 				r.Equal(t, "foo", v)
@@ -47,8 +47,8 @@ func TestModule_Cron(t *testing.T) {
 		{
 			name: "cron handler runs with the id of the run as cause",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
-				var handler func(cause string)
-				host.CronFunc = func(e string, do func(cause string), opt common.JobOptions) {
+				var handler func(cause string, eventLogger func(level, message string))
+				host.CronFunc = func(e string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) {
 					handler = do
 				}
 				causes := make(chan string, 2)
@@ -64,7 +64,7 @@ func TestModule_Cron(t *testing.T) {
 				})
 				r.NoError(t, err)
 
-				handler("run-1")
+				handler("run-1", nil)
 
 				r.Equal(t, "run-1", <-causes)
 				r.Equal(t, "run-1", <-causes, "a timer started by the run keeps the cause")
@@ -73,8 +73,8 @@ func TestModule_Cron(t *testing.T) {
 		{
 			name: "cron handler throws error",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
-				var handler func(cause string)
-				host.CronFunc = func(every string, do func(cause string), opt common.JobOptions) {
+				var handler func(cause string, eventLogger func(level, message string))
+				host.CronFunc = func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) {
 					handler = do
 				}
 
@@ -83,14 +83,14 @@ func TestModule_Cron(t *testing.T) {
 					m.cron('', () => { throw new Error('TEST') })
 				`)
 				r.NoError(t, err)
-				r.Panics(t, func() { handler("") })
+				r.Panics(t, func() { handler("", nil) })
 			},
 		},
 		{
 			name: "cron handler with tags",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var tags map[string]string
-				host.CronFunc = func(evt string, do func(cause string), opts common.JobOptions) {
+				host.CronFunc = func(evt string, do func(cause string, eventLogger func(level, message string)), opts common.JobOptions) {
 					tags = opts.Tags
 				}
 
@@ -126,7 +126,7 @@ func TestModule_Cron(t *testing.T) {
 			name: "cron handler with times options",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var times int
-				host.CronFunc = func(evt string, do func(cause string), opts common.JobOptions) {
+				host.CronFunc = func(evt string, do func(cause string, eventLogger func(level, message string)), opts common.JobOptions) {
 					times = opts.Times
 				}
 
@@ -152,7 +152,7 @@ func TestModule_Cron(t *testing.T) {
 			name: "cron handler with skipImmediateFirstRun",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var skip bool
-				host.CronFunc = func(evt string, do func(cause string), opts common.JobOptions) {
+				host.CronFunc = func(evt string, do func(cause string, eventLogger func(level, message string)), opts common.JobOptions) {
 					skip = opts.SkipImmediateFirstRun
 				}
 
@@ -177,8 +177,8 @@ func TestModule_Cron(t *testing.T) {
 		{
 			name: "async handler",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
-				var f func(cause string)
-				host.CronFunc = func(cron string, do func(cause string), opt common.JobOptions) {
+				var f func(cause string, eventLogger func(level, message string))
+				host.CronFunc = func(cron string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) {
 					f = do
 				}
 
@@ -198,7 +198,7 @@ func TestModule_Cron(t *testing.T) {
 					}
 				`)
 				r.NoError(t, err)
-				f("")
+				f("", nil)
 				r.NoError(t, err)
 				v, err := evalOnLoop(loop, "result")
 				r.NoError(t, err)

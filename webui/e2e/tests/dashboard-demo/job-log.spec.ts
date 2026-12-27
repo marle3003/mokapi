@@ -47,8 +47,10 @@ test.describe('Job log in the demo dashboard', () => {
         await expect(panel.locator('.problem-why')).toHaveCount(0)
         await expect(panel.locator('dt', { hasText: /^Status$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Error')
         await expect(panel.locator('dt', { hasText: /^Schedule$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('every 5m')
-        await expect(panel.locator('.run-logs > div > b')).toHaveText(['warn', 'error'])
+        await expect(panel.locator('.run-logs > div > b')).toHaveText(['warn', 'error', 'log'])
         await expect(panel).toContainText('producing message 1 took longer than expected')
+        // logged after an await, during which the kafka handler of the same script ran
+        await expect(panel).toContainText('key=random-message-1')
         await expect(panel.getByRole('link', { name: 'Full details' })).toBeVisible()
         await expect(panel.getByRole('link', { name: 'Show in Timeline' })).toBeVisible()
     })

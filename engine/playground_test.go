@@ -146,6 +146,40 @@ func TestPlaygroundScript_Output(t *testing.T) {
 		r.Equal(t, []common.Log{{Level: "warn", Message: "handler warn"}}, actions[0].Logs)
 	})
 
+	t.Run("a line after the end of a handler carries its event id and stays out of its log", func(t *testing.T) {
+		env := newPlaygroundEnv(t)
+		env.run(t, "orders.js", `
+			import { on } from 'mokapi'
+			export default function() {
+				on('http', () => { console.log('in'); setTimeout(() => console.log('late'), 10) })
+			}`)
+		env.waitForMessage(t, "orders.js", "orders.js loaded")
+
+		actions := env.engine.EmitHttp("event-9", &common.HttpEventRequest{}, &common.HttpEventResponse{})
+		env.waitForMessage(t, "orders.js", "late")
+
+		lines, _, _ := env.store.Output("orders.js", 0)
+		r.Equal(t, "late", lines[len(lines)-1].Message)
+		r.Equal(t, "event-9", lines[len(lines)-1].EventId)
+		r.Len(t, actions, 1)
+		r.Equal(t, []common.Log{{Level: "log", Message: "in"}}, actions[0].Logs)
+	})
+
+	t.Run("a line after the end of a job carries the id of the run and stays out of its log", func(t *testing.T) {
+		env := newPlaygroundEnv(t)
+		env.run(t, "orders.js", `
+			import { every } from 'mokapi'
+			export default function() {
+				every('1h', () => { setTimeout(() => console.log('late'), 10) })
+			}`)
+
+		env.waitForMessage(t, "orders.js", "late")
+		lines, _, _ := env.store.Output("orders.js", 0)
+		last := lines[len(lines)-1]
+		r.Equal(t, "late", last.Message)
+		r.NotEmpty(t, last.EventId)
+	})
+
 	t.Run("error of an http handler", func(t *testing.T) {
 		env := newPlaygroundEnv(t)
 		env.run(t, "orders.js", `

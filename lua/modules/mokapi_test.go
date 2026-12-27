@@ -12,7 +12,7 @@ func TestMokapi_Every(t *testing.T) {
 	t.Run("mokapi.every", func(t *testing.T) {
 		var every string
 		host := &testHost{
-			fnEvery: func(s string, do func(cause string), opt common.JobOptions) (int, error) {
+			fnEvery: func(s string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
 				every = s
 				return 0, nil
 			},
@@ -33,7 +33,7 @@ mokapi.every("1m", function() end)
 	t.Run("mokapi.every times", func(t *testing.T) {
 		var times int
 		host := &testHost{
-			fnEvery: func(every string, do func(cause string), opt common.JobOptions) (int, error) {
+			fnEvery: func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
 				times = opt.Times
 				return 0, nil
 			},
@@ -52,7 +52,7 @@ mokapi.every("1m", function() end, {times = 3})
 	t.Run("mokapi.every tags", func(t *testing.T) {
 		var m map[string]string
 		host := &testHost{
-			fnEvery: func(every string, do func(cause string), opt common.JobOptions) (int, error) {
+			fnEvery: func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
 				m = opt.Tags
 				return 0, nil
 			},
@@ -71,9 +71,9 @@ mokapi.every("1m", function() end, {tags = {tag1 = "foo", tag2 = "bar"}})
 	})
 
 	t.Run("mokapi.every access variable", func(t *testing.T) {
-		var fn func(cause string)
+		var fn func(cause string, eventLogger func(level, message string))
 		host := &testHost{
-			fnEvery: func(every string, do func(cause string), opt common.JobOptions) (int, error) {
+			fnEvery: func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
 				fn = do
 				return 0, nil
 			},
@@ -91,8 +91,36 @@ end)
 `)
 		require.NoError(t, err)
 
-		fn("")
+		fn("", nil)
 	})
+}
+
+func TestMokapi_Every_EventLogger(t *testing.T) {
+	var run func(cause string, eventLogger func(level, message string))
+	host := &testHost{
+		fnEvery: func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
+			run = do
+			return 0, nil
+		},
+	}
+	host.fnInfo = func(s string) { host.eventLogger("log", s) }
+	l := lua.NewState(lua.Options{IncludeGoStackTrace: true})
+	defer l.Close()
+	l.PreloadModule("mokapi", NewMokapi(host).Loader)
+	l.PreloadModule("log", NewLog(host).Loader)
+	require.NoError(t, l.DoString(`
+local mokapi = require("mokapi")
+local log = require("log")
+mokapi.every("1m", function() log.info("in the run") end)
+`))
+
+	var lines []string
+	run("", func(level, message string) {
+		lines = append(lines, level+": "+message)
+	})
+
+	require.Equal(t, []string{"log: in the run"}, lines)
+	require.Nil(t, host.eventLogger, "the logger of the run is removed when the run ends")
 }
 
 func TestMokapi_On(t *testing.T) {
@@ -275,9 +303,14 @@ return true end)
 
 type testHost struct {
 	common.Host
-	fnInfo   func(s string)
-	fnOnHttp func(filter common.HttpFilter, do common.EventHandlerFunc, args common.EventArgs)
-	fnEvery  func(every string, do func(cause string), opt common.JobOptions) (int, error)
+	eventLogger func(level, message string)
+	fnInfo      func(s string)
+	fnOnHttp    func(filter common.HttpFilter, do common.EventHandlerFunc, args common.EventArgs)
+	fnEvery     func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error)
+}
+
+func (th *testHost) SetEventLogger(logger func(level, message string)) {
+	th.eventLogger = logger
 }
 
 func (th *testHost) Info(args ...interface{}) {
@@ -292,7 +325,7 @@ func (th *testHost) OnHttp(filter common.HttpFilter, do common.EventHandlerFunc,
 	}
 }
 
-func (th *testHost) Every(every string, do func(cause string), opt common.JobOptions) (int, error) {
+func (th *testHost) Every(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
 	if th.fnEvery != nil {
 		return th.fnEvery(every, do, opt)
 	}

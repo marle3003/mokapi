@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -32,113 +31,26 @@ func (*hostTestLogger) Debug(...interface{})       {}
 func (*hostTestLogger) IsLevelEnabled(string) bool { return true }
 
 func TestScriptHost_EventLogger(t *testing.T) {
-	tests := []struct {
-		name     string
-		act      func(sh *scriptHost)
-		expected []hostTestLog
-	}{
-		{
-			name: "log before event handler ends",
-			act: func(sh *scriptHost) {
-				sh.Info("message")
-				sh.endEventHandler()
-			},
-			expected: []hostTestLog{{level: "log", message: "message"}},
-		},
-		{
-			name: "log after event handler ends",
-			act: func(sh *scriptHost) {
-				sh.endEventHandler()
-				sh.Info("message")
-			},
-			expected: nil,
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			var logs []hostTestLog
-			sh := &scriptHost{engine: &Engine{logger: &hostTestLogger{}}}
-			sh.startEventHandler(func(level, message string) {
-				logs = append(logs, hostTestLog{level: level, message: message})
-			})
-
-			test.act(sh)
-
-			r.Equal(t, test.expected, logs)
-		})
-	}
-}
-
-func TestScriptHost_EndEventHandlerWaitsForActiveLogger(t *testing.T) {
-	sh := &scriptHost{engine: &Engine{logger: &hostTestLogger{}}}
-	loggerStarted := make(chan struct{})
-	releaseLogger := make(chan struct{})
-	loggerDone := make(chan struct{})
-	handlerEnded := make(chan struct{})
-	t.Cleanup(func() {
-		select {
-		case <-releaseLogger:
-		default:
-			close(releaseLogger)
-		}
-	})
-
 	var logs []hostTestLog
-	// Keep the logger active until endEventHandler is waiting for it.
-	sh.startEventHandler(func(level, message string) {
-		close(loggerStarted)
-		<-releaseLogger
-		logs = append(logs, hostTestLog{level: level, message: message})
+	sh := &scriptHost{engine: &Engine{logger: &hostTestLogger{}}}
+
+	t.Run("lines go to the logger of the host", func(t *testing.T) {
+		sh.SetEventLogger(func(level, message string) {
+			logs = append(logs, hostTestLog{level: level, message: message})
+		})
+
+		sh.Info("message")
+
+		r.Equal(t, []hostTestLog{{level: "log", message: "message"}}, logs)
 	})
 
-	go func() {
-		sh.Info("message")
-		close(loggerDone)
-	}()
-	<-loggerStarted
+	t.Run("without a logger lines are dropped", func(t *testing.T) {
+		sh.SetEventLogger(nil)
 
-	go func() {
-		sh.endEventHandler()
-		close(handlerEnded)
-	}()
+		sh.Info("another")
 
-	// A pending writer makes TryRLock fail, proving that endEventHandler
-	// is waiting instead of clearing the logger while it is in use.
-	writerWaiting := false
-	deadline := time.NewTimer(time.Second)
-	defer deadline.Stop()
-	for !writerWaiting {
-		select {
-		case <-handlerEnded:
-			r.FailNow(t, "event handler ended while logger was active")
-		case <-deadline.C:
-			r.FailNow(t, "event handler did not attempt to acquire the logger lock")
-		default:
-		}
-
-		if sh.eventLoggerMu.TryRLock() {
-			sh.eventLoggerMu.RUnlock()
-			runtime.Gosched()
-			continue
-		}
-		writerWaiting = true
-	}
-
-	// Once the logger returns, both operations must finish and retain the log.
-	close(releaseLogger)
-	select {
-	case <-loggerDone:
-	case <-deadline.C:
-		r.FailNow(t, "logger did not finish")
-	}
-	select {
-	case <-handlerEnded:
-	case <-deadline.C:
-		r.FailNow(t, "event handler did not finish")
-	}
-
-	r.Equal(t, []hostTestLog{{level: "log", message: "message"}}, logs)
+		r.Len(t, logs, 1)
+	})
 }
 
 type hostTestLog struct {
@@ -394,7 +306,7 @@ func TestScriptHost_JobRunWithoutStoredEvent(t *testing.T) {
 	sh.engine = &Engine{app: &mokapiruntime.App{Monitor: monitor.New()}}
 	entry := newTestEntry(-1, stubJob{})
 	sh.jobs[0] = entry
-	run := sh.newJobFunc(func(string) {}, entry, 0)
+	run := sh.newJobFunc(func(string, func(level, message string)) {}, entry, 0)
 	// without its store PushEvent fails ("no store found")
 	sh.sm.ResetStores(events.NewTraits().WithNamespace("job"))
 
@@ -426,7 +338,7 @@ func TestScriptHost_JobRunIsAnEventOfItsOwn(t *testing.T) {
 	t.Run("handler gets the id of the event of the run", func(t *testing.T) {
 		sh, entry, sm := newJobHost()
 		var cause string
-		run := sh.newJobFunc(func(c string) { cause = c }, entry, 0)
+		run := sh.newJobFunc(func(c string, _ func(level, message string)) { cause = c }, entry, 0)
 
 		run()
 
@@ -439,7 +351,7 @@ func TestScriptHost_JobRunIsAnEventOfItsOwn(t *testing.T) {
 
 	t.Run("event time is the start of the run", func(t *testing.T) {
 		sh, entry, sm := newJobHost()
-		run := sh.newJobFunc(func(string) { time.Sleep(50 * time.Millisecond) }, entry, 0)
+		run := sh.newJobFunc(func(string, func(level, message string)) { time.Sleep(50 * time.Millisecond) }, entry, 0)
 
 		before := time.Now()
 		run()
@@ -453,17 +365,61 @@ func TestScriptHost_JobRunIsAnEventOfItsOwn(t *testing.T) {
 
 	t.Run("run has no cause", func(t *testing.T) {
 		sh, entry, sm := newJobHost()
-		run := sh.newJobFunc(func(string) {}, entry, 0)
+		run := sh.newJobFunc(func(string, func(level, message string)) {}, entry, 0)
 
 		run()
 
 		r.Empty(t, runEvents(sm)[0].CausedBy)
 	})
 
+	t.Run("lines of the handler are in the run", func(t *testing.T) {
+		sh, entry, sm := newJobHost()
+		run := sh.newJobFunc(func(_ string, eventLogger func(level, message string)) {
+			eventLogger("log", "first")
+			eventLogger("warn", "second")
+		}, entry, 0)
+
+		run()
+
+		exec := runEvents(sm)[0].Data.(*common.JobExecution)
+		r.Equal(t, []common.Log{{Level: "log", Message: "first"}, {Level: "warn", Message: "second"}}, exec.Logs)
+	})
+
+	t.Run("a line after the end of the run is not in the run", func(t *testing.T) {
+		sh, entry, sm := newJobHost()
+		var late func(level, message string)
+		run := sh.newJobFunc(func(_ string, eventLogger func(level, message string)) {
+			eventLogger("log", "in the run")
+			late = eventLogger
+		}, entry, 0)
+
+		run()
+		late("log", "late")
+
+		exec := runEvents(sm)[0].Data.(*common.JobExecution)
+		r.Equal(t, []common.Log{{Level: "log", Message: "in the run"}}, exec.Logs)
+	})
+
+	t.Run("a run that panics ends its log", func(t *testing.T) {
+		sh, entry, sm := newJobHost()
+		var late func(level, message string)
+		run := sh.newJobFunc(func(_ string, eventLogger func(level, message string)) {
+			late = eventLogger
+			panic("boom")
+		}, entry, 0)
+
+		run()
+		late("log", "late")
+
+		exec := runEvents(sm)[0].Data.(*common.JobExecution)
+		r.Empty(t, exec.Logs)
+		r.Equal(t, "boom", exec.Error.Message)
+	})
+
 	t.Run("every run gets its own id", func(t *testing.T) {
 		sh, entry, _ := newJobHost()
 		var causes []string
-		run := sh.newJobFunc(func(c string) { causes = append(causes, c) }, entry, 0)
+		run := sh.newJobFunc(func(c string, _ func(level, message string)) { causes = append(causes, c) }, entry, 0)
 
 		run()
 		run()
@@ -493,9 +449,9 @@ func TestScriptHost_JobRunsOfOneJob(t *testing.T) {
 		sm := events.NewStoreManager(nil)
 		sh := newJobHost(sm, scheduler, 10)
 
-		_, err := sh.Every("1m", func(string) {}, common.JobOptions{})
+		_, err := sh.Every("1m", func(string, func(level, message string)) {}, common.JobOptions{})
 		r.NoError(t, err)
-		_, err = sh.Cron("* * * * *", func(string) {}, common.JobOptions{})
+		_, err = sh.Cron("* * * * *", func(string, func(level, message string)) {}, common.JobOptions{})
 		r.NoError(t, err)
 		for _, do := range scheduler.registered {
 			do()
@@ -515,8 +471,8 @@ func TestScriptHost_JobRunsOfOneJob(t *testing.T) {
 		scheduler := &stubScheduler{}
 		sm := events.NewStoreManager(nil)
 		sh := newJobHost(sm, scheduler, 2)
-		_, _ = sh.Every("1s", func(string) {}, common.JobOptions{})
-		_, _ = sh.Every("1h", func(string) {}, common.JobOptions{})
+		_, _ = sh.Every("1s", func(string, func(level, message string)) {}, common.JobOptions{})
+		_, _ = sh.Every("1h", func(string, func(level, message string)) {}, common.JobOptions{})
 
 		scheduler.registered[1]()
 		for i := 0; i < 5; i++ {
@@ -531,12 +487,12 @@ func TestScriptHost_JobRunsOfOneJob(t *testing.T) {
 	t.Run("a reload keeps the runs and adds no second store", func(t *testing.T) {
 		sm := events.NewStoreManager(nil)
 		first := &stubScheduler{}
-		_, _ = newJobHost(sm, first, 10).Every("1m", func(string) {}, common.JobOptions{})
+		_, _ = newJobHost(sm, first, 10).Every("1m", func(string, func(level, message string)) {}, common.JobOptions{})
 		first.registered[0]()
 
 		second := &stubScheduler{}
 		reloaded := newJobHost(sm, second, 10)
-		_, _ = reloaded.Every("1m", func(string) {}, common.JobOptions{})
+		_, _ = reloaded.Every("1m", func(string, func(level, message string)) {}, common.JobOptions{})
 		second.registered[0]()
 
 		jobId := reloaded.listJobs()[0].Id
@@ -548,7 +504,7 @@ func TestScriptHost_JobRunsOfOneJob(t *testing.T) {
 		scheduler := &stubScheduler{}
 		sm := events.NewStoreManager(nil)
 		sh := newJobHost(sm, scheduler, 10)
-		_, _ = sh.Every("1m", func(string) {
+		_, _ = sh.Every("1m", func(string, func(level, message string)) {
 			time.Sleep(20 * time.Millisecond)
 			panic("job failed")
 		}, common.JobOptions{})

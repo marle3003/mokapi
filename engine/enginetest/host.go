@@ -31,8 +31,8 @@ type Host struct {
 	MailClientTest      *MailClient
 	WebsocketClientTest *WebsocketClient
 	HttpFeedClientTest  *HttpFeedClient
-	EveryFunc           func(every string, do func(cause string), opt common.JobOptions)
-	CronFunc            func(every string, do func(cause string), opt common.JobOptions)
+	EveryFunc           func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions)
+	CronFunc            func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions)
 
 	OnHttpFunc      func(filter common.HttpFilter, do common.EventHandlerFunc, args common.EventArgs)
 	OnKafkaFunc     func(filter common.KafkaFilter, do common.EventHandlerFunc, args common.EventArgs)
@@ -126,14 +126,14 @@ func (h *Host) OpenFile(file, hint string) (*dynamic.Config, error) {
 	return nil, fmt.Errorf("file %v not found (hint: %v)", file, hint)
 }
 
-func (h *Host) Every(every string, do func(cause string), opt common.JobOptions) (int, error) {
+func (h *Host) Every(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
 	if h.EveryFunc != nil {
 		h.EveryFunc(every, do, opt)
 	}
 	return 0, nil
 }
 
-func (h *Host) Cron(expr string, do func(cause string), opt common.JobOptions) (int, error) {
+func (h *Host) Cron(expr string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) (int, error) {
 	if h.CronFunc != nil {
 		h.CronFunc(expr, do, opt)
 	}

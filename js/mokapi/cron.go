@@ -20,7 +20,7 @@ func (m *Module) Cron(expr string, do goja.Value, args goja.Value) (int, error) 
 		panic(m.vm.ToValue(err.Error()))
 	}
 
-	f := func(cause string) {
+	f := func(cause string, eventLogger func(level, message string)) {
 		_, err := m.loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
 			call, _ := goja.AssertFunction(do)
 			v, err := call(goja.Undefined())
@@ -28,7 +28,7 @@ func (m *Module) Cron(expr string, do goja.Value, args goja.Value) (int, error) 
 				return nil, err
 			}
 			return v, nil
-		}, &eventloop.JobContext{Cause: cause})
+		}, &eventloop.JobContext{Cause: cause, EventLogger: eventLogger})
 		if err != nil {
 			panic(m.vm.ToValue(err.Error()))
 		}

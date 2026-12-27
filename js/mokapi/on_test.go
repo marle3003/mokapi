@@ -456,8 +456,9 @@ func TestModule_On(t *testing.T) {
 	}
 }
 
-// stoppingHost stops the loop when the event logger is reset, which the handler does on the
-// caller's goroutine right after its RunAsync call, and so before it calls the track function.
+// stoppingHost stops the loop when the event logger is reset, which the loop does as soon as the
+// handler has ended. The caller of the handler then either still gets the result and finds the loop
+// stopped when it calls the track function, or sees the stopped loop at once. Both end in ErrStopped.
 type stoppingHost struct {
 	*enginetest.Host
 	loop *eventloop.EventLoop
@@ -465,16 +466,8 @@ type stoppingHost struct {
 
 func (h *stoppingHost) SetEventLogger(fn func(level, message string)) {
 	h.Host.SetEventLogger(fn)
-	if fn != nil {
-		return
-	}
-	h.loop.Stop()
-	for {
-		_, err := h.loop.RunSync(func(*goja.Runtime) (goja.Value, error) { return nil, nil })
-		if err != nil {
-			return
-		}
-		time.Sleep(time.Millisecond)
+	if fn == nil && h.loop != nil {
+		h.loop.Stop()
 	}
 }
 

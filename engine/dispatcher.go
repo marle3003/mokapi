@@ -109,13 +109,17 @@ func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, eventId s
 	start := time.Now()
 	logs := len(action.Logs)
 
+	actionLog := newRunLog(action.AppendLog)
 	ctx := &common.EventContext{
-		EventLogger: action.AppendLog,
+		EventLogger: actionLog.Write,
 		Args:        params,
 		EventId:     eventId,
 	}
 
-	if b, err := f(ctx); err != nil {
+	b, err := f(ctx)
+	// the handler may still log later, e.g. from a timer, when it failed or its loop was stopped
+	actionLog.Close()
+	if err != nil {
 		var errorLine log.FieldLogger = log.StandardLogger()
 		if errorInEvent {
 			errorLine = events.LogOnly()

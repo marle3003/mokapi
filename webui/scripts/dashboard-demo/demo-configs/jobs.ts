@@ -5,8 +5,7 @@ export default function() {
     // Runs every second and stops after six runs, so the recording has its runs, one failure and a finished job without
     // waiting. The third run fails like a warehouse that doesn't answer. It logs an error instead of throwing one, because
     // the message of a thrown error carries the path of the script on the machine that made the recording. The first run
-    // waits for the first interval: the jobs of a script share one log, so a run that starts together with the cleanup
-    // would get its lines.
+    // waits for the first interval.
     let sync = 0;
     every('1s', () => {
         sync++;

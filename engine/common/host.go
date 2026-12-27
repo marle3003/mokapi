@@ -88,10 +88,11 @@ type Host interface {
 	Logger
 	SetEventLogger(func(level, message string))
 
-	// Every and Cron call do on each run with the id of the event of that run. What the run
-	// starts points back to it.
-	Every(every string, do func(cause string), opt JobOptions) (int, error)
-	Cron(expr string, do func(cause string), opt JobOptions) (int, error)
+	// Every and Cron call do on each run with the id of the event of that run and the logger that
+	// takes the lines of that run. What the run starts points back to the event, what it logs
+	// goes to the logger, also later from a timer until the run has ended.
+	Every(every string, do func(cause string, eventLogger func(level, message string)), opt JobOptions) (int, error)
+	Cron(expr string, do func(cause string, eventLogger func(level, message string)), opt JobOptions) (int, error)
 	Cancel(jobId int) error
 
 	OpenFile(file string, hint string) (*dynamic.Config, error)

@@ -31,7 +31,11 @@ func (m *Mokapi) every(l *lua.LState) int {
 	every := l.ToString(1)
 
 	s := l.ToFunction(2)
-	fn := func(string) {
+	fn := func(_ string, eventLogger func(level, message string)) {
+		// a Lua script has no event loop that would do this for the job
+		m.host.SetEventLogger(eventLogger)
+		defer m.host.SetEventLogger(nil)
+
 		co, cocancel := l.NewThread()
 		defer func() {
 			if cocancel != nil {

@@ -25,8 +25,8 @@ func TestModule_Every(t *testing.T) {
 			name: "register every handler",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var every string
-				var handler func(cause string)
-				host.EveryFunc = func(e string, do func(cause string), opt common.JobOptions) {
+				var handler func(cause string, eventLogger func(level, message string))
+				host.EveryFunc = func(e string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) {
 					every = e
 					handler = do
 				}
@@ -38,7 +38,7 @@ func TestModule_Every(t *testing.T) {
 				`)
 				r.NoError(t, err)
 				r.Equal(t, "5s", every)
-				handler("")
+				handler("", nil)
 				v, err := evalOnLoop(loop, "test")
 				r.NoError(t, err)
 				r.Equal(t, "foo", v)
@@ -47,8 +47,8 @@ func TestModule_Every(t *testing.T) {
 		{
 			name: "every handler runs with the id of the run as cause",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
-				var handler func(cause string)
-				host.EveryFunc = func(e string, do func(cause string), opt common.JobOptions) {
+				var handler func(cause string, eventLogger func(level, message string))
+				host.EveryFunc = func(e string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) {
 					handler = do
 				}
 				causes := make(chan string, 2)
@@ -64,7 +64,7 @@ func TestModule_Every(t *testing.T) {
 				})
 				r.NoError(t, err)
 
-				handler("run-1")
+				handler("run-1", nil)
 
 				r.Equal(t, "run-1", <-causes)
 				r.Equal(t, "run-1", <-causes, "a timer started by the run keeps the cause")
@@ -73,8 +73,8 @@ func TestModule_Every(t *testing.T) {
 		{
 			name: "every handler throws error",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
-				var handler func(cause string)
-				host.EveryFunc = func(every string, do func(cause string), opt common.JobOptions) {
+				var handler func(cause string, eventLogger func(level, message string))
+				host.EveryFunc = func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) {
 					handler = do
 				}
 
@@ -83,14 +83,14 @@ func TestModule_Every(t *testing.T) {
 					m.every('', () => { throw new Error('TEST') })
 				`)
 				r.NoError(t, err)
-				r.Panics(t, func() { handler("") })
+				r.Panics(t, func() { handler("", nil) })
 			},
 		},
 		{
 			name: "every handler with tags",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var tags map[string]string
-				host.EveryFunc = func(evt string, do func(cause string), opts common.JobOptions) {
+				host.EveryFunc = func(evt string, do func(cause string, eventLogger func(level, message string)), opts common.JobOptions) {
 					tags = opts.Tags
 				}
 
@@ -126,7 +126,7 @@ func TestModule_Every(t *testing.T) {
 			name: "every handler with times options",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var times int
-				host.EveryFunc = func(evt string, do func(cause string), opts common.JobOptions) {
+				host.EveryFunc = func(evt string, do func(cause string, eventLogger func(level, message string)), opts common.JobOptions) {
 					times = opts.Times
 				}
 
@@ -152,7 +152,7 @@ func TestModule_Every(t *testing.T) {
 			name: "every handler with skipImmediateFirstRun",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var skip bool
-				host.EveryFunc = func(evt string, do func(cause string), opts common.JobOptions) {
+				host.EveryFunc = func(evt string, do func(cause string, eventLogger func(level, message string)), opts common.JobOptions) {
 					skip = opts.SkipImmediateFirstRun
 				}
 
@@ -177,8 +177,8 @@ func TestModule_Every(t *testing.T) {
 		{
 			name: "async handler",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
-				var f func(cause string)
-				host.EveryFunc = func(every string, do func(cause string), opt common.JobOptions) {
+				var f func(cause string, eventLogger func(level, message string))
+				host.EveryFunc = func(every string, do func(cause string, eventLogger func(level, message string)), opt common.JobOptions) {
 					f = do
 				}
 
@@ -198,7 +198,7 @@ func TestModule_Every(t *testing.T) {
 					}
 				`)
 				r.NoError(t, err)
-				f("")
+				f("", nil)
 				r.NoError(t, err)
 				v, err := evalOnLoop(loop, "result")
 				r.NoError(t, err)

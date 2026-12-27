@@ -164,29 +164,44 @@ func (loop *EventLoop) runNestedJobs() {
 	}
 }
 
-// runNested runs a job inside the running one. The event logger, which RunAsync of the caller
-// would set on the host, is set here instead, because the running job needs its own back.
+// runNested runs a job inside the running one.
 func (loop *EventLoop) runNested(j job) {
-	if j.eventLogger != nil {
-		outer := loop.eventLogger
-		loop.eventLogger = j.eventLogger
-		loop.host.SetEventLogger(j.eventLogger)
-		defer func() {
-			loop.eventLogger = outer
-			loop.host.SetEventLogger(outer)
-		}()
-	}
+	j.eventLogger = loop.orRunning(j.eventLogger)
 	loop.execute(j)
 }
 
-// execute runs the job with its cause and call, and restores those of the running job afterwards.
+// execute runs the job with its cause, log and call, and restores those of the running job afterwards,
+// also if the job panics. A job without a log runs without one on the host.
 func (loop *EventLoop) execute(j job) {
 	outer := loop.cause
 	loop.cause = j.cause
 	leave := callchain.Enter(j.call)
+	restoreLogger := loop.useEventLogger(j.eventLogger)
 	defer func() {
+		restoreLogger()
 		leave()
 		loop.cause = outer
 	}()
 	j.run()
+}
+
+// useEventLogger makes the logger the one of the host and returns the function that gives the host
+// the logger of the running job back. Call it only on the loop goroutine.
+func (loop *EventLoop) useEventLogger(logger func(level, message string)) (restore func()) {
+	outer := loop.eventLogger
+	loop.eventLogger = logger
+	loop.host.SetEventLogger(logger)
+	return func() {
+		loop.eventLogger = outer
+		loop.host.SetEventLogger(outer)
+	}
+}
+
+// orRunning returns the logger, or the one of the running job if there is none: a job that runs
+// inside the running one without a log of its own writes to the log of the running job.
+func (loop *EventLoop) orRunning(logger func(level, message string)) func(level, message string) {
+	if logger != nil {
+		return logger
+	}
+	return loop.eventLogger
 }
