@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mokapi/engine/callchain"
 	"mokapi/engine/common"
 	"mokapi/js/eventloop"
 	"mokapi/js/util"
@@ -13,7 +14,6 @@ import (
 	"os"
 	"reflect"
 	"strings"
-	"time"
 
 	"github.com/dop251/goja"
 )
@@ -93,7 +93,16 @@ func (m *Module) Options(url string, body interface{}, args goja.Value) interfac
 func (m *Module) Fetch(url string, args goja.Value) *goja.Promise {
 	rArgs, opts := m.prepareFetch(args)
 	return util.RunAsync(m.rt, m.loop, func() (Response, error) {
-		return m.fetch(url, rArgs, opts)
+		// Nobody waits for a fetch, but the request can belong to a call that does: the one the
+		// handler runs for. So the call is linked to the connection of the request.
+		call, err := callchain.Begin(nil)
+		if err != nil {
+			return Response{}, requestError(rArgs.Method, url, err)
+		}
+		defer call.End()
+		opts.Call = call
+		res, err := m.fetch(url, rArgs, opts)
+		return res, requestError(rArgs.Method, url, err)
 	}, nil)
 }
 
@@ -101,8 +110,8 @@ func (m *Module) Fetch(url string, args goja.Value) *goja.Promise {
 // event loop because it reads from the goja runtime. Invalid arguments throw.
 func (m *Module) prepareFetch(args goja.Value) (*RequestArgs, common.HttpClientOptions) {
 	rArgs := &RequestArgs{Headers: make(map[string]interface{})}
-	opts := common.HttpClientOptions{MaxRedirects: 5, Timeout: 60 * time.Second}
-	if args != nil && !goja.IsUndefined(args) && !goja.IsNull(args) {
+	opts := util.DefaultHttpClientOptions()
+	if util.IsSet(args) {
 		var err error
 		rArgs, opts, err = parseArgs(args.ToObject(m.rt))
 		if err != nil {
@@ -125,11 +134,27 @@ func (m *Module) doRequest(method, url string, body interface{}, args goja.Value
 	rArgs.Method = method
 	rArgs.Body = body
 
-	res, err := m.fetch(url, rArgs, opts)
+	// The loop waits for the answer. Meanwhile it runs the jobs of this call: the request can be
+	// answered by a handler of this script.
+	var res Response
+	err := m.loop.Wait(func(call *callchain.Call) error {
+		opts.Call = call
+		var err error
+		res, err = m.fetch(url, rArgs, opts)
+		return err
+	})
 	if err != nil {
-		panic(m.rt.ToValue(err.Error()))
+		panic(m.rt.ToValue(requestError(method, url, err).Error()))
 	}
 	return res
+}
+
+// requestError names the request if the scripts refused the call. Other errors say it already.
+func requestError(method, url string, err error) error {
+	if callchain.IsRefused(err) {
+		return fmt.Errorf("%s %s: %w", method, url, err)
+	}
+	return err
 }
 
 // fetch only talks to the HTTP client and must not touch the goja runtime.
@@ -224,27 +249,33 @@ func (r Response) Json() interface{} {
 
 func parseArgs(args *goja.Object) (*RequestArgs, common.HttpClientOptions, error) {
 	rArgs := &RequestArgs{Headers: make(map[string]interface{})}
-	opts := common.HttpClientOptions{MaxRedirects: 5}
+	opts := util.DefaultHttpClientOptions()
 
 	if args != nil && !goja.IsUndefined(args) && !goja.IsNull(args) {
 		for _, k := range args.Keys() {
 			switch k {
 			case "headers":
 				headers := args.Get(k)
-				if goja.IsUndefined(headers) || goja.IsNull(headers) {
+				if !util.IsSet(headers) {
 					continue
 				}
 				rArgs.Headers = headers.Export().(map[string]interface{})
 			case "maxRedirects":
 				v := args.Get(k)
-				if v.ExportType().Kind() != reflect.Int64 {
-					return rArgs, opts, fmt.Errorf("unexpected type for 'maxRedirects': got %s, expected Number", util.JsType(v))
+				if !util.IsSet(v) {
+					continue
 				}
-				if redirects, ok := v.Export().(int); ok {
-					opts.MaxRedirects = redirects
+				redirects, err := util.ParseMaxRedirects(v)
+				if err != nil {
+					return rArgs, opts, err
 				}
+				opts.MaxRedirects = redirects
 			case "timeout":
-				d, err := util.ParseTimeout(args.Get(k))
+				v := args.Get(k)
+				if !util.IsSet(v) {
+					continue
+				}
+				d, err := util.ParseTimeout(v)
 				if err != nil {
 					return rArgs, opts, err
 				}
@@ -257,12 +288,16 @@ func parseArgs(args *goja.Object) (*RequestArgs, common.HttpClientOptions, error
 				rArgs.Method = strings.ToUpper(v.String())
 			case "body":
 				v := args.Get(k)
-				if goja.IsUndefined(v) || goja.IsNull(v) {
+				if !util.IsSet(v) {
 					continue
 				}
 				rArgs.Body = v.Export()
 			case "insecure":
-				insecure, err := util.ParseInsecure(args.Get(k))
+				v := args.Get(k)
+				if !util.IsSet(v) {
+					continue
+				}
+				insecure, err := util.ParseInsecure(v)
 				if err != nil {
 					return rArgs, opts, err
 				}

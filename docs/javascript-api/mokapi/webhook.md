@@ -28,7 +28,7 @@ it loads the specification.
 | query    | object               | Query parameters of the webhook.                                                                                                                             |
 | cookies  | object               | Cookie parameters of the webhook. Mokapi sends them in a single `Cookie` header, in the order the specification declares them.                               |
 | api      | string               | Name (`info.title`) of the API that defines the webhook. Required if several APIs define a webhook with the same name.                                       |
-| timeout  | number &#124; string | Maximum time to wait for the request to complete. A number is interpreted as milliseconds. Default is `60s`.                                                 |
+| timeout  | number &#124; string | Maximum time to wait for the request to complete. A number is interpreted as milliseconds. Default is `60s`. `0` means no timeout.                           |
 | insecure | boolean              | If `true`, Mokapi skips the TLS certificate verification. Default is `false`.                                                                                |
 
 ### Parameters and values
@@ -61,6 +61,8 @@ request body. If the specification defines several contents, set the `Content-Ty
 
 The call blocks until the receiver has answered or the timeout is reached. Other handlers of the script wait
 meanwhile, so the receiver should answer fast.
+
+The receiver can be your own mock, also a handler of the same script. While the call waits, the script runs the handlers that this call needs. If that handler uses `await` and hasn't finished when it returns, the call throws an error. See [Calls to your own API](/docs/javascript-api/mokapi-http/args.md#calls-to-your-own-api).
 
 ## Dashboard
 

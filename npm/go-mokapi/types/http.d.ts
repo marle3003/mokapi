@@ -1,5 +1,9 @@
 /**
  * Make a GET request.
+ * The function waits for the answer. A call to the API of Mokapi itself is answered, also by a handler of the
+ * same script. If that handler uses `await` and hasn't finished when it returns, the call throws an error:
+ * use `await fetch(...)` in an `async` handler instead.
+ *
  * https://mokapi.io/docs/javascript-api/mokapi-http/get
  * @param url url - Request URL.
  * @param args args - Request arguments.
@@ -11,6 +15,10 @@ export function get(url: string, args?: Args): Response;
 
 /**
  * Make a POST request.
+ * The function waits for the answer. A call to the API of Mokapi itself is answered, also by a handler of the
+ * same script. If that handler uses `await` and hasn't finished when it returns, the call throws an error:
+ * use `await fetch(...)` in an `async` handler instead.
+ *
  * https://mokapi.io/docs/javascript-api/mokapi-http/post
  * @param url url - Request URL.
  * @param body body - Request body.
@@ -25,6 +33,10 @@ export function post(url: string, body?: any, args?: Args): Response;
 
 /**
  * Make a PUT request.
+ * The function waits for the answer. A call to the API of Mokapi itself is answered, also by a handler of the
+ * same script. If that handler uses `await` and hasn't finished when it returns, the call throws an error:
+ * use `await fetch(...)` in an `async` handler instead.
+ *
  * https://mokapi.io/docs/javascript-api/mokapi-http/put
  * @param url url - Request URL.
  * @param body body - Request body.
@@ -39,6 +51,10 @@ export function put(url: string, body?: any, args?: Args): Response;
 
 /**
  * Make a HEAD request.
+ * The function waits for the answer. A call to the API of Mokapi itself is answered, also by a handler of the
+ * same script. If that handler uses `await` and hasn't finished when it returns, the call throws an error:
+ * use `await fetch(...)` in an `async` handler instead.
+ *
  * https://mokapi.io/docs/javascript-api/mokapi-http/head
  * @param url url - Request URL.
  * @param args args - Request arguments.
@@ -50,6 +66,10 @@ export function head(url: string, args?: Args): Response;
 
 /**
  * Make a PATCH request.
+ * The function waits for the answer. A call to the API of Mokapi itself is answered, also by a handler of the
+ * same script. If that handler uses `await` and hasn't finished when it returns, the call throws an error:
+ * use `await fetch(...)` in an `async` handler instead.
+ *
  * https://mokapi.io/docs/javascript-api/mokapi-http/patch
  * @param url url - Request URL.
  * @param body body - Request body.
@@ -62,6 +82,10 @@ export function patch(url: string, body?: any, args?: Args): Response;
 
 /**
  * Make a PATCH request.
+ * The function waits for the answer. A call to the API of Mokapi itself is answered, also by a handler of the
+ * same script. If that handler uses `await` and hasn't finished when it returns, the call throws an error:
+ * use `await fetch(...)` in an `async` handler instead.
+ *
  * https://mokapi.io/docs/javascript-api/mokapi-http/delete
  * @param url url - Request URL.
  * @param body body - Request body.
@@ -74,6 +98,10 @@ export function del(url: string, body?: any, args?: Args): Response;
 
 /**
  * Make an OPTIONS request.
+ * The function waits for the answer. A call to the API of Mokapi itself is answered, also by a handler of the
+ * same script. If that handler uses `await` and hasn't finished when it returns, the call throws an error:
+ * use `await fetch(...)` in an `async` handler instead.
+ *
  * https://mokapi.io/docs/javascript-api/mokapi-http/options
  * @param url url - Request URL.
  * @param body body - Request body.
@@ -88,6 +116,9 @@ export function options(url: string, body?: any, args?: Args): Response;
  * Sends an HTTP request and returns a Promise resolving to the response.
  *
  * The URL and options are read when you call the function. Invalid options throw an error at the call. Request errors and timeouts reject the returned promise.
+ *
+ * Unlike `get()` and the other synchronous functions, it doesn't block the script. Use it in an `async` handler to call
+ * the API of Mokapi itself if the called handler uses `await`.
  *
  * @param {string} url - The URL to request.
  * @param {FetchOptions} opts - Optional fetch configuration.
@@ -144,7 +175,8 @@ export interface FetchOptions {
     headers?: { [name: string]: string };
 
     /**
-     * The number of redirects to follow for this request.
+     * The number of redirects to follow for this request. 0 prevents all redirection,
+     * the redirect response is returned.
      * @default 5
      * @example
      * const res = await fetch(url, { maxRedirects: 1 });
@@ -153,8 +185,9 @@ export interface FetchOptions {
 
     /**
      * Maximum time to wait for the request to complete. Default
-     * timeout is 60 seconds ("60s"). The type can also be a number, in which
-     * case Mokapi interprets it as milliseconds
+     * timeout is 60 seconds ("60s"), also if you set other options. The type can
+     * also be a number, in which case Mokapi interprets it as milliseconds.
+     * 0 means no timeout.
      * @default "60s"
      * @example
      * const res = fetch(url, { timeout: '5m' })
@@ -181,14 +214,16 @@ export interface Args {
     /** Request headers. */
     headers?: { [name: string]: string };
     /**
-     * The number of redirects to follow for this request.
+     * The number of redirects to follow for this request. 0 prevents all redirection,
+     * the redirect response is returned.
      * @default 5
      */
     maxRedirects?: number;
     /**
      * Maximum time to wait for the request to complete. Default
-     * timeout is 60 seconds ("60s"). The type can also be a number, in which
-     * case Mokapi interprets it as milliseconds
+     * timeout is 60 seconds ("60s"), also if you set other options. The type can
+     * also be a number, in which case Mokapi interprets it as milliseconds.
+     * 0 means no timeout.
      * @example
      * const res = get(url, { timeout: '5m' })
      */

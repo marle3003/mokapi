@@ -318,6 +318,8 @@ script** turns it into a script that you can keep, see
 
 Requests that your handler sends with `mokapi/http` and webhooks appear in the Timeline. See [Timeline](/docs/get-started/dashboard.md#timeline).
 
+A handler can also read another path of the same mock with `get()` from `mokapi/http`. Mokapi answers the call, see [Calls to your own API](/docs/javascript-api/mokapi-http/args.md#calls-to-your-own-api).
+
 ## Reference
 
 - [HttpRouter](/docs/javascript-api/mokapi/app/http-router.md): `app.http()` with `get()`, `post()`, `use()` and `operation()`

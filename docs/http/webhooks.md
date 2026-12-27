@@ -142,7 +142,7 @@ for example `500`, the call throws `no response for '500' specified`.
 
 Values must have the type of the schema. Pass `1` for an `integer`, not `'1'`. Keys in `query`, `cookies` or
 `headers` that the webhook doesn't declare are not sent, and Mokapi logs a warning for each. `webhook()` blocks the
-handler until the receiver has answered, so a slow receiver delays the response of the handler. The
+handler until the receiver has answered, so a slow receiver delays the response of the handler. The receiver can be your own mock, also a handler of the same script, see [Calls to your own API](/docs/javascript-api/mokapi-http/args.md#calls-to-your-own-api). The
 [reference page](/docs/javascript-api/mokapi/webhook.md) lists all arguments and errors.
 
 ## Reference

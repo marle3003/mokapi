@@ -3,6 +3,7 @@ package common
 import (
 	"fmt"
 	"mokapi/config/dynamic"
+	"mokapi/engine/callchain"
 	"mokapi/schema/json/generator"
 	"mokapi/smtp"
 	"net/http"
@@ -196,6 +197,10 @@ type HttpClientOptions struct {
 	// CausedBy is the id of the event whose script sends the requests of the client. The host
 	// logs them as effects of that event.
 	CausedBy string
+	// Call is the call the request belongs to. The client notes the connections of its requests
+	// at the call, so a server of this process can tell that a request is part of the call, and
+	// it ends a request when the call fails.
+	Call *callchain.Call
 }
 
 type MqttClient interface {

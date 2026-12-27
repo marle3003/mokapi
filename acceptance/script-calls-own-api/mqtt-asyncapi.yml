@@ -1,0 +1,22 @@
+asyncapi: 3.0.0
+info:
+  title: MQTT Chain
+  version: 1.0.0
+servers:
+  broker:
+    host: 127.0.0.1:__MQTT__
+    protocol: mqtt
+defaultContentType: application/json
+channels:
+  a:
+    address: chain/a
+    messages: { chain: { payload: { type: string } } }
+  b:
+    address: chain/b
+    messages: { chain: { payload: { type: string } } }
+  c:
+    address: chain/c
+    messages: { chain: { payload: { type: string } } }
+  d:
+    address: chain/d
+    messages: { chain: { payload: { type: string } } }

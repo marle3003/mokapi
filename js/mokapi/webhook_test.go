@@ -3,6 +3,7 @@ package mokapi_test
 import (
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
+	"mokapi/engine/callchain"
 	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
 	"mokapi/js"
@@ -70,6 +71,7 @@ func TestModule_Webhook(t *testing.T) {
 				}
 				_, err := vm.RunString(`require('mokapi').webhook('foo', 'http://localhost')`)
 				r.NoError(t, err)
+				opts.Call = nil
 				r.Equal(t, common.HttpClientOptions{MaxRedirects: 5, Timeout: 60 * time.Second}, opts)
 			},
 		},
@@ -100,6 +102,25 @@ func TestModule_Webhook(t *testing.T) {
 				_, err := vm.RunString(`require('mokapi').webhook('foo', 'http://localhost', { timeout: '50ms' })`)
 				r.NoError(t, err)
 				r.Equal(t, 50*time.Millisecond, opts.Timeout)
+			},
+		},
+		{
+			name: "undefined and null options mean not set",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				var opts common.HttpClientOptions
+				host.WebhookFunc = func(_ string, _ string, _ common.WebhookArgs, o common.HttpClientOptions, _ string) (*common.WebhookResponse, error) {
+					opts = o
+					return nil, nil
+				}
+				_, err := vm.RunString(`require('mokapi').webhook('foo', 'http://localhost', { timeout: null, insecure: null })`)
+				r.NoError(t, err)
+				opts.Call = nil
+				r.Equal(t, common.HttpClientOptions{MaxRedirects: 5, Timeout: 60 * time.Second}, opts)
+
+				_, err = vm.RunString(`require('mokapi').webhook('foo', 'http://localhost', { timeout: undefined, insecure: undefined })`)
+				r.NoError(t, err)
+				opts.Call = nil
+				r.Equal(t, common.HttpClientOptions{MaxRedirects: 5, Timeout: 60 * time.Second}, opts)
 			},
 		},
 		{
@@ -165,4 +186,72 @@ func TestModule_Webhook(t *testing.T) {
 			tc.test(t, vm, host)
 		})
 	}
+}
+
+// A script that waits for webhook() answers the request itself, if one of its handlers serves it.
+// The host emulates the HTTP server: its goroutine works for the call of the request.
+func TestModule_Webhook_CallToTheOwnScript(t *testing.T) {
+	newScript := func(t *testing.T, serve func(loop *eventloop.EventLoop, opts common.HttpClientOptions) (*common.WebhookResponse, error)) *eventloop.EventLoop {
+		reg, err := require.NewRegistry(nil)
+		r.NoError(t, err)
+		reg.RegisterNativeModule("mokapi", mokapi.Require)
+		vm := goja.New()
+		vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
+		host := &enginetest.Host{}
+		loop := eventloop.New(vm, host)
+		host.WebhookFunc = func(_ string, _ string, _ common.WebhookArgs, opts common.HttpClientOptions, _ string) (*common.WebhookResponse, error) {
+			defer callchain.Enter(opts.Call)()
+			return serve(loop, opts)
+		}
+		loop.StartLoop()
+		t.Cleanup(loop.Stop)
+		js.EnableInternal(vm, host, loop, &dynamic.Config{Info: dynamictest.NewConfigInfo()})
+		reg.Enable(vm)
+		return loop
+	}
+	// RunAsync turns the panic of a failed webhook into an error, as it does for a handler
+	run := func(loop *eventloop.EventLoop, code string) (goja.Value, error) {
+		return loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) { return vm.RunString(code) }, &eventloop.JobContext{})
+	}
+
+	t.Run("a handler of the script answers", func(t *testing.T) {
+		loop := newScript(t, func(loop *eventloop.EventLoop, opts common.HttpClientOptions) (*common.WebhookResponse, error) {
+			v, err := loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
+				return vm.RunString(`202`)
+			}, &eventloop.JobContext{})
+			if err != nil {
+				return nil, err
+			}
+			return &common.WebhookResponse{StatusCode: int(v.ToInteger())}, nil
+		})
+
+		v, err := run(loop, `require('mokapi').webhook('foo', 'http://own/hook').statusCode`)
+
+		r.NoError(t, err)
+		r.Equal(t, int64(202), v.Export())
+		r.Equal(t, 0, callchain.Size())
+	})
+
+	t.Run("a called handler with await ends the call", func(t *testing.T) {
+		calledJob := make(chan error, 1)
+		loop := newScript(t, func(loop *eventloop.EventLoop, opts common.HttpClientOptions) (*common.WebhookResponse, error) {
+			go func() {
+				defer callchain.Enter(opts.Call)()
+				_, err := loop.RunAsync(func(vm *goja.Runtime) (goja.Value, error) {
+					return vm.RunString(`var settle; new Promise(resolve => { settle = resolve })`)
+				}, &eventloop.JobContext{})
+				calledJob <- err
+			}()
+			<-opts.Call.Context().Done()
+			return nil, opts.Call.Context().Err()
+		})
+
+		_, err := run(loop, `require('mokapi').webhook('foo', 'http://own/hook')`)
+
+		r.ErrorContains(t, err, "webhook foo failed: a handler of this script uses await and can't finish while the script waits for the answer. Use await fetch(...) in an async handler")
+		_, err = run(loop, `settle()`)
+		r.NoError(t, err)
+		r.NoError(t, <-calledJob)
+		r.Equal(t, 0, callchain.Size())
+	})
 }

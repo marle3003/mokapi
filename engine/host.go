@@ -1,17 +1,20 @@
 package engine
 
 import (
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/provider/file"
+	"mokapi/engine/callchain"
 	"mokapi/engine/common"
 	"mokapi/providers/openapi"
 	"mokapi/runtime"
 	"mokapi/runtime/events"
 	"mokapi/schema/json/generator"
+	"net"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -433,7 +436,11 @@ func (sh *scriptHost) newHttpClient(opts common.HttpClientOptions) common.HttpCl
 		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	}
 
-	c := &http.Client{
+	if opts.Call != nil {
+		noteConnectionsAt(transport, opts.Call)
+	}
+
+	var client common.HttpClient = &http.Client{
 		Transport: transport,
 		Timeout:   opts.Timeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -445,7 +452,37 @@ func (sh *scriptHost) newHttpClient(opts common.HttpClientOptions) common.HttpCl
 		},
 	}
 
-	return c
+	if opts.Call != nil {
+		client = &callClient{client: client, call: opts.Call}
+	}
+	return client
+}
+
+// noteConnectionsAt tells the call the local address of every connection the transport opens,
+// before the first byte is sent. The server of this process sees it as the remote address of
+// the request and so knows that the request is part of the call.
+func noteConnectionsAt(transport *http.Transport, call *callchain.Call) {
+	dial := transport.DialContext
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := dial(ctx, network, addr)
+		if err == nil {
+			call.NoteAddress(conn.LocalAddr().String())
+		}
+		return conn, err
+	}
+}
+
+// callClient ends a request when its call fails.
+type callClient struct {
+	client common.HttpClient
+	call   *callchain.Call
+}
+
+func (c *callClient) Do(r *http.Request) (*http.Response, error) {
+	return c.client.Do(r.WithContext(c.call.Context()))
 }
 
 func (sh *scriptHost) WebsocketClient() common.WebsocketClient {

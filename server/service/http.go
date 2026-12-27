@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"maps"
+	"mokapi/engine/callchain"
 	"mokapi/lib"
 	"mokapi/providers/openapi"
 	"mokapi/runtime/events"
@@ -190,6 +191,12 @@ func (s *HttpServer) CanClose() bool {
 
 func (s *HttpServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(context.WithValue(r.Context(), "time", time.Now()))
+
+	// A request that a script sent to its own mock is part of the call the script waits for. The
+	// handlers run on this goroutine, so it works for the call until the request is done.
+	if call := callchain.FromAddress(r.RemoteAddr); call != nil {
+		defer callchain.Enter(call)()
+	}
 
 	httpError := s.dispatchRequest(w, r)
 	if httpError != nil {

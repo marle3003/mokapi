@@ -6,6 +6,10 @@ description: Use Mokapi's JavaScript API to mock HTTP POST requests. Customize r
 
 Make a POST request
 
+The function waits for the answer. It can also call the API of Mokapi itself, see
+[Calls to your own API](/docs/javascript-api/mokapi-http/args.md#calls-to-your-own-api). In an `async` handler, use
+[`fetch()`](/docs/javascript-api/mokapi-http/fetch.md) instead.
+
 | Parameter       | Type   | Description                                                                                      |
 |-----------------|--------|--------------------------------------------------------------------------------------------------|
 | url             | string | Request URL like https://foo.bar                                                                 |

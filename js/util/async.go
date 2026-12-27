@@ -2,6 +2,7 @@ package util
 
 import (
 	"fmt"
+	"mokapi/engine/callchain"
 	"mokapi/js/eventloop"
 
 	"github.com/dop251/goja"
@@ -16,12 +17,15 @@ import (
 // promise with the error message.
 //
 // The promise is created on the calling goroutine, which must be the event loop. settle and the
-// code that awaits the promise run with the cause of the calling job.
+// code that awaits the promise run with the cause and the call of the calling job. work belongs
+// to that call too, so what it starts (a request to a handler of a script) stays part of the chain.
 func RunAsync[T any](vm *goja.Runtime, loop *eventloop.EventLoop,
 	work func() (T, error), settle func(T) (any, error)) *goja.Promise {
 	p, resolve, reject := vm.NewPromise()
 	continueOnLoop := loop.Continuation()
+	call := callchain.Current()
 	go func() {
+		defer callchain.Enter(call)()
 		result, err := recoverToError(work)
 		continueOnLoop(func() {
 			var value any = result

@@ -29,13 +29,17 @@ func (c *loggingHttpClient) Do(r *http.Request) (*http.Response, error) {
 	var responseBody []byte
 	if err == nil {
 		// the log keeps the body, so the caller gets a copy to read
-		responseBody, _ = io.ReadAll(res.Body)
+		responseBody, err = io.ReadAll(res.Body)
 		_ = res.Body.Close()
 		res.Body = io.NopCloser(bytes.NewReader(responseBody))
 	}
 
 	c.host.pushClientEvent(origin, openapi.NewClientLog(r, requestBody, res, responseBody, time.Since(origin.Time), err))
-	return res, err
+	if err != nil {
+		// a cut-off body is a failed call, not a success with less data
+		return nil, err
+	}
+	return res, nil
 }
 
 // readRequestBody returns the body without consuming it, nil if the request can't give it twice.

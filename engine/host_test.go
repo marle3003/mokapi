@@ -543,6 +543,44 @@ func TestScriptHost_HttpClient_LogsRequestsOfTheScript(t *testing.T) {
 	})
 }
 
+func TestScriptHost_HttpClient_BodyReadFails(t *testing.T) {
+	// the server announces 100 bytes and sends 10
+	halfBody := func(t *testing.T, then func()) *httptest.Server {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			w.Header().Set("Content-Length", "100")
+			_, _ = w.Write([]byte("0123456789"))
+			w.(http.Flusher).Flush()
+			then()
+		}))
+		t.Cleanup(s.Close)
+		return s
+	}
+
+	t.Run("timeout while the body is read is an error", func(t *testing.T) {
+		release := make(chan struct{})
+		server := halfBody(t, func() { <-release })
+		t.Cleanup(func() { close(release) })
+		sh := newTestHost(nil)
+		req, _ := http.NewRequest(http.MethodGet, server.URL, nil)
+
+		res, err := sh.HttpClient(common.HttpClientOptions{Timeout: 200 * time.Millisecond}).Do(req)
+
+		r.Error(t, err)
+		r.Nil(t, res)
+	})
+
+	t.Run("connection closed while the body is read is an error", func(t *testing.T) {
+		server := halfBody(t, func() {})
+		sh := newTestHost(nil)
+		req, _ := http.NewRequest(http.MethodGet, server.URL, nil)
+
+		res, err := sh.HttpClient(common.HttpClientOptions{Timeout: 5 * time.Second}).Do(req)
+
+		r.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		r.Nil(t, res)
+	})
+}
+
 func TestScriptHost_Webhook(t *testing.T) {
 	newApp := func() *mokapiruntime.App {
 		app := mokapiruntime.New(&static.Config{}, &dynamictest.Reader{})

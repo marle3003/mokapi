@@ -122,6 +122,8 @@ export function delay(time: number | string): Promise<void>;
  * Sends the request of a webhook defined in the `webhooks` section of an OpenAPI specification
  * (OpenAPI 3.1 or later) to the given URL, validates it against the specification and returns
  * the response of the receiver. The call blocks until the receiver has answered.
+ * The receiver can be a handler of the same script: the script runs the handlers that the call needs while it waits.
+ * If that handler uses `await` and hasn't finished when it returns, the call throws an error.
  * It throws an error if the webhook is unknown, if the arguments don't match the specification
  * (e.g. a required parameter is missing) or if the receiver answers with a status code the
  * specification doesn't define.
@@ -195,7 +197,7 @@ export interface WebhookArgs {
 
     /**
      * Maximum time to wait for the request to complete. A number is interpreted as
-     * milliseconds.
+     * milliseconds. 0 means no timeout.
      * @default "60s"
      * @example
      * webhook('newPet', url, { timeout: '5s' })

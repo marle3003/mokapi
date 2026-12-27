@@ -1,0 +1,211 @@
+openapi: 3.0.0
+info:
+  title: Script calls own API
+  version: 1.0.0
+servers:
+  - url: http://127.0.0.1:__HTTP__
+paths:
+  /outer:
+    get:
+      responses:
+        '200':
+          description: Answers with what the script read from /inner
+          content:
+            application/json:
+              schema:
+                type: object
+  /inner:
+    get:
+      responses:
+        '200':
+          description: Answered by a handler of the same script
+          content:
+            application/json:
+              schema:
+                type: object
+  /sim/ready:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /via-on-http:
+    get:
+      responses:
+        '200':
+          description: Answers with what the script read from another script
+          content:
+            application/json:
+              schema:
+                type: object
+  /answered-by-other-script:
+    get:
+      responses:
+        '200':
+          description: Answered by a handler of the other script
+          content:
+            application/json:
+              schema:
+                type: object
+  /via-faker-node:
+    get:
+      responses:
+        '200':
+          description: Answers with what the script read from /with-custom-faker-node
+          content:
+            application/json:
+              schema:
+                type: object
+  /with-custom-faker-node:
+    get:
+      responses:
+        '200':
+          description: No handler, the data is generated with the faker node of a script
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tier]
+                properties:
+                  tier:
+                    type: string
+  /via-fetch:
+    get:
+      responses:
+        '200':
+          description: Answers with what the script fetched from /fetch-inner
+          content:
+            application/json:
+              schema:
+                type: object
+  /fetch-inner:
+    get:
+      responses:
+        '200':
+          description: Answered by a handler of the same script
+          content:
+            application/json:
+              schema:
+                type: object
+  /via-await:
+    get:
+      responses:
+        '200':
+          description: Answers with the result or the error of reading /awaits
+          content:
+            application/json:
+              schema:
+                type: object
+  /awaits:
+    get:
+      responses:
+        '200':
+          description: Answered by a handler that uses await
+          content:
+            application/json:
+              schema:
+                type: object
+  /kafka/start:
+    post:
+      responses:
+        '204':
+          description: Produces the first message of the chain
+  /mqtt/start:
+    post:
+      responses:
+        '204':
+          description: Publishes the first message of the chain
+  /sim/ready-on-http:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-other:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-faker-node:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-fetch:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-await:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-kafka-a:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-kafka-b:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-mqtt-a:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]
+  /sim/ready-mqtt-b:
+    get:
+      responses:
+        '200':
+          description: Answers 'ready' once the script is loaded
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: [not-ready]

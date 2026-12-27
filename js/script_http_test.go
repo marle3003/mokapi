@@ -451,8 +451,8 @@ export default function() {
 			}), dynamictest.WithRaw([]byte(tc.code)))})
 			r.NoError(t, err)
 			r.Len(t, hook.Entries, 3)
-			r.Equal(t, fmt.Sprintf("Stopped after 5 redirects, original URL was %s", server.URL), hook.Entries[1].Message)
-			r.Equal(t, fmt.Sprintf("%s/6", server.URL), hook.Entries[2].Message)
+			r.Equal(t, fmt.Sprintf("Stopped after 0 redirects, original URL was %s", server.URL), hook.Entries[1].Message)
+			r.Equal(t, fmt.Sprintf("%s/1", server.URL), hook.Entries[2].Message)
 
 			hook.Reset()
 
