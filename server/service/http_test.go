@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"bytes"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"mokapi/config/static"
@@ -10,6 +11,7 @@ import (
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
 	"mokapi/providers/openapi/schema/schematest"
+	"mokapi/runtime"
 	"mokapi/runtime/events"
 	"mokapi/server/cert"
 	"mokapi/server/service"
@@ -545,15 +547,94 @@ func TestHttpServer_OwnErrorsAreFailedEvents(t *testing.T) {
 			if tc.service != nil {
 				require.NoError(t, s.AddOrUpdate(tc.service(sm)))
 			}
+			logLines := recordLogLines(t, sm)
 
 			s.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(tc.method, "http://localhost"+tc.path, nil))
 
+			// the request is one event, its log lines are only written
 			evts := sm.GetEvents(events.NewTraits())
 			require.Len(t, evts, 1)
-			failure := evts[0].Data.(*openapi.HttpLog).Failure()
+			requireLogLine(t, logLines, logrus.InfoLevel, tc.reason)
+			l := evts[0].Data.(*openapi.HttpLog)
+			failure := l.Failure()
 			require.NotNil(t, failure)
 			require.Equal(t, tc.status, failure.Status)
 			require.Contains(t, failure.Reason, tc.reason)
+			// the search finds the request by its error, which is the body of the response
+			require.Contains(t, l.IndexFields()["response"].(map[string]any)["body"], tc.reason)
+		})
+	}
+}
+
+// recordLogLines stores the log lines as events like a started Mokapi does and returns a hook that
+// keeps the lines to check their text and level.
+func recordLogLines(t *testing.T, sm *events.StoreManager) *test.Hook {
+	t.Helper()
+	sm.SetStore(20, events.NewTraits())
+	previous := logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
+	t.Cleanup(func() { logrus.StandardLogger().ReplaceHooks(previous) })
+	logrus.AddHook(runtime.NewLogHook(sm))
+	return test.NewGlobal()
+}
+
+func requireLogLine(t *testing.T, hook *test.Hook, level logrus.Level, text string) {
+	t.Helper()
+	for _, e := range hook.AllEntries() {
+		if e.Level == level && strings.Contains(e.Message, text) {
+			return
+		}
+	}
+	t.Fatalf("no %s log line with %q in %v", level, text, hook.AllEntries())
+}
+
+// A request is one event, the line about it is only written to the log.
+func TestHttpServer_RequestIsOneEvent(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	testcases := []struct {
+		name   string
+		server func(sm *events.StoreManager) *service.HttpServer
+		url    string
+		line   string
+	}{
+		{
+			name:   "HTTP",
+			url:    "http://localhost/foo",
+			server: func(sm *events.StoreManager) *service.HttpServer { return service.NewHttpServer("80", sm) },
+			line:   "processing HTTP request GET http://localhost/foo",
+		},
+		{
+			name: "HTTPS",
+			server: func(sm *events.StoreManager) *service.HttpServer {
+				certStore, err := cert.NewStore(&static.Config{})
+				require.NoError(t, err)
+				return service.NewHttpServerTls("443", certStore, sm)
+			},
+			url:  "https://localhost/foo",
+			line: "processing HTTPS request GET https://localhost/foo",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			sm := &events.StoreManager{}
+			sm.SetStore(20, events.NewTraits().WithNamespace("http"))
+			s := tc.server(sm)
+			require.NoError(t, s.AddOrUpdate(&service.HttpService{
+				Url:     mustParseUrl(""),
+				Handler: &testHandler{},
+				Name:    "foo",
+			}))
+			logLines := recordLogLines(t, sm)
+
+			r := httptest.NewRequest(http.MethodGet, tc.url, nil)
+			if tc.url[:5] == "https" {
+				r.TLS = &tls.ConnectionState{}
+			}
+			s.ServeHTTP(httptest.NewRecorder(), r)
+
+			requireLogLine(t, logLines, logrus.InfoLevel, tc.line)
+			require.Empty(t, sm.GetEvents(events.NewTraits().With("type", "log")))
 		})
 	}
 }

@@ -30,7 +30,7 @@ func (h *LogHook) Levels() []log.Level {
 }
 
 func (h *LogHook) Fire(entry *log.Entry) error {
-	if !h.enabled {
+	if !h.enabled || events.IsLogOnly(entry) {
 		return nil
 	}
 

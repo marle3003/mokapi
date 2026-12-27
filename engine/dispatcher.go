@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"mokapi/engine/common"
+	"mokapi/runtime/events"
 	"slices"
 	"sync"
 	"time"
@@ -52,6 +53,9 @@ type emitOptions[F any] struct {
 	stop       func() bool
 	// observer is told about every handler that is called, nil for protocols that don't trace
 	observer common.HandlerObserver
+	// errorInEvent is true if the event of the request lists the errors of its handlers and the search
+	// finds them there, so the log line about a failed handler is only written
+	errorInEvent bool
 }
 
 func (d *dispatcher[F]) emit(opts emitOptions[F], params ...any) []*common.Action {
@@ -75,7 +79,7 @@ func (d *dispatcher[F]) emit(opts emitOptions[F], params ...any) []*common.Actio
 		if opts.observer != nil {
 			opts.observer.BeforeHandler()
 		}
-		a, duration := runEventHandler(h.Execute, h.Args, opts.eventId, params...)
+		a, duration := runEventHandler(h.Execute, h.Args, opts.eventId, opts.errorInEvent, params...)
 		if a != nil {
 			result = append(result, a)
 		}
@@ -98,7 +102,7 @@ func (d *dispatcher[F]) emit(opts emitOptions[F], params ...any) []*common.Actio
 
 // runEventHandler returns the action of the handler, nil if the handler is not recorded, and how
 // long it ran.
-func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, eventId string, params ...any) (*common.Action, time.Duration) {
+func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, eventId string, errorInEvent bool, params ...any) (*common.Action, time.Duration) {
 	action := &common.Action{
 		Tags: args.Tags,
 	}
@@ -112,7 +116,11 @@ func runEventHandler(f common.EventHandlerFunc, args common.EventArgs, eventId s
 	}
 
 	if b, err := f(ctx); err != nil {
-		log.Errorf("unable to execute event handler: %v", err)
+		var errorLine log.FieldLogger = log.StandardLogger()
+		if errorInEvent {
+			errorLine = events.LogOnly()
+		}
+		errorLine.Errorf("unable to execute event handler: %v", err)
 		action.Error = &common.Error{Message: err.Error()}
 	} else if !b && logs == len(action.Logs) {
 		return nil, time.Since(start)

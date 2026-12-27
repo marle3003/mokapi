@@ -637,10 +637,11 @@ func writeError(rw http.ResponseWriter, r *http.Request, err error, serviceName 
 	}
 
 	logMessage := fmt.Sprintf("HTTP request failed with status code %d: %s %s: %s", status, r.Method, r.URL.String(), err.Error())
+	// the event of the request has status and error, so the line is only written
 	if invalidRequest {
-		log.Info(logMessage)
+		events.LogOnly().Info(logMessage)
 	} else {
-		log.Error(logMessage)
+		events.LogOnly().Error(logMessage)
 	}
 	if m, ok := monitor.HttpFromContext(r.Context()); ok {
 		endpointPath := r.Context().Value("endpointPath")

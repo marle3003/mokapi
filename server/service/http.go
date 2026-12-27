@@ -283,7 +283,7 @@ func (s *HttpServer) serve(services map[string][]*HttpService, rw http.ResponseW
 				ctx := r.Context().Value("logHttpRequestContext").(*logHttpRequestContext)
 				if !ctx.logged {
 					ctx.logged = true
-					log.Infof("processing %s request %s %s", s.getProto(), r.Method, lib.GetUrl(r))
+					events.LogOnly().Infof("processing %s request %s %s", s.getProto(), r.Method, lib.GetUrl(r))
 				}
 			}
 
@@ -347,7 +347,7 @@ func serveError(w http.ResponseWriter, r *http.Request, err error, eh events.Han
 		msg = fmt.Sprintf("%s %v", err.Error(), lib.GetUrl(r))
 	}
 
-	entry := log.WithFields(log.Fields{"url": r.URL, "method": r.Method, "status": status})
+	entry := events.LogOnly().WithFields(log.Fields{"url": r.URL, "method": r.Method, "status": status})
 	entry.Info(msg)
 	http.Error(w, formatMessageForResponse(msg), status)
 

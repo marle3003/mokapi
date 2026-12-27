@@ -366,7 +366,21 @@ func (l *HttpLog) IndexFields() map[string]any {
 	if l.Response != nil {
 		m["statusCode"] = l.Response.StatusCode
 	}
+	if scriptError := l.scriptErrors(); scriptError != "" {
+		m["scriptError"] = events.IndexText(scriptError)
+	}
 	return m
+}
+
+// scriptErrors returns the errors of all handlers that failed, one per line. Failure returns only the first one.
+func (l *HttpLog) scriptErrors() string {
+	var messages []string
+	for _, a := range l.Actions {
+		if a.Error != nil {
+			messages = append(messages, a.Error.Message)
+		}
+	}
+	return strings.Join(messages, "\n")
 }
 
 // Failure returns why the request failed, nil if it did not. A status that a script or an example

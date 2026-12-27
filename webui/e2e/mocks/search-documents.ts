@@ -221,6 +221,11 @@ function ldapTitle(request: { operation: string, filter?: string, dn?: string, v
     }
 }
 
+// The errors of all handlers of a request, one per line, as HttpLog.scriptErrors in Go.
+function scriptErrors(actions: { error?: { message: string } }[] | undefined): string {
+    return (actions ?? []).flatMap(a => a.error ? [a.error.message] : []).join('\n')
+}
+
 // the indexed fields of an event (IndexFields in Go) beside its traits. The title is not indexed.
 function eventFields(event: MockEvent): Record<string, string | undefined> {
     const data = event.data
@@ -230,7 +235,8 @@ function eventFields(event: MockEvent): Record<string, string | undefined> {
     switch (event.traits.namespace) {
         case 'http': return {
             url: data.request?.url, method: data.request?.method, body: data.request?.body,
-            'response.body': data.response?.body, statusCode: data.response && String(data.response.statusCode)
+            'response.body': data.response?.body, statusCode: data.response && String(data.response.statusCode),
+            scriptError: scriptErrors(data.actions)
         }
         case 'kafka': return event.traits.type === 'message'
             ? { key: data.key?.value || data.key?.binary, message: data.message?.value || data.message?.binary, messageId: data.messageId }

@@ -3,6 +3,7 @@ package openapi
 import (
 	"context"
 	"errors"
+	"mokapi/runtime/events"
 	"mokapi/runtime/metrics"
 	"mokapi/runtime/monitor"
 	"net/http"
@@ -67,5 +68,26 @@ func TestWriteError(t *testing.T) {
 		writeError(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil), errors.New("boom"), "api")
 
 		require.Equal(t, logrus.ErrorLevel, hook.LastEntry().Level)
+	})
+
+	// the event of the request has the status and the error, so the line is only written to the log
+	t.Run("the line of an invalid request is only written", func(t *testing.T) {
+		hook := test.NewGlobal()
+
+		writeError(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil), newInvalidRequestErrorf("invalid %s", "request"), "api")
+
+		require.Equal(t, "HTTP request failed with status code 500: GET http://localhost/foo: invalid request", hook.LastEntry().Message)
+		require.Equal(t, logrus.InfoLevel, hook.LastEntry().Level)
+		require.True(t, events.IsLogOnly(hook.LastEntry()))
+	})
+
+	t.Run("the line of a server error is only written", func(t *testing.T) {
+		hook := test.NewGlobal()
+
+		writeError(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil), errors.New("boom"), "api")
+
+		require.Equal(t, "HTTP request failed with status code 500: GET http://localhost/foo: boom", hook.LastEntry().Message)
+		require.Equal(t, logrus.ErrorLevel, hook.LastEntry().Level)
+		require.True(t, events.IsLogOnly(hook.LastEntry()))
 	})
 }

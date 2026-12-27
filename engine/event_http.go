@@ -23,8 +23,9 @@ func (e *HttpEventDispatcher) EmitHttp(eventId string, req *common.HttpEventRequ
 				matchesIfPresent(f.Path, req.Key) &&
 				matchesIfPresent(f.Api, req.Api)
 		},
-		stop:     func() bool { return res.StopPropagation },
-		observer: firstObserver(observers),
+		stop:         func() bool { return res.StopPropagation },
+		observer:     firstObserver(observers),
+		errorInEvent: true,
 	}, req, res)
 }
 

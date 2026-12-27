@@ -409,6 +409,14 @@ without results is disabled.
 | Defined  | Services, HTTP paths and operations, topics, channels, mailboxes and LDAP entries        |
 | Files    | Configuration files                                                                      |
 
+An HTTP request is one entry in **Recorded**. The log lines that only repeat it, such as
+`processing HTTP request GET ...` or `HTTP request failed with status code 500: ...`, are written to
+the terminal but not recorded, because the request has the same information: its method, URL, status
+and error. A search finds a failed request by the text of its error, also if a script handler threw
+it. `console.log` of your scripts and warnings of Mokapi stay in **Recorded**, and so do the lines of
+other protocols, for example each received mail. A secured operation without matching credentials has
+a second entry, `security requirement skipped`.
+
 **All** lists the first 6 results of each group. **Show all N** next to a group selects its chip. A
 chip lists its results 20 at a time, **Load more** appends the next 20. The select **Protocol** shows
 only the results of one protocol. The numbers of the chips follow the text and the protocol. With a
@@ -483,7 +491,8 @@ again. After **Show**, the focus moves to the first result, unless you moved it 
 in the meantime. After **Search again** it stays on the button.
 
 Only recorded events are announced, and every event the list would show counts, including log
-entries of Mokapi and of your scripts. The number is exact up to 20, above that the line says
+entries of Mokapi and of your scripts. A request counts once, the terminal lines about it don't
+(see [Results](#results)). The number is exact up to 20, above that the line says
 `20+ new results`. Results that are older than the shown ones and not loaded yet, for example the
 seventh request under **All**, aren't new. Changed services and files aren't announced either, but
 **Show** and **Search again** load them. The chips keep the numbers of the last search, so they match the list.

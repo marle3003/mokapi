@@ -5,6 +5,7 @@ import (
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
+	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
@@ -608,6 +609,48 @@ func TestIndex_Http_Event(t *testing.T) {
 
 			h := openapi.NewHandler(api, enginetest.NewEngine(), app.Events)
 			tc.test(t, h, app)
+		})
+	}
+}
+
+// A handler that throws leaves the response as it is, so the request is found by the error of its script.
+func TestIndex_Http_ScriptError(t *testing.T) {
+	api := openapitest.NewConfig("3.0",
+		openapitest.WithInfo("Test HTTP Events", "", ""),
+		openapitest.WithPath("/foo", openapitest.WithOperation(http.MethodGet, openapitest.WithResponse(http.StatusOK))),
+	)
+	failed := func(message string) *common.Action { return &common.Action{Error: &common.Error{Message: message}} }
+
+	testcases := []struct {
+		name  string
+		query string
+	}{
+		{name: "error of the first handler", query: "shelter"},
+		{name: "error of the second handler", query: "kennel"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := runtime.New(&static.Config{Api: static.Api{Search: static.Search{Enabled: true, InMemory: true}}}, &dynamictest.Reader{})
+			app.Http.Add(dynamictest.NewConfig(api, dynamictest.WithInfo(dynamictest.NewConfigInfo())))
+			pool := safe.NewPool(context.Background())
+			app.Start(pool)
+			defer pool.Stop()
+
+			h := openapi.NewHandler(api, enginetest.HttpEventHandlerFunc(func(*common.HttpEventRequest, *common.HttpEventResponse) []*common.Action {
+				return []*common.Action{failed("pet is not in the shelter"), {}, failed("pet is not in the kennel")}
+			}), app.Events)
+			rr := httptest.NewRecorder()
+			require.Nil(t, h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "http://localhost/foo", nil)))
+			require.Equal(t, http.StatusOK, rr.Code)
+
+			r, err := waitSearchResult(t, func() (search.Result, error) {
+				return app.Search(search.Request{QueryText: "+" + tc.query + " +type:event", Limit: 10})
+			}, 1)
+
+			require.NoError(t, err)
+			require.Equal(t, "http://localhost/foo", r.Results[0].Title)
+			require.Equal(t, "request", r.Results[0].Params["traits.type"])
 		})
 	}
 }

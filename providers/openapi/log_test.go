@@ -362,3 +362,42 @@ func TestHttpLog_ReadWhileFeedWrites(t *testing.T) {
 	close(stop)
 	wg.Wait()
 }
+
+// The search finds a request by the errors of its handlers, also if the client got a normal response.
+func TestHttpLog_IndexFields_ScriptError(t *testing.T) {
+	failed := func(message string) *common.Action { return &common.Action{Error: &common.Error{Message: message}} }
+
+	testcases := []struct {
+		name     string
+		actions  []*common.Action
+		expected any
+	}{
+		{name: "no handler", actions: nil, expected: nil},
+		{name: "handlers without error", actions: []*common.Action{{}, {}}, expected: nil},
+		{name: "one error", actions: []*common.Action{{}, failed("TypeError: x is undefined")}, expected: "TypeError: x is undefined"},
+		{
+			name:     "the errors of all handlers",
+			actions:  []*common.Action{failed("first handler failed"), {}, failed("second handler failed")},
+			expected: "first handler failed\nsecond handler failed",
+		},
+		{
+			name:     "a long error is cut",
+			actions:  []*common.Action{failed(strings.Repeat("a", events.MaxIndexTextSize+10))},
+			expected: strings.Repeat("a", events.MaxIndexTextSize),
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			l := &openapi.HttpLog{Response: &openapi.HttpResponseLog{StatusCode: http.StatusOK}, Actions: tc.actions}
+
+			fields := l.IndexFields()
+
+			if tc.expected == nil {
+				require.NotContains(t, fields, "scriptError")
+			} else {
+				require.Equal(t, tc.expected, fields["scriptError"])
+			}
+		})
+	}
+}

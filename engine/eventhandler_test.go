@@ -5,10 +5,13 @@ import (
 	"mokapi/engine"
 	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
+	"mokapi/runtime/events"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -184,6 +187,62 @@ export default () => {
 				actions = tc.run(e)
 			}
 			tc.test(t, actions, err)
+		})
+	}
+}
+
+// The failed handler of an HTTP request is on the event of the request, so its line is only written.
+// The events of other protocols are not found by the error of a handler, they keep the line.
+func TestEventHandler_ErrorLine(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	testcases := []struct {
+		name    string
+		event   string
+		run     func(e *engine.Engine)
+		logOnly bool
+	}{
+		{
+			name:  "http",
+			event: "http",
+			run: func(e *engine.Engine) {
+				e.EmitHttp("", &common.HttpEventRequest{}, &common.HttpEventResponse{})
+			},
+			logOnly: true,
+		},
+		{
+			name:  "kafka",
+			event: "kafka",
+			run: func(e *engine.Engine) {
+				e.EmitKafka("", &common.KafkaEventRecord{})
+			},
+			logOnly: false,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			hook := test.NewGlobal()
+			e := enginetest.NewEngine()
+			require.NoError(t, e.AddScript(newScript("test.js", `import { on } from 'mokapi'
+export default () => {
+	on('`+tc.event+`', () => {
+		throw new Error('handler of `+tc.name+` failed')
+	})
+}
+`)))
+
+			tc.run(e)
+
+			var line *logrus.Entry
+			for i, entry := range hook.AllEntries() {
+				if strings.HasPrefix(entry.Message, "unable to execute event handler: Error: handler of "+tc.name+" failed") {
+					line = hook.AllEntries()[i]
+				}
+			}
+			require.NotNil(t, line, "%v", hook.AllEntries())
+			require.Equal(t, logrus.ErrorLevel, line.Level)
+			require.Equal(t, tc.logOnly, events.IsLogOnly(line))
 		})
 	}
 }

@@ -1650,6 +1650,7 @@ func TestHandler_Parameter(t *testing.T) {
 
 				require.Len(t, hook.Entries, 2)
 				require.Equal(t, "missing parameter definition for route /foo/{id}: invalid path parameter 'id'", hook.Entries[0].Message)
+				require.False(t, events.IsLogOnly(&hook.Entries[0]), "a warning is a log entry of its own")
 			},
 			event: func(request *common.HttpEventRequest, response *common.HttpEventResponse) []*common.Action {
 				require.NotContains(t, request.Path, "id")
