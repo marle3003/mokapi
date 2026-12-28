@@ -7,8 +7,8 @@ import { isTabKey, panelElementId, scrollTowards, tabElementId, tabFadeWidth, us
 // only that one is rendered: the logs among them load while they are mounted.
 const props = defineProps<{
     tabs: ServiceTab[]
-    // the parameter of the selected row of the log in the view, see `useServiceTabs`
-    selectionKey: string
+    // the parameter of the selected row of the log in the view, see `useServiceTabs`. A view without a log has none.
+    selectionKey?: string
     // the name of the region of the tabs and their content: "Topic Data" in the view of a topic
     label?: string
     // the tab the address of the view stands for, if the hash can't say it (the list of an entry), see `activeTabId`

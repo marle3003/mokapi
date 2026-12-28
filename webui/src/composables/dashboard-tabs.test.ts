@@ -837,6 +837,27 @@ describe('dashboard tabs', () => {
     })
   })
 
+  describe('the System view', () => {
+    const system = (name: string, rest: string, hash = '') =>
+      viewKey({ name, params: {}, hash, fullPath: `/dashboard/system${rest}${hash}` })
+
+    it.each(['', '-demo'])('has one view key for the overview, every store and the startup values%s, so the list and an entered size stay', (suffix) => {
+      const key = system(`system${suffix}`, '')
+
+      expect(key).toBe('system')
+      expect(system(`systemStores${suffix}`, '/stores/http/Orders')).toBe(key)
+      expect(system(`systemStores${suffix}`, '/stores/default?refresh=5')).toBe(key)
+      expect(system(`systemStores${suffix}`, '/stores/kafka/Orders')).toBe(key)
+      expect(system(`systemStartup${suffix}`, '/startup')).toBe(key)
+    })
+
+    it('shows a store in the tab that showed the overview, and keeps one tab per address', () => {
+      const state = showPath(withTabs('/dashboard/jobs', '/dashboard/system'), '/dashboard/system/stores/http/Orders')
+
+      expect(tabPaths(state)).toEqual(['/dashboard/jobs', '/dashboard/system/stores/http/Orders'])
+    })
+  })
+
   describe('the Playground', () => {
     it('shows a renamed script in the tab that showed it, and keeps one tab per address', () => {
       const state = showPath(withTabs('/dashboard/jobs', '/dashboard/playground/a.ts'), '/dashboard/playground/b.ts')

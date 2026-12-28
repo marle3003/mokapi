@@ -11,6 +11,7 @@ import { describeConfig, getInfo } from './helpers'
 import { configFiles } from './configs'
 import { jobList } from './jobs'
 import { events as playgroundEvents } from './playground'
+import { systemConfig, systemMemory } from './system'
 import { events, configs } from './dashboard-data'
 import { logEntries } from './logs'
 import { tree as fakerTree, explain, fakeOfNode } from './faker'
@@ -105,6 +106,12 @@ export default async function() {
         })
         .operation('jobs', (req, res) => {
             res.data = jobList
+        })
+        .operation('systemMemory', (_, res) => {
+            res.data = systemMemory()
+        })
+        .operation('systemConfig', (_, res) => {
+            res.data = systemConfig()
         })
         .operation('configs', (req, res) => {
             res.data = listedConfigs.map(describeConfig)

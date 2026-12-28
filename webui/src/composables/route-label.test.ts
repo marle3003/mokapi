@@ -192,3 +192,29 @@ describe('routeMethod', () => {
     expect(routeMethod(Symbol('route'), {})).toBeUndefined()
   })
 })
+
+describe('routeLabel of the System view', () => {
+  it('names the overview "System" and the startup values "System: Startup"', () => {
+    expect(routeLabel('system', {})).toBe('System')
+    expect(routeLabel('systemStartup', {})).toBe('System: Startup')
+  })
+
+  it('names an API after its name and the stores without an API after what they hold', () => {
+    expect(routeLabel('systemStores', { store: ['kafka', 'Orders'] })).toBe('System: Orders')
+    expect(routeLabel('systemStores', { store: ['default'] })).toBe('System: Default size')
+    expect(routeLabel('systemStores', { store: ['http-client'] })).toBe('System: Outgoing HTTP requests')
+  })
+
+  it('names an address that shows no store "System"', () => {
+    expect(routeLabel('systemStores', { store: ['unknown'] })).toBe('System')
+  })
+
+  it('treats the demo routes like the live ones', () => {
+    expect(routeLabel('systemStartup-demo', {})).toBe('System: Startup')
+    expect(routeLabel('systemStores-demo', { store: ['http', 'Swagger Petstore'] })).toBe('System: Swagger Petstore')
+  })
+
+  it('has no method', () => {
+    expect(routeMethod('systemStores', { store: ['http', 'Orders'] })).toBeUndefined()
+  })
+})

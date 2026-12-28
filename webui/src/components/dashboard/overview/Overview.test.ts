@@ -121,6 +121,38 @@ describe('Overview', () => {
     })
   })
 
+  describe('heading', () => {
+    it('leads from uptime and from memory to the System view', async () => {
+      stubServices()
+      const { wrapper, router } = await mountOverview()
+      await flushPromises()
+
+      const links = wrapper.findAll('.overview-runtime a')
+
+      expect(links.map(link => link.attributes('href'))).toEqual([router.resolve({ name: 'system' }).href, router.resolve({ name: 'system' }).href])
+      expect(links.map(link => link.attributes('aria-label'))).toEqual([
+        expect.stringMatching(/^Uptime 38 minutes since \d\d:\d\d:\d\d, open System$/),
+        'Memory 55 MB, open System',
+      ])
+    })
+
+    it('writes the memory like the System view, with 1024 so that both show one number for one heap', async () => {
+      stubServices()
+      const { wrapper } = await mountOverview()
+      await flushPromises()
+
+      expect(text(wrapper.findAll('.overview-runtime dd')[1]!.element)).toBe('55 MB')
+    })
+
+    it('keeps the time of the start as tooltip of the uptime', async () => {
+      stubServices()
+      const { wrapper } = await mountOverview()
+      await flushPromises()
+
+      expect(wrapper.get('.overview-runtime [title]').attributes('title')).toMatch(fullDate)
+    })
+  })
+
   describe('table', () => {
     it('shows title, status and reason, service, times and last of a row, and links the title to the full view', async () => {
       api.stubDashboardFetch([

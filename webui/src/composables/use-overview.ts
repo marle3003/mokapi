@@ -1,4 +1,5 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
+import { formatBinaryBytes } from '@/composables/binary-bytes'
 import { useDashboard } from '@/composables/dashboard'
 import type { Response } from '@/composables/fetch'
 import { useMetrics } from '@/composables/metrics'
@@ -9,7 +10,6 @@ import {
 import { useLiveEvents } from '@/composables/use-live-events'
 import { scrollSelectedRowIntoView, useLogSelection } from '@/composables/use-log-selection'
 import { useNow } from '@/composables/use-now'
-import { usePrettyBytes } from '@/composables/usePrettyBytes'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import type { JobsResult, ServicesResult } from '@/types/dashboard'
 
@@ -103,7 +103,7 @@ export function useOverview(activeServices: () => string[], table: Ref<HTMLEleme
             uptime: fromNow(start, true),
             since: formatShort(start),
             sinceTitle: format(start),
-            memory: usePrettyBytes().format(appMetric('app_memory_usage_bytes')),
+            memory: formatBinaryBytes(appMetric('app_memory_usage_bytes')),
         }
     })
 

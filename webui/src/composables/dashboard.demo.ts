@@ -1,7 +1,7 @@
-import { reactive, ref, watchEffect } from "vue";
+import { reactive, ref, shallowRef, watchEffect } from "vue";
 import { useFetch } from "./fetch";
 import { transformPath } from "./site-base";
-import type { AppInfoResponse, EventQuery, Dashboard, ExampleResult, MailboxMessagesResult, MailboxResult } from "@/types/dashboard";
+import type { AppInfoResponse, EventQuery, Dashboard, ExampleResult, MailboxMessagesResult, MailboxResult, SystemResult } from "@/types/dashboard";
 import type { Response } from "./fetch";
 import { match, matchTraits, pageOfEvents } from '../../lib/events'
 
@@ -26,6 +26,25 @@ export function useDemoDashboard() {
             notFound.value = !object.value
         })
         return { object, isLoading, error, notFound, refresh: () => db.refresh(), close: () => {} }
+    }
+
+    // An answer of the recording that the dashboard shows as it is. A recording made before the answer existed has none.
+    function recordedAnswer<T>(key: string): SystemResult<T> {
+        const data = shallowRef<T | null>(null)
+        const isLoading = ref<boolean>(true)
+        const error = ref<string | null>(null)
+        const status = ref<number | undefined>(undefined)
+
+        watchEffect(() => {
+            isLoading.value = db.isLoading
+            error.value = db.error
+            status.value = db.status
+            if (db.data) {
+                data.value = db.data[key] ?? null
+                error.value = data.value ? null : 'The recording has no such data.'
+            }
+        })
+        return { data, isLoading, error, status, retry: () => db.refresh(), close: () => {} }
     }
 
     const dashboard: Dashboard = {
@@ -380,6 +399,15 @@ export function useDemoDashboard() {
         // recorded by id (collect-dashboard.ts), so the address is known before the recording is loaded
         getConfigDataUrl(id) {
             return '/demo/' + id
+        },
+
+        // recorded by collect-dashboard.ts as `system_memory` and `system_config`
+        getSystemMemory() {
+            return recordedAnswer<SystemMemory>('system_memory')
+        },
+
+        getSystemConfig() {
+            return recordedAnswer<StartupReport>('system_config')
         },
 
         getBrunoCollectionUrl(type: 'http' | 'websocket', serviceName: string) {

@@ -82,7 +82,7 @@ test.describe('Overview: problems', () => {
 
         await expect(overview.runtime).toContainText(/Uptime\s*38 minutes since \d/)
         await expect(overview.runtime.locator('[title]')).toHaveAttribute('title', fullDate)
-        await expect(overview.runtime).toContainText(/Memory\s*58.10 MB/)
+        await expect(overview.runtime).toContainText(/Memory\s*55 MB/)
         const heading = (await overview.heading.boundingBox())!
         const runtime = (await overview.runtime.boundingBox())!
         expect(Math.abs(heading.y + heading.height / 2 - (runtime.y + runtime.height / 2))).toBeLessThan(8)

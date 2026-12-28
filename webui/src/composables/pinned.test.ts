@@ -42,6 +42,22 @@ describe('pinned entries', () => {
       expect(togglePin(pinned, '/dashboard/jobs?refresh=5')).toEqual([])
     })
 
+    it('pins Startup and the overview of the System view as two entries, because the path tells them apart', () => {
+      const pinned = togglePin(togglePin([], '/dashboard/system/startup?refresh=20'), '/dashboard/system')
+
+      expect(pinned).toEqual(['/dashboard/system/startup', '/dashboard/system'])
+      expect(isPinned(pinned, '/dashboard/system/startup')).toBe(true)
+      expect(isPinned(pinned, '/dashboard/system/stores/default')).toBe(false)
+    })
+
+    it('pins an API of the System view with the name as it is written in the path', () => {
+      const pinned = togglePin([], '/dashboard/system/stores/http/Orders%2Fv2')
+
+      expect(pinned).toEqual(['/dashboard/system/stores/http/Orders%2Fv2'])
+      expect(isPinned(pinned, '/dashboard/system/stores/http/Orders%2Fv2?refresh=5')).toBe(true)
+      expect(isPinned(pinned, '/dashboard/system/stores/http/Orders/v2')).toBe(false)
+    })
+
     it('pins a job and not the run that is open, another job is another pin', () => {
       const pinned = togglePin([], '/dashboard/jobs?entry=a-0&job=7001&refresh=5#tab-runs')
 
@@ -152,6 +168,12 @@ describe('pinned entries', () => {
       '/dashboard/playground/orders.ts',
       '/dashboard/playground/gone.ts',
       '/dashboard/tree',
+      '/dashboard/system',
+      '/dashboard/system/startup',
+      '/dashboard/system/stores/default',
+      '/dashboard/system/stores/http/Swagger%20Petstore',
+      '/dashboard/system/stores/http/100%25%2Fv2',
+      '/dashboard-demo/system/startup',
       '/dashboard/http',
       '/dashboard/kafka',
       '/dashboard/mqtt',

@@ -688,6 +688,28 @@ paths:
                         status:
                           type: string
                           enum: [success, warning, error]
+  /api/system/memory:
+    get:
+      summary: returns the memory of mokapi and the estimated size of the event stores
+      operationId: systemMemory
+      responses:
+        "200":
+          description: memory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemMemory'
+  /api/system/config:
+    get:
+      summary: returns how mokapi was started, secrets masked
+      operationId: systemConfig
+      responses:
+        "200":
+          description: startup values
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartupReport'
   /api/configs:
     get:
       summary: returns configs
@@ -1255,3 +1277,163 @@ components:
       properties:
         message:
           type: string
+    SystemMemory:
+      description: GET /api/system/memory, as runtime/runtime_memory.go, api/handler_system.go and runtime/monitor/memory.go return it. A value that is not available is missing.
+      type: object
+      required: [go, eventStores, searchIndex]
+      properties:
+        go:
+          type: object
+          required: [heap, system]
+          properties:
+            heap:
+              type: integer
+              format: int64
+            system:
+              type: integer
+              format: int64
+            memoryLimit:
+              description: GOMEMLIMIT, missing if it is not set
+              type: integer
+              format: int64
+        container:
+          description: missing without a cgroup
+          type: object
+          required: [usage]
+          properties:
+            usage:
+              type: integer
+              format: int64
+            limit:
+              description: missing without a limit
+              type: integer
+              format: int64
+        eventStores:
+          type: object
+          required: [default, groups]
+          properties:
+            default:
+              $ref: '#/components/schemas/EventStoreSize'
+            groups:
+              type: array
+              items:
+                $ref: '#/components/schemas/EventStoreGroup'
+        searchIndex:
+          $ref: '#/components/schemas/SearchIndexStatus'
+    EventStoreSize:
+      type: object
+      required: [size, sizeFrom]
+      properties:
+        size:
+          type: integer
+          format: int64
+        streamSize:
+          description: only HTTP and the default have it
+          type: integer
+          format: int64
+        sizeFrom:
+          type: object
+          required: [entry]
+          properties:
+            entry:
+              type: string
+              enum: [api, default, builtin]
+            key:
+              description: missing for the built-in value
+              type: string
+            source:
+              description: cli, env, file, arg or default, missing if Mokapi does not know who set the value
+              type: string
+            name:
+              description: the flag or the environment variable
+              type: string
+    EventStoreGroup:
+      description: the stores of one type and name, with the size of its API
+      allOf:
+        - $ref: '#/components/schemas/EventStoreSize'
+        - type: object
+          required: [type, stores]
+          properties:
+            type:
+              description: http, kafka, mqtt, websocket, ldap, mail, job, log, httpClient or other
+              type: string
+            name:
+              type: string
+            stores:
+              type: array
+              items:
+                type: object
+                required: [kind, events, max, bytes]
+                properties:
+                  kind:
+                    description: path, webhook, stream, topic, channel, job or none
+                    type: string
+                  name:
+                    type: string
+                  events:
+                    type: integer
+                  max:
+                    type: integer
+                  bytes:
+                    type: integer
+                    format: int64
+    SearchIndexStatus:
+      type: object
+      required: [state, inMemory]
+      properties:
+        state:
+          type: string
+          enum: [off, building, ready, failed]
+        reason:
+          type: string
+        location:
+          type: string
+        inMemory:
+          type: boolean
+        documents:
+          type: integer
+          format: int64
+        bytes:
+          type: integer
+          format: int64
+    StartupReport:
+      description: GET /api/system/config, as api/startup_report.go returns it
+      type: object
+      required: [values]
+      properties:
+        configFile:
+          type: string
+        searched:
+          type: array
+          items:
+            type: string
+        values:
+          type: array
+          items:
+            type: object
+            required: [key, value, source]
+            properties:
+              key:
+                type: string
+              value:
+                type: string
+              secret:
+                type: boolean
+              source:
+                type: string
+                enum: [cli, env, file, arg, default]
+              name:
+                type: string
+              replaces:
+                type: array
+                items:
+                  type: object
+                  required: [source, value]
+                  properties:
+                    source:
+                      type: string
+                      enum: [cli, env, file, arg, default]
+                    name:
+                      type: string
+                    value:
+                      type: string

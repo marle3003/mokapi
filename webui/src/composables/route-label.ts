@@ -1,4 +1,5 @@
 import { endpointMethod } from '@/composables/service-sides'
+import { systemLabel, systemSidesOf } from '@/composables/system-sides'
 
 type Params = Record<string, unknown>
 
@@ -87,6 +88,10 @@ export function routeLabel(routeName: string | symbol | undefined | null, params
     }
     if (name === 'mailServiceLog') {
         return `${params.service} mails`
+    }
+    const system = systemSidesOf({ name, params })
+    if (system) {
+        return systemLabel(system)
     }
     const nameParam = nameParams[name]
     return nameParam ? (params[nameParam] as string | undefined) : pageLabels[name]

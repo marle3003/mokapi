@@ -34,6 +34,7 @@ The icons of the activity bar open the main areas:
 | Configs  | Opens the configuration files as a tab. Always shown. See [Configs](#configs).      |
 | Faker    | Opens the Faker explorer as a tab, with the tree, a "Try it" card and the node details. Shown only in the live dashboard, not in the demo. |
 | Playground | Opens the script playground as a tab, see [Playground](#playground). Needs [`--api-playground`](/docs/configuration/static/cli-flags#api-playground) to run scripts. |
+| System   | At the bottom, apart from the others. Opens the memory and the startup values as a tab, see [System](#system). Always shown. |
 
 Press `/` anywhere in the dashboard to open the [Search](#search) tab and focus its input. The sidebar
 keeps showing the services. If it's collapsed, it stays collapsed, and in a narrow window `/` and the
@@ -60,8 +61,8 @@ The chevron next to the heading collapses or expands the group.
 ### Overview
 
 The overview answers what failed and why. The heading counts the problems, for example "3 problems",
-and shows **Uptime** and **Memory** on the same line. Below it are one tile per protocol and the
-list of problems.
+and shows **Uptime** and **Memory** on the same line. Both lead to the [System](#system) view. Below
+the heading are one tile per protocol and the list of problems.
 
 #### Protocol tiles
 
@@ -1026,6 +1027,93 @@ dashboard shows the script, for example as the file of a job or a handler, it ad
 
 In the [demo dashboard](/dashboard-demo) the page opens, but **Run** and **Stop** are disabled with the hint
 "Running scripts is not available in the demo".
+
+### System
+
+The System view answers two questions: what uses Mokapi's memory, and how was Mokapi started. It is read-only. Open it
+with the icon at the bottom of the activity bar, or with **Uptime** and **Memory** in the heading of the
+[Overview](#overview). The tab **Memory** is at `/dashboard/system`, the tab **Startup** at `/dashboard/system/startup`, and
+every API has an address of its own, so you can pin or share each of them.
+
+<img src="/docs/get-started/dashboard-system.png" width="700" alt="The System view with the event stores on the left and the selected Swagger Petstore on the right, with its size, the New size field and the config file snippet" />
+
+Like [Jobs](#jobs), the view loads its data when you open it and with **Refresh**. It reloads by itself only with
+[`?refresh=<seconds>`](#auto-refresh). The same data is available as [`GET /api/system/memory`](/docs/configuration/dashboard-api.md#system-memory)
+and [`GET /api/system/config`](/docs/configuration/dashboard-api.md#startup-configuration), which you can call with
+`curl` from inside a pod.
+
+#### Memory
+
+The list on the left has one entry per API, largest first, with the estimated size of its events and a bar relative to the largest.
+Below the APIs are the stores that belong to none: **Logs**, **Jobs**, **Outgoing HTTP requests** and **Events without an API**.
+**Default size** is the last entry. **Overview** is the first one and the way back from an API. Below 760 px of room the view shows
+one side at a time, like a [service](#little-room), with the button **← Event stores**.
+
+The overview shows, from top to bottom:
+
+- **What uses the memory:** the Go heap, the memory Mokapi took from the operating system and `GOMEMLIMIT` if it is set. In a Linux
+  container it also shows the usage and the limit of the container. A value that isn't available, for example the container on macOS
+  or Windows, is left out. The bar splits the memory into the event stores, the rest of the Go heap, what lies outside of it and,
+  with a limit, what is free.
+- **Event stores:** what they use now and at least what they use when full, and how many stores without events aren't counted.
+- **Search index:** its state, where it is, the number of documents and its size on disk. An index in memory is part of the Go heap.
+  **Move or turn off** shows the flags.
+
+The sizes are estimates. Mokapi adds up the data an event keeps, such as bodies, headers, keys, values and mails. The sum is a little
+below the real usage. **When full** is the average size of an event times the maximum of the store. It only counts stores that
+already have events, so it is a minimum.
+
+If the container has a limit and its usage plus what the event stores can still grow by is above it, the overview starts with
+a warning, for example `With full event stores Mokapi needs at least ≈ 1.5 GB, the container limit is 512 MB.` It names the API that grows the
+most. Its button opens that API and puts the focus into **New size**. Without a limit there is no warning.
+
+#### Choose the event store size
+
+Select an API to see its size, when it's full, its events and its maximum, then **Change size** and a table of its paths, webhooks or topics.
+The table lists the largest first. Entries without events are one line that opens (`6 paths without events`), and with more than 20 entries with events, **Show all** lists the rest.
+
+The size is the number of events that Mokapi keeps per path, webhook or topic, not per API. An HTTP API with 13 paths and webhooks and a size
+of 500 keeps up to 6,500 events. Stream messages of an HTTP path have their own maximum, `streamSize`. The text above the
+field names where the current size comes from: the entry of the API, the default entry or the built-in value, and the flag,
+variable or config file that set it. The size of a mail API only applies to its log. The stored mails are limited by `maxInboxMails`.
+
+Type a number into **New size** and the view shows the estimate before and after, for example `500 → 50: at least ≈ 1.2 GB → ≈ 123 MB when full`.
+The estimate applies the new size to every store with events and leaves the stream messages as they are. Below the field are the
+lines to copy, as **Config file**, **CLI** or **Environment**, with the name of your API and the size you entered:
+
+```yaml
+event:
+  store:
+    Swagger Petstore:
+      size: 50
+```
+
+The config file works for every name. The CLI flag and the variable only exist for names of the letters a to z in lowercase, so
+the view offers them only then, and says why a form is left out. `--event-store` and `MOKAPI_EVENT_STORE` take one entry, a second
+one replaces the first. Restart Mokapi to apply a size, the view doesn't change it. See
+[`event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size) and
+[`event-store-<name>-size`](/docs/configuration/static/cli-flags#event-store-name-size).
+
+**Default size** has the same help for every store without an entry of its own. Logs, jobs and outgoing HTTP requests have
+no entry of their own, so they use it and link to it.
+
+#### Startup
+
+The tab **Startup** shows how Mokapi was started. It uses the full width. At the top is the path of the config file with a button to
+copy it. If Mokapi found none, the tab says so and lists where it looked. Next to the number of values set is the switch **Show defaults**.
+
+Below are the values that were set, in one group per source: **CLI flags**, **Arguments**, **Environment variables** and
+**Config file**. Each has the key, the value, and for flags and variables the name of the flag or the variable. A value that
+several sources set is listed once, under the source that won. The values it replaced stand below it, for example
+`replaces 100 from the config file`. See [Precedence](/docs/configuration/overview.md#precedence).
+
+A group without a value stays and says so, for example `No variable starting with MOKAPI_ was used.` That is the answer to "did my
+variable arrive?". If a variable is missing from its group, Mokapi didn't use it: check that it reaches the process and
+that its name matches an option in the [flag reference](/docs/configuration/static/cli-flags).
+
+Mokapi masks secrets before the dashboard gets them, also in replaced values. Keys show as `••••••`, unless the value is the path of
+a file. URLs lose user, password and the values of the query, so `https://host/spec.yaml?token=••••••` still shows which spec Mokapi
+loads. An inline config only shows its number and size. A screen reader hears `hidden by Mokapi` for a masked value.
 
 ### Generate sample data from the specification
 

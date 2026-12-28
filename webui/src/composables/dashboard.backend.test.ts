@@ -662,3 +662,73 @@ describe('dashboard backend configs', () => {
     expect(response.refresh).toHaveBeenCalledOnce()
   })
 })
+
+describe('dashboard backend system', () => {
+  type FakeResponse = { data: unknown, error: string | null, status?: number, isLoading: boolean, refresh: () => void, close: () => void }
+  const memory = { go: { heap: 1, system: 2 } }
+  let response: FakeResponse
+
+  beforeEach(() => {
+    useFetch.mockReset()
+    response = reactive({ data: null, error: null, status: undefined, isLoading: true, refresh: vi.fn(), close: vi.fn() })
+    useFetch.mockReturnValue(response)
+  })
+
+  async function answer(changes: Partial<FakeResponse>) {
+    Object.assign(response, changes)
+    await nextTick()
+  }
+
+  async function backend() {
+    return (await import('./dashboard.backend')).dashboard
+  }
+
+  it.each([
+    ['getSystemMemory', '/api/system/memory'],
+    ['getSystemConfig', '/api/system/config'],
+  ] as const)('%s asks for %s', async (method, url) => {
+    (await backend())[method]()
+
+    expect(useFetch).toHaveBeenCalledWith(url)
+  })
+
+  it('has no data while the first request runs, and the data once it arrived', async () => {
+    const result = (await backend()).getSystemMemory()
+    expect(result.data.value).toBeNull()
+    expect(result.isLoading.value).toBe(true)
+
+    await answer({ data: memory, isLoading: false })
+
+    expect(result.data.value).toEqual(memory)
+    expect(result.error.value).toBeNull()
+  })
+
+  it('has the error and the status of a failed request and no data', async () => {
+    const result = (await backend()).getSystemConfig()
+
+    await answer({ error: 'Error: Internal Server Error: ', status: 500, isLoading: false })
+
+    expect(result.data.value).toBeNull()
+    expect(result.error.value).toBe('Error: Internal Server Error: ')
+    expect(result.status.value).toBe(500)
+  })
+
+  it('keeps the data after a failed reload until a success', async () => {
+    const result = (await backend()).getSystemMemory()
+    await answer({ data: memory, isLoading: false })
+
+    await answer({ data: null, error: 'Error: gone' })
+    expect(result.data.value).toEqual(memory)
+    expect(result.error.value).toBe('Error: gone')
+
+    await answer({ data: memory, error: null })
+    expect(result.error.value).toBeNull()
+  })
+
+  it('loads again on retry', async () => {
+    (await backend()).getSystemMemory().retry()
+
+    expect(response.refresh).toHaveBeenCalledOnce()
+  })
+})
+

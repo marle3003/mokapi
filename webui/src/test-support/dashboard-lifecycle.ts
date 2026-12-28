@@ -38,6 +38,10 @@ export function loadConfigDashboard() {
   return loadDashboard(() => import('./config-dashboard-api'))
 }
 
+export function loadSystemDashboard() {
+  return loadDashboard(() => import('./system-dashboard-api'))
+}
+
 export function loadPlaygroundDashboard() {
   return loadDashboard(() => import('./playground-dashboard-api'))
 }

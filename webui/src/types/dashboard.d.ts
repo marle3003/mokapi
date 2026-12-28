@@ -35,6 +35,9 @@ export interface Dashboard {
     getConfigData(id: string): ConfigDataResult
     getConfigDataUrl(id: string): string
 
+    getSystemMemory(): SystemResult<SystemMemory>
+    getSystemConfig(): SystemResult<StartupReport>
+
     getBrunoCollectionUrl(type: 'http' | 'websocket', serviceName: string, params?: URLSearchParams): Ref<string | null>
 }
 
@@ -212,6 +215,20 @@ export interface ConfigsResult {
     // HTTP status of the failed request, none if it never reached Mokapi
     status: Ref<number | undefined>
     // asks again, e.g. after a failed request
+    retry(): void
+    close: () => void
+}
+
+// What the System view loads: the last answer, which stays after a failed reload.
+export interface SystemResult<T> {
+    // null until the answer has arrived once
+    data: Ref<T | null>
+    isLoading: Ref<boolean>
+    // why the latest request failed, null again once one succeeds
+    error: Ref<string | null>
+    // HTTP status of the failed request, none if it never reached Mokapi
+    status: Ref<number | undefined>
+    // asks again, e.g. after a failed request or for Refresh
     retry(): void
     close: () => void
 }

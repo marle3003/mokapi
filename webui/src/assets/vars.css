@@ -146,6 +146,11 @@
     --layout-row-separator:          #1e1d25;
     --layout-status-error:           #ff7a8c;
     --layout-status-other:           #f5a524;
+    /* the bar of the memory in the System view: event stores, the rest of the Go heap, outside of the Go heap. Free is the
+       color of a chip, its border marks it. The legend names every part, so the colors don't carry it alone. */
+    --layout-memory-events:          #b9a99f;
+    --layout-memory-rest:            #8a8091;
+    --layout-memory-outside:         #6f6785;
     /* the content of a view lies on the background, a hovered table row is a little lighter */
     --layout-content-background:     var(--color-background);
     --layout-table-hover-background: #1b1a20;
@@ -277,6 +282,9 @@
     --layout-row-separator:          rgba(0, 0, 0, 0.08);
     --layout-status-error:           #b3122e;
     --layout-status-other:           #7a4a00;
+    --layout-memory-events:          #4c5a6b;
+    --layout-memory-rest:            #6c7b8e;
+    --layout-memory-outside:         #8392a5;
     --layout-content-background:     #fff;
     --layout-table-hover-background: #f0f2f6;
 

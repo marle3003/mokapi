@@ -1,5 +1,5 @@
 import { computed, onMounted, onUnmounted, reactive, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue'
-import { useRoute, type RouteLocationNamedRaw } from 'vue-router'
+import { useRoute, type RouteLocationNamedRaw, type RouteLocationRaw } from 'vue-router'
 import { useRouter } from '@/router'
 import { withSelection } from '@/composables/log-selection'
 
@@ -9,6 +9,8 @@ export interface ServiceTab {
   label: string
   // the number of entries, only for the tab that lists them
   count?: number
+  // the address of the tab, if it has one of its own instead of the hash (the System view). A tab leads there, also if it is the open one.
+  to?: RouteLocationRaw
 }
 
 export function tabHash(id: string): string {
@@ -128,12 +130,13 @@ export function useTabRow(row: Ref<HTMLElement | null>, activeId: () => string |
 }
 
 // The tabs of a service view, kept in the hash of the address. `selectionKey` is the parameter of
-// the selected row of the log of the view, a tab of its own has no selected row. `requested` is the
+// the selected row of the log of the view, a tab of its own has no selected row (none for a view without a log). `requested` is the
 // tab the view shows because of its address, see `activeTabId`. `serviceRoute` is set while the address is the
-// one of an entry: its hash belongs to the sub tabs of the entry, so a tab of the service leads to the service.
+// one of an entry: its hash belongs to the sub tabs of the entry, so a tab of the service leads to the service. A tab with an address
+// (`to`) leads to it as a step in the history.
 export function useServiceTabs(
   tabs: MaybeRefOrGetter<ServiceTab[]>,
-  selectionKey: string,
+  selectionKey: string | undefined,
   requested?: MaybeRefOrGetter<string | undefined>,
   serviceRoute?: MaybeRefOrGetter<RouteLocationNamedRaw | undefined>,
 ) {
@@ -145,11 +148,15 @@ export function useServiceTabs(
   // Resolves when the address has changed. Leaving an entry is a step in the history, a tab of the service
   // replaces the hash as before.
   function select(id: string) {
+    const address = toValue(tabs).find(tab => tab.id === id)?.to
+    if (address) {
+      return router.push(address)
+    }
     const service = toValue(serviceRoute)
     if (service) {
       return router.push({ ...service, hash: tabHash(id) })
     }
-    return router.replace({ query: withSelection(route.query, selectionKey, undefined), hash: tabHash(id) })
+    return router.replace({ query: selectionKey === undefined ? route.query : withSelection(route.query, selectionKey, undefined), hash: tabHash(id) })
   }
 
   // Selects the tab a key leads to and returns it, for the view to move the focus there.

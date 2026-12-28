@@ -33,12 +33,14 @@ import Job from '@/components/dashboard/job/Job.vue'
 import Timeline from '@/components/dashboard/timeline/Timeline.vue'
 import ConfigsView from '@/components/dashboard/configs/ConfigsView.vue'
 import FakerExplorer from '@/components/dashboard/faker/FakerExplorer.vue'
+import SystemView from '@/components/dashboard/system/SystemView.vue'
 // loaded on the route only, the editor of the playground is large
 const PlaygroundView = defineAsyncComponent(() => import('@/components/dashboard/playground/PlaygroundView.vue'))
 
 import WebsocketService from '@/components/dashboard/websocket/WebsocketService.vue'
 
 import { getRouteName } from '@/composables/dashboard'
+import { isSystemRoute } from '@/composables/system-sides'
 import type { AppInfo } from '@/types/dashboard'
 import { outsideServiceBreadcrumb, provideBreadcrumb } from '@/composables/breadcrumb'
 import { computed, defineAsyncComponent, type PropType } from 'vue'
@@ -161,6 +163,8 @@ function isServiceAvailable(service: string): boolean {
 
     <!-- one element for both routes, so that the list stays mounted -->
     <configs-view v-if="[getRouteName('configs').value, getRouteName('config').value].includes($route.name as string)" />
+    <!-- one element for the overview, the stores and the startup values -->
+    <system-view v-if="isSystemRoute($route.name)" />
     <faker-explorer v-if="$route.name === getRouteName('faker').value" />
     <!-- one element for both routes, the start page and a script -->
     <playground-view v-if="[getRouteName('playground').value, getRouteName('playgroundScript').value].includes($route.name as string)" :enabled="appInfo.playground.enabled" />

@@ -161,3 +161,53 @@ describe('flat content surface', () => {
     }
   })
 })
+
+// The parts of the memory bar in the System view. Their legend has every number as text, so the colors don't carry it alone, but
+// each part still stands out from the content (3:1 for a graphic).
+describe('memory bar colors', () => {
+  const variables = ['--layout-memory-events', '--layout-memory-rest', '--layout-memory-outside']
+
+  beforeAll(() => {
+    const style = document.createElement('style')
+    style.textContent = css
+    document.head.appendChild(style)
+  })
+
+  afterEach(() => document.documentElement.removeAttribute('data-theme'))
+
+  function valueIn(theme: 'dark' | 'light', variable: string): string {
+    document.documentElement.setAttribute('data-theme', theme)
+    const style = getComputedStyle(document.documentElement)
+    const value = style.getPropertyValue(variable).trim()
+    const reference = value.match(/^var\((--[\w-]+)\)$/)?.[1]
+    return reference ? style.getPropertyValue(reference).trim() : value
+  }
+
+  function luminance(color: string) {
+    // #fff is white
+    const hex = color.length === 4 ? `#${[...color.slice(1)].map(c => c + c).join('')}` : color
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)))
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+
+  function contrast(a: string, b: string) {
+    const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (lighter! + 0.05) / (darker! + 0.05)
+  }
+
+  it.each(['dark', 'light'] as const)('%s theme: has a value for each part, and a different one for each', theme => {
+    const values = variables.map(variable => valueIn(theme, variable))
+
+    expect(values.every(value => /^#[0-9a-f]{6}$/i.test(value))).toBe(true)
+    expect(new Set(values).size).toBe(values.length)
+  })
+
+  it.each(['dark', 'light'] as const)('%s theme: each part has at least 3:1 against the content', theme => {
+    const background = valueIn(theme, '--layout-content-background')
+
+    for (const variable of variables) {
+      expect(contrast(valueIn(theme, variable), background), variable).toBeGreaterThanOrEqual(3)
+    }
+  })
+})

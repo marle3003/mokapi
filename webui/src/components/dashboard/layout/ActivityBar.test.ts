@@ -105,6 +105,44 @@ describe('ActivityBar', () => {
     })
   })
 
+  describe('the System icon', () => {
+    const system = () => wrapper.get('[aria-label="System"]')
+
+    it('is the last icon and sits apart from the views above it', async () => {
+      await mountBar()
+
+      const icons = wrapper.findAll('.activity-bar-item')
+
+      expect(icons[icons.length - 1].element).toBe(system().element)
+      expect(system().classes()).toContain('activity-bar-bottom')
+      expect(icons.filter(icon => icon.classes().includes('activity-bar-bottom'))).toHaveLength(1)
+    })
+
+    it.each([
+      ['live', 'system', false], ['live', 'systemStartup', false], ['live', 'systemStores', false],
+      ['demo', 'system-demo', true], ['demo', 'systemStartup-demo', true], ['demo', 'systemStores-demo', true],
+    ])('is the current page in the %s dashboard on the route %s', async (_mode, name, demo) => {
+      mode.demo = demo
+      await mountBar()
+      expect(system().classes()).not.toContain('active')
+
+      reactiveRoute.name = name
+      await wrapper.vm.$nextTick()
+
+      expect(system().attributes('aria-current')).toBe('page')
+      expect(system().classes()).toContain('active')
+    })
+
+    it('is not the current page on another route', async () => {
+      await mountBar()
+      reactiveRoute.name = 'jobs'
+      await wrapper.vm.$nextTick()
+
+      expect(system().attributes('aria-current')).toBeUndefined()
+      expect(system().classes()).not.toContain('active')
+    })
+  })
+
   describe('the Services icon', () => {
     it('is pressed while the sidebar is open and collapses and expands it', async () => {
       const { services, layout } = await mountBar()

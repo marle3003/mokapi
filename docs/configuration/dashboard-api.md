@@ -258,6 +258,7 @@ broken content, not the version still in use. An unknown `id` returns `404`.
 `GET /api/system/memory` shows how much memory Mokapi uses and which event stores hold how much of it. Use it to
 find out which path or topic fills the memory, and whether
 [`--event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size) is too high for your container.
+The [System view](/docs/get-started/dashboard.md#memory) of the dashboard shows the same data.
 
 ```bash
 curl http://localhost:8080/api/system/memory
@@ -378,6 +379,7 @@ The mails of a mailbox aren't part of the estimate, only the events of the mail 
 set, where it comes from. Use it to find out why Mokapi uses a value that you didn't expect, for example inside a pod where
 a flag, an environment variable and a file all set the same option. For the order of the sources see
 [Precedence](/docs/configuration/overview.md#precedence).
+The tab [Startup](/docs/get-started/dashboard.md#startup) of the dashboard shows the same data.
 
 ```bash
 curl http://localhost:8080/api/system/config

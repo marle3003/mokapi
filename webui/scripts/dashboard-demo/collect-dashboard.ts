@@ -1,4 +1,5 @@
 import fs from 'fs/promises'
+import { withoutLocalPaths } from './local-paths.ts'
 
 const baseUrl = 'http://localhost:8080';
 const output = '../../public/website/demo'
@@ -42,6 +43,8 @@ export async function collectDashboard() {
     'mailbox_bob.miller@example.com': { path: '/api/services/mail/Mail%20Server/mailboxes/bob.miller@example.com', loader: loadJson },
     jobs: { path: '/api/jobs', loader: loadJson },
     configs: { path: '/api/configs', loader: loadConfigs },
+    system_memory: { path: '/api/system/memory', loader: loadJsonWithoutLocalPaths },
+    system_config: { path: '/api/system/config', loader: loadJsonWithoutLocalPaths },
   }
 
   const snapshot: Record<string, unknown> = {}
@@ -61,6 +64,11 @@ async function load(url: string, key: string, snapshot: Record<string, unknown>)
 
 async function loadJson(url: string, key: string, snapshot: Record<string, unknown>) {
   snapshot[key] = await fetchJson(url)
+}
+
+// The demo is public, the two answers of the System view must not name the directories of the recording machine.
+async function loadJsonWithoutLocalPaths(url: string, key: string, snapshot: Record<string, unknown>) {
+  snapshot[key] = withoutLocalPaths(await fetchJson(url), key)
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON of the dashboard API is stored as is in the snapshot

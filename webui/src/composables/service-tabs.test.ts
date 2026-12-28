@@ -250,6 +250,42 @@ describe('useServiceTabs', () => {
     })
   })
 
+  // the tabs of a view that has an address for each of them (the System view): the hash stays free for the content
+  describe('with an address for each tab', () => {
+    const addressed: ServiceTab[] = [
+      { id: 'memory', label: 'Memory', to: { path: '/service' } },
+      { id: 'startup', label: 'Startup', to: { path: '/service/entry/startup' } },
+    ]
+
+    it('leads to the address of the tab as a step in the history, without a hash', async () => {
+      const { tabs: result, router } = await mountTabs('/service', ref(addressed), { requested: 'memory', serviceRoute: { name: 'service' } })
+
+      await result.select('startup')
+
+      expect(router.currentRoute.value.fullPath).toBe('/service/entry/startup')
+      await router.back()
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/service')
+    })
+
+    it('leads there with a key, and shows the tab that the address stands for', async () => {
+      const { tabs: result, router } = await mountTabs('/service', ref(addressed), { requested: 'memory', serviceRoute: { name: 'service' } })
+      expect(result.activeId.value).toBe('memory')
+
+      expect(await result.selectByKey('ArrowRight')).toBe('startup')
+
+      expect(router.currentRoute.value.fullPath).toBe('/service/entry/startup')
+    })
+
+    it('leads to the address of the tab that is open, which can show something else (the overview instead of a store)', async () => {
+      const { tabs: result, router } = await mountTabs('/service/entry/pet', ref(addressed), { requested: 'memory', serviceRoute: { name: 'service' } })
+
+      await result.select('memory')
+
+      expect(router.currentRoute.value.fullPath).toBe('/service')
+    })
+  })
+
   it('drops the selected row of the log and keeps the other parameters', async () => {
     const { tabs: result, router } = await mountTabs('/service?request=abc&refresh=5#tab-requests')
 
@@ -257,6 +293,19 @@ describe('useServiceTabs', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.query).toEqual({ refresh: '5' })
+  })
+
+  it('keeps the query of a view without a log of its own', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: viewlessRoutes([{ path: '/service', name: 'service' }]) })
+    await router.push('/service?request=abc&refresh=5')
+    let result!: ReturnType<typeof useServiceTabs>
+    mount(defineComponent({ setup() { result = useServiceTabs(() => tabs, undefined); return () => null } }), { global: { plugins: [router] } })
+
+    result.select('servers')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query).toEqual({ request: 'abc', refresh: '5' })
+    expect(router.currentRoute.value.hash).toBe('#tab-servers')
   })
 
   it('selects the tab a key leads to and names it, for the view to focus it', async () => {

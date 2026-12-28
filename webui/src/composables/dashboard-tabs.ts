@@ -58,8 +58,11 @@ function hashOf(fullPath: string): string | undefined {
 //
 // The search, the Jobs page and the Configs view keep one view for every address: text, filters, folders, job and file
 // are state of the view, the address only holds them for a link and for Back. The full view of a run (`job`) is another
-// page and follows its URL.
-const constantViewKeys: Record<string, string> = { search: 'search', jobs: 'jobs', configs: 'configs', config: 'configs' }
+// page and follows its URL. The System view is one for the overview, every store and the startup values.
+const constantViewKeys: Record<string, string> = {
+    search: 'search', jobs: 'jobs', configs: 'configs', config: 'configs',
+    system: 'system', systemStartup: 'system', systemStores: 'system',
+}
 
 export function viewKey(route: SidesRoute & Pick<RouteLocationNormalizedLoaded, 'fullPath'>): string {
     const name = typeof route.name === 'string' ? route.name.replace(/-demo$/, '') : undefined

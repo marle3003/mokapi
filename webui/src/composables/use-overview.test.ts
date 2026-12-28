@@ -256,7 +256,7 @@ describe('useOverview', () => {
       uptime: '38 minutes',
       since: dayjs.unix(start).format('HH:mm:ss'),
       sinceTitle: dayjs.unix(start).format('YYYY-MM-DD HH:mm:ss'),
-      memory: '58.10 MB',
+      memory: '55 MB',
     })
 
     await vi.advanceTimersByTimeAsync(60_000)

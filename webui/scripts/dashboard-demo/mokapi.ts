@@ -3,6 +3,13 @@ import { fileURLToPath } from 'node:url'
 
 const demoConfigsDir = fileURLToPath(new URL('./demo-configs', import.meta.url))
 
+// How the System view of the demo shows how Mokapi was started: the config file demo-configs/mokapi.yaml and a value of it that an
+// environment variable replaces. The CI sets the same two variables for the container, in .github/actions/publish-website/action.yml.
+const startupEnv = {
+  MOKAPI_CONFIG_FILE: fileURLToPath(new URL('./demo-configs/mokapi.yaml', import.meta.url)),
+  MOKAPI_EVENT_STORE_DEFAULT_SIZE: '500',
+}
+
 let proc: ChildProcess | undefined
 
 type StartOptions = {
@@ -20,7 +27,7 @@ type StartOptions = {
 // binary itself (not `go run`), so SIGTERM reaches the process that holds the ports.
 export async function startMokapi({ bin = 'mokapi', quiet = false, warmUpMs = 0, env: extraEnv = {} }: StartOptions = {}) {
   // MOKAPI_* variables are Mokapi configuration, so MOKAPI_BIN must not reach the process
-  const env = { ...process.env, ...extraEnv }
+  const env = { ...process.env, ...startupEnv, ...extraEnv }
   delete env.MOKAPI_BIN
   proc = spawn(bin, ['./'], { cwd: demoConfigsDir, stdio: quiet ? 'ignore' : 'inherit', env })
 

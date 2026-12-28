@@ -351,3 +351,60 @@ describe('demo dashboard configs', () => {
     vi.restoreAllMocks()
   })
 })
+
+describe('demo dashboard system', () => {
+  beforeEach(() => vi.resetModules())
+  afterEach(() => vi.unstubAllGlobals())
+
+  const memory = { go: { heap: 1, system: 2 } }
+  const report = { values: [] }
+
+  async function demo(recording: object) {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(recording), { headers: { 'Content-Type': 'application/json' } })))
+    const { useDemoDashboard } = await import('./dashboard.demo')
+    return useDemoDashboard()
+  }
+
+  it('has the recorded memory and startup values', async () => {
+    const dashboard = await demo({ system_memory: memory, system_config: report })
+    const result = dashboard.getSystemMemory()
+    const config = dashboard.getSystemConfig()
+
+    await vi.waitFor(() => expect(result.data.value).toEqual(memory))
+    await vi.waitFor(() => expect(config.data.value).toEqual(report))
+    expect(result.error.value).toBeNull()
+    expect(result.isLoading.value).toBe(false)
+  })
+
+  it('has neither data nor failure while the recording loads', async () => {
+    const dashboard = await demo({ system_memory: memory })
+
+    const result = dashboard.getSystemMemory()
+
+    expect(result.data.value).toBeNull()
+    expect(result.isLoading.value).toBe(true)
+    expect(result.error.value).toBeNull()
+  })
+
+  it('says that a recording without the answer has none', async () => {
+    const dashboard = await demo({ services: [] })
+
+    const result = dashboard.getSystemConfig()
+
+    await vi.waitFor(() => expect(result.error.value).toBe('The recording has no such data.'))
+    expect(result.data.value).toBeNull()
+  })
+
+  it('has the error of a recording that can\'t be loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('missing', { status: 404, statusText: 'Not Found' })))
+    const { useDemoDashboard } = await import('./dashboard.demo')
+
+    const result = useDemoDashboard().getSystemMemory()
+
+    await vi.waitFor(() => expect(result.error.value).toContain('Not Found'))
+    expect(result.status.value).toBe(404)
+    vi.restoreAllMocks()
+  })
+})
+

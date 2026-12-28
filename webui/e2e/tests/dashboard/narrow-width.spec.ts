@@ -182,6 +182,14 @@ const playground: View[] = [
     view('Playground with a script', '/dashboard/playground/pricing.js', page => page.getByRole('region', { name: 'Output' }), enablePlayground),
 ]
 
+// The System view (spec dashboard-system): the list and the overview or an API, or only one of them below 760 px, and the startup values in the
+// full width. CRM API has a path with a very long name, Startup has long keys and values.
+const system: View[] = [
+    view('System', '/dashboard/system', page => page.getByRole('region', { name: 'System', exact: true }).locator('a.entry-link').first()),
+    view('System with an API', '/dashboard/system/stores/http/CRM%20API', page => page.getByRole('table').first()),
+    view('System, Startup', '/dashboard/system/startup', page => page.getByRole('table').first()),
+]
+
 // The frame of the flat design (spec dashboard-base-design): hairlines and spacing separate header, tabs,
 // tables and logs. A card is only an independent tile of the metrics grid, so a `.card` anywhere else is a
 // card around something (header, tabs, tables, logs, facts) or inside another card. Dialogs aren't part of a
@@ -205,7 +213,7 @@ const cardViolations = (page: Page) => page.evaluate(() => {
 const widths = [1600, 1400, 1000, 768, 700, 390]
 
 test.describe('Dashboard views', () => {
-    for (const { name, path, ready, setup } of [...pages, ...withSelection, ...timeline, ...jobs, ...configViews, ...search, ...playground]) {
+    for (const { name, path, ready, setup } of [...pages, ...withSelection, ...timeline, ...jobs, ...configViews, ...search, ...playground, ...system]) {
         test(`${name} is flat and does not scroll horizontally`, async ({ page }) => {
             await page.setViewportSize({ width: widths[0]!, height: 800 })
             await setup?.(page)

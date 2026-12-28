@@ -1,0 +1,9 @@
+# How the demo is started. The System page of the dashboard shows these values and what replaces them.
+log:
+  level: info
+event:
+  store:
+    default:
+      # MOKAPI_EVENT_STORE_DEFAULT_SIZE=500 replaces it, both are above the 100 of Mokapi, so no event of the recording is dropped
+      size: 200
+      streamSize: 2000

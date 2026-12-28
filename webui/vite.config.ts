@@ -68,7 +68,7 @@ export default defineConfig(({ mode, isSsrBuild }) => {
     },
     test: {
       environment: 'jsdom',
-      include: ['src/**/*.test.ts', 'scripts/docs-screenshots/**/*.test.ts', 'ssg/**/*.test.js', '*.test.js'],
+      include: ['src/**/*.test.ts', 'scripts/docs-screenshots/**/*.test.ts', 'scripts/dashboard-demo/**/*.test.ts', 'ssg/**/*.test.js', '*.test.js'],
       coverage: {
         provider: 'v8',
         include: ['src/composables/**/*.ts'],

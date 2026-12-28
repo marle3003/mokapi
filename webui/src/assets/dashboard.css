@@ -289,6 +289,11 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
   color: var(--layout-icon-color);
   font-size: 1.2rem;
 }
+/* the System view is not one of the views above it: it sits at the bottom */
+.activity-bar-bottom {
+  margin-top: auto;
+  margin-bottom: 10px;
+}
 .activity-bar-item:hover {
   color: var(--layout-text);
   background-color: var(--layout-icon-hover-background);
@@ -1464,6 +1469,19 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
   font-size: 1rem;
   font-weight: 600;
 }
+/* a link to the System view that looks like the text around it */
+.overview-runtime-link {
+  color: inherit;
+  text-decoration: none;
+}
+.overview-runtime-link:hover {
+  text-decoration: underline;
+}
+.overview-runtime-link:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
 .overview-note {
   margin: 0 0 0.9rem;
   font-size: 0.9rem;
@@ -1745,7 +1763,7 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
    Opacity compounds, so only leaf values are dimmed: the value after a label is skipped when it
    holds a table, source view, code or buttons, those are dimmed (or left alone) by their own selector. */
 /* The detail panel is not dimmed: it shows one recorded event, which doesn't change. */
-main.connection-lost :is(table, .chain-steps, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane, .detail-header, .detail-section) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header .service-name, .detail-description, .entry-link, .service-facts .service-description, .failed-last-list, .failed-note, .next-runs-list, .config-row, .config-failure):not(.log-detail-panel *) {
+main.connection-lost :is(table, .chain-steps, .metric-value, .source-view .source, pre, :is(.card, .service-tab-pane, .detail-header, .detail-section) .label ~ :not(table, .source-view, :has(table, .source-view, pre, button)), dd, .mail-body .col, .service-header .service-name, .detail-description, .entry-link, .service-facts .service-description, .failed-last-list, .failed-note, .next-runs-list, .config-row, .config-failure, .startup-file code, .system-headline, .system-memory-bar, .system-index-line > span, .system-detail-title, .system-warning p, .system-result):not(.log-detail-panel *) {
   opacity: 0.5;
 }
 /* The dialogs of a parameter and of a header are in the body (the path view is a container, which would hold a
@@ -4173,4 +4191,486 @@ a.output-entry-target:focus-visible {
 .undo-text {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* The System view (system/*.vue): on the left the header, the tabs and the list of the event stores, on the right the overview, an
+   API or the default size. The list reuses the layout of `.entry-list`. */
+.system-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .75rem;
+}
+.system-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.system-title a {
+  color: var(--layout-text);
+  text-decoration: none;
+}
+.system-uptime,
+.system-loaded {
+  color: var(--layout-text-subtle);
+  font-size: .8rem;
+}
+.system-refresh {
+  display: flex;
+  align-items: baseline;
+  gap: .625rem;
+  margin-left: auto;
+}
+.store-list .entry-link {
+  display: block;
+}
+.store-line {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+}
+.store-list .entry-group {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.store-group-hint {
+  color: var(--layout-text-subtle);
+}
+.store-warning {
+  flex: none;
+  font-size: .75rem;
+  font-weight: 600;
+  color: var(--layout-status-other);
+}
+.store-protocol {
+  margin-left: .25rem;
+  font-size: .75rem;
+  color: var(--layout-text-subtle);
+}
+/* the share of the largest store, a hairline under the name */
+.store-bar {
+  display: block;
+  height: 3px;
+  margin-top: .25rem;
+  border-radius: 2px;
+}
+.store-bar > span {
+  display: block;
+  height: 3px;
+  /* a store with events is a short bar and not a speck; the size in the text is the truth */
+  min-width: 4px;
+  border-radius: 2px;
+  background-color: var(--layout-memory-events);
+}
+
+/* The right side of the System view: the overview, an API or the default size. It answers to its own width, so that the
+   table of an API loses its columns where the right side is narrow, as a table of a service does (`@container view`). */
+.system-overview,
+.system-detail {
+  container: view / inline-size;
+  font-size: .9rem;
+}
+.system-note {
+  color: var(--layout-text-muted);
+  font-size: .85rem;
+}
+.system-explain {
+  max-width: 75ch;
+  margin: 0 0 .75rem;
+  color: var(--layout-text-muted);
+}
+.system-explain b {
+  color: var(--layout-text);
+}
+.system-section {
+  margin: 1.5rem 0 .5rem;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.system-overview > .system-section:first-child,
+.system-detail > .system-section:first-child {
+  margin-top: 0;
+}
+.system-failed {
+  color: var(--layout-status-error);
+  font-weight: 600;
+}
+/* a text that is a link but acts on the page: a plain link, not a button */
+.system-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--layout-accent);
+  font-size: .85rem;
+  text-align: left;
+}
+.system-title a:hover,
+.system-link:hover {
+  text-decoration: underline;
+}
+.system-title a:focus-visible,
+.system-link:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.system-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .625rem 2.25rem;
+  margin: .75rem 0 .875rem;
+}
+.system-facts dt {
+  color: var(--layout-text-muted);
+  font-size: .7rem;
+  font-weight: 400;
+}
+.system-facts dd {
+  margin: 0;
+  color: var(--layout-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.system-facts dd b {
+  color: var(--layout-text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.system-warning {
+  margin: 0 0 1.5rem;
+  padding-left: .75rem;
+  border-left: 3px solid var(--layout-status-other);
+  overflow-wrap: anywhere;
+}
+.system-warning p {
+  margin: 0 0 .25rem;
+}
+.system-warning .btn {
+  margin-top: .375rem;
+}
+.system-warning-title {
+  color: var(--layout-status-other);
+  font-weight: 600;
+}
+.system-headline {
+  margin: 0 0 .25rem;
+  color: var(--layout-text-muted);
+}
+.system-headline b {
+  color: var(--layout-text);
+}
+.system-overview .system-note,
+.system-detail > .system-note {
+  margin: 0 0 .75rem;
+}
+
+/* the memory in one bar, with the numbers as text in its legend */
+.system-bar {
+  display: flex;
+  gap: 1px;
+  height: 14px;
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: var(--layout-chip-background);
+}
+.system-bar-part {
+  display: block;
+  min-width: 0;
+}
+.system-bar-part.is-events,
+.system-bar-swatch.is-events {
+  background-color: var(--layout-memory-events);
+}
+.system-bar-part.is-rest,
+.system-bar-swatch.is-rest {
+  background-color: var(--layout-memory-rest);
+}
+.system-bar-part.is-outside,
+.system-bar-swatch.is-outside {
+  background-color: var(--layout-memory-outside);
+}
+.system-bar-part.is-free,
+.system-bar-swatch.is-free {
+  background-color: var(--layout-chip-background);
+}
+.system-bar-swatch.is-free {
+  box-shadow: inset 0 0 0 1px var(--layout-input-border);
+}
+.system-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1.25rem;
+  margin: .5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: .8rem;
+  color: var(--layout-text-muted);
+}
+.system-legend li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 .375rem;
+}
+.system-legend b {
+  color: var(--layout-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.system-bar-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.system-legend .system-note {
+  margin: 0;
+  font-size: .75rem;
+}
+
+.system-index-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem 1rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.system-hint {
+  margin-top: .5rem;
+  color: var(--layout-text-muted);
+  font-size: .85rem;
+}
+.system-hint p {
+  margin: 0 0 .25rem;
+}
+.system-hint pre,
+.system-snippet {
+  border: 1px solid var(--layout-input-border);
+  border-radius: 6px;
+  background-color: var(--code-background);
+  color: var(--code-color);
+}
+.system-hint pre,
+.system-snippet pre {
+  margin: 0 0 .5rem;
+  padding: .5rem .625rem;
+  font-size: .8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.system-hint pre {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* an API: name and protocol, then the numbers, the help for the size and the table of its stores */
+.system-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+}
+.system-detail-title {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.system-change-size {
+  margin-top: 1.25rem;
+}
+.system-new-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .375rem .875rem;
+  margin-bottom: .75rem;
+}
+.system-new-size input {
+  width: 6rem;
+  padding: .15rem .5rem;
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.system-result {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.system-snippet {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  max-width: 40rem;
+  margin: .5rem 0;
+  padding: .4rem .4rem .4rem 0;
+}
+.system-snippet pre {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  color: inherit;
+}
+/* the config file is YAML: a wrapped line reads like a broken key, so it scrolls sideways beside the button */
+.system-snippet pre.is-file {
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+.system-snippet pre.is-file:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.system-snippet .btn {
+  flex: none;
+  /* the code block is dark in both themes, so the button takes the colors of its code */
+  --bs-btn-color: var(--code-color);
+  --bs-btn-hover-color: var(--code-color);
+  --bs-btn-active-color: var(--code-color);
+  --bs-btn-border-color: color-mix(in srgb, var(--code-color) 50%, transparent);
+  --bs-btn-hover-border-color: var(--code-color);
+  --bs-btn-hover-bg: color-mix(in srgb, var(--code-color) 15%, transparent);
+  --bs-btn-active-bg: color-mix(in srgb, var(--code-color) 25%, transparent);
+  background-color: var(--code-background);
+}
+.system-stores {
+  margin-top: 1.5rem;
+}
+.system-store-table .system-store-name {
+  overflow-wrap: anywhere;
+}
+.system-store-table .system-note {
+  margin-left: .25rem;
+  font-size: .75rem;
+}
+/* in a narrow table the events and the maximum move below the name */
+.system-events-below {
+  display: none;
+  color: var(--layout-text-subtle);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+@container view (max-width: 560px) {
+  .system-store-table .col-events {
+    display: none;
+  }
+  .system-events-below {
+    display: block;
+  }
+}
+.system-more,
+.system-empty-stores {
+  margin: .5rem 0 0;
+}
+.system-empty-stores ul {
+  margin: .25rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--layout-text-subtle);
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+
+/* The Startup tab of the System view: the config file, the number of values and one table for each source. The tables use the full width
+   of the view, so they answer to it (`@container view`). */
+.system-startup {
+  container: view / inline-size;
+  font-size: .9rem;
+}
+.startup-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .625rem;
+  margin: 0 0 .75rem;
+}
+.startup-file > p,
+.startup-file > ul {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.startup-file ul {
+  padding-left: 1.25rem;
+  color: var(--layout-text-muted);
+  overflow-wrap: anywhere;
+}
+.startup-file code {
+  overflow-wrap: anywhere;
+}
+.startup-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  margin-bottom: .5rem;
+}
+.startup-tools .form-switch {
+  min-height: 0;
+  margin: 0 0 0 auto;
+  font-size: .8rem;
+}
+.startup-group .system-section small {
+  color: var(--layout-text-subtle);
+  font-weight: 400;
+}
+.startup-table {
+  table-layout: fixed;
+}
+.startup-table td {
+  overflow-wrap: anywhere;
+}
+.startup-table code {
+  color: inherit;
+  font-size: .85rem;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+/* the table is laid out by its header row: the same widths in every group, so the values stand below each other */
+.startup-key {
+  width: 34%;
+}
+.startup-name {
+  width: 32%;
+}
+.startup-name-below {
+  display: none;
+  margin-top: .125rem;
+  color: var(--layout-text-subtle);
+}
+.startup-replaced {
+  margin-top: .125rem;
+  color: var(--layout-text-subtle);
+  font-size: .8rem;
+}
+.startup-masked {
+  letter-spacing: 1px;
+  color: var(--layout-text-muted);
+}
+.startup-empty,
+.startup-hidden {
+  color: var(--layout-text-subtle);
+}
+.startup-defaults td {
+  color: var(--layout-text-subtle);
+}
+.startup-foot {
+  margin: .75rem 0 0;
+}
+/* in a narrow view the flag or the variable moves below the key */
+@container view (max-width: 640px) {
+  .startup-table .startup-name {
+    display: none;
+  }
+  .startup-name-below {
+    display: block;
+  }
+  .startup-key {
+    width: 50%;
+  }
 }

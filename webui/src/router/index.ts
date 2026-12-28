@@ -2,6 +2,7 @@ import { isOnlySelectionChange } from '@/composables/log-selection'
 import { getRouteName } from '@/composables/dashboard'
 import { httpOperationRoute, httpPathRoute } from '@/composables/breadcrumb'
 import { siteBasePath } from '@/composables/site-base'
+import { systemLabel, systemSidesOf } from '@/composables/system-sides'
 import { removeHeadTag, setHeadTag } from '@/composables/meta'
 import { findCompareTool } from '@/composables/compare-tools'
 import { createRouter, createWebHistory, createMemoryHistory, useRoute as baseRoute, type RouteLocationRaw, type RouteRecordRaw, type MatcherLocation, type RouteLocationNormalized } from 'vue-router'
@@ -452,6 +453,28 @@ function createDashboardRoute(mode: 'live' | 'demo'): RouteRecordRaw {
         component: dashboardView,
         meta: { 
           title: ({ params }: MatcherLocation) => `Dashboard - Config – ${params.id}`,
+          noindex: true
+        }
+      },
+      {
+        path: 'system',
+        name: getRouteName('system'),
+        component: dashboardView,
+        meta: { title: 'Dashboard - System' }
+      },
+      {
+        path: 'system/startup',
+        name: getRouteName('systemStartup'),
+        component: dashboardView,
+        meta: { title: 'Dashboard - System: Startup' }
+      },
+      {
+        // `default`, `logs`, ... or the type and the name of an API (see system-sides.ts), each as one segment
+        path: 'system/stores/:store*',
+        name: getRouteName('systemStores'),
+        component: dashboardView,
+        meta: {
+          title: ({ params }: MatcherLocation) => `Dashboard - ${systemLabel(systemSidesOf({ name: 'systemStores', params })!)}`,
           noindex: true
         }
       },

@@ -147,6 +147,19 @@ const getStarted: Shot[] = [
     },
   },
   {
+    name: 'system',
+    file: 'get-started/dashboard-system.png',
+    url: `${dashboard}/system/stores/http/${petstore}`,
+    viewport: { width: 1400, height: 1000 },
+    steps: async (page) => {
+      // An API of the Memory tab: its size, the new size with the snippet and its paths. The overview names the directory of the search
+      // index and the Startup tab the config file, which are paths of this machine and don't belong into a public image.
+      await page.getByRole('heading', { name: 'Swagger Petstore', level: 2 }).waitFor()
+      await page.getByRole('region', { name: 'Change size' }).waitFor()
+      await page.getByRole('table').locator('tbody tr').first().waitFor()
+    },
+  },
+  {
     name: 'endpoint-example-validate',
     file: 'get-started/dashboard-endpoint-example-validate.png',
     url: `${petstoreUrl}/paths/pet/post`,

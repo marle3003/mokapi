@@ -5,6 +5,7 @@ import { getRouteName } from '@/composables/dashboard'
 import { useSectionVisibility } from '@/composables/dashboard-sections'
 import { useDashboardLayout } from '@/composables/dashboard-layout'
 import { useNarrowWindow } from '@/composables/narrow-window'
+import { isSystemRoute } from '@/composables/system-sides'
 import { useTabs } from '@/composables/use-tabs'
 import type { AppInfo } from '@/types/dashboard'
 
@@ -23,6 +24,9 @@ const isSearchShown = computed(() => route.name === getRouteName('search').value
 
 // The Playground has two routes, the start page and a script. router-link only knows the route it points to.
 const isPlaygroundShown = computed(() => [getRouteName('playground').value, getRouteName('playgroundScript').value].includes(route.name as string))
+
+// The System view has three routes: the overview, the startup values and a store.
+const isSystemShown = computed(() => isSystemRoute(route.name))
 
 const links = computed(() => [
     { label: 'Timeline', icon: 'bi-list-nested', isVisible: true, to: { name: getRouteName('timeline').value } },
@@ -51,5 +55,10 @@ const links = computed(() => [
                 <i class="bi" :class="link.icon" aria-hidden="true"></i>
             </router-link>
         </template>
+        <router-link class="activity-bar-item activity-bar-bottom" :class="{ active: isSystemShown }"
+            :to="{ name: getRouteName('system').value }" aria-label="System" title="System"
+            :aria-current="isSystemShown ? 'page' : undefined">
+            <i class="bi bi-cpu" aria-hidden="true"></i>
+        </router-link>
     </nav>
 </template>

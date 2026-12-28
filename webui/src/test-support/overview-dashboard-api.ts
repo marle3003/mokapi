@@ -77,6 +77,7 @@ export function stubDashboardFetch(data: MockEvent[] = events as MockEvent[]) {
 const routes = viewlessRoutes([
   { path: '/dashboard', name: 'dashboard' },
   { path: '/configs', name: 'configs' },
+  { path: '/system', name: 'system' },
   ...['http', 'kafka', 'mail', 'ldap', 'mqtt', 'websocket', 'jobs'].map(type => ({ path: `/${type}`, name: type })),
   { path: '/http/service/:service', name: 'httpService' },
   { path: '/kafka/service/:service', name: 'kafkaService' },

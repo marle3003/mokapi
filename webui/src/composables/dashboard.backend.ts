@@ -379,6 +379,14 @@ export const dashboard: Dashboard = {
         return `/api/configs/${id}/data`
     },
 
+    getSystemMemory() {
+        return keptResult<SystemMemory>(useFetch('/api/system/memory'))
+    },
+
+    getSystemConfig() {
+        return keptResult<StartupReport>(useFetch('/api/system/config'))
+    },
+
     getBrunoCollectionUrl(type: 'http' | 'websocket', serviceName: string, params?: URLSearchParams) {
         const url = ref<string | null>(null)
         const base = `/api/services/${type}/${encodeURIComponent(serviceName)}`

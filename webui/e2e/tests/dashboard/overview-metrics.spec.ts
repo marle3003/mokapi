@@ -51,13 +51,12 @@ test.describe('Overview: without services cards', () => {
         }
     })
 
-    test('keeps uptime and memory above the tiles and not clickable', async ({ page }) => {
+    test('keeps uptime and memory above the tiles, they are no tiles', async ({ page }) => {
         const { overview, tiles: links } = useOverview(page)
         await page.goto('/dashboard')
 
         await expect(overview.runtime).toContainText(/Uptime\s*\d+ years since \d{4}-\d\d-\d\d/)
         await expect(overview.runtime).toContainText('Memory')
-        await expect(overview.runtime.getByRole('link')).toHaveCount(0)
         await expect(links.filter({ hasText: /Uptime|Memory/ })).toHaveCount(0)
         const runtime = (await overview.runtime.boundingBox())!
         const first = (await links.first().boundingBox())!
