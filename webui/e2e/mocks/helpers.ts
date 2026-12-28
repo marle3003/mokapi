@@ -44,3 +44,23 @@ export function matchTraits(e: { traits: Record<string, string | undefined> }, t
     }
     return true
 }
+
+export interface ConfigFile {
+    id: string
+    url: string
+    provider: string
+    time: string
+    refs?: { id: string, url: string, provider: string, time: string }[]
+    tags?: string[]
+    error?: { message: string, line?: number, activeSince?: string }
+}
+
+// A file as the dashboard API describes it, without what the mock needs to serve its content
+export function describeConfig({ id, url, provider, time, refs, tags, error }: ConfigFile) {
+    return {
+        id, url, provider, time,
+        ...(refs ? { refs: refs.map(r => ({ id: r.id, url: r.url, provider: r.provider, time: r.time })) } : {}),
+        ...(tags ? { tags } : {}),
+        ...(error ? { error } : {}),
+    }
+}

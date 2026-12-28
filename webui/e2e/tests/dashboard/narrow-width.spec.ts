@@ -153,6 +153,18 @@ const jobs: View[] = [
     view('Jobs with a job that is gone', '/dashboard/jobs?entry=gone', page => page.getByRole('heading', { name: 'Job not found' })),
 ]
 
+// The Configs view (spec dashboard-configs): the tree on the left, the start of the view or a file on the right, or only one of
+// them below 760 px. orders/asyncapi.yaml has an error, a measurement schema is used by two files.
+const config = (n: number) => `/dashboard/config/cf000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const configTitle = (page: Page) => page.getByRole('region', { name: 'Config', exact: true }).getByRole('heading', { level: 2 })
+const configViews: View[] = [
+    view('Configs', '/dashboard/configs', page => page.getByRole('treeitem')),
+    view('Configs with a failed file', config(6), configTitle),
+    view('Configs with a file in folders with long names', config(28), configTitle),
+    view('Configs with the files that use a file', `${config(13)}#tab-usedby`, configTitle),
+    view('Configs with a file that is gone', '/dashboard/config/gone', page => page.getByRole('heading', { name: 'Config not found' })),
+]
+
 // The search (spec dashboard-search): the results on the left, the selected one on the right, or only one of them below 760 px.
 // The request of the Petstore is a result of the query.
 const searchResult = 'event%3Ahttp%3Aa5348a42-b69d-409f-8698-044d2ba845a3'
@@ -184,7 +196,7 @@ const cardViolations = (page: Page) => page.evaluate(() => {
 const widths = [1600, 1400, 1000, 768, 700, 390]
 
 test.describe('Dashboard views', () => {
-    for (const { name, path, ready } of [...pages, ...withSelection, ...timeline, ...jobs, ...search]) {
+    for (const { name, path, ready } of [...pages, ...withSelection, ...timeline, ...jobs, ...configViews, ...search]) {
         test(`${name} is flat and does not scroll horizontally`, async ({ page }) => {
             await page.setViewportSize({ width: widths[0]!, height: 800 })
             await page.goto(path)

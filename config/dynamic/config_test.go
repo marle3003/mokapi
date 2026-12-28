@@ -452,6 +452,25 @@ func TestConfig_LoadState(t *testing.T) {
 			},
 		},
 		{
+			name: "invalid content is in use, there is no version from before",
+			test: func(t *testing.T) {
+				c := newConfig()
+				// e.g. read as reference, which doesn't validate, before its own load
+				c.BeginLoad().Succeeded()
+
+				c.BeginLoad().Invalid("no title", 2)
+
+				s := c.LoadState()
+				require.Equal(t, &dynamic.LoadError{Message: "no title", Line: 2}, s.Error)
+				require.True(t, s.IsInvalidButReadable())
+				require.False(t, s.IsScriptError())
+
+				c.BeginLoad().Failed("broken", 0)
+				require.False(t, c.LoadState().IsInvalidButReadable())
+				require.Zero(t, c.LoadState().Error.ActiveSince)
+			},
+		},
+		{
 			name: "fixed file has no error",
 			test: func(t *testing.T) {
 				c := newConfig()

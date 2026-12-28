@@ -229,8 +229,8 @@ test('Visit Kafka Order Service', async ({ page, baseURL }) => {
 
             await test.step('Verify Producer Script', async () => {
                 await page.getByLabel('Client').getByRole('link').click();
-                const info = page.getByRole('region', { name: 'Info' });
-                await expect(info.getByLabel('URL')).toHaveText(/kafka.ts$/);
+                const config = page.getByRole('region', { name: 'Config', exact: true });
+                await expect(config.getByRole('heading', { level: 2 })).toHaveText('kafka.ts');
 
                 await page.goBack();
             })

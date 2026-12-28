@@ -561,3 +561,104 @@ describe('dashboard backend requests', () => {
     })
   })
 })
+
+describe('dashboard backend configs', () => {
+  type FakeResponse = { data: unknown, error: string | null, status?: number, isLoading: boolean, refresh: () => void, close: () => void }
+  const file = { id: '1', url: 'file:///mocks/a.yaml' }
+  let response: FakeResponse
+
+  beforeEach(() => {
+    useFetch.mockReset()
+    response = reactive({ data: null, error: null, status: undefined, isLoading: true, refresh: vi.fn(), close: vi.fn() })
+    useFetch.mockReturnValue(response)
+  })
+
+  async function answer(changes: Partial<FakeResponse>) {
+    Object.assign(response, changes)
+    await nextTick()
+  }
+
+  async function backend() {
+    return (await import('./dashboard.backend')).dashboard
+  }
+
+  it('has no list while the first request runs', async () => {
+    const configs = (await backend()).getConfigs()
+
+    expect(configs.data.value).toBeNull()
+    expect(configs.isLoading.value).toBe(true)
+    expect(configs.error.value).toBeNull()
+  })
+
+  // Mokapi answers null if it uses no file
+  it.each([null, []])('has an empty list for the answer %j', async data => {
+    const configs = (await backend()).getConfigs()
+
+    await answer({ data, isLoading: false })
+
+    expect(configs.data.value).toEqual([])
+  })
+
+  it('has the error of a failed request and no list', async () => {
+    const configs = (await backend()).getConfigs()
+
+    await answer({ error: 'Error: Internal Server Error: ', status: 500, isLoading: false })
+
+    expect(configs.data.value).toBeNull()
+    expect(configs.error.value).toBe('Error: Internal Server Error: ')
+    expect(configs.status.value).toBe(500)
+  })
+
+  it('keeps the list after a failed reload until a success', async () => {
+    const configs = (await backend()).getConfigs()
+    await answer({ data: [file], isLoading: false })
+
+    await answer({ data: null, error: 'Error: gone' })
+    expect(configs.data.value).toEqual([file])
+    expect(configs.error.value).toBe('Error: gone')
+
+    await answer({ data: [file], error: null })
+    expect(configs.error.value).toBeNull()
+  })
+
+  it('loads the list again on retry', async () => {
+    (await backend()).getConfigs().retry()
+
+    expect(response.refresh).toHaveBeenCalledOnce()
+  })
+
+  it('asks for the content of a file as text', async () => {
+    (await backend()).getConfigData('1')
+
+    expect(useFetch).toHaveBeenCalledWith('/api/configs/1/data', { asText: true })
+  })
+
+  it.each(['{ broken', ''])('has the content %j as it is, also after a failed reload', async content => {
+    const result = (await backend()).getConfigData('1')
+
+    await answer({ data: content, isLoading: false })
+    expect(result.data.value).toBe(content)
+
+    await answer({ data: null, error: 'Error: gone' })
+    expect(result.data.value).toBe(content)
+    expect(result.error.value).toBe('Error: gone')
+  })
+
+  it('tells a file that is gone by the status, until a success', async () => {
+    const result = (await backend()).getConfigData('1')
+
+    await answer({ error: 'Error: Not Found: ', status: 404, isLoading: false })
+    expect(result.data.value).toBeNull()
+    expect(result.status.value).toBe(404)
+
+    await answer({ data: 'a: 1', error: null, status: undefined })
+    expect(result.error.value).toBeNull()
+    expect(result.status.value).toBeUndefined()
+  })
+
+  it('loads the content again on retry', async () => {
+    (await backend()).getConfigData('1').retry()
+
+    expect(response.refresh).toHaveBeenCalledOnce()
+  })
+})

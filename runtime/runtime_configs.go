@@ -39,7 +39,8 @@ func (a *App) ScriptRan(script *dynamic.Config) {
 	a.useFiles(script)
 }
 
-// Configs returns the files that Mokapi uses. Their LoadState is never nil.
+// Configs returns the files that Mokapi uses. Their LoadState is never nil, LoadErrors says what of
+// their errors concerns the user.
 func (a *App) Configs() []*dynamic.Config {
 	a.m.Lock()
 	defer a.m.Unlock()
@@ -66,6 +67,52 @@ func (a *App) FindConfig(key string) *dynamic.Config {
 		return f
 	}
 	return nil
+}
+
+// LoadErrors returns a function that gives what of the error of a load state concerns the user,
+// nil if nothing does. That depends on who uses the file, which is looked up once: one function
+// serves a whole list of files.
+func (a *App) LoadErrors() func(f *dynamic.Config, state *dynamic.LoadState) *dynamic.LoadError {
+	a.m.Lock()
+	defer a.m.Unlock()
+
+	usedBySpec := a.referencedBySpecifications()
+
+	return func(f *dynamic.Config, state *dynamic.LoadState) *dynamic.LoadError {
+		err := state.Error
+		switch {
+		case err == nil || state.IsScriptError():
+			return err
+		case usedBySpec[f]:
+			// a file with only parts of a specification is no mistake while another one uses them
+			if state.IsInvalidButReadable() {
+				return nil
+			}
+			return err
+		case dynamic.IsRegisteredType(f.Data()):
+			return err
+		default:
+			// only a specification keeps the last good version in use, a script runs again and fails
+			return &dynamic.LoadError{Message: err.Message, Line: err.Line}
+		}
+	}
+}
+
+// referencedBySpecifications returns the files that a specification or a part of one references,
+// i.e. a file that isn't a script. The caller holds a.m.
+func (a *App) referencedBySpecifications() map[*dynamic.Config]bool {
+	a.useAllFiles()
+
+	result := map[*dynamic.Config]bool{}
+	for _, parent := range a.files {
+		if _, isText := parent.Data().(string); isText {
+			continue
+		}
+		for _, ref := range parent.Refs.List(false) {
+			result[ref] = true
+		}
+	}
+	return result
 }
 
 // useAllFiles finds what was referenced or used since the last event. The caller holds a.m.
@@ -126,6 +173,10 @@ func isUsed(f *dynamic.Config) bool {
 	state := f.LoadState()
 	if state == nil {
 		return false
+	}
+	// every playground script is one the user runs right now
+	if state.Info.Provider == dynamic.PlaygroundProvider {
+		return true
 	}
 	// the path of a file in e.g. a Git repository is the one of the innermost info
 	if filepath.Ext(state.Info.Kernel().Path()) == ".ldif" {

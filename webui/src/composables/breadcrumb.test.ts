@@ -234,11 +234,7 @@ describe('outsideServiceBreadcrumb', () => {
     expect(outsideServiceBreadcrumb({ name: 'job' })).toEqual([{ text: 'Jobs', to: { name: 'jobs' } }])
   })
 
-  it('config: Configs links to the config list', () => {
-    expect(outsideServiceBreadcrumb({ name: 'config' })).toEqual([{ text: 'Configs', to: { name: 'configs' } }])
-  })
-
-  it.each(['dashboard', 'http', 'jobs', 'configs', 'faker', 'search', 'httpService'])('%s: no base', (name) => {
+  it.each(['dashboard', 'http', 'jobs', 'configs', 'config', 'faker', 'search', 'httpService'])('%s: no base', (name) => {
     expect(outsideServiceBreadcrumb({ name })).toEqual([])
   })
 })

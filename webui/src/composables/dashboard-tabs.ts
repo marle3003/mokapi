@@ -56,14 +56,15 @@ function hashOf(fullPath: string): string | undefined {
 // of the view, so selecting it must keep the view (and the log with its pause and filters, the Faker
 // tree with its filter) mounted.
 //
-// The search and the Jobs page keep one view for every address: text, filters, job and run are state of the view,
-// the address only holds them for a link and for Back. The full view of a run (`job`) is another page and follows its URL.
-const constantViewKeys = ['search', 'jobs']
+// The search, the Jobs page and the Configs view keep one view for every address: text, filters, folders, job and file
+// are state of the view, the address only holds them for a link and for Back. The full view of a run (`job`) is another
+// page and follows its URL.
+const constantViewKeys: Record<string, string> = { search: 'search', jobs: 'jobs', configs: 'configs', config: 'configs' }
 
 export function viewKey(route: SidesRoute & Pick<RouteLocationNormalizedLoaded, 'fullPath'>): string {
     const name = typeof route.name === 'string' ? route.name.replace(/-demo$/, '') : undefined
-    if (name && constantViewKeys.includes(name)) {
-        return name
+    if (name && name in constantViewKeys) {
+        return constantViewKeys[name]
     }
     const sides = sidesOf(route)
     return sides ? `${sides.type}/${sides.service}` : keyOfUrl(route.fullPath)

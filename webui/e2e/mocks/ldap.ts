@@ -1,9 +1,12 @@
 import { app } from 'mokapi'
+import { describeConfig } from './helpers'
+import { serviceFiles } from './service-files'
 
 export default function () {
     app.http()
         .operation('serviceLdap', (req, res) => {
-            res.data = servers.find(x => x.name === req.path['name']) ?? servers[0]
+            const server = servers.find(x => x.name === req.path['name']) ?? servers[0]
+            res.data = { ...server, configs: [describeConfig(serviceFiles.ldap)] }
         })
         .operation('ldapEntry', (req, res) => {
             // req.query has null for a missing and for an empty parameter, but an empty dn is the root entry

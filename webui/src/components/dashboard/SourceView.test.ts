@@ -12,16 +12,22 @@ const ace = vi.hoisted(() => {
     removeMarker: vi.fn(),
     clearAnnotations: vi.fn(),
     setAnnotations: vi.fn(),
+    addGutterDecoration: vi.fn(),
+    removeGutterDecoration: vi.fn(),
+    // the number of lines of the content
+    getLength: vi.fn(() => 3),
   }
+  const marker = { scrollIntoView: vi.fn() }
   const editor = {
     session,
     setOptions: vi.fn(),
     on: (name: string, handler: (event: unknown) => void) => { handlers[name] = handler },
     isRowFullyVisible: () => true,
-    renderer: { once: vi.fn() },
-    container: { querySelector: () => null },
+    scrollToLine: vi.fn(),
+    renderer: { once: vi.fn(), updateFull: vi.fn() },
+    container: { querySelector: (selector: string) => selector === '.error-marker' ? marker : null },
   }
-  return { handlers, session, editor }
+  return { handlers, session, editor, marker }
 })
 const router = vi.hoisted(() => ({ replace: vi.fn() }))
 const route = reactive({ hash: '', name: 'httpEndpoint', params: {}, query: {} as Record<string, string> })
@@ -38,7 +44,9 @@ vi.mock('vue3-ace-editor', () => ({
   }),
 }))
 vi.mock('@/plugins/ace-editor/ace-config', () => ({}))
-vi.mock('@/router', () => ({ useRoute: () => route, useRouter: () => router }))
+// the view needs the reactive route of vue-router, `useRoute` of the app is a copy of the moment
+vi.mock('vue-router', () => ({ useRoute: () => route }))
+vi.mock('@/router', () => ({ useRouter: () => router }))
 
 // The theme is shared state of the composable, so each test loads the view with a fresh one.
 const mounted: { unmount: () => void }[] = []
@@ -120,6 +128,19 @@ describe('SourceView', () => {
       expect(markedRows()).toEqual([[1, 1]])
     })
 
+    // a view that stays mounted while the address changes (the Configs view)
+    it('follows the line of the URL, and removes the mark when the line is gone from it', async () => {
+      await mountSourceView(json)
+
+      route.hash = '#L3'
+      await nextTick()
+      route.hash = ''
+      await nextTick()
+
+      expect(markedRows()).toEqual([[2, 2]])
+      expect(ace.session.removeMarker).toHaveBeenCalledTimes(1)
+    })
+
     describe('without line links', () => {
       it('marks the line in its own editor without a URL', async () => {
         await mountSourceView(json, { lineLinks: false })
@@ -176,5 +197,80 @@ describe('SourceView', () => {
         expect(ace.session.addMarker).not.toHaveBeenCalled()
       })
     })
+  })
+
+  describe('the line of an error', () => {
+    const yaml = { preview: { content: 'a: 1\nb\nc: 3', contentType: 'application/yaml' } }
+    const errorMarkers = () => (ace.session.addMarker.mock.calls as unknown as [{ start: { row: number } }, string][])
+      .filter(([, clazz]) => clazz === 'error-marker').map(([range]) => range.start.row)
+    type View = { goToErrorLine: () => void }
+
+    beforeEach(() => {
+      ace.session.addGutterDecoration.mockClear()
+      ace.session.removeGutterDecoration.mockClear()
+      ace.marker.scrollIntoView.mockClear()
+    })
+
+    it('marks the line, also in the gutter', async () => {
+      await mountSourceView(yaml, { errorLine: 2 })
+
+      expect(errorMarkers()).toEqual([1])
+      expect(ace.session.addGutterDecoration).toHaveBeenCalledWith(1, 'error-line')
+    })
+
+    it('marks the last line for a line past the end of the file, and scrolls to it', async () => {
+      const { wrapper } = await mountSourceView(yaml, { errorLine: 7 })
+
+      ;(wrapper.vm as unknown as View).goToErrorLine()
+
+      expect(errorMarkers()).toEqual([2])
+      expect(ace.marker.scrollIntoView).toHaveBeenCalled()
+    })
+
+    it('marks the line again when the content gets longer', async () => {
+      const { wrapper } = await mountSourceView(yaml, { errorLine: 5 })
+      ace.session.getLength.mockReturnValue(6)
+
+      await wrapper.setProps({ source: { preview: { ...yaml.preview, content: 'a\nb\nc\nd\ne\nf' } } })
+
+      expect(errorMarkers()).toEqual([2, 4])
+      ace.session.getLength.mockReturnValue(3)
+    })
+
+    it('marks nothing without one', async () => {
+      await mountSourceView(yaml)
+
+      expect(errorMarkers()).toEqual([])
+    })
+
+    it('scrolls to the line each time it is asked, and keeps the address', async () => {
+      route.hash = '#L1'
+      const { wrapper } = await mountSourceView(yaml, { errorLine: 2 })
+
+      ;(wrapper.vm as unknown as View).goToErrorLine()
+      ;(wrapper.vm as unknown as View).goToErrorLine()
+
+      expect(ace.marker.scrollIntoView).toHaveBeenCalledTimes(2)
+      expect(ace.marker.scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
+      expect(router.replace).not.toHaveBeenCalled()
+    })
+
+    it('moves the mark with the error and removes it when the error is gone', async () => {
+      const { wrapper } = await mountSourceView(yaml, { errorLine: 2 })
+
+      await wrapper.setProps({ errorLine: 3 })
+      expect(errorMarkers()).toEqual([1, 2])
+      expect(ace.session.removeGutterDecoration).toHaveBeenLastCalledWith(1, 'error-line')
+
+      await wrapper.setProps({ errorLine: undefined })
+      expect(ace.session.removeGutterDecoration).toHaveBeenLastCalledWith(2, 'error-line')
+      expect(ace.session.removeMarker).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it.each([['a', '1 line'], ['a\nb', '2 lines']])('counts the lines of %j', async (content, expected) => {
+    const { wrapper } = await mountSourceView({ preview: { content, contentType: 'plain/text' } })
+
+    expect(wrapper.get('[aria-label="Lines of Code"]').text()).toBe(expected)
   })
 })

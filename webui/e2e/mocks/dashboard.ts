@@ -7,9 +7,10 @@ import { servers as ldapServers } from './ldap'
 import { clusters as mqttClusters } from './mqtt'
 import { services as websocketServices } from './websocket'
 import { sum, max } from './metrics'
-import { getInfo } from './helpers'
+import { describeConfig, getInfo } from './helpers'
+import { configFiles } from './configs'
 import { jobList } from './jobs'
-import { events, configs, unlistedConfigs } from './dashboard-data'
+import { events, configs } from './dashboard-data'
 import { logEntries } from './logs'
 import { tree as fakerTree, explain, fakeOfNode } from './faker'
 import { match, pageOfEvents, type Query } from '../../lib/events'
@@ -105,15 +106,15 @@ export default async function() {
             res.data = jobList
         })
         .operation('configs', (req, res) => {
-            res.data = configs
+            res.data = listedConfigs.map(describeConfig)
         })
         .operation('config', (req, res) => {
-            const config = [...configs, ...unlistedConfigs].find(x => x.id === req.path.id)
+            const config = listedConfigs.find(x => x.id === req.path.id)
             if (!config) {
                 res.rebuild(404)
                 return
             }
-            res.data = config
+            res.data = describeConfig(config)
         })
         .operation('configData', (req, res) => {
             const config = configData[req.path.id]
@@ -121,28 +122,36 @@ export default async function() {
                 res.rebuild(404)
                 return
             }
-            res.data = config.data
-            res.headers = config.headers
+            // the bytes of the file, as data they would be encoded according to their content type
+            res.data = null
+            res.body = config.data
+            // added, so the headers of all answers stay, such as the one for CORS
+            Object.assign(res.headers, config.headers)
         })
 
-    for (const config of [...configs, ...unlistedConfigs]) {
-        if (!config.data || !config.data.startsWith('http://localhost:8090')) {
-            continue
-        }
-        const r = await fetch(config.data)
+    for (const config of listedConfigs) {
+        // the content of a file of a service is the answer of the service
+        const service = config.data.startsWith('http://localhost:8090') ? await fetch(config.data) : undefined
         configData[config.id] = {
-            data:   r.body,
+            data: service ? service.body : config.data,
             headers: {
                 'Content-Disposition': `inline; filename="${config.filename}"`,
                 // the spec allows any content type ('*'): without it, Mokapi picks one and may encode the content as XML
-                'Content-Type': r.headers['Content-Type']?.[0] ?? 'application/octet-stream'
+                'Content-Type': service ? service.headers['Content-Type']?.[0] ?? 'application/octet-stream' : contentType(config.filename)
             }
         }
     }
 }
 
+const listedConfigs = [...configs, ...configFiles]
+
 const configData: Record<string, { data: string, headers: Record<string, string> }> = {}
 
+
+// like Mokapi, which takes it from the extension
+function contentType(filename: string) {
+    return filename.endsWith('.json') ? 'application/json' : 'text/plain'
+}
 
 // The generator reports its errors as text.
 function badRequest(res: HttpResponse, message: string) {

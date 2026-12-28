@@ -27,8 +27,9 @@ export interface FilteredTree {
     expand: Set<string>
 }
 
-export interface TreeRow {
-    node: FakerNode
+// a row of any tree whose nodes are told apart by their path, also used by the Configs view
+export interface TreeRow<N extends { path: string } = FakerNode> {
+    node: N
     depth: number
     hasChildren: boolean
     expanded: boolean
@@ -77,16 +78,21 @@ export function filterTree(root: FakerNode, filter: TreeFilter): FilteredTree | 
 
 // The visible rows of the tree in display order: the children of a node only follow it when it is open.
 export function flattenTree(root: FakerNode, expanded: ReadonlySet<string>): TreeRow[] {
-    const rows: TreeRow[] = []
-    const add = (node: FakerNode, depth: number, position: number, siblings: number) => {
+    return flattenForest([root], node => expanded.has(node.path))
+}
+
+// The same for a tree with several roots.
+export function flattenForest<N extends { path: string, children?: N[] }>(roots: readonly N[], isOpen: (node: N) => boolean): TreeRow<N>[] {
+    const rows: TreeRow<N>[] = []
+    const add = (nodes: readonly N[], depth: number) => nodes.forEach((node, i) => {
         const children = node.children ?? []
-        const isOpen = expanded.has(node.path)
-        rows.push({ node, depth, hasChildren: children.length > 0, expanded: isOpen, position, siblings })
-        if (isOpen) {
-            children.forEach((child, i) => add(child, depth + 1, i + 1, children.length))
+        const expanded = children.length > 0 && isOpen(node)
+        rows.push({ node, depth, hasChildren: children.length > 0, expanded, position: i + 1, siblings: nodes.length })
+        if (expanded) {
+            add(children, depth + 1)
         }
-    }
-    add(root, 0, 1, 1)
+    })
+    add(roots, 0)
     return rows
 }
 
@@ -151,7 +157,7 @@ export interface TreeKeyAction {
 // opens a closed node and otherwise moves to its first child, Left closes an open node and
 // otherwise moves to the parent. While a filter shows the matches open (`toggleable` is false)
 // nodes stay as they are. Undefined if the key does nothing.
-export function treeKeyAction(rows: readonly TreeRow[], current: string | undefined, key: string, toggleable: boolean): TreeKeyAction | undefined {
+export function treeKeyAction<N extends { path: string }>(rows: readonly TreeRow<N>[], current: string | undefined, key: string, toggleable: boolean): TreeKeyAction | undefined {
     const index = rows.findIndex(row => row.node.path === current)
     const select = (i: number): TreeKeyAction | undefined => rows[i] && { type: 'select', path: rows[i].node.path }
     if (index < 0) {
@@ -186,7 +192,7 @@ export function treeKeyAction(rows: readonly TreeRow[], current: string | undefi
 }
 
 // Only one row can be reached with the Tab key (roving tabindex): the selected one, otherwise the first.
-export function tabbablePath(rows: readonly TreeRow[], selected: string | undefined): string | undefined {
+export function tabbablePath<N extends { path: string }>(rows: readonly TreeRow<N>[], selected: string | undefined): string | undefined {
     return rows.some(row => row.node.path === selected) ? selected : rows[0]?.node.path
 }
 

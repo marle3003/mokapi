@@ -19,7 +19,7 @@ describe('Configs', () => {
   afterEach(resetDashboard)
 
   async function mountConfigs() {
-    const { wrapper, router } = await api.mountAt(Configs, {})
+    const { wrapper, router } = await api.mountAt(Configs, { configs: Object.values(api.configs) })
     const rows = wrapper.findAll('tbody tr')
     return { rows, router, row: (url: string) => rows.find(r => text(r.get('td').element)!.startsWith(url))! }
   }
@@ -31,6 +31,15 @@ describe('Configs', () => {
     expect(text(playground.get('td').element)).toBe('playground:/orders.ts playground')
     expect(playground.get('td .badge').text()).toBe('playground')
     expect(playground.get('a').attributes('href')).toBe(router.resolve({ name: 'config', params: { id: playgroundId } }).href)
+  })
+
+  // the API leaves the field out for a service without files
+  it.each([undefined, null])('has no rows and asks for no files if the service sends %s', async configs => {
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    const { wrapper } = await api.mountAt(Configs, { configs })
+
+    expect(wrapper.findAll('tbody tr')).toHaveLength(0)
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('shows the config of a file without a badge', async () => {

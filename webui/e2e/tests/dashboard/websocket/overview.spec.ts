@@ -215,7 +215,7 @@ test('Visit Websocket overview', async ({ page }) => {
 
                 const value = page.getByRole('region', { name: 'Value' });
                 await expect(value.getByLabel('Content Type')).not.toBeVisible();
-                await expect(value.getByLabel('Lines of Code')).toHaveText('1 lines');
+                await expect(value.getByLabel('Lines of Code')).toHaveText('1 line');
                 await expect(value.getByLabel('Size of Code')).toHaveText('23 B');
                 await expect(value.getByLabel('Content', { exact: true })).toContainText('{"bar": "not a number"}');
 

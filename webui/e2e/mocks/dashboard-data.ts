@@ -5,6 +5,8 @@ import { events as websocketEvents } from './websocket'
 import { mailEvents } from './mail'
 import { searches as ldapEvents } from './ldap'
 import { jobs, config as jobConfig } from './jobs'
+import { serviceFiles } from './service-files'
+import type { ConfigFile } from './helpers'
 
 // The data that the mock of the dashboard API lists, shared by dashboard.ts and by the search, so a
 // search result and the event or file behind it are the same data.
@@ -30,32 +32,16 @@ export const events: MockEvent[] = [
     ...jobs
 ]
 
-export interface MockConfig {
-    id: string
-    url: string
-    provider: string
-    time: string
+export interface MockConfig extends ConfigFile {
     data: string
     filename: string
 }
 
-// The files of /api/configs.
+// The files of the services. /api/configs lists them and the files of configs.ts, which the search
+// doesn't find, because its tests count the results.
 export const configs: MockConfig[] = [
     ...Object.values(httpConfigs),
     ...Object.values(kafkaConfigs),
-    ...Object.values(jobConfig)
+    ...Object.values(jobConfig),
+    ...Object.values(serviceFiles)
 ]
-
-const service = (path: string) => `http://localhost:8090/api/services/${path}`
-
-// Files that /api/configs/{id} answers and the search finds, but /api/configs doesn't list, because
-// the specs about the Configs view count the files of the list. One file for each other service,
-// so a search for a service finds its file and Files has more results than All shows.
-export const unlistedConfigs: MockConfig[] = [
-    { id: 'c0f19000-0000-4000-8000-000000000001', url: 'file://books.json', filename: 'books.json', data: service('http/Books%20API') },
-    { id: 'c0f19000-0000-4000-8000-000000000002', url: 'file://chat.json', filename: 'chat.json', data: service('http/Chat%20API') },
-    { id: 'c0f19000-0000-4000-8000-000000000003', url: 'file://sensors.yml', filename: 'sensors.yml', data: service('mqtt/MQTT%20Temperature%20Sensor%20API') },
-    { id: 'c0f19000-0000-4000-8000-000000000004', url: 'file://chat.asyncapi.yml', filename: 'chat.asyncapi.yml', data: service('websocket/WebSocket%20Chat%20API') },
-    { id: 'c0f19000-0000-4000-8000-000000000005', url: 'file://mail.yml', filename: 'mail.yml', data: service('mail/Mail%20Testserver') },
-    { id: 'c0f19000-0000-4000-8000-000000000006', url: 'file://directory.yml', filename: 'directory.yml', data: service('ldap/LDAP%20Testserver') }
-].map(x => ({ ...x, provider: 'file', time: '2023-02-15T08:49:25.482366+01:00' }))

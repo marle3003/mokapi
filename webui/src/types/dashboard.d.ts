@@ -204,8 +204,15 @@ export interface JobsResult {
 }
 
 export interface ConfigsResult {
+    // null until the files have arrived once, stays after a failed reload
     data: Ref<Config[] | null>
     isLoading: Ref<boolean>
+    // why the latest request failed, null again once one succeeds
+    error: Ref<string | null>
+    // HTTP status of the failed request, none if it never reached Mokapi
+    status: Ref<number | undefined>
+    // asks again, e.g. after a failed request
+    retry(): void
     close: () => void
 }
 
@@ -216,9 +223,15 @@ export interface ConfigResult {
 }
 
 export interface ConfigDataResult {
+    // the content of the file as it is, also a broken one. Stays after a failed reload
     data: Ref<string | null>
     isLoading: Ref<boolean>
-    filename: Ref<string | undefined>
+    // why the latest request failed, null again once one succeeds
+    error: Ref<string | null>
+    // HTTP status of the failed request, 404 for a file that is gone
+    status: Ref<number | undefined>
+    // asks again, e.g. after a failed request
+    retry(): void
     close: () => void
 }
 

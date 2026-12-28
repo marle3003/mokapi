@@ -241,7 +241,10 @@ one of them. A file that failed to load has the field `error`, all others don't:
 |-------------|--------------------------------------------------------------------------------------|
 | message     | Why the file failed to parse or validate, or why a script failed while it was loaded. It has one line per error. |
 | line        | Line of the first error. Missing if the line is unknown or the error is in another file, and for `.tmpl` files and Lua scripts. |
-| activeSince | When Mokapi loaded the version that it still uses. Missing if there is none, and for scripts. |
+| activeSince | When Mokapi loaded the version that it still uses. Missing if there is none, for scripts, and for a data file that only scripts import or open. |
+
+A file that only has parts of a specification, such as schemas without an `info.title`, has no
+`error` while a specification references it.
 
 Errors in event handlers and jobs don't set `error`, see [Failed events](#failed-events).
 

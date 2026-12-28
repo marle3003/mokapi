@@ -1,6 +1,10 @@
 import { app, type HttpRequest, type HttpResponse } from 'mokapi'
 import { metrics, sum, max} from './metrics'
 import { streamFormat } from '../../lib/http-stream'
+import { configs as kafkaConfigs } from './kafka'
+import { config as jobConfigs } from './jobs'
+import { describeConfig } from './helpers'
+import { serviceFiles } from './service-files'
 
 export default function () {
     app.http()
@@ -16,6 +20,7 @@ export default function () {
                     version: service.version,
                     ...service.contact ? { contact: service.contact } : {},
                     servers: service.servers,
+                    ...('configs' in service && service.configs ? { configs: service.configs.map(describeConfig) } : {}),
                     ...('tags' in service ? { tags: service.tags } : {}),
                     ...(service.webhooks ? { webhooks: service.webhooks.map(w => ({
                         name: w.name,
@@ -944,6 +949,11 @@ export const apps = [
             }
         ],
         status: 'invalid',
+        configs: [
+            ...Object.values(configs),
+            ...Object.values(kafkaConfigs),
+            ...Object.values(jobConfigs)
+        ],
         paths: [
             {
                 path: "/books",
@@ -1069,6 +1079,7 @@ export const apps = [
             }
         ],
         status: 'valid',
+        configs: [serviceFiles.chat],
         paths: [
             {
                 path: "/chat",

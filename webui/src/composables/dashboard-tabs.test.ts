@@ -823,6 +823,20 @@ describe('dashboard tabs', () => {
     })
   })
 
+  describe('the Configs view', () => {
+    const configs = (name: string, rest: string, hash = '') =>
+      viewKey({ name, params: {}, hash, fullPath: `/dashboard/${rest}${hash}` })
+
+    it.each(['', '-demo'])('has one view key for the list, every file and its lines%s, so filter, folders and focus stay', (suffix) => {
+      const key = configs(`configs${suffix}`, 'configs')
+
+      expect(configs(`config${suffix}`, 'config/a')).toBe(key)
+      expect(configs(`config${suffix}`, 'config/b?refresh=5')).toBe(key)
+      expect(configs(`config${suffix}`, 'config/a', '#L17')).toBe(key)
+      expect(configs(`config${suffix}`, 'config/a', '#tab-uses')).toBe(key)
+    })
+  })
+
   describe('the Jobs page', () => {
     const job = '31646432-3431-6334-6364-336664316464-0'
     const jobs = (query: Record<string, string>, hash = '', name = 'jobs') =>

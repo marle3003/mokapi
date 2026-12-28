@@ -106,8 +106,8 @@ export function serviceBreadcrumb(type: ServiceType, serviceName: string | undef
 const serviceTypes = Object.keys(protocolText) as ServiceType[]
 
 /**
- * Base of the views that DashboardViews renders outside a service view: protocol logs, Job and Config.
- * Job and Config add their tail themselves.
+ * Base of the views that DashboardViews renders outside a service view: protocol logs and Job.
+ * Job adds its tail itself.
  */
 export function outsideServiceBreadcrumb(route: Pick<RouteLocationNormalizedLoaded, 'name'>): BreadcrumbItem[] {
   const type = serviceTypes.find(t => route.name === getRouteName(`${t}Log`).value)
@@ -116,9 +116,6 @@ export function outsideServiceBreadcrumb(route: Pick<RouteLocationNormalizedLoad
   }
   if (route.name === getRouteName('job').value) {
     return [{ text: 'Jobs', to: { name: getRouteName('jobs').value } }]
-  }
-  if (route.name === getRouteName('config').value) {
-    return [{ text: 'Configs', to: { name: getRouteName('configs').value } }]
   }
   return []
 }

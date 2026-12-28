@@ -8,6 +8,7 @@ import (
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
+	"mokapi/providers/openapi"
 	"mokapi/runtime"
 	"mokapi/try"
 	"net/http"
@@ -356,6 +357,8 @@ func TestHandler_Config(t *testing.T) {
 			name: "file with an error in the list",
 			app: func() *runtime.App {
 				c := newUsedFile("https://foo.bar/foo.yaml", "old")
+				// a specification keeps the data of its last good version
+				c.SetData(&openapi.Config{})
 				load := c.BeginLoad()
 				load.Failed("could not find expected ':'", 17)
 				return newAppWith(c)

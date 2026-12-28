@@ -35,7 +35,7 @@ vi.mock('../kafka/KafkaTopic.vue', async () => (await import('@/test-support/vie
 vi.mock('../mqtt/MqttTopic.vue', async () => (await import('@/test-support/view-stub')).viewStub('mqtt-topic'))
 vi.mock('../websocket/WebsocketChannel.vue', async () => (await import('@/test-support/view-stub')).viewStub('websocket-channel'))
 vi.mock('../mail/Mailbox.vue', async () => (await import('@/test-support/view-stub')).viewStub('mailbox'))
-vi.mock('../Config.vue', async () => (await import('@/test-support/view-stub')).viewStub('config'))
+vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
 vi.mock('../service/ServiceOverview.vue', async () => (await import('@/test-support/view-stub')).viewStub('service-overview'))
 
 let api: typeof import('@/test-support/search-dashboard-api')
@@ -479,13 +479,69 @@ describe('SearchDetail', () => {
   })
 
   describe('a file', () => {
-    it('shows the configuration file and opens it', async () => {
-      const [file] = found('files', 'chat')
+    const file = () => found('files', 'chat')[0]!
+    const query = () => `?q=chat&selected=${encode(keyOf(file()))}`
 
-      const { attrs, openAsTab } = await mountDetail(selecting({ kind: 'config', id: file!.params.id! }, 'chat'))
+    it('shows the file with its source and opens it as a tab', async () => {
+      const { el, openAsTab } = await mountDetail(query())
 
-      expect(attrs('config').id).toBe(file!.params.id)
-      expect(openAsTab()!.getAttribute('href')).toBe(`/config/${file!.params.id}`)
+      expect(text(el.querySelector('.config-title'))).toBe(file().title.split('/').pop())
+      expect(el.textContent).toContain('openapi: 3.0.0')
+      expect(openAsTab()!.getAttribute('href')).toBe(`/config/${file().params.id}`)
+    })
+
+    it('says that it loads the files', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+      const { el } = await mountDetail(query())
+
+      expect(el.textContent).toContain('Loading configs...')
+      expect(el.textContent).not.toContain('Config not found')
+    })
+
+    it('says that the files could not be loaded and tries again', async () => {
+      const stubbed = globalThis.fetch
+      answerBefore(url => url.pathname === '/api/configs' ? new Response('boom', { status: 500 }) : undefined)
+      const { el, button, click } = await mountDetail(query())
+      expect(el.textContent).toContain('Configs could not be loaded')
+      expect(el.textContent).not.toContain('Config not found')
+
+      vi.stubGlobal('fetch', stubbed)
+      await click(button('Try again'))
+
+      expect(el.querySelector('.config-title')).not.toBeNull()
+    })
+
+    it('says that an unknown file is not found', async () => {
+      const { el } = await mountDetail(selecting({ kind: 'config', id: 'gone' }, 'chat'))
+
+      expect(el.textContent).toContain('Config not found')
+    })
+
+    // the hash is the place in the selected result, the query is the search
+    it('changes only the hash of the address with its tabs', async () => {
+      const { el, router, click } = await mountDetail(query())
+      const before = router.currentRoute.value.query
+
+      await click([...el.querySelectorAll('[role="tab"]')].find(t => text(t)!.startsWith('Used by'))!)
+
+      expect(router.currentRoute.value.path).toBe('/search')
+      expect(router.currentRoute.value.query).toEqual(before)
+      expect(router.currentRoute.value.hash).toBe('#tab-usedby')
+      expect(el.textContent).toContain('Not used by another file')
+    })
+
+    it('opens the Configs view for a file under Used by', async () => {
+      const { id } = file().params
+      const user = { id: 'user', url: 'file://user.ts', provider: 'file', time: '2023-02-15T08:49:25Z' }
+      answerBefore(url => url.pathname === '/api/configs'
+        ? new Response(JSON.stringify([{ ...user, refs: [{ ...user, id }] }, { ...user, id, url: 'file://chat.json' }]), { headers: { 'content-type': 'application/json' } })
+        : undefined)
+      const { el, router, click } = await mountDetail(query())
+      await click([...el.querySelectorAll('[role="tab"]')].find(t => text(t)!.startsWith('Used by'))!)
+
+      await click([...el.querySelectorAll('a')].find(a => text(a) === 'user.ts')!)
+
+      expect(router.currentRoute.value.fullPath).toBe('/config/user')
     })
   })
 

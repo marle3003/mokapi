@@ -3,6 +3,7 @@ import type { RouteLocationRaw, RouterHistory } from 'vue-router'
 import { apps, configs, events } from '../../e2e/mocks/http'
 import { max, sum } from '../../e2e/mocks/metrics'
 import { streamFormat } from '../../lib/http-stream'
+import { describeConfig } from '../../e2e/mocks/helpers'
 import { json, mountWithRoutes, notFound, stubFetch, viewlessRoutes, type MockEvent } from './dashboard-api'
 
 // The HTTP data of the mock dashboard API (e2e/mocks/http.ts) for component tests.
@@ -94,6 +95,7 @@ function answerService(url: URL) {
     version: service.version,
     ...service.contact ? { contact: service.contact } : {},
     servers: service.servers,
+    ...('configs' in service && service.configs ? { configs: service.configs.map(describeConfig) } : {}),
     ...('tags' in service ? { tags: service.tags } : {}),
     ...(service.webhooks ? { webhooks: service.webhooks.map(w => ({
       name: w.name,

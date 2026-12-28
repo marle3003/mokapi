@@ -153,16 +153,8 @@ async function loadConfigs(url: string, key: string, snapshot:  Record<string, u
     snapshot[key] = configs;
 
     for (const config of configs) {
-      const url = `${baseUrl}/api/configs/${config.id}`;
-      const cfg = await fetchJson(url);
-      snapshot['config_'+config.id] = cfg;
-      const filename = getFilenameFromUrl(cfg.url);
-
       const data = await fetchBinary(`${baseUrl}/api/configs/${config.id}/data`);
-      await fs.writeFile(`${output}/${filename}`, data);
+      // by id: two files can have the same name
+      await fs.writeFile(`${output}/${config.id}`, data);
     }
-}
-
-function getFilenameFromUrl(url: string): string {
-  return new URL(url).pathname.split('/').pop()!;
 }

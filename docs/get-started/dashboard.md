@@ -31,7 +31,7 @@ The icons of the activity bar open the main areas:
 | Search   | Opens the [Search](#search) as a tab, or shows it if it's open already. Shown only if search is enabled, not in the demo. |
 | Jobs     | Opens the scheduled jobs as a tab. Always shown.                                    |
 | Timeline | Opens the Timeline as a tab. Always shown. See [Timeline](#timeline).               |
-| Configs  | Opens all configuration files as a tab.                                             |
+| Configs  | Opens the configuration files as a tab. Always shown. See [Configs](#configs).      |
 | Faker    | Opens the Faker explorer as a tab, with the tree, a "Try it" card and the node details. Shown only in the live dashboard, not in the demo. |
 | Playground | Opens the script playground as a tab, see [Playground](#playground). Needs [`--api-playground`](/docs/configuration/static/cli-flags#api-playground) to run scripts. |
 
@@ -444,7 +444,7 @@ side shows the view that the dashboard has for the result:
 | Kafka or MQTT topic, WebSocket channel, mailbox | The view of the entry                                       |
 | LDAP entry                                      | Its attributes. Mokapi shows the value of `userPassword` as `********` |
 | Service                                         | The overview of the service                                 |
-| File                                            | The configuration file with its source                      |
+| File                                            | The file as in the [Configs](#configs) view, with its error, source and references. A file under **Uses** or **Used by** opens in that view |
 | Log entry                                       | The whole text, the level and the time                      |
 
 **Previous** and **Next**, or the arrow keys up and down, select the neighbor in the list. `Escape`
@@ -845,6 +845,53 @@ chains they belong to, drop out of the view. If the chain you opened has dropped
 Increase the store size if chains are incomplete.
 
 Effects of handlers written in Lua don't appear in a chain.
+
+### Configs
+
+The Configs page shows which files Mokapi uses, when each was last updated and why one failed. It lists
+specifications, scripts and the files they reference, see
+[which files are listed](/docs/configuration/dynamic/overview.md#dashboard).
+
+<img src="/docs/get-started/dashboard-configs.png" width="700" alt="The Configs page with the failed file above the tree on the left and the selected file with its error, the time of the version in use and the marked line of its source on the right" />
+
+The files are on the left, in their folders, with one root per source: a local folder, a Git repository with its
+branch, an HTTP host, an NPM package, the playground or the CLI. The root of local files is the longest folder
+that all of them share. A folder with 12 files or more is closed at first. The right side shows the five files
+**Changed last** and the **Sources** until you select a file.
+
+A selected file has its name, its URL with a copy button, the provider, the branch of a Git file and the last
+update. Below them are three tabs. **Source** shows the content that Mokapi read last, also if it wasn't applied.
+**Uses** lists the files that it references, imports or opens, and **Used by** the files that do this with it.
+Click a file in one of them to show it and open its folders in the list.
+
+#### Files with errors
+
+A file has an error if Mokapi can't parse or validate it, or if a script fails while it's loaded. Errors of event
+handlers and jobs aren't errors of the file. Failed files are at the top of the list with their reason, and the
+header counts them. The right side says what Mokapi does now:
+
+| Title                   | When                                               | What Mokapi does |
+|-------------------------|----------------------------------------------------|------------------|
+| Not loaded              | A specification or data file without a version in use | Nothing in this file is active. |
+| Last change not applied | A specification or data file that was loaded before | It still uses the old version, and the page shows its time. |
+| Script failed           | A script                                           | Only what the script registered before the error is active. |
+
+Fix the file and save it. Mokapi reloads it (and runs a script again), and the error disappears.
+
+If Mokapi knows the line of the error, the reason starts with it, for example `Line 17: `, and the source marks
+that line. **Go to line 17** scrolls to it. If a file fails because of a file it references, the reason names that
+file.
+
+#### Find a file
+
+The filter above the list matches parts of the URL or of the source and file path, and ignores case. While it has
+text, all folders with a match are open and the failed files at the top are hidden.
+
+In the list, the arrow keys up and down move the focus, right and left open and close a folder, left on a file
+goes to its folder and `Enter` opens the file. `Escape` closes the selected file. A click stays in the current tab,
+Ctrl+click, Cmd+click or middle click opens a new one, see [Tabs](#tabs). Each file you select is a step in the
+browser history, and its address, `/dashboard/config/<id>`, can be shared. Below 760 px of room the page shows one
+side at a time, like a [service](#little-room), with the button **← Configs** above a file.
 
 ### Faker
 

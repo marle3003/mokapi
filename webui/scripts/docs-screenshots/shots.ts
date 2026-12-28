@@ -9,6 +9,7 @@ import {
   openRow,
   openTab,
   selectJson,
+  withBrokenDemoFile,
   type LogNames,
 } from './steps.ts'
 
@@ -656,7 +657,8 @@ const landing: Shot[] = [
 ]
 
 // The override and the middleware of the playground change what the demo answers and logs (404 after
-// the override, an extra request). They come last, so that no other image shows their traces.
+// the override, an extra request), and the Configs shot changes a demo file for a moment. They come last, so that
+// no other image shows their traces.
 const changingTheDemo: Shot[] = [
   {
     name: 'http-operation-override',
@@ -674,6 +676,23 @@ const changingTheDemo: Shot[] = [
       // the clicks scrolled the view: back to its title
       await card.evaluate((element) => {
         for (let parent = element.parentElement; parent; parent = parent.parentElement) parent.scrollTop = 0
+      })
+    },
+  },
+  {
+    name: 'configs',
+    file: 'get-started/dashboard-configs.png',
+    url: `${dashboard}/configs`,
+    steps: async (page) => {
+      // a missing colon: the Petstore keeps running as it was loaded
+      const typo = (content: string) => content.replace('  title: Swagger Petstore', '  title Swagger Petstore')
+      await withBrokenDemoFile('petstore.yaml', typo, async () => {
+        // the clock of the page started before the change, the ages would be in the future
+        await page.clock.setSystemTime(Date.now())
+        await page.reload()
+        await page.getByRole('list', { name: 'Failed' }).getByRole('link', { name: /petstore\.yaml/ }).click()
+        await page.getByRole('region', { name: 'Config', exact: true }).getByRole('alert').waitFor()
+        await page.locator('.ace_gutter-cell.error-line').waitFor()
       })
     },
   },

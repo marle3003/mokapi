@@ -221,7 +221,7 @@ describe('search mock: a file', () => {
   })
 
   it('has the id of a file that /api/configs/{id} knows', () => {
-    const known = [...data.configs, ...data.unlistedConfigs].map(x => x.id)
+    const known = data.configs.map(x => x.id)
 
     for (const file of allResults({ q: '', group: 'files' })) {
       expect(known).toContain(file.params.id)

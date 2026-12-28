@@ -2,7 +2,8 @@ import { vi } from 'vitest'
 import type { Component } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter, type RouteLocationRaw } from 'vue-router'
-import { configs, events, unlistedConfigs } from '../../e2e/mocks/dashboard-data'
+import { configs, events } from '../../e2e/mocks/dashboard-data'
+import { describeConfig } from '../../e2e/mocks/helpers'
 import { findLdapEntry } from '../../e2e/mocks/ldap'
 import { logEntries } from '../../e2e/mocks/logs'
 import { search, type SearchResultItem } from '../../e2e/mocks/search'
@@ -35,18 +36,16 @@ export function stubDashboardFetch(services: Record<string, unknown> = {}) {
       const found = services[`${service[1]}/${decodeURIComponent(service[2]!)}`]
       return found ? answer(200, found) : answer(404, {})
     }
+    if (url.pathname === '/api/configs') {
+      return answer(200, configs.map(describeConfig))
+    }
     // the source of a file, with its name in the header like the operation `configData` of e2e/mocks/dashboard.ts
     const source = url.pathname.match(/^\/api\/configs\/([^/]+)\/data$/)
     if (source) {
-      const found = [...configs, ...unlistedConfigs].find(c => c.id === source[1])
+      const found = configs.find(c => c.id === source[1])
       return Promise.resolve(found
         ? new Response('openapi: 3.0.0', { headers: { 'content-type': 'text/plain', 'content-disposition': `attachment; filename="${found.filename}"` } })
         : new Response('', { status: 404 }))
-    }
-    const config = url.pathname.match(/^\/api\/configs\/([^/]+)$/)
-    if (config) {
-      const found = [...configs, ...unlistedConfigs].find(c => c.id === config[1])
-      return found ? answer(200, found) : answer(404, {})
     }
     return undefined
   })
@@ -88,6 +87,7 @@ const routes = viewlessRoutes([
   { path: '/ldap/requests/:id', name: 'ldapRequest' },
   { path: '/mail/mails/:id', name: 'smtpMail' },
   { path: '/jobs/:id', name: 'job' },
+  { path: '/configs', name: 'configs' },
   { path: '/config/:id', name: 'config' },
   { path: '/http/service/:service', name: 'httpService' },
   { path: '/kafka/service/:service', name: 'kafkaService' },

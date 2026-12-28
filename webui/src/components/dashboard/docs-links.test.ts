@@ -10,22 +10,19 @@ vi.mock('@/composables/dashboard', () => ({
   useDashboard: () => ({
     dashboard: ref({
       getJobs: () => ({ data: ref([]), isLoading: ref(false), error: ref(null), retry: vi.fn(), close: vi.fn() }),
-      getConfig: () => ({
-        config: ref({ id: 'c1', url: 'file://a.yml', provider: 'file', time: '2024-01-01T10:00:00Z', tags: [] }),
-        isLoading: ref(false),
-        close: vi.fn(),
-      }),
-      getConfigData: () => ({ data: ref(''), isLoading: ref(false), filename: ref('a.yml'), close: vi.fn() }),
+      getConfigData: () => ({ data: ref(''), error: ref(null), retry: vi.fn(), close: vi.fn() }),
+      getConfigDataUrl: () => '',
     }),
   }),
   getRouteName: (name: string) => computed(() => name),
 }))
-vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: 'c1' } }) }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ hash: '', query: {}, params: {} }) }))
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(1) }) }))
 vi.mock('@/router', () => ({ useRoute: () => ({ meta: { mode: 'demo' } }), useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/components/dashboard/SourceView.vue', () => ({ default: { template: '<div />' } }))
 
 import Actions from './Actions.vue'
-import Config from './Config.vue'
+import ConfigDetail from './configs/ConfigDetail.vue'
 import JobsPage from './job/JobsPage.vue'
 import HttpExport from './http/export/OpenAPI.vue'
 import KafkaExport from './kafka/export/AsyncAPI.vue'
@@ -38,7 +35,10 @@ const exportProps = { serviceName: 'Petstore' }
 
 const components = [
   ['Actions', Actions, { actions: [action] }],
-  ['Config', Config, { id: 'c1' }],
+  ['ConfigDetail', ConfigDetail, {
+    id: 'c1',
+    entries: [{ config: { id: 'c1', url: 'file://a.yml', provider: 'file', time: '2024-01-01T10:00:00Z' }, location: '/', segments: ['a.yml'], path: 'a.yml', name: 'a.yml' }],
+  }],
   ['JobsPage', JobsPage, {}],
   ['http export', HttpExport, exportProps],
   ['kafka export', KafkaExport, exportProps],

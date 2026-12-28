@@ -178,6 +178,12 @@ func TestApp_Configs_WhichFilesAreListed(t *testing.T) {
 		{name: "used script", file: used(newTextFile("file://a.js", "")), listed: true},
 		{name: "failed script of another tool with a specification key", file: scriptRun(newTextFile("file://a.js", "mail:\n"))},
 		{name: "used failed script", file: used(scriptRun(newTextFile("file://a.js", ""))), listed: true},
+		{name: "playground script without import of mokapi", file: func() *dynamic.Config {
+			c := newTextFile("playground:/hello.js", "console.log('hello')")
+			c.Info.Provider = dynamic.PlaygroundProvider
+			c.BeginLoad().Succeeded()
+			return c
+		}(), listed: true},
 		{name: "file whose load has not ended", file: dynamictest.NewConfig(&openapi.Config{}, dynamictest.WithInfo(dynamictest.NewConfigInfo()))},
 	}
 
@@ -347,6 +353,64 @@ func TestApp_Configs(t *testing.T) {
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.test(t, runtime.New(&static.Config{}, &dynamictest.Reader{}))
+		})
+	}
+}
+
+func TestApp_LoadErrors(t *testing.T) {
+	failed := func(c *dynamic.Config, end func(*dynamic.Load)) *dynamic.Config {
+		c.BeginLoad().Succeeded()
+		end(c.BeginLoad())
+		return c
+	}
+	broken := func(l *dynamic.Load) { l.Failed("TEST ERROR", 1) }
+	invalid := func(l *dynamic.Load) { l.Invalid("TEST ERROR", 1) }
+	dataFile := func() *dynamic.Config { return newTextFile("file://data.json", "{}") }
+	specFile := func() *dynamic.Config { return newFile("file://part.yml", &openapi.Config{}, "") }
+
+	testcases := []struct {
+		name        string
+		file        *dynamic.Config
+		spec        bool
+		script      bool
+		reported    bool
+		activeSince bool
+	}{
+		{name: "part that a specification references", file: failed(specFile(), invalid), spec: true},
+		{name: "part without reference", file: failed(specFile(), invalid), reported: true},
+		{name: "part that a script opens", file: failed(specFile(), invalid), script: true, reported: true},
+		{name: "broken file of a specification", file: failed(dataFile(), broken), spec: true, reported: true, activeSince: true},
+		{name: "broken file of a specification and a script", file: failed(dataFile(), broken), spec: true, script: true, reported: true, activeSince: true},
+		{name: "broken file of a script", file: failed(dataFile(), broken), script: true, reported: true},
+		{name: "broken specification that a script opens", file: failed(specFile(), broken), script: true, reported: true, activeSince: true},
+		{name: "failed script", file: failed(dataFile(), func(l *dynamic.Load) { l.ScriptFailed("TEST ERROR", 1) }), spec: true, reported: true},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+			publish(app, tc.file)
+			if tc.spec {
+				spec := newFile("file://spec.yml", &openapi.Config{}, "")
+				dynamic.AddRef(spec, tc.file)
+				publish(app, spec)
+			}
+			if tc.script {
+				script := newTextFile("file://a.js", "")
+				script.MarkUsed()
+				dynamic.AddRef(script, tc.file)
+				publish(app, script)
+			}
+
+			err := app.LoadErrors()(tc.file, tc.file.LoadState())
+
+			if !tc.reported {
+				require.Nil(t, err)
+				return
+			}
+			require.Equal(t, "TEST ERROR", err.Message)
+			require.Equal(t, 1, err.Line)
+			require.Equal(t, tc.activeSince, !err.ActiveSince.IsZero())
 		})
 	}
 }

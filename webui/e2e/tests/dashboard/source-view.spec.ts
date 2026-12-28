@@ -1,6 +1,5 @@
 import { test, expect } from '../models/fixture-dashboard'
 import type { Page } from 'playwright/test'
-import { dashboardView } from '../helpers/log-layout'
 
 // The response of this request (e2e/mocks/http.ts, `eventsById`) has 150 lines in a source view with a maximum height
 const longBodyPage = '/dashboard/http/requests/c0ffee00-0000-4000-8000-000000000001'
@@ -12,8 +11,10 @@ declare const ace: {
     }
 }
 
-// The config foo.json shows the long JSON of the Swagger Petstore (e2e/mocks/http.ts, `configs`)
-const configPath = '/dashboard/config/b6fea8ac-56c7-4e73-a9c0-6887640bdca8'
+// The config foo.json is the long JSON of the Swagger Petstore (e2e/mocks/http.ts, `configs`). The Configs view shows a file
+// as it is, this one in one line, so the tests of line numbers serve it formatted (see `beforeEach`).
+const configId = 'b6fea8ac-56c7-4e73-a9c0-6887640bdca8'
+const configPath = `/dashboard/config/${configId}`
 
 function sourceView(page: Page) {
     const content = page.getByRole('region', { name: 'Source' }).getByRole('region', { name: 'Content' })
@@ -44,6 +45,13 @@ test.describe('Source view: search', () => {
 })
 
 test.describe('Source view: line selection through the URL hash', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.route(`**/api/configs/${configId}/data`, async route => {
+            const response = await route.fetch()
+            await route.fulfill({ response, body: JSON.stringify(await response.json(), null, 2) })
+        })
+    })
+
     test('opening #L120 scrolls the selected line into view', async ({ page }) => {
         await page.goto(`${configPath}#L120`)
         const { gutterCell, markedRows } = sourceView(page)
@@ -77,7 +85,7 @@ test.describe('Source view: line selection through the URL hash', () => {
         await expect(content.locator('.ace_marker-layer .marker')).toBeAttached()
         expect(await markedRows()).toEqual([[4, 4]])
         await expect(gutterCell(1)).toBeInViewport()
-        expect(await dashboardView(page).evaluate(el => el.scrollTop)).toBe(0)
+        expect(await page.getByRole('region', { name: 'Config', exact: true }).locator('.detail-scroll').evaluate(el => el.scrollTop)).toBe(0)
     })
 
     test('shift-click on a line selects the range from line 1', async ({ page }) => {

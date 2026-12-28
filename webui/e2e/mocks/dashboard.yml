@@ -711,6 +711,24 @@ paths:
                     time:
                       type: string
                       format: date-time
+                    refs:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id:
+                            type: string
+                          url:
+                            type: string
+                          provider:
+                            type: string
+                          time:
+                            type: string
+                            format: date-time
+                    tags:
+                      type: array
+                      items:
+                        type: string
                     error:
                       $ref: './common.yml#/components/schemas/ConfigError'
   /api/configs/{id}:
@@ -754,6 +772,10 @@ paths:
                         time:
                           type: string
                           format: date-time
+                  tags:
+                    type: array
+                    items:
+                      type: string
                   error:
                     $ref: './common.yml#/components/schemas/ConfigError'
         "404":

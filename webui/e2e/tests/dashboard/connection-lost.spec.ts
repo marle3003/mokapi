@@ -341,16 +341,16 @@ test.describe('Connection lost: stale data is dimmed', () => {
         await expectNotDimmed(page.getByRole('navigation', { name: 'Breadcrumb' }))
     })
 
-    test('values of a detail card are dimmed, their labels are not', async ({ page }) => {
-        // the info card of a config is one of the cards that remain outside of the metrics
+    test('the files and the facts of the Configs view are dimmed, the title, the filter and the labels are not', async ({ page }) => {
         await openAndPauseClock(page, '/dashboard/config/b6fea8ac-56c7-4e73-a9c0-6887640bdca8')
-        const label = page.locator('main .card .label').first()
-        await expect(label).toBeVisible()
+        const detail = page.getByRole('region', { name: 'Config', exact: true })
+        const provider = detail.locator('dd').first()
+        await expect(provider).toBeVisible()
 
         await disconnect(page)
 
-        await expectNotDimmed(label)
-        await expectDimmed(page.locator('main .card .label ~ *').first())
+        await expectDimmed(provider, page.getByRole('treeitem').first())
+        await expectNotDimmed(detail.getByText('Provider', { exact: true }), detail.getByRole('heading', { level: 2 }), page.getByRole('searchbox', { name: 'Filter configs' }))
     })
 
     test('the name and the values in the header of a detail view are dimmed, their labels and the badge are not', async ({ page }) => {

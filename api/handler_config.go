@@ -53,8 +53,10 @@ func (h *handler) handleConfig(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) getConfigs(w http.ResponseWriter) {
 	var configs []config
-	for _, c := range h.app.Configs() {
-		configs = append(configs, toLoadedConfig(c))
+	files := h.app.Configs()
+	loadError := h.app.LoadErrors()
+	for _, c := range files {
+		configs = append(configs, toLoadedConfig(c, loadError))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	writeJsonBody(w, configs)
@@ -68,7 +70,7 @@ func (h *handler) getConfigMetaData(w http.ResponseWriter, key string) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	writeJsonBody(w, toLoadedConfig(c))
+	writeJsonBody(w, toLoadedConfig(c, h.app.LoadErrors()))
 }
 
 func (h *handler) getConfigData(w http.ResponseWriter, r *http.Request, key string) {
@@ -145,7 +147,7 @@ func toConfig(cfg *dynamic.Config) config {
 }
 
 // toLoadedConfig describes a file of App.Configs as it was at the end of its newest load.
-func toLoadedConfig(cfg *dynamic.Config) config {
+func toLoadedConfig(cfg *dynamic.Config, loadError func(*dynamic.Config, *dynamic.LoadState) *dynamic.LoadError) config {
 	var refs []configInfo
 	for _, ref := range cfg.Refs.List(false) {
 		if state := ref.LoadState(); state != nil && !ref.Deleted() {
@@ -155,7 +157,7 @@ func toLoadedConfig(cfg *dynamic.Config) config {
 
 	state := cfg.LoadState()
 	result := newConfig(&state.Info, refs)
-	if err := state.Error; err != nil {
+	if err := loadError(cfg, state); err != nil {
 		result.Error = &configError{Message: err.Message, Line: err.Line, ActiveSince: err.ActiveSince}
 	}
 	return result

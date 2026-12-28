@@ -329,17 +329,21 @@ export function useDemoDashboard() {
         },
 
         getConfigs() {
-            const configs = ref<Config[]>([])
+            const configs = ref<Config[] | null>(null)
             const isLoading = ref<boolean>(true)
+            const error = ref<string | null>(null)
+            const status = ref<number | undefined>(undefined)
 
             watchEffect(() => {
+                isLoading.value = db.isLoading
+                error.value = db.error
+                status.value = db.status
                 if (!db.data) {
                     return
                 }
-                configs.value = db.data.configs
-                isLoading.value = db.isLoading
+                configs.value = db.data.configs ?? []
             })
-            return { data: configs, isLoading, close: () => {} }
+            return { data: configs, isLoading, error, status, retry: () => db.refresh(), close: () => {} }
         },
 
         getConfig(id: string) {
@@ -357,31 +361,25 @@ export function useDemoDashboard() {
         },
 
         getConfigData(id) {
-            const response = useFetch(this.getConfigDataUrl(id));
+            const response = useFetch(this.getConfigDataUrl(id), { asText: true });
             const data = ref<string | null>(null);
             const isLoading = ref<boolean>(true);
-            const filename = ref<string | undefined>();
+            const error = ref<string | null>(null);
+            const status = ref<number | undefined>(undefined);
 
             watchEffect(() => {
-                let config = null
-                if (db.data) {
-                    config = db.data.configs.find((x: Config) => x.id === id);
-                }
-
-                data.value = response.data ? response.data : null;
+                data.value = response.data;
+                error.value = response.error;
+                status.value = response.status;
                 isLoading.value = response.isLoading;
-                filename.value = getFilenameFromUrl(config?.url);
             })
 
-            return { data, isLoading, filename: filename, close: () => { } }
+            return { data, isLoading, error, status, retry: () => response.refresh(), close: () => { } }
         },
 
+        // recorded by id (collect-dashboard.ts), so the address is known before the recording is loaded
         getConfigDataUrl(id) {
-            let config = null;
-            if (db.data) {
-                config = db.data.configs.find((x: Config) => x.id === id);
-            }
-            return '/demo/' + getFilenameFromUrl(config?.url)
+            return '/demo/' + id
         },
 
         getBrunoCollectionUrl(type: 'http' | 'websocket', serviceName: string) {
@@ -414,13 +412,6 @@ export function useDemoDashboard() {
             return match[1];
         }
         return null;
-    }
-
-    function getFilenameFromUrl(url: string): string {
-        if (!url) {
-            return ''
-        }
-        return new URL(url).pathname.split('/').pop()!;
     }
 
     return dashboard

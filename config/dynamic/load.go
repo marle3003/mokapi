@@ -15,6 +15,7 @@ type LoadState struct {
 	Error        *LoadError
 	scriptFailed bool
 	importFailed bool
+	invalid      bool
 }
 
 type LoadError struct {
@@ -25,8 +26,8 @@ type LoadError struct {
 	ActiveSince time.Time
 }
 
-// Load is one attempt to bring the content of a config into use. It ends with Succeeded, Failed
-// or ScriptFailed. The end of a load is ignored if a newer load of the config has begun meanwhile.
+// Load is one attempt to bring the content of a config into use. It ends with Succeeded, Failed,
+// Invalid or ScriptFailed. The end of a load is ignored if a newer load of the config has begun meanwhile.
 type Load struct {
 	config *Config
 	number uint64
@@ -111,6 +112,13 @@ func (s *LoadState) IsScriptError() bool {
 	return s.scriptFailed || s.importFailed
 }
 
+// IsInvalidButReadable reports whether the only problem is that the content isn't valid on its
+// own. It is the content in use, so a reference to it works, e.g. to a file that only has parts of
+// a specification.
+func (s *LoadState) IsInvalidButReadable() bool {
+	return s.invalid
+}
+
 // LoadState returns nil if no load has ended yet.
 func (c *Config) LoadState() *LoadState {
 	return c.loadState.Load()
@@ -133,25 +141,36 @@ func (c *Config) PublishContent() {
 // Succeeded removes the references that this load didn't add. A load that fails keeps all of
 // them, so that a change of a referenced file loads the config again.
 func (l *Load) Succeeded() {
-	l.end(false, func(*LoadState) *LoadError { return nil })
+	l.end(func(*LoadState, *LoadState) {})
 }
 
 // Failed ends a load of a file whose last good version, if there is one, stays in use.
 func (l *Load) Failed(message string, line int) {
-	l.end(false, func(previous *LoadState) *LoadError {
-		return &LoadError{Message: message, Line: line, ActiveSince: previous.versionInUse()}
+	l.end(func(state, previous *LoadState) {
+		state.Error = &LoadError{Message: message, Line: line, ActiveSince: previous.versionInUse()}
+	})
+}
+
+// Invalid ends a load of a file that never was valid. Its content is published anyway, so there
+// is no version from before in use.
+func (l *Load) Invalid(message string, line int) {
+	l.end(func(state, _ *LoadState) {
+		state.Error = &LoadError{Message: message, Line: line}
+		state.invalid = true
 	})
 }
 
 // ScriptFailed ends a run of a script. A new run replaces the previous one, so there is no
 // version of the script still in use.
 func (l *Load) ScriptFailed(message string, line int) {
-	l.end(true, func(*LoadState) *LoadError {
-		return &LoadError{Message: message, Line: line}
+	l.end(func(state, _ *LoadState) {
+		state.Error = &LoadError{Message: message, Line: line}
+		state.scriptFailed = true
 	})
 }
 
-func (l *Load) end(isScriptRun bool, failure func(previous *LoadState) *LoadError) {
+// end publishes the state that outcome fills, previous is the state of the load before.
+func (l *Load) end(outcome func(state, previous *LoadState)) {
 	c := l.config
 	c.loadMu.Lock()
 	defer c.loadMu.Unlock()
@@ -159,13 +178,14 @@ func (l *Load) end(isScriptRun bool, failure func(previous *LoadState) *LoadErro
 	if l.Superseded() {
 		return
 	}
-	err := failure(c.loadState.Load())
-	if err == nil {
+	state := &LoadState{Info: l.info, Raw: l.raw}
+	outcome(state, c.loadState.Load())
+	if state.Error == nil {
 		c.Refs.removeUnused(l.number)
 	}
 	// parsing detects the content type of a file without a known extension
-	l.info.ContentType = c.Info.ContentType
-	c.loadState.Store(&LoadState{Info: l.info, Raw: l.raw, Error: err, scriptFailed: isScriptRun && err != nil})
+	state.Info.ContentType = c.Info.ContentType
+	c.loadState.Store(state)
 }
 
 // versionInUse is the time of the last successful load, zero if there was none.

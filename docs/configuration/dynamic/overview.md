@@ -118,16 +118,16 @@ By default, Mokapi skips files and directories whose name starts with `_`, see
 
 ## Dashboard
 
-The **Configs** tab in the [dashboard](/docs/get-started/dashboard.md) lists the files that Mokapi
+The [Configs](/docs/get-started/dashboard.md#configs) page of the dashboard lists the files that Mokapi
 uses:
 
 - OpenAPI, AsyncAPI, LDAP and mail specifications, and LDIF files
-- scripts that import `mokapi` or whose default function ran
+- scripts that import `mokapi` or whose default function ran, and every playground script
 - files that one of these references, imports or opens
 
 Other files in your directories, such as a README, aren't listed. A specification that can't be
-parsed is listed if Mokapi still finds its top-level key, for example `openapi`. The table doesn't
-show why a file failed. You find the reason in the log and in the
-[Dashboard API](/docs/configuration/dashboard-api.md#configs).
+parsed is listed if Mokapi still finds its top-level key, for example `openapi`. A file that failed to
+load is shown at the top with its reason, see [Configs](/docs/get-started/dashboard.md#configs). The reason
+is also in the log and in the [Dashboard API](/docs/configuration/dashboard-api.md#configs).
 
 The **Configs** tab of an API shows the files that Mokapi merged into it.

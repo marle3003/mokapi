@@ -56,6 +56,12 @@ async function freezeClock(page: Page) {
 // Script errors show the path of the script on this machine, the images are public.
 async function removeLocalPaths(page: Page) {
   await page.evaluate(() => {
+    // a path with line break points (<wbr>) is split into several texts, the root of the Configs tree is the folder itself
+    for (const name of new Set([...document.querySelectorAll('wbr')].map((wbr) => wbr.parentElement!))) {
+      if (name.textContent!.includes('/demo-configs')) {
+        name.textContent = name.textContent!.replace(/\S*\/(?=demo-configs)/g, '')
+      }
+    }
     const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     while (texts.nextNode()) {
       const text = texts.currentNode as Text

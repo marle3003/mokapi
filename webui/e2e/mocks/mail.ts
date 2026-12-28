@@ -1,9 +1,12 @@
 import { app } from 'mokapi'
+import { describeConfig } from './helpers'
+import { serviceFiles } from './service-files'
 
 export default function () {
     app.http()
         .operation('serviceMail', (req, res) => {
-            res.data = services.find(x => x.name === req.path['name']) ?? services[0]
+            const service = services.find(x => x.name === req.path['name']) ?? services[0]
+            res.data = { ...service, configs: [describeConfig(serviceFiles.mail)] }
         })
         .operation('mailboxes', (_, res) => {
             res.data = services[0].mailboxes

@@ -68,8 +68,19 @@ declare interface Config {
     url: string
     provider: string
     time: string
-    refs: ConfigRef[]
+    refs?: ConfigRef[]
     tags?: string[]
+    // why the newest content of the file is not in use, missing for a file without an error
+    error?: ConfigError
+}
+
+declare interface ConfigError {
+    // one line per error
+    message: string
+    // of the first error, missing if unknown
+    line?: number
+    // when Mokapi loaded the version that it still uses, missing if there is none and for scripts
+    activeSince?: string
 }
 
 declare interface ConfigRef {

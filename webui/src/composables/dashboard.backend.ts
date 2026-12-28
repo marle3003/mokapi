@@ -1,4 +1,4 @@
-import {reactive, ref, watchEffect} from "vue";
+import {reactive, ref, shallowRef, watchEffect} from "vue";
 import { useFetch } from "./fetch";
 import { transformPath } from "./site-base";
 import type {
@@ -54,6 +54,27 @@ function objectResult<T>(response: ReturnType<typeof useFetch>) {
         }
     })
     return { object, isLoading, error, notFound, refresh: response.refresh, close: response.close }
+}
+
+// An answer that is shown until the next one: a failed reload empties the response, the data stays. The failure is
+// told like the one of the jobs. `ifNull` is the data of an answer without a body.
+function keptResult<T>(response: ReturnType<typeof useFetch>, ifNull: T | null = null) {
+    const data = shallowRef<T | null>(null)
+    const isLoading = ref<boolean>(true)
+    const error = ref<string | null>(null)
+    const status = ref<number | undefined>(undefined)
+
+    watchEffect(() => {
+        isLoading.value = response.isLoading
+        error.value = response.error ?? null
+        status.value = response.status
+        if (response.data !== null) {
+            data.value = response.data
+        } else if (!response.isLoading && !response.error) {
+            data.value = ifNull
+        }
+    })
+    return { data, isLoading, error, status, retry: response.refresh, close: response.close }
 }
 
 export const dashboard: Dashboard = {
@@ -333,15 +354,8 @@ export const dashboard: Dashboard = {
     },
 
     getConfigs() {
-        const response = useFetch('/api/configs')
-        const configs = ref<Config[] | null>(null)
-        const isLoading = ref<boolean>(true)
-
-        watchEffect(() => {
-            configs.value = response.data ? response.data : null
-            isLoading.value = response.isLoading
-        })
-        return {data: configs, isLoading, close: response.close}
+        // Mokapi answers null if it uses no file
+        return keptResult<Config[]>(useFetch('/api/configs'), [])
     },
 
     getConfig(id: string) {
@@ -357,24 +371,8 @@ export const dashboard: Dashboard = {
     },
 
     getConfigData(id) {
-        const response = useFetch(this.getConfigDataUrl(id)); 
-        const data = ref<string | null>(null);
-        const isLoading = ref<boolean>(true);
-        const filename = ref<string | undefined>();
-
-        watchEffect(() => {
-            data.value = response.data ? response.data : null
-            isLoading.value = response.isLoading
-            if (response.header) {
-                const h = response.header.get('Content-Disposition')!
-                const matches = h.match(/filename="([^\"]*)"/)
-                if (matches && matches.length > 1) {
-                    filename.value = matches[1]
-                }
-            }
-        })
-
-        return { data, isLoading, filename, close: response.close }
+        // as text: a file is shown as it is, a broken one can't be parsed
+        return keptResult<string>(useFetch(this.getConfigDataUrl(id), { asText: true }))
     },
 
     getConfigDataUrl(id: string) {

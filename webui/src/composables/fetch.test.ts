@@ -129,6 +129,27 @@ describe('useFetch', () => {
     expect(response.data).toEqual({ name: 'x' })
   })
 
+  describe('body', () => {
+    const answer = (body: string, type: string) => () => Promise.resolve(new Response(body, { headers: { 'content-type': type } }))
+
+    it('is parsed when Mokapi answers with JSON', async () => {
+      respondPath = answer('[1, 2]', 'application/json')
+      const response = useFetch(path, undefined, false)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(response.data).toEqual([1, 2])
+    })
+
+    it.each(['{ "a": 1,\n  "b" }', '{"a":1}', ''])('stays the text %j when the caller asks for text', async text => {
+      respondPath = answer(text, 'application/json')
+      const response = useFetch(path, { asText: true }, false)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(response.data).toBe(text)
+      expect(response.error).toBeNull()
+    })
+  })
+
   describe('one-off fetch', () => {
     it('is repeated once after reconnect', async () => {
       respondPath = networkError

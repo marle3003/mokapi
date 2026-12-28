@@ -168,6 +168,16 @@ test('the demo dashboard links to GitHub in the header but shows no star hint', 
     await expect(page.getByText('Enjoying Mokapi?')).toHaveCount(0)
 })
 
+test('the Configs view shows the files in their folders and the content of a file', async ({ page, baseURL }) => {
+    await page.goto(baseURL === 'http://localhost:8080' ? '/dashboard/configs' : '/dashboard-demo/configs')
+
+    await page.getByRole('tree', { name: 'Configs' }).getByRole('treeitem', { name: 'kafka.ts' }).click()
+
+    const config = page.getByRole('region', { name: 'Config', exact: true })
+    await expect(config.getByRole('heading', { level: 2 })).toHaveText('kafka.ts')
+    await expect(config.getByRole('region', { name: 'Source' })).toContainText('mokapi/kafka')
+})
+
 test('the theme button switches the demo dashboard without reloading the page', async ({ page, baseURL }) => {
     await page.goto(baseURL === 'http://localhost:8080' ? '/dashboard' : '/dashboard-demo')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')

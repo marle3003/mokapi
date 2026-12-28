@@ -104,7 +104,7 @@ func (w *ConfigWatcher) Read(u *url.URL, v any) (*dynamic.Config, error) {
 
 			// Currently, read does not validate config. Add Validate would break compatibility
 			// v is passed as a hint only, it must not replace the data of the last good version
-			err := w.load(c, func() error { return dynamic.ParseAs(c, v, w) })
+			err := w.load(e, func() error { return dynamic.ParseAs(c, v, w) })
 			if err != nil {
 				return c, err
 			}
@@ -118,12 +118,16 @@ func (w *ConfigWatcher) Read(u *url.URL, v any) (*dynamic.Config, error) {
 	return c, nil
 }
 
-// load parses the config and records the outcome as its load state. The caller must hold the lock
-// of the config's entry.
-func (w *ConfigWatcher) load(c *dynamic.Config, parse func() error) error {
+// load parses the config of the entry and records the outcome as its load state. The caller must
+// hold the lock of the entry.
+func (w *ConfigWatcher) load(e *entry, parse func() error) error {
+	c := e.config
 	load := c.BeginLoad()
 	err := parse()
+	var invalid *dynamic.ValidationError
 	switch {
+	case errors.As(err, &invalid) && !e.validated:
+		load.Invalid(dynamic.DescribeError(err, c.Info))
 	case err != nil:
 		load.Failed(dynamic.DescribeError(err, c.Info))
 	case isText(c):
@@ -338,7 +342,7 @@ func (w *ConfigWatcher) reload(e *entry, evt *dynamic.ConfigEvent) []dynamic.Con
 
 	log.Debugf("processing %v", c.Info.Path())
 
-	err := w.load(c, func() error { return w.parseAndValidate(e) })
+	err := w.load(e, func() error { return w.parseAndValidate(e) })
 	var invalid *dynamic.ValidationError
 	switch {
 	case errors.As(err, &invalid):

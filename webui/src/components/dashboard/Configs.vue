@@ -1,35 +1,18 @@
 <script setup lang="ts">
-import { computed, onUnmounted, type Ref } from 'vue'
+import { computed } from 'vue'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import { useRouter } from '@/router'
-import { getRouteName, useDashboard } from '@/composables/dashboard'
+import { getRouteName } from '@/composables/dashboard'
 import ScriptName from './ScriptName.vue'
 
 const { format } = usePrettyDates()
 
+// The files of a service. The API leaves the field out for a service without one.
 const props = defineProps<{
     configs?: Config[] | ConfigRef[] | null,
 }>()
 
-let data: Ref<Config[] | null> | undefined
-
-if (props.configs === undefined) {
-    const result = useDashboard().dashboard.value.getConfigs()
-    data = result.data
-    onUnmounted(() => {
-        result.close();
-    })
-}
-
-const configs = computed(() => {
-    if (props.configs) {
-        return [...props.configs].sort(compareConfig)
-    }
-    if (data && data.value) {
-        return [...data.value].sort(compareConfig)
-    }
-    return [];
-})
+const configs = computed(() => [...props.configs ?? []].sort(compareConfig))
 
 function compareConfig(c1: Config | ConfigRef, c2: Config | ConfigRef) {
     const url1 = c1.url.toLowerCase()

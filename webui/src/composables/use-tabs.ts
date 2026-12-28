@@ -4,6 +4,7 @@ import { useRouter } from '@/router'
 import { getRouteName, useDashboard } from '@/composables/dashboard'
 import { routeTitle } from '@/composables/route-title'
 import { routeLabel, routeMethod } from '@/composables/route-label'
+import { configName } from '@/composables/config-names'
 import { useLocalStorage } from '@/composables/local-storage'
 import {
     activateTab, closeTab, dashboardTabOf, emptyTabs, findTabOnPage, maxTabs, openTab, restoreTabs, showPath, tabIdentity, tabTarget, tabTitle, type Tab, type TabsState,
@@ -112,9 +113,11 @@ function createTabs() {
     // Label, tooltip and method badge of a path, for tabs and pinned entries alike.
     function describe(path: string): PathInfo {
         const route = router.resolve(path)
-        const title = tabTitle(routeTitle(route))
+        // the address of a file has its id only, its tab and pinned entry are named after the file
+        const file = configName(route)
+        const title = file === undefined ? tabTitle(routeTitle(route)) : `Config - ${file}`
         return {
-            label: routeLabel(route.name, route.params) ?? title,
+            label: file ?? routeLabel(route.name, route.params) ?? title,
             title,
             method: routeMethod(route.name, route.params),
         }

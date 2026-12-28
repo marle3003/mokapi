@@ -4,7 +4,7 @@ import { clusters as mqttClusters } from './mqtt'
 import { services as websocketServices } from './websocket'
 import { services as mailServices } from './mail'
 import { servers as ldapServers, entries as ldapEntries, isPasswordAttribute } from './ldap'
-import { events, configs, unlistedConfigs, type MockConfig, type MockEvent } from './dashboard-data'
+import { events, configs, type MockConfig, type MockEvent } from './dashboard-data'
 import { logEntries } from './logs'
 import { match } from '../../lib/events'
 
@@ -169,7 +169,7 @@ function sourceOf(config: MockConfig): string {
 }
 
 function fileDocuments(): SearchDocument[] {
-    return [...configs, ...unlistedConfigs].map(config => {
+    return configs.map(config => {
         const source = sourceOf(config)
         return {
             group: 'files',

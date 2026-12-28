@@ -94,16 +94,19 @@ test('Visit Kafka cluster config file', async ({ page, context }) => {
     await dashboard.getByRole('tab', { name: 'Configs' }).click();
     await dashboard.getByRole('table', { name: 'Configs' }).getByText('https://www.example.com/foo/bar/communication/service/asyncapi.json').click()
 
-    await expect(dashboard.getByLabel('URL')).toHaveText('https://www.example.com/foo/bar/communication/service/asyncapi.json')
-    await expect(dashboard.getByLabel('Provider')).toHaveText('HTTP')
-    await expect(dashboard.getByLabel('Last Modified')).toHaveText(formatDateTime('2023-02-15T08:49:25.482366+01:00'))
+    // the Configs view
+    const config = dashboard.getByRole('region', { name: 'Config', exact: true })
+    await expect(config.getByRole('heading', { level: 2 })).toHaveText('asyncapi.json')
+    await expect(config.getByText('https://www.example.com/foo/bar/communication/service/asyncapi.json', { exact: true })).toBeVisible()
+    await expect(config.getByRole('link', { name: 'HTTP' })).toBeVisible()
 
-    const { test: testSourceView } = useSourceView(dashboard.getByRole('region', { name: 'Content' }))
+    const { test: testSourceView } = useSourceView(config)
     await testSourceView({
-        lines: '152 lines',
-        size: '3.66 kB',
-        content: /"name": "Kafka World"/,
+        // the content is shown as it is, the mock file is one line
+        lines: '1 line',
+        size: '2.44 kB',
+        content: /"name":\s?"Kafka World"/,
         filename: 'asyncapi.json',
-        clipboard: '"name": "Kafka World"'
+        clipboard: /"name":\s?"Kafka World"/
     })
 })

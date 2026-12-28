@@ -30,7 +30,12 @@ connection.onReconnect(() => {
     fetches.forEach(doFetch => doFetch())
 })
 
-export function useFetch(path: string, options?: RequestInit, doRefresh: boolean = true, useCache: boolean = true): Response {
+export type FetchOptions = RequestInit & {
+    // the body as it was sent, also if its content type says JSON
+    asText?: boolean
+}
+
+export function useFetch(path: string, options?: FetchOptions, doRefresh: boolean = true, useCache: boolean = true): Response {
     path = transformPath(path)
     const cached = cache[path]
     const response: Response = cached || reactive({
@@ -99,7 +104,7 @@ export function useFetch(path: string, options?: RequestInit, doRefresh: boolean
         }
         const contentType = res.headers.get("content-type");
         response.header = res.headers
-        if (contentType && contentType.indexOf("application/json") !== -1) {
+        if (!options?.asText && contentType && contentType.indexOf("application/json") !== -1) {
             return res.json()
         } else{
             return res.text()

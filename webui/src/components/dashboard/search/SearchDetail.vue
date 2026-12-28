@@ -9,7 +9,6 @@ import { searchKeyOf } from '@/composables/search-key'
 import { useServiceByName } from '@/composables/service'
 import type { SearchView } from '@/composables/use-search'
 import { useTabs } from '@/composables/use-tabs'
-import Config from '../Config.vue'
 import DetailHeader from '../DetailHeader.vue'
 import DetailLoadNotice from '../DetailLoadNotice.vue'
 import DetailNotFound from '../DetailNotFound.vue'
@@ -25,6 +24,7 @@ import DetailSide from '../service/DetailSide.vue'
 import ServiceOverview from '../service/ServiceOverview.vue'
 import WebsocketChannel from '../websocket/WebsocketChannel.vue'
 import LogEntryView from './LogEntryView.vue'
+import SearchFile from './SearchFile.vue'
 
 // The right side of the search: the view that the dashboard has for the selected result, not a new one. An event shows the
 // detail panel of its log, a path the path view, a topic its view and so on. Previous, Next and Open as tab are above it.
@@ -123,7 +123,7 @@ const steps: { direction: 'previous' | 'next', text: string, title: string }[] =
                 <event-panel v-else :key="event.id" :event="event" embedded hide-full-details />
             </template>
 
-            <config v-else-if="target.kind === 'config'" :key="target.id" :id="target.id" />
+            <search-file v-else-if="target.kind === 'config'" :key="target.id" :id="target.id" />
 
             <ldap-entry v-else-if="target.kind === 'entry' && target.protocol === 'ldap'" :key="`${target.service}/${target.name}`"
                 :service="target.service" :dn="target.name" />

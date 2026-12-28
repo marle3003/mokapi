@@ -1,4 +1,7 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
+import { demoDir } from './paths.ts'
 
 // The steps use plain Playwright locators (roles and accessible names). The page objects in
 // e2e/tests/models import each other without file extension, which Node doesn't resolve.
@@ -88,4 +91,32 @@ export async function expandValidationError(page: Page, panel: Locator, messageI
   await entry.click()
   await page.getByText('invalid type, expected string but got number').first().waitFor()
   await page.waitForTimeout(600) // the entry unfolds
+}
+
+// Saves a demo file with a change that Mokapi can't apply, runs `capture` and puts the file back, also when the
+// run is stopped. A page that was loaded meanwhile keeps showing the failure: it doesn't refresh on its own.
+export async function withBrokenDemoFile(name: string, broken: (content: string) => string, capture: () => Promise<void>) {
+  const file = join(demoDir, 'demo-configs', name)
+  const content = readFileSync(file, 'utf8')
+  const restore = () => writeFileSync(file, content)
+  // a signal emits no 'exit'. The runner handles the signals too: it stops Mokapi and Vite and ends the process.
+  const events = ['exit', 'SIGINT', 'SIGTERM']
+  events.forEach((event) => process.once(event, restore))
+  writeFileSync(file, broken(content))
+  try {
+    await waitUntilFailed(name)
+    await capture()
+  } finally {
+    restore()
+    events.forEach((event) => process.off(event, restore))
+  }
+}
+
+async function waitUntilFailed(name: string) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const configs: { url: string; error?: object }[] = await (await fetch('http://localhost:8080/api/configs')).json()
+    if (configs.some((c) => c.url.endsWith(`/demo-configs/${name}`) && c.error)) return
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  throw new Error(`Mokapi reports no error for ${name}`)
 }

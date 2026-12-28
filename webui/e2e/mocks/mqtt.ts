@@ -1,5 +1,7 @@
 import { sum, max, metrics } from './metrics';
 import { on } from 'mokapi';
+import { describeConfig } from './helpers';
+import { serviceFiles } from './service-files';
 
 const Measurement = {
   type: 'object',
@@ -168,7 +170,8 @@ export default async function () {
                   },
               }
           }),
-          clients: clusters[0].clients
+          clients: clusters[0].clients,
+          configs: [describeConfig(serviceFiles.mqtt)]
         }
     }
   });

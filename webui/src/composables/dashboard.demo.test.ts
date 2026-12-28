@@ -301,3 +301,53 @@ describe('demo dashboard getMail', () => {
     expect(result.error.value).toBeNull()
   })
 })
+
+describe('demo dashboard configs', () => {
+  beforeEach(() => vi.resetModules())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function demo(answer: (url: string) => Response) {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => answer(url)))
+    const { useDemoDashboard } = await import('./dashboard.demo')
+    return useDemoDashboard()
+  }
+
+  const json = (body: string) => new Response(body, { headers: { 'Content-Type': 'application/json' } })
+
+  it('has the content of a recorded file as it is', async () => {
+    const content = '{"openapi":"3.0.0"}'
+    const dashboard = await demo(url => url.endsWith('dashboard.json')
+      ? json(JSON.stringify({ configs: [{ id: '1', url: 'file:///mocks/a.json' }] }))
+      : json(content))
+    const configs = dashboard.getConfigs()
+    await vi.waitFor(() => expect(configs.data.value).toHaveLength(1))
+
+    const result = dashboard.getConfigData('1')
+
+    await vi.waitFor(() => expect(result.data.value).toBe(content))
+    expect(result.error.value).toBeNull()
+  })
+
+  // the files are recorded by their id: two of them can have the same name
+  it('asks for the file of the id, also before the recording is loaded', async () => {
+    const dashboard = await demo(url => json(url.endsWith('dashboard.json') ? '{"configs":[]}' : 'content'))
+
+    const result = dashboard.getConfigData('1')
+
+    await vi.waitFor(() => expect(result.data.value).toBe('content'))
+    expect(vi.mocked(fetch).mock.calls.map(c => c[0])).not.toContain('/demo/')
+    expect(dashboard.getConfigDataUrl('1')).toBe('/demo/1')
+  })
+
+  it('has the error of a recording that can\'t be loaded', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const dashboard = await demo(() => new Response('missing', { status: 404, statusText: 'Not Found' }))
+
+    const configs = dashboard.getConfigs()
+
+    await vi.waitFor(() => expect(configs.error.value).toContain('Not Found'))
+    vi.restoreAllMocks()
+  })
+})

@@ -1,5 +1,7 @@
 import { sum, max, metrics } from './metrics';
 import { on } from 'mokapi';
+import { describeConfig } from './helpers';
+import { serviceFiles } from './service-files';
 
 const ChatMessage = {
   type: 'object',
@@ -108,6 +110,7 @@ export default async function () {
           version: services[0].version,
           contact: services[0].contact,
           servers: services[0].servers,
+          configs: [describeConfig(serviceFiles.websocket)],
           channels: services[0].channels.map((x) => {
             return {
               name: x.name,

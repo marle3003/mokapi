@@ -6,7 +6,8 @@ import { VAceEditor } from 'vue3-ace-editor'
 import '@/plugins/ace-editor/ace-config'
 import HexEditor from '../HexEditor.vue'
 import { Range } from 'ace-builds'
-import { useRoute, useRouter } from '@/router'
+import { useRoute } from 'vue-router'
+import { useRouter } from '@/router'
 import { useTheme } from '@/composables/theme'
 import { downloadFile } from '@/composables/download-file'
 
@@ -31,6 +32,8 @@ const props = withDefaults(defineProps<{
   // page reads. A page with several source views side by side turns this off: each marks its own
   // lines, and the URL stays as it is.
   lineLinks?: boolean
+  // the line of an error in the content, 1-based, see `goToErrorLine`
+  errorLine?: number
 }>(), { readonly: true, lineLinks: true })
 
 const preview = ref<HTMLElement>()
@@ -201,6 +204,7 @@ const onEditorInit = (e: typeof VAceEditor) => {
   });
 
   applyHashSelection();
+  markErrorLine();
 
   // Gutter drag logic
   editor.value.on('guttermousedown', (e: AceMouseEvent) => {
@@ -244,6 +248,10 @@ function applyHashSelection() {
   if (!props.lineLinks || !editor.value) return
   const m = route.hash.match(/L([0-9]+)(:L([0-9]+))?/)
   if (!m) {
+    // the line went away while the view stays, e.g. with Back
+    if (startRow.value !== undefined) {
+      clearSelection()
+    }
     return
   }
 
@@ -268,6 +276,42 @@ function revealRow(row: number) {
   })
 }
 
+// The line of an error has a mark of its own, which a selected line doesn't replace. A line past the end of the
+// content, such as the end of a file that stops too early, is marked on the last line.
+let errorMark: { id: number, row: number } | undefined
+
+function markErrorLine() {
+  if (!editor.value) return
+  const session = editor.value.session
+  if (errorMark) {
+    session.removeMarker(errorMark.id)
+    session.removeGutterDecoration(errorMark.row, 'error-line')
+    errorMark = undefined
+  }
+  if (props.errorLine) {
+    const row = Math.min(props.errorLine, session.getLength()) - 1
+    errorMark = { id: session.addMarker(new Range(row, 0, row, Infinity), 'error-marker', 'fullLine', false), row }
+    session.addGutterDecoration(row, 'error-line')
+  }
+}
+
+// after the editor has the new content, the last line may be another one
+watch([() => props.errorLine, () => current.value?.data.content], markErrorLine, { flush: 'post' })
+
+// Scrolls to the marked line, each time: the address stays, so it can't be asked through the hash.
+function goToErrorLine() {
+  const aceEditor = editor.value
+  if (!aceEditor || !errorMark) return
+  const { row } = errorMark
+  if (!aceEditor.isRowFullyVisible(row)) {
+    aceEditor.scrollToLine(row, true, false)
+  }
+  aceEditor.renderer.updateFull(true) // the marker of a line out of view has no element yet
+  aceEditor.container.querySelector('.error-marker')?.scrollIntoView({ block: 'center' })
+}
+
+defineExpose({ goToErrorLine })
+
 watch(
   () => route.hash,
   () => {
@@ -285,7 +329,7 @@ watch(
       </div>
       <div class="info">
         <span style="" v-if="!hideContentType" aria-label="Content Type">{{ current?.data.contentTypeTitle ?? current?.data.contentType }}</span>
-        <span aria-label="Lines of Code" v-if="!source.binary">{{ lines }} lines {{ truncated ? '(truncated)' : '' }}</span>
+        <span aria-label="Lines of Code" v-if="!source.binary">{{ lines }} {{ lines === 1 ? 'line' : 'lines' }} {{ truncated ? '(truncated)' : '' }}</span>
         <span aria-label="Size of Code">{{ size }}</span>
         <span v-if="deprecated"><span class="bi bi-exclamation-triangle-fill yellow"></span> deprecated</span>
         <span v-if="current?.data.description">{{ current?.data.description }}</span>
@@ -315,6 +359,11 @@ watch(
 </template>
 
 <style scoped>
+/* `scrollIntoView` of a marked line must scroll the page only. The layer of the text hides what overflows it,
+   but it could still be scrolled, and the text would move away from its line numbers. */
+.source-view :deep(.ace_scroller) {
+  overflow: clip;
+}
 .source-view .header {
   padding: 8px;
   border: 2px solid var(--source-border);
@@ -336,6 +385,12 @@ watch(
 }
 .source-view .header .controls:not(.view) {
   margin-left: auto;
+}
+/* in little room the text beside the buttons wraps, not the buttons */
+.source-view .header .controls {
+  flex-shrink: 0;
+  white-space: nowrap;
+  align-self: center;
 }
 .source-view .header button {
   background: none !important;
@@ -421,6 +476,16 @@ watch(
 }
 [data-theme="light"] .source-view .marker, .source-view .ace_marker-layer .ace_selection {
   background-color: rgba(9, 105, 218, 0.12);
+}
+.source-view .ace_marker-layer .error-marker {
+  position: absolute;
+  background-color: color-mix(in srgb, var(--layout-status-error) 20%, transparent);
+  z-index: 19;
+}
+.source-view .ace_gutter-cell.error-line {
+  background-color: color-mix(in srgb, var(--layout-status-error) 20%, transparent);
+  color: var(--layout-status-error);
+  font-weight: 700;
 }
 .source-view .marker {
   scroll-margin-top: calc(var(--header-height) + 1rem);

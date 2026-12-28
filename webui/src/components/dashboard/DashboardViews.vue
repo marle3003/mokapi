@@ -31,12 +31,11 @@ import Breadcrumb from './Breadcrumb.vue'
 import JobsPage from '@/components/dashboard/job/JobsPage.vue'
 import Job from '@/components/dashboard/job/Job.vue'
 import Timeline from '@/components/dashboard/timeline/Timeline.vue'
-import ConfigCard from '@/components/dashboard/ConfigCard.vue'
+import ConfigsView from '@/components/dashboard/configs/ConfigsView.vue'
 import FakerExplorer from '@/components/dashboard/faker/FakerExplorer.vue'
 // loaded on the route only, the editor of the playground is large
 const PlaygroundView = defineAsyncComponent(() => import('@/components/dashboard/playground/PlaygroundView.vue'))
 
-import Config from '@/components/dashboard/Config.vue'
 import WebsocketService from '@/components/dashboard/websocket/WebsocketService.vue'
 
 import { getRouteName } from '@/composables/dashboard'
@@ -49,7 +48,7 @@ const props = defineProps({
     appInfo: { type: Object as PropType<AppInfo>, required: true },
 })
 
-// Job and Config add their tail; the service views provide their own breadcrumb below this one.
+// Job adds its tail; the service views provide their own breadcrumb below this one.
 const route = useRoute()
 const tail = provideBreadcrumb()
 const breadcrumb = computed(() => [...outsideServiceBreadcrumb(route), ...tail.value])
@@ -160,11 +159,8 @@ function isServiceAvailable(service: string): boolean {
 
     <timeline v-if="$route.name === getRouteName('timeline').value" />
 
-    <div v-if="$route.name === getRouteName('configs').value">
-        <div class="card-group">
-            <config-card />
-        </div>
-    </div>
+    <!-- one element for both routes, so that the list stays mounted -->
+    <configs-view v-if="[getRouteName('configs').value, getRouteName('config').value].includes($route.name as string)" />
     <faker-explorer v-if="$route.name === getRouteName('faker').value" />
     <playground-view v-if="$route.name === getRouteName('playground').value" :enabled="appInfo.playground.enabled" />
 
@@ -176,5 +172,4 @@ function isServiceAvailable(service: string): boolean {
     <websocket-service v-if="$route.meta.service === 'websocket'" />
     <mail-service v-if="$route.meta.service === 'mail'" />
     <ldap-service v-if="$route.meta.service === 'ldap'" />
-    <config v-if="$route.name === getRouteName('config').value" :id="$route.params.id as string"></config>
 </template>
