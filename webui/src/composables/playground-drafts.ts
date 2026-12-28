@@ -12,6 +12,10 @@ export interface PlaygroundScript {
     name: string
     source: string
     status: 'running' | 'error'
+    // number of the current run
+    run: number
+    // when the current run was loaded or failed, missing until then
+    loaded?: string
     error?: PlaygroundScriptError
 }
 

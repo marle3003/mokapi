@@ -55,16 +55,16 @@ describe('playground-dashboard-api', () => {
 
     expect(await (await api('/api/playground/scripts')).json()).toEqual([adapter.script])
     const output = await (await api('/api/playground/scripts/orders.ts/output?since=1')).json()
-    expect(output).toEqual({ lines: adapter.lines.slice(1), next: 3 })
+    expect(output).toEqual({ lines: adapter.lines.slice(1), next: 4 })
   })
 
-  it('echoes the source of a PUT as a running script, answers a DELETE with 204 and records both', async () => {
+  it('echoes the source of a PUT as a running script of the next run, answers a DELETE with 204 and records both', async () => {
     const adapter = await loadPlaygroundDashboard()
 
     const put = await api('/api/playground/scripts/orders.ts', { method: 'PUT', body: JSON.stringify({ source: 'x' }) })
     const del = await api('/api/playground/scripts/orders.ts', { method: 'DELETE' })
 
-    expect(await put.json()).toEqual({ name: 'orders.ts', source: 'x', status: 'running' })
+    expect(await put.json()).toEqual({ name: 'orders.ts', source: 'x', status: 'running', run: 2 })
     expect(del.status).toBe(204)
     expect(adapter.scriptRequests('PUT')).toEqual([{ path: '/api/playground/scripts/orders.ts', body: '{"source":"x"}' }])
     expect(adapter.scriptRequests('DELETE')).toEqual([{ path: '/api/playground/scripts/orders.ts', body: undefined }])

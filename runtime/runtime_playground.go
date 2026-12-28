@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -41,9 +40,13 @@ const (
 )
 
 type PlaygroundScript struct {
-	Name   string                 `json:"name"`
-	Source string                 `json:"source"`
-	Status PlaygroundStatus       `json:"status"`
+	Name   string           `json:"name"`
+	Source string           `json:"source"`
+	Status PlaygroundStatus `json:"status"`
+	// Run is the number of the current run. It counts the runs of all scripts.
+	Run int `json:"run"`
+	// Loaded is the time when the current run was loaded or failed, nil until then.
+	Loaded *time.Time             `json:"loaded,omitempty"`
 	Error  *PlaygroundScriptError `json:"error,omitempty"`
 }
 
@@ -54,12 +57,23 @@ type PlaygroundScriptError struct {
 	Column  int    `json:"column,omitempty"`
 }
 
+// Kinds of the lines Mokapi writes itself. A line that the script logged has no kind.
+const (
+	PlaygroundLineLoaded  = "loaded"
+	PlaygroundLineFailed  = "failed"
+	PlaygroundLineHandled = "handled"
+)
+
 // PlaygroundLine is a line of the output of a script. EventId is set for lines written while
-// handling an event (request, message, job run).
+// handling an event (request, message, job run). Run is the number of the run that wrote the line,
+// also for a late line of an older run. A handled line has an EventId and no message: a handler
+// or job run ended without logging anything.
 type PlaygroundLine struct {
 	Seq     int       `json:"seq"`
+	Run     int       `json:"run"`
 	Time    time.Time `json:"time"`
 	Level   string    `json:"level"`
+	Kind    string    `json:"kind,omitempty"`
 	Message string    `json:"message"`
 	EventId string    `json:"eventId,omitempty"`
 }
@@ -68,20 +82,23 @@ type PlaygroundLine struct {
 // of these scripts: a script reaches the engine as a config event like a script file, so it shows
 // up in the configs and the search. The store only lives in memory.
 type PlaygroundStore struct {
-	m       sync.Mutex
-	events  chan<- dynamic.ConfigEvent
-	done    <-chan struct{}
-	runs    int
+	m      sync.Mutex
+	events chan<- dynamic.ConfigEvent
+	done   <-chan struct{}
+	runs   int
+	// lastSeq is the seq of the newest line of all scripts. It isn't reset by Stop, so a client that
+	// polls never misses the lines of a script that was stopped and run again.
+	lastSeq int
 	scripts map[string]*playgroundScript
 }
 
 type playgroundScript struct {
 	PlaygroundScript
-	// run is the checksum of the config event of the current run. A load result of an older run
-	// carries another checksum and is dropped.
-	run     []byte
-	lastSeq int
-	lines   []PlaygroundLine
+	// runs maps the checksum of the config event of each run to its number. A line or load result
+	// reports the checksum of its run: an older run is still known, a run of a script that was
+	// stopped isn't, not even if a script with the same name runs again.
+	runs  map[string]int
+	lines []PlaygroundLine
 }
 
 // Start receives the channel of the config watcher. It makes the store a dynamic.Provider.
@@ -122,7 +139,8 @@ func (s *PlaygroundStore) Run(name, source string) (PlaygroundScript, error) {
 	}
 	script := s.get(name)
 	script.Source, script.Status, script.Error = source, PlaygroundRunning, nil
-	script.run = evt.Config.Info.Checksum
+	script.Run, script.Loaded = s.runs, nil
+	script.runs[string(evt.Config.Info.Checksum)] = s.runs
 	result := script.PlaygroundScript
 	events, done := s.events, s.done
 	s.m.Unlock()
@@ -181,17 +199,18 @@ func (s *PlaygroundStore) Output(name string, since int) (lines []PlaygroundLine
 			lines = append(lines, l)
 		}
 	}
-	return lines, script.lastSeq, true
+	return lines, s.lastSeq, true
 }
 
-// Log adds a line to the output of a running script. A line of a script that was stopped is dropped.
-func (s *PlaygroundStore) Log(name, level, message, eventId string) {
-	s.m.Lock()
-	defer s.m.Unlock()
+// Log adds a line to the output of a running script. run is the checksum of the run that wrote the
+// line, it can be an older one than the current. A line of a stopped script is dropped.
+func (s *PlaygroundStore) Log(name string, run []byte, level, message, eventId string) {
+	s.add(name, run, PlaygroundLine{Level: level, Message: message, EventId: eventId})
+}
 
-	if script, ok := s.scripts[name]; ok {
-		script.add(level, message, eventId)
-	}
+// Handled reports that a handler or job run for the event ended without logging anything or failing.
+func (s *PlaygroundStore) Handled(name string, run []byte, eventId string) {
+	s.add(name, run, PlaygroundLine{Level: "log", Kind: PlaygroundLineHandled, EventId: eventId})
 }
 
 // Loaded reports that the engine ran the top-level code of the script in the run with the
@@ -201,7 +220,8 @@ func (s *PlaygroundStore) Loaded(name string, run []byte) {
 	defer s.m.Unlock()
 
 	if script, ok := s.currentRun(name, run); ok {
-		script.add("log", name+" loaded", "")
+		script.markLoaded()
+		s.addLine(script, script.Run, PlaygroundLine{Level: "log", Kind: PlaygroundLineLoaded, Message: name + " loaded"})
 	}
 }
 
@@ -218,16 +238,31 @@ func (s *PlaygroundStore) LoadFailed(name string, run []byte, err error) {
 	line, column := scriptPosition(err)
 	script.Status = PlaygroundError
 	script.Error = &PlaygroundScriptError{Message: err.Error(), Line: line, Column: column}
-	script.add("error", err.Error(), "")
+	script.markLoaded()
+	s.addLine(script, script.Run, PlaygroundLine{Level: "error", Kind: PlaygroundLineFailed, Message: err.Error()})
 }
 
-// currentRun returns the script if it still runs with the given checksum. The caller holds s.m.
+// currentRun returns the script if its current run has the given checksum. The caller holds s.m.
 func (s *PlaygroundStore) currentRun(name string, run []byte) (*playgroundScript, bool) {
 	script, ok := s.scripts[name]
-	if !ok || !bytes.Equal(script.run, run) {
+	if !ok || script.runs[string(run)] != script.Run {
 		return nil, false
 	}
 	return script, true
+}
+
+// add appends the line to the output of the script of the given run, if the script is still there.
+func (s *PlaygroundStore) add(name string, run []byte, line PlaygroundLine) {
+	s.m.Lock()
+	defer s.m.Unlock()
+
+	script, ok := s.scripts[name]
+	if !ok {
+		return
+	}
+	if number, known := script.runs[string(run)]; known {
+		s.addLine(script, number, line)
+	}
 }
 
 // get returns the script and creates it if necessary. The caller holds s.m.
@@ -237,18 +272,25 @@ func (s *PlaygroundStore) get(name string) *playgroundScript {
 	}
 	script, ok := s.scripts[name]
 	if !ok {
-		script = &playgroundScript{PlaygroundScript: PlaygroundScript{Name: name}}
+		script = &playgroundScript{PlaygroundScript: PlaygroundScript{Name: name}, runs: map[string]int{}}
 		s.scripts[name] = script
 	}
 	return script
 }
 
-func (p *playgroundScript) add(level, message, eventId string) {
-	p.lastSeq++
-	p.lines = append(p.lines, PlaygroundLine{Seq: p.lastSeq, Time: time.Now(), Level: level, Message: message, EventId: eventId})
+// addLine numbers the line and appends it to the output of the script. The caller holds s.m.
+func (s *PlaygroundStore) addLine(p *playgroundScript, run int, line PlaygroundLine) {
+	s.lastSeq++
+	line.Seq, line.Run, line.Time = s.lastSeq, run, time.Now()
+	p.lines = append(p.lines, line)
 	if len(p.lines) > PlaygroundMaxOutputLines {
 		p.lines = slices.Clone(p.lines[len(p.lines)-PlaygroundMaxOutputLines:])
 	}
+}
+
+func (p *playgroundScript) markLoaded() {
+	now := time.Now()
+	p.Loaded = &now
 }
 
 func validatePlaygroundInput(name string, source *string) error {

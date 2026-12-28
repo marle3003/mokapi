@@ -86,7 +86,8 @@ export function usePlaygroundOutput({ enabled, selected, onScripts }: Playground
             output.next = 0
             return
         }
-        output.lines.push(...result.lines)
+        // a handled line has no message to show and its event is not worth a request
+        output.lines.push(...result.lines.filter(l => l.kind !== 'handled'))
         output.next = result.next
         await resolveEvents(output.lines)
     }

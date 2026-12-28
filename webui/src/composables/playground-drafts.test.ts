@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlaygroundScript } from './playground-drafts'
 
-const running = (name: string, source = 'export default 1'): PlaygroundScript => ({ name, source, status: 'running' })
+const running = (name: string, source = 'export default 1'): PlaygroundScript => ({ name, source, status: 'running', run: 1 })
 
 async function load(stop = vi.fn(async () => {})) {
   vi.resetModules()
@@ -158,7 +158,7 @@ describe('status', () => {
     const { drafts } = await load()
     drafts.create('a.ts')
     drafts.create('b.ts')
-    drafts.sync([running('a.ts'), { name: 'b.ts', source: '', status: 'error', error: { message: 'boom', line: 2 } }])
+    drafts.sync([running('a.ts'), { name: 'b.ts', source: '', status: 'error', run: 2, error: { message: 'boom', line: 2 } }])
     expect(drafts.statusOf('a.ts')).toBe('running')
     expect(drafts.statusOf('b.ts')).toBe('error')
     expect(drafts.errorOf('b.ts')).toEqual({ message: 'boom', line: 2 })

@@ -22,6 +22,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	log "github.com/sirupsen/logrus"
@@ -243,6 +244,7 @@ func (sh *scriptHost) newJobFunc(handler func(cause string, eventLogger func(lev
 		origin := events.Begin("")
 		start := origin.Time
 		jobLog := newRunLog(exec.AppendLog)
+		var logged atomic.Bool
 
 		defer func() {
 			exec.Duration = time.Since(start).Milliseconds()
@@ -269,7 +271,10 @@ func (sh *scriptHost) newJobFunc(handler func(cause string, eventLogger func(lev
 			})
 		}()
 
-		handler(origin.Id, sh.withOutput(jobLog.Write, origin.Id))
+		handler(origin.Id, sh.withOutput(jobLog.Write, origin.Id, &logged))
+		if !logged.Load() {
+			sh.writeHandled(origin.Id)
+		}
 	}
 }
 
@@ -369,12 +374,15 @@ func (sh *scriptHost) logEvent(configuredLevel, eventLevel string, args ...any) 
 }
 
 // withOutput returns an event logger that also writes to the output of a playground script, with
-// the id of the event the handler runs for. The event keeps the level filter of the log.
-func (sh *scriptHost) withOutput(eventLog func(level, message string), eventId string) func(level, message string) {
+// the id of the event the handler runs for. The event keeps the level filter of the log. logged is
+// set as soon as the handler writes a line, also one that the level filter keeps out of the event,
+// because it is in the output. A timer of the script can write while the run ends, so it is atomic.
+func (sh *scriptHost) withOutput(eventLog func(level, message string), eventId string, logged *atomic.Bool) func(level, message string) {
 	if sh.playground == nil {
 		return eventLog
 	}
 	return func(level, message string) {
+		logged.Store(true)
 		sh.writeOutput(level, message, eventId)
 		if eventLog != nil && sh.IsLevelEnabled(configuredLevel(level)) {
 			eventLog(level, message)
@@ -382,16 +390,22 @@ func (sh *scriptHost) withOutput(eventLog func(level, message string), eventId s
 	}
 }
 
-// captureOutput makes an event handler write its log and its error to the output of a playground script.
+// captureOutput makes an event handler write its log and its error to the output of a playground
+// script. A handler that ended without logging anything or failing writes a handled line: the
+// output is the only place that says it was called.
 func (sh *scriptHost) captureOutput(f common.EventHandlerFunc) common.EventHandlerFunc {
 	if sh.playground == nil {
 		return f
 	}
 	return func(ctx *common.EventContext) (bool, error) {
-		ctx.EventLogger = sh.withOutput(ctx.EventLogger, ctx.EventId)
+		var logged atomic.Bool
+		ctx.EventLogger = sh.withOutput(ctx.EventLogger, ctx.EventId, &logged)
 		handled, err := f(ctx)
-		if err != nil {
+		switch {
+		case err != nil:
 			sh.writeOutput("error", err.Error(), ctx.EventId)
+		case !logged.Load():
+			sh.writeHandled(ctx.EventId)
 		}
 		return handled, err
 	}
@@ -399,7 +413,13 @@ func (sh *scriptHost) captureOutput(f common.EventHandlerFunc) common.EventHandl
 
 func (sh *scriptHost) writeOutput(level, message, eventId string) {
 	if sh.playground != nil {
-		sh.playground.Log(sh.playgroundName, level, message, eventId)
+		sh.playground.Log(sh.playgroundName, sh.playgroundRun, level, message, eventId)
+	}
+}
+
+func (sh *scriptHost) writeHandled(eventId string) {
+	if sh.playground != nil {
+		sh.playground.Handled(sh.playgroundName, sh.playgroundRun, eventId)
 	}
 }
 

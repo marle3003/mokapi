@@ -1152,6 +1152,13 @@ components:
         status:
           type: string
           enum: [running, error]
+        run:
+          type: integer
+          description: number of the current run
+        loaded:
+          type: string
+          format: date-time
+          description: when the current run was loaded or failed, missing until then
         error:
           $ref: '#/components/schemas/PlaygroundScriptError'
     PlaygroundScriptError:
@@ -1178,11 +1185,18 @@ components:
       properties:
         seq:
           type: integer
+        run:
+          type: integer
+          description: number of the run that wrote the line, also for a late line of an older run
         time:
           type: string
           format: date-time
         level:
           type: string
+        kind:
+          type: string
+          enum: [loaded, failed, handled]
+          description: missing for a line the script logged. A handled line has an eventId and an empty message.
         message:
           type: string
         eventId:

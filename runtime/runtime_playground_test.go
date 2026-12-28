@@ -127,10 +127,8 @@ func TestPlaygroundStore_Run(t *testing.T) {
 func TestPlaygroundStore_Stop(t *testing.T) {
 	t.Run("sends delete by name and removes script with output", func(t *testing.T) {
 		store, ch := startPlayground(t)
-		_, err := store.Run("orders.js", "x")
-		require.NoError(t, err)
-		<-ch
-		store.Log("orders.js", "log", "hello", "")
+		current := run(t, store, ch, "orders.js", "x")
+		store.Log("orders.js", current, "log", "hello", "")
 
 		require.NoError(t, store.Stop("orders.js"))
 
@@ -182,7 +180,10 @@ func TestPlaygroundStore_Status(t *testing.T) {
 		lines, _, _ := store.Output("orders.ts", 0)
 		require.Len(t, lines, 1)
 		require.Equal(t, "error", lines[0].Level)
+		require.Equal(t, runtime.PlaygroundLineFailed, lines[0].Kind)
 		require.Equal(t, script.Error.Message, lines[0].Message)
+		require.Equal(t, script.Run, lines[0].Run)
+		require.NotNil(t, script.Loaded, "a failed load ends the loading")
 	})
 
 	t.Run("runtime error of goja", func(t *testing.T) {
@@ -227,13 +228,17 @@ func TestPlaygroundStore_Status(t *testing.T) {
 		store.Loaded("orders.ts", current)
 		require.Equal(t, runtime.PlaygroundRunning, store.List()[0].Status)
 		lines, _, _ := store.Output("orders.ts", 0)
-		require.Equal(t, "orders.ts loaded", lines[len(lines)-1].Message)
+		last := lines[len(lines)-1]
+		require.Equal(t, "orders.ts loaded", last.Message)
+		require.Equal(t, runtime.PlaygroundLineLoaded, last.Kind)
+		require.Equal(t, store.List()[0].Run, last.Run)
+		require.NotNil(t, store.List()[0].Loaded)
 	})
 
 	t.Run("reports of unknown scripts are ignored", func(t *testing.T) {
 		store.Loaded("unknown.js", nil)
 		store.LoadFailed("unknown.js", nil, errors.New("x"))
-		store.Log("unknown.js", "log", "x", "")
+		store.Log("unknown.js", nil, "log", "x", "")
 		require.Len(t, store.List(), 1)
 	})
 }
@@ -284,11 +289,11 @@ func TestPlaygroundStore_ResultOfOlderRun(t *testing.T) {
 
 func TestPlaygroundStore_Output(t *testing.T) {
 	t.Run("lines have increasing seq, level, message and event id", func(t *testing.T) {
-		store, _ := startPlayground(t)
-		_, _ = store.Run("orders.js", "x")
+		store, ch := startPlayground(t)
+		current := run(t, store, ch, "orders.js", "x")
 
-		store.Log("orders.js", "log", "first", "")
-		store.Log("orders.js", "warn", "second", "event-1")
+		store.Log("orders.js", current, "log", "first", "")
+		store.Log("orders.js", current, "warn", "second", "event-1")
 
 		lines, next, ok := store.Output("orders.js", 0)
 		require.True(t, ok)
@@ -296,6 +301,8 @@ func TestPlaygroundStore_Output(t *testing.T) {
 		require.Equal(t, 1, lines[0].Seq)
 		require.Equal(t, "first", lines[0].Message)
 		require.Empty(t, lines[0].EventId)
+		require.Empty(t, lines[0].Kind)
+		require.Equal(t, 1, lines[0].Run)
 		require.Equal(t, 2, lines[1].Seq)
 		require.Equal(t, "warn", lines[1].Level)
 		require.Equal(t, "event-1", lines[1].EventId)
@@ -304,11 +311,11 @@ func TestPlaygroundStore_Output(t *testing.T) {
 	})
 
 	t.Run("since returns only newer lines", func(t *testing.T) {
-		store, _ := startPlayground(t)
-		_, _ = store.Run("orders.js", "x")
-		store.Log("orders.js", "log", "1", "")
-		store.Log("orders.js", "log", "2", "")
-		store.Log("orders.js", "log", "3", "")
+		store, ch := startPlayground(t)
+		current := run(t, store, ch, "orders.js", "x")
+		store.Log("orders.js", current, "log", "1", "")
+		store.Log("orders.js", current, "log", "2", "")
+		store.Log("orders.js", current, "log", "3", "")
 
 		lines, next, _ := store.Output("orders.js", 1)
 		require.Len(t, lines, 2)
@@ -321,10 +328,10 @@ func TestPlaygroundStore_Output(t *testing.T) {
 	})
 
 	t.Run("buffer keeps the newest 500 lines", func(t *testing.T) {
-		store, _ := startPlayground(t)
-		_, _ = store.Run("orders.js", "x")
+		store, ch := startPlayground(t)
+		current := run(t, store, ch, "orders.js", "x")
 		for i := 1; i <= runtime.PlaygroundMaxOutputLines+10; i++ {
-			store.Log("orders.js", "log", fmt.Sprint(i), "")
+			store.Log("orders.js", current, "log", fmt.Sprint(i), "")
 		}
 
 		lines, next, _ := store.Output("orders.js", 0)
@@ -335,9 +342,9 @@ func TestPlaygroundStore_Output(t *testing.T) {
 	})
 
 	t.Run("run again keeps the output", func(t *testing.T) {
-		store, _ := startPlayground(t)
-		_, _ = store.Run("orders.js", "x")
-		store.Log("orders.js", "log", "before", "")
+		store, ch := startPlayground(t)
+		current := run(t, store, ch, "orders.js", "x")
+		store.Log("orders.js", current, "log", "before", "")
 		_, _ = store.Run("orders.js", "y")
 
 		lines, _, _ := store.Output("orders.js", 0)
@@ -354,8 +361,13 @@ func TestPlaygroundStore_Read(t *testing.T) {
 
 func TestPlaygroundStore_Concurrent(t *testing.T) {
 	store, ch := startPlayground(t)
+	var checksums sync.Map // script name -> checksum of its newest run
 	go func() {
-		for range ch {
+		for evt := range ch {
+			if evt.Config == nil { // delete
+				continue
+			}
+			checksums.Store(strings.TrimPrefix(evt.Name, "playground:/"), evt.Config.Info.Checksum)
 		}
 	}()
 
@@ -367,8 +379,11 @@ func TestPlaygroundStore_Concurrent(t *testing.T) {
 			for j := 0; j < 50; j++ {
 				name := fmt.Sprintf("s%d.js", i%3)
 				_, _ = store.Run(name, "x")
-				store.Log(name, "log", "m", "")
-				store.Loaded(name, nil)
+				run, _ := checksums.Load(name)
+				checksum, _ := run.([]byte)
+				store.Log(name, checksum, "log", "m", "")
+				store.Handled(name, checksum, "e")
+				store.Loaded(name, checksum)
 				store.Output(name, 0)
 				store.List()
 				if j%10 == 0 {
@@ -378,4 +393,161 @@ func TestPlaygroundStore_Concurrent(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+func TestPlaygroundStore_RunAndKind(t *testing.T) {
+	t.Run("run numbers count across scripts and are part of the script", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		run(t, store, ch, "a.js", "x")
+		run(t, store, ch, "b.js", "x")
+		run(t, store, ch, "a.js", "x")
+
+		list := store.List()
+		require.Equal(t, 3, list[0].Run)
+		require.Equal(t, 2, list[1].Run)
+	})
+
+	t.Run("run returns the number of the run", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		script, err := store.Run("a.js", "x")
+		require.NoError(t, err)
+		<-ch
+		require.Equal(t, 1, script.Run)
+		require.Nil(t, script.Loaded)
+	})
+
+	t.Run("line before loaded belongs to the run and the script is not loaded yet", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		current := run(t, store, ch, "a.js", "x")
+
+		store.Log("a.js", current, "log", "top-level", "")
+
+		lines, _, _ := store.Output("a.js", 0)
+		require.Len(t, lines, 1)
+		require.Equal(t, 1, lines[0].Run)
+		require.Nil(t, store.List()[0].Loaded)
+
+		store.Loaded("a.js", current)
+		require.NotNil(t, store.List()[0].Loaded)
+		lines, _, _ = store.Output("a.js", 0)
+		require.Len(t, lines, 2)
+		require.Equal(t, runtime.PlaygroundLineLoaded, lines[1].Kind)
+	})
+
+	t.Run("a late line of an older run has the number of that run", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		older := run(t, store, ch, "a.js", "x")
+		current := run(t, store, ch, "a.js", "x")
+
+		store.Log("a.js", older, "log", "late", "event-1")
+		store.Log("a.js", current, "log", "now", "")
+		store.Handled("a.js", older, "event-2")
+
+		lines, _, _ := store.Output("a.js", 0)
+		require.Len(t, lines, 3)
+		require.Equal(t, 1, lines[0].Run)
+		require.Equal(t, 2, lines[1].Run)
+		require.Equal(t, 1, lines[2].Run)
+	})
+
+	t.Run("a new run resets loaded and keeps the output", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		first := run(t, store, ch, "a.js", "x")
+		store.Loaded("a.js", first)
+		require.NotNil(t, store.List()[0].Loaded)
+
+		run(t, store, ch, "a.js", "x")
+
+		require.Nil(t, store.List()[0].Loaded)
+		lines, _, _ := store.Output("a.js", 0)
+		require.Len(t, lines, 1)
+	})
+
+	t.Run("handled line has the event id, no message and the kind", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		current := run(t, store, ch, "a.js", "x")
+
+		store.Handled("a.js", current, "event-5")
+
+		lines, _, _ := store.Output("a.js", 0)
+		require.Len(t, lines, 1)
+		require.Equal(t, runtime.PlaygroundLineHandled, lines[0].Kind)
+		require.Equal(t, "event-5", lines[0].EventId)
+		require.Empty(t, lines[0].Message)
+	})
+
+	t.Run("line of a stopped script is dropped, also if a script of the same name runs again", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		stopped := run(t, store, ch, "a.js", "x")
+		require.NoError(t, store.Stop("a.js"))
+		<-ch
+		store.Log("a.js", stopped, "log", "after stop", "")
+		run(t, store, ch, "a.js", "x")
+
+		store.Log("a.js", stopped, "log", "of the stopped run", "e")
+		store.Handled("a.js", stopped, "e")
+
+		lines, _, _ := store.Output("a.js", 0)
+		require.Empty(t, lines)
+	})
+
+	t.Run("line with an unknown run is dropped", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		run(t, store, ch, "a.js", "x")
+
+		store.Log("a.js", []byte("unknown"), "log", "x", "")
+
+		lines, _, _ := store.Output("a.js", 0)
+		require.Empty(t, lines)
+	})
+}
+
+func TestPlaygroundStore_SeqAcrossScripts(t *testing.T) {
+	t.Run("seq counts across all scripts", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		a := run(t, store, ch, "a.js", "x")
+		b := run(t, store, ch, "b.js", "x")
+
+		store.Log("a.js", a, "log", "1", "")
+		store.Log("b.js", b, "log", "2", "")
+		store.Log("a.js", a, "log", "3", "")
+
+		lines, next, _ := store.Output("a.js", 0)
+		require.Equal(t, []int{1, 3}, []int{lines[0].Seq, lines[1].Seq})
+		require.Equal(t, 3, next)
+		lines, next, _ = store.Output("b.js", 0)
+		require.Equal(t, 2, lines[0].Seq)
+		require.Equal(t, 3, next, "next can be used for every script")
+	})
+
+	t.Run("stop and run does not reset seq, so a poll between loses no line", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		current := run(t, store, ch, "a.js", "x")
+		store.Log("a.js", current, "log", "old 1", "")
+		store.Log("a.js", current, "log", "old 2", "")
+		_, since, _ := store.Output("a.js", 0)
+
+		require.NoError(t, store.Stop("a.js"))
+		<-ch
+		current = run(t, store, ch, "a.js", "x")
+		store.Log("a.js", current, "log", "new", "")
+
+		lines, next, _ := store.Output("a.js", since)
+		require.Len(t, lines, 1)
+		require.Equal(t, "new", lines[0].Message)
+		require.Equal(t, 3, lines[0].Seq)
+		require.Equal(t, 3, next)
+	})
+
+	t.Run("next of a script without lines doesn't go back", func(t *testing.T) {
+		store, ch := startPlayground(t)
+		a := run(t, store, ch, "a.js", "x")
+		store.Log("a.js", a, "log", "1", "")
+		run(t, store, ch, "b.js", "x")
+
+		lines, next, ok := store.Output("b.js", 0)
+		require.True(t, ok)
+		require.Empty(t, lines)
+		require.Equal(t, 1, next)
+	})
 }

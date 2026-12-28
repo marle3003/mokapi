@@ -73,7 +73,7 @@ func TestHandler_Playground(t *testing.T) {
 		rr := f.run("orders.ts", "export default function() {}")
 
 		require.Equal(t, http.StatusOK, rr.Code)
-		require.JSONEq(t, `{"name":"orders.ts","source":"export default function() {}","status":"running"}`, rr.Body.String())
+		require.JSONEq(t, `{"name":"orders.ts","source":"export default function() {}","status":"running","run":1}`, rr.Body.String())
 		evt := <-f.events
 		require.Equal(t, "playground:/orders.ts", evt.Name)
 		require.Equal(t, dynamic.Create, evt.Event)
@@ -87,7 +87,29 @@ func TestHandler_Playground(t *testing.T) {
 
 		rr := f.do(http.MethodGet, "/api/playground/scripts", "")
 
-		require.JSONEq(t, `[{"name":"orders.ts","source":"x","status":"error","error":{"message":"script error: unexpected: /orders.ts:3:7","line":3,"column":7}}]`, rr.Body.String())
+		var list []map[string]any
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &list))
+		require.Len(t, list, 1)
+		require.NotEmpty(t, list[0]["loaded"], "a failed load ends the loading")
+		delete(list[0], "loaded")
+		require.Equal(t, map[string]any{
+			"name": "orders.ts", "source": "x", "status": "error", "run": float64(1),
+			"error": map[string]any{"message": "script error: unexpected: /orders.ts:3:7", "line": float64(3), "column": float64(7)},
+		}, list[0])
+	})
+
+	t.Run("list leaves out loaded until the run is loaded", func(t *testing.T) {
+		f := newPlaygroundFixture(t, playgroundApi())
+		f.run("orders.js", "x")
+		run := (<-f.events).Config.Info.Checksum
+		require.NotContains(t, f.do(http.MethodGet, "/api/playground/scripts", "").Body.String(), "loaded")
+
+		f.app.Playground.Loaded("orders.js", run)
+
+		var list []map[string]any
+		require.NoError(t, json.Unmarshal(f.do(http.MethodGet, "/api/playground/scripts", "").Body.Bytes(), &list))
+		require.NotEmpty(t, list[0]["loaded"])
+		require.EqualValues(t, 1, list[0]["run"])
 	})
 
 	t.Run("stop answers 204 and sends a delete", func(t *testing.T) {
@@ -113,8 +135,9 @@ func TestHandler_Playground(t *testing.T) {
 	t.Run("output with since", func(t *testing.T) {
 		f := newPlaygroundFixture(t, playgroundApi())
 		f.run("orders.js", "x")
-		f.app.Playground.Log("orders.js", "log", "first", "")
-		f.app.Playground.Log("orders.js", "warn", "second", "event-1")
+		run := (<-f.events).Config.Info.Checksum
+		f.app.Playground.Log("orders.js", run, "log", "first", "")
+		f.app.Playground.Log("orders.js", run, "warn", "second", "event-1")
 
 		rr := f.do(http.MethodGet, "/api/playground/scripts/orders.js/output", "")
 		require.Equal(t, http.StatusOK, rr.Code)
@@ -128,6 +151,8 @@ func TestHandler_Playground(t *testing.T) {
 		require.Equal(t, "warn", out.Lines[1]["level"])
 		require.Equal(t, "event-1", out.Lines[1]["eventId"])
 		require.EqualValues(t, 2, out.Lines[1]["seq"])
+		require.EqualValues(t, 1, out.Lines[1]["run"])
+		require.NotContains(t, out.Lines[1], "kind", "a line of the script has no kind")
 		require.NotEmpty(t, out.Lines[1]["time"])
 		require.Equal(t, 2, out.Next)
 
@@ -138,6 +163,27 @@ func TestHandler_Playground(t *testing.T) {
 
 		rr = f.do(http.MethodGet, "/api/playground/scripts/orders.js/output?since=2", "")
 		require.JSONEq(t, `{"lines":[],"next":2}`, rr.Body.String())
+	})
+
+	t.Run("output has the kind of the lines Mokapi writes", func(t *testing.T) {
+		f := newPlaygroundFixture(t, playgroundApi())
+		f.run("orders.js", "x")
+		run := (<-f.events).Config.Info.Checksum
+		f.app.Playground.Loaded("orders.js", run)
+		f.app.Playground.Handled("orders.js", run, "event-1")
+
+		rr := f.do(http.MethodGet, "/api/playground/scripts/orders.js/output", "")
+
+		var out struct {
+			Lines []map[string]any `json:"lines"`
+		}
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &out))
+		require.Len(t, out.Lines, 2)
+		require.Equal(t, "loaded", out.Lines[0]["kind"])
+		require.Equal(t, "handled", out.Lines[1]["kind"])
+		require.Equal(t, "event-1", out.Lines[1]["eventId"])
+		require.Equal(t, "", out.Lines[1]["message"])
+		require.EqualValues(t, 1, out.Lines[1]["run"])
 	})
 
 	t.Run("output of an unknown script is 404", func(t *testing.T) {

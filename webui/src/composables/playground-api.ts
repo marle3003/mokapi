@@ -6,11 +6,15 @@ import { transformPath } from './site-base'
 // The REST calls of the script playground (api/handler_playground.go).
 
 // A line of the output of a running script. `eventId` is the event that was handled when the
-// script wrote it.
+// script wrote it. `run` is the run that wrote the line, also a late line of an older run.
+// `kind` is set for the lines Mokapi writes itself: `handled` has an eventId and no message, it
+// says a handler was called without logging anything. A line the script logged has no kind.
 export interface PlaygroundLine {
     seq: number
+    run: number
     time: string
     level: string
+    kind?: 'loaded' | 'failed' | 'handled'
     message: string
     eventId?: string
 }

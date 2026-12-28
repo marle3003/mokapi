@@ -10,7 +10,7 @@ export { lines, script }
 
 // Same answers as the operations `getPlaygroundScripts`, `runPlaygroundScript`, `stopPlaygroundScript` and
 // `getPlaygroundOutput` of e2e/mocks/playground.ts (that file exports no handlers). Like there, no state is kept:
-// PUT echoes the source as a running script. Keep them in line. The event that the last line links to is
+// PUT echoes the source as a running script of the next run. Keep them in line. The event that the last line links to is
 // one of the HTTP events, which the stub of the events answers.
 function answerPlayground(url: URL, init?: RequestInit) {
   if (url.pathname === '/api/playground/scripts') {
@@ -27,7 +27,7 @@ function answerPlayground(url: URL, init?: RequestInit) {
   if (init?.method === 'DELETE') {
     return Promise.resolve(new Response(null, { status: 204 }))
   }
-  return json({ name: decodeURIComponent(name), source: JSON.parse(String(init?.body)).source, status: 'running' })
+  return json({ name: decodeURIComponent(name), source: JSON.parse(String(init?.body)).source, status: 'running', run: script.run + 1 })
 }
 
 // `data` can be overridden to inject events the mock doesn't have.

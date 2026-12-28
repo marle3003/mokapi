@@ -8,8 +8,9 @@ import { formatLineTime, markersOf, usePlaygroundOutput } from './playground-out
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-const line = (seq: number, message = `line ${seq}`, eventId?: string): PlaygroundLine => ({ seq, time: '2024-12-01T10:00:00Z', level: 'info', message, eventId })
-const running = (name: string): PlaygroundScript => ({ name, source: '', status: 'running' })
+const line = (seq: number, message = `line ${seq}`, eventId?: string): PlaygroundLine => ({ seq, run: 1, time: '2024-12-01T10:00:00Z', level: 'info', message, eventId })
+const handled = (seq: number, eventId: string): PlaygroundLine => ({ ...line(seq, '', eventId), kind: 'handled' })
+const running = (name: string): PlaygroundScript => ({ name, source: '', status: 'running', run: 1 })
 const httpEvent = { id: 'e1', traits: { namespace: 'http' } }
 
 // What the server answers: the output per script and the events by id
@@ -192,6 +193,45 @@ describe('polling', () => {
     await tick()
 
     expect(output.lines.value.map(l => l.seq)).toEqual([1, 2, 3])
+  })
+})
+
+describe('handled lines', () => {
+  it('are not shown', async () => {
+    outputs['orders.ts'] = [line(1), handled(2, 'e1'), line(3)]
+    mountHost()
+    await tick(0)
+
+    expect(output.lines.value.map(l => l.seq)).toEqual([1, 3])
+  })
+
+  it('do not load their event', async () => {
+    outputs['orders.ts'] = [handled(1, 'e1')]
+    mountHost()
+    await tick(0)
+
+    expect(eventUrls()).toEqual([])
+    expect(output.eventOf('e1')).toBeUndefined()
+  })
+
+  it('are skipped by the next poll', async () => {
+    outputs['orders.ts'] = [line(1), handled(2, 'e1')]
+    mountHost()
+    await tick(0)
+    await tick()
+
+    expect(outputUrls()).toEqual([
+      '/api/playground/scripts/orders.ts/output?since=0',
+      '/api/playground/scripts/orders.ts/output?since=2',
+    ])
+  })
+
+  it('do not hide the lines of the loaded script', async () => {
+    outputs['orders.ts'] = [{ ...line(1, 'orders.ts loaded'), kind: 'loaded' }, { ...line(2, 'boom'), kind: 'failed' }]
+    mountHost()
+    await tick(0)
+
+    expect(output.lines.value.map(l => l.message)).toEqual(['orders.ts loaded', 'boom'])
   })
 })
 
