@@ -12,6 +12,7 @@ import (
 	"mokapi/js/require"
 	"mokapi/js/util"
 	"mokapi/smtp"
+	"runtime"
 	"testing"
 	"time"
 
@@ -456,18 +457,24 @@ func TestModule_On(t *testing.T) {
 	}
 }
 
-// stoppingHost stops the loop when the event logger is reset, which the loop does as soon as the
-// handler has ended. The caller of the handler then either still gets the result and finds the loop
-// stopped when it calls the track function, or sees the stopped loop at once. Both end in ErrStopped.
+// stoppingHost ends the loop goroutine when the event logger of the handler is reset, which the loop
+// does as soon as the handler has ended. loop.Stop() isn't enough here: the loop could still pick the
+// queued track function before the stop signal. The caller of the handler then either still gets the
+// result and finds the loop stopped when it calls the track function, or sees the stopped loop at
+// once. Both end in ErrStopped.
 type stoppingHost struct {
 	*enginetest.Host
-	loop *eventloop.EventLoop
+	// handling is only used on the loop goroutine. Jobs without a logger, like the one that registers
+	// the handler, must not end the loop.
+	handling bool
 }
 
 func (h *stoppingHost) SetEventLogger(fn func(level, message string)) {
 	h.Host.SetEventLogger(fn)
-	if fn == nil && h.loop != nil {
-		h.loop.Stop()
+	if fn != nil {
+		h.handling = true
+	} else if h.handling {
+		runtime.Goexit()
 	}
 }
 
@@ -493,7 +500,6 @@ func TestModule_On_TrackAfterLoopStopped(t *testing.T) {
 	vm := goja.New()
 	host := &stoppingHost{Host: &enginetest.Host{}}
 	loop := eventloop.New(vm, host)
-	host.loop = loop
 	loop.StartLoop()
 	defer loop.Stop()
 	js.EnableInternal(vm, host, loop, &dynamic.Config{Info: dynamictest.NewConfigInfo()})
