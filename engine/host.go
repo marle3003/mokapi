@@ -213,7 +213,7 @@ func (sh *scriptHost) ensureJobStore(jobId string) {
 			return
 		}
 	}
-	sh.sm.SetStore(int(sh.engine.cfgEvent.Store["default"].Size), t)
+	sh.sm.SetStore(int(sh.engine.cfgEvent.SizeOf("default")), t)
 }
 
 func (sh *scriptHost) newJobFunc(handler func(cause string, eventLogger func(level, message string)), entry *jobEntry, id int) func() {

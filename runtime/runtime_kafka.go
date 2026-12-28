@@ -100,14 +100,11 @@ func (s *KafkaStore) Add(c *dynamic.Config, emitter common.KafkaEventEmitter) (*
 
 	defer s.m.Unlock()
 
-	eventStore, hasStoreConfig := s.cfg.Event.Store[name]
-	if !hasStoreConfig {
-		eventStore = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(name))
 
 	if !ok {
 		s.events.ResetStores(events.NewTraits().WithNamespace("kafka").WithName(cfg.Info.Name))
-		s.events.SetStore(int(eventStore.Size), events.NewTraits().WithNamespace("kafka").WithName(cfg.Info.Name))
+		s.events.SetStore(size, events.NewTraits().WithNamespace("kafka").WithName(cfg.Info.Name))
 	}
 	ki.afterPublish(ki.add(c, mergeKafkaConfigs(s.reader)))
 
@@ -211,10 +208,7 @@ func getKafkaConfig(c *dynamic.Config) *asyncapi3.Config {
 
 func (s *KafkaStore) updateEventStore(k *KafkaInfo) {
 	cfg := k.Config()
-	eventStore, hasStoreConfig := s.cfg.Event.Store[cfg.Info.Name]
-	if !hasStoreConfig {
-		eventStore = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(cfg.Info.Name))
 
 	for topicName, topic := range cfg.Channels {
 		if topic.Value == nil {
@@ -229,7 +223,7 @@ func (s *KafkaStore) updateEventStore(k *KafkaInfo) {
 		s.monitor.Kafka.Messages.WithLabel(cfg.Info.Name, topicName)
 		s.monitor.Kafka.LastMessage.WithLabel(cfg.Info.Name, topicName)
 		traits := events.NewTraits().WithNamespace("kafka").WithName(cfg.Info.Name).With("topic", topicName)
-		s.events.SetStore(int(eventStore.Size), traits)
+		s.events.SetStore(size, traits)
 		k.seenTopics[topicName] = true
 	}
 }

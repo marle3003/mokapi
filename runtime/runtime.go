@@ -50,18 +50,18 @@ func New(cfg *static.Config, reader dynamic.Reader) *App {
 	em := events.NewStoreManager(index)
 	configureLogging(cfg)
 
-	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits())
+	em.SetStore(int(cfg.Event.SizeOf("default")), events.NewTraits())
 	em.SetStore(int(cfg.Event.SizeOf("default")), openapi.NewRequestTraits())
 	em.SetStreamStore(int(cfg.Event.StreamSizeOf("default")), openapi.NewStreamMessageTraits())
 	// requests of scripts show up next to the event that caused them, not in the search
-	em.SetUnindexedStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("http").WithType(openapi.TypeClient))
-	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("kafka"))
-	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("mqtt"))
-	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("websocket"))
-	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("ldap"))
-	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("mail"))
-	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("job"))
-	em.SetStore(int(cfg.Event.Store["default"].Size), events.NewTraits().WithNamespace("logs"))
+	em.SetUnindexedStore(int(cfg.Event.SizeOf("default")), events.NewTraits().WithNamespace("http").WithType(openapi.TypeClient))
+	em.SetStore(int(cfg.Event.SizeOf("default")), events.NewTraits().WithNamespace("kafka"))
+	em.SetStore(int(cfg.Event.SizeOf("default")), events.NewTraits().WithNamespace("mqtt"))
+	em.SetStore(int(cfg.Event.SizeOf("default")), events.NewTraits().WithNamespace("websocket"))
+	em.SetStore(int(cfg.Event.SizeOf("default")), events.NewTraits().WithNamespace("ldap"))
+	em.SetStore(int(cfg.Event.SizeOf("default")), events.NewTraits().WithNamespace("mail"))
+	em.SetStore(int(cfg.Event.SizeOf("default")), events.NewTraits().WithNamespace("job"))
+	em.SetStore(int(cfg.Event.SizeOf("default")), events.NewTraits().WithNamespace("logs"))
 
 	app := &App{
 		Version:     version.BuildVersion,

@@ -94,14 +94,11 @@ func (s *MqttStore) Add(c *dynamic.Config, emitter common.EventEmitter) (*MqttIn
 	name := cfg.Info.Name
 	ki, ok := s.infos[name]
 
-	eventStore, hasStoreConfig := s.cfg.Event.Store[name]
-	if !hasStoreConfig {
-		eventStore = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(name))
 
 	if !ok {
 		s.events.ResetStores(events.NewTraits().WithNamespace("mqtt").WithName(cfg.Info.Name))
-		s.events.SetStore(int(eventStore.Size), events.NewTraits().WithNamespace("mqtt").WithName(cfg.Info.Name))
+		s.events.SetStore(size, events.NewTraits().WithNamespace("mqtt").WithName(cfg.Info.Name))
 
 		ki = newMqttInfo(store.New(cfg, emitter, s.events, s.monitor.Mqtt), s.updateEventStore)
 		s.infos[cfg.Info.Name] = ki
@@ -209,10 +206,7 @@ func getMqttConfig(c *dynamic.Config) (*asyncapi3.Config, error) {
 
 func (s *MqttStore) updateEventStore(k *MqttInfo) {
 	cfg := k.Config()
-	eventStore, hasStoreConfig := s.cfg.Event.Store[cfg.Info.Name]
-	if !hasStoreConfig {
-		eventStore = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(cfg.Info.Name))
 
 	for topicName, topic := range cfg.Channels {
 		if topic.Value == nil {
@@ -227,7 +221,7 @@ func (s *MqttStore) updateEventStore(k *MqttInfo) {
 		s.monitor.Mqtt.Messages.WithLabel(cfg.Info.Name, topicName)
 		s.monitor.Mqtt.LastMessage.WithLabel(cfg.Info.Name, topicName)
 		traits := events.NewTraits().WithNamespace("mqtt").WithName(cfg.Info.Name).With("topic", topicName)
-		s.events.SetStore(int(eventStore.Size), traits)
+		s.events.SetStore(size, traits)
 		k.seenTopics[topicName] = true
 	}
 }

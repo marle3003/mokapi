@@ -70,17 +70,14 @@ func (s *LdapStore) Add(c *dynamic.Config, emitter common.EventEmitter) *LdapInf
 	name := cfg.Info.Name
 	li, ok := s.infos[name]
 
-	store, hasStoreConfig := s.cfg.Event.Store[name]
-	if !hasStoreConfig {
-		store = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(name))
 
 	if !ok {
 		li = NewLdapInfo(c, emitter)
 		s.infos[cfg.Info.Name] = li
 
 		s.events.ResetStores(events.NewTraits().WithNamespace("ldap").WithName(cfg.Info.Name))
-		s.events.SetStore(int(store.Size), events.NewTraits().WithNamespace("ldap").WithName(cfg.Info.Name))
+		s.events.SetStore(size, events.NewTraits().WithNamespace("ldap").WithName(cfg.Info.Name))
 	} else {
 		li.add(c, mergeLdapConfigs)
 	}

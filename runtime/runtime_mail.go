@@ -78,17 +78,14 @@ func (s *MailStore) Add(c *dynamic.Config) *MailInfo {
 	name := cfg.Info.Name
 	mi, ok := s.infos[name]
 
-	store, hasStoreConfig := s.cfg.Event.Store[name]
-	if !hasStoreConfig {
-		store = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(name))
 
 	if !ok {
 		mi = NewMailInfo(c)
 		s.infos[cfg.Info.Name] = mi
 
 		s.sm.ResetStores(events.NewTraits().WithNamespace("mail").WithName(cfg.Info.Name))
-		s.sm.SetStore(int(store.Size), events.NewTraits().WithNamespace("mail").WithName(cfg.Info.Name))
+		s.sm.SetStore(size, events.NewTraits().WithNamespace("mail").WithName(cfg.Info.Name))
 	} else {
 		mi.afterPublish(mi.add(c, mergeMailConfigs))
 	}

@@ -91,14 +91,11 @@ func (s *WebsocketStore) Add(c *dynamic.Config, emitter common.WebsocketEventEmi
 	name := cfg.Info.Name
 	wi, ok := s.infos[name]
 
-	eventStore, hasStoreConfig := s.cfg.Event.Store[name]
-	if !hasStoreConfig {
-		eventStore = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(name))
 
 	if !ok {
 		s.events.ResetStores(events.NewTraits().WithNamespace("websocket").WithName(cfg.Info.Name))
-		s.events.SetStore(int(eventStore.Size), events.NewTraits().WithNamespace("websocket").WithName(cfg.Info.Name))
+		s.events.SetStore(size, events.NewTraits().WithNamespace("websocket").WithName(cfg.Info.Name))
 
 		wi = newWebsocketInfo(websocket.New(cfg, emitter, s.events, s.monitor.Websocket), s.updateEventStore)
 		s.infos[cfg.Info.Name] = wi
@@ -191,10 +188,7 @@ func getWebsocketConfig(c *dynamic.Config) (*asyncapi3.Config, error) {
 
 func (s *WebsocketStore) updateEventStore(k *WebsocketInfo) {
 	cfg := k.Config()
-	eventStore, hasStoreConfig := s.cfg.Event.Store[cfg.Info.Name]
-	if !hasStoreConfig {
-		eventStore = s.cfg.Event.Store["default"]
-	}
+	size := int(s.cfg.Event.SizeOf(cfg.Info.Name))
 
 	for channelName, topic := range cfg.Channels {
 		if topic.Value == nil {
@@ -209,7 +203,7 @@ func (s *WebsocketStore) updateEventStore(k *WebsocketInfo) {
 		s.monitor.Websocket.Messages.WithLabel(cfg.Info.Name, channelName)
 		s.monitor.Websocket.LastMessage.WithLabel(cfg.Info.Name, channelName)
 		traits := events.NewTraits().WithNamespace("websocket").WithName(cfg.Info.Name).With("channel", channelName)
-		s.events.SetStore(int(eventStore.Size), traits)
+		s.events.SetStore(size, traits)
 		k.seenTopics[channelName] = true
 	}
 }
