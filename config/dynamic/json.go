@@ -12,6 +12,8 @@ import (
 	"github.com/pkg/errors"
 )
 
+var errUnexpectedEnd = errors.New("unexpected end of JSON input")
+
 type decoder struct {
 	d *json.Decoder
 	b []byte
@@ -29,16 +31,17 @@ func UnmarshalJSON(b []byte, v any) error {
 	}
 
 	err := unmarshalJSON(d, rv)
-	if errors.Is(err, io.ErrUnexpectedEOF) {
-		return fmt.Errorf("unexpected end of JSON input")
+	// io.EOF: there is no value at all
+	if errors.Is(err, io.ErrUnexpectedEOF) || err == io.EOF {
+		return errUnexpectedEnd
 	}
 	return err
 }
 
-func NextTokenIndex(b []byte) int64 {
+func nextTokenIndex(b []byte) int64 {
 	for n, c := range b {
 		switch c {
-		case ':', ' ':
+		case ':', ' ', ',', '\t', '\r', '\n':
 			continue
 		}
 		return int64(n)
@@ -128,8 +131,6 @@ func object(d *decoder, v reflect.Value) error {
 
 	// The first byte of the object '{' has been read already.
 	for {
-		offset := d.d.InputOffset()
-
 		token, err := d.d.Token()
 		if err != nil {
 			return err
@@ -147,13 +148,10 @@ func object(d *decoder, v reflect.Value) error {
 			continue
 		}
 
-		offset = d.d.InputOffset()
 		err = unmarshalJSON(d, field)
 		if err != nil {
-			offset += NextTokenIndex(d.b[offset:])
 			return &SchemaError{
 				Message: err,
-				Offset:  offset,
 				Field:   key,
 			}
 		}

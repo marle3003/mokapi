@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"mokapi/config/dynamic"
@@ -39,6 +40,10 @@ type scriptHost struct {
 	jobs   map[int]*jobEntry
 	jobsMu sync.Mutex // guards jobs; separate from m, which close() holds while closing the script
 	file   *dynamic.Config
+	// load is ended with the result of the run
+	load *dynamic.Load
+	// closed is guarded by m: the host can be closed while its script is still loading
+	closed bool
 
 	eventLogger   func(level, message string)
 	eventLoggerMu sync.RWMutex
@@ -56,12 +61,13 @@ type scriptHost struct {
 	m sync.Mutex
 }
 
-func newScriptHost(evt dynamic.ConfigEvent, engine *Engine) *scriptHost {
+func newScriptHost(evt dynamic.ConfigEvent, load *dynamic.Load, engine *Engine) *scriptHost {
 	file := evt.Config
 	sh := &scriptHost{
 		name:   file.Info.Path(),
 		jobs:   make(map[int]*jobEntry),
 		file:   file,
+		load:   load,
 		engine: engine,
 	}
 	if engine.app != nil {
@@ -92,11 +98,40 @@ func (sh *scriptHost) Run() (err error) {
 			return err
 		}
 		sh.Lock()
-		sh.script = script
+		closed := sh.closed
+		if !closed {
+			sh.script = script
+		}
 		sh.Unlock()
+		if closed {
+			script.Close()
+			return nil
+		}
+	}
+	if source, ok := sh.file.Data().(string); ok && importsMokapi(source) {
+		sh.file.MarkUsed()
 	}
 	log.Infof("executing script %v", sh.name)
-	return sh.script.Run()
+	err = sh.script.Run()
+	if script, ok := sh.script.(defaultFunctionRunner); ok && script.HasRunDefault() {
+		sh.file.MarkUsed()
+	}
+	return err
+}
+
+// endLoad records the result of the run on the file of the script and tells the App.
+func (sh *scriptHost) endLoad(err error) {
+	switch {
+	case errors.Is(err, UnsupportedError):
+		// not run, so it says nothing about the file and its references
+	case err != nil:
+		sh.load.ScriptFailed(dynamic.DescribeError(err, sh.load.Info()))
+	default:
+		sh.load.Succeeded()
+	}
+	if sh.engine.app != nil {
+		sh.engine.app.ScriptRan(sh.file)
+	}
 }
 
 // Every and Cron are only called from the script's event loop (single caller). That keeps the
@@ -251,6 +286,7 @@ func (sh *scriptHost) Cancel(jobId int) error {
 func (sh *scriptHost) close() {
 	sh.Lock()
 	defer sh.Unlock()
+	sh.closed = true
 
 	for _, entry := range sh.takeJobs() {
 		sh.engine.scheduler.Remove(entry.job)
@@ -412,12 +448,8 @@ func (sh *scriptHost) OpenFile(path string, hint string) (*dynamic.Config, error
 		}
 	}
 
-	f, err := sh.engine.reader.Read(u, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return f, nil
+	// a file with an error is returned with the error, the script references it anyway
+	return sh.engine.reader.Read(u, nil)
 }
 
 func (sh *scriptHost) KafkaClient() common.KafkaClient {

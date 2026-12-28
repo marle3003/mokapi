@@ -323,3 +323,17 @@ func TestMqttHandler_ForwardsPacketSizeLimit(t *testing.T) {
 	limiter.PacketTooLarge(client, 2048, 1200)
 	require.Len(t, eh.GetEvents(events.NewTraits().WithNamespace("mqtt").With("type", "request")), 1)
 }
+
+func TestMqttStore_BrokenFile(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+
+	requireBrokenFileKeepsItsPart(t, "mqtt",
+		func(c *dynamic.Config) {
+			_, err := app.Mqtt.Add(c, enginetest.NewEngine())
+			require.NoError(t, err)
+		},
+		app.Mqtt.Remove,
+		func() *asyncapi3.Config { return app.Mqtt.Get("foo").Config() },
+	)
+}

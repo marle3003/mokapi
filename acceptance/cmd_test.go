@@ -71,6 +71,8 @@ func Start(cfg *static.Config) (*Cmd, error) {
 		}
 		app.UpdateConfig(e)
 	})
+	// only the App gets files that failed to load, services and scripts must not see them
+	watcher.AddLoadErrorListener(app.UpdateConfig)
 
 	apiHandler := api.New(app, cfg.Api)
 	if urls, err := api.BuildUrl(cfg.Api); err == nil {

@@ -753,3 +753,17 @@ func TestShouldStartKafka(t *testing.T) {
 		})
 	}
 }
+
+func TestKafkaStore_BrokenFile(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+
+	requireBrokenFileKeepsItsPart(t, "kafka",
+		func(c *dynamic.Config) {
+			_, err := app.Kafka.Add(c, enginetest.NewEngine())
+			require.NoError(t, err)
+		},
+		app.Kafka.Remove,
+		func() *asyncapi3.Config { return app.Kafka.Get("foo").Config() },
+	)
+}

@@ -52,6 +52,38 @@ func requireMergedWithB(t *testing.T, merged *asyncapi3.Config) {
 	require.Contains(t, merged.Channels, "fromB")
 }
 
+// breakFile changes the file to content that can't be parsed and loads it like the ConfigWatcher does.
+func breakFile(t *testing.T, c *dynamic.Config) {
+	t.Helper()
+	c.Raw = []byte("{")
+	require.Error(t, dynamic.Parse(c, &dynamictest.Reader{}))
+}
+
+// requireBrokenFileKeepsItsPart breaks b.yml of a service with two files, then changes a.yml and
+// deletes b.yml.
+func requireBrokenFileKeepsItsPart(t *testing.T, protocol string, add, remove func(c *dynamic.Config), merged func() *asyncapi3.Config) {
+	t.Helper()
+	a, b := twoFilesWithSameTitle(protocol)
+	add(a)
+	add(b)
+	breakFile(t, b)
+
+	changed, _ := twoFilesWithSameTitle(protocol)
+	asyncapi3test.WithChannel("added")(changed.Data().(*asyncapi3.Config))
+	add(changed)
+
+	cfg := merged()
+	require.Contains(t, cfg.Channels, "added", "change of a.yml")
+	requireMergedWithB(t, cfg)
+
+	remove(b)
+
+	cfg = merged()
+	require.Contains(t, cfg.Channels, "added")
+	require.NotContains(t, cfg.Channels, "fromB", "channel of the deleted file")
+	require.Nil(t, cfg.Servers.Lookup("b"))
+}
+
 // requireOnlyFileA fails if merged is not exactly the config of a.yml, in particular
 // if a value of b.yml is left, e.g. an override of a nested value.
 func requireOnlyFileA(t *testing.T, protocol string, merged *asyncapi3.Config) {

@@ -48,10 +48,13 @@ func (m *Module) open(file string, args map[string]interface{}) (any, error) {
 		return "", err
 	}
 	f, err := m.host.OpenFile(file, "")
+	// a file with an error is a reference too, fixing it has to run the script again
+	if f != nil {
+		dynamic.AddRef(m.parent, f)
+	}
 	if err != nil {
 		return "", err
 	}
-	dynamic.AddRef(m.parent, f)
 	switch args["as"] {
 	case "binary":
 		return f.Raw, nil

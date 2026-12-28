@@ -52,13 +52,10 @@ func (s *Schemas) UnmarshalJSON(b []byte) error {
 		}
 		key := token.(string)
 		val := &Schema{}
-		offset := dec.InputOffset()
 		err = dec.Decode(&val)
 		if err != nil {
-			offset += dynamic.NextTokenIndex(b[offset:])
 			return &dynamic.SchemaError{
 				Message: err,
-				Offset:  offset,
 				Field:   key,
 			}
 		}

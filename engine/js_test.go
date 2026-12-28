@@ -5,16 +5,19 @@ import (
 	"io"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
+	"mokapi/config/static"
 	"mokapi/engine"
 	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
 	"mokapi/js"
 	"mokapi/js/jstest"
 	"mokapi/js/require"
+	"mokapi/runtime"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	r "github.com/stretchr/testify/require"
@@ -466,4 +469,39 @@ func mustParse(s string) *url.URL {
 		panic(err)
 	}
 	return u
+}
+
+// A script that opens a file with an error references it, the fix of the file runs the script again.
+func TestJsScriptEngine_OpenFileWithError(t *testing.T) {
+	broken := &dynamic.Config{Info: dynamictest.NewConfigInfo(dynamictest.WithUrl("file:///broken.yaml"))}
+	e := enginetest.NewEngine(engine.WithReader(dynamictest.ReaderFunc(func(*url.URL, any) (*dynamic.Config, error) {
+		return broken, fmt.Errorf("TEST ERROR")
+	})))
+	script := newScript("script.js", "export default function() { try { open('broken.yaml') } catch {} }")
+
+	r.NoError(t, e.AddScript(script))
+
+	r.Equal(t, []*dynamic.Config{broken}, script.Config.Refs.List(false))
+}
+
+// A run ends after the event of its file, the engine tells the App what the run found out.
+func TestJsScriptEngine_ReportsRunToApp(t *testing.T) {
+	for _, parallel := range []bool{false, true} {
+		t.Run(fmt.Sprintf("parallel=%v", parallel), func(t *testing.T) {
+			app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+			opts := []engine.Options{engine.WithApp(app)}
+			if parallel {
+				opts = append(opts, engine.WithParallel())
+			}
+			e := enginetest.NewEngine(opts...)
+			defer e.Close()
+			script := newScript("test.js", "export default function() {}")
+			script.Config.PublishContent()
+
+			r.NoError(t, e.AddScript(script))
+
+			// a script without handlers is closed by its run, which Close must not overlap
+			r.Eventually(t, func() bool { return len(app.Configs()) == 1 && e.Scripts() == 0 }, 2*time.Second, time.Millisecond)
+		})
+	}
 }

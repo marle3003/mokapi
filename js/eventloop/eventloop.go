@@ -48,6 +48,21 @@ type JobContext struct {
 // ErrStopped is returned by RunSync and RunAsync when the loop is stopped before the job's result is available.
 var ErrStopped = errors.New("event loop stopped")
 
+// RejectionError is the error of a rejected promise. Its text is the reason, without a position.
+type RejectionError struct {
+	message string
+	// exception has the stack of a reason that is an Error. Read its value only on the loop.
+	exception *goja.Exception
+}
+
+func (e *RejectionError) Error() string {
+	return e.message
+}
+
+func (e *RejectionError) Unwrap() error {
+	return e.exception
+}
+
 // outcome is the result of a RunSync or RunAsync job. It is written to the job's result channel exactly once.
 type outcome struct {
 	value goja.Value
@@ -258,7 +273,7 @@ func (loop *EventLoop) deliver(v goja.Value, result chan<- outcome, onPending fu
 			onPending()
 		}
 	default:
-		result <- settledOutcome(p)
+		result <- loop.settledOutcome(p)
 	}
 }
 
@@ -269,7 +284,7 @@ func (loop *EventLoop) deliverWhenSettled(v goja.Value, p *goja.Promise, result 
 	loop.jobCount.Add(1)
 	onSettled := loop.vm.ToValue(func(goja.FunctionCall) goja.Value {
 		loop.jobCount.Add(-1)
-		result <- settledOutcome(p)
+		result <- loop.settledOutcome(p)
 		return goja.Undefined()
 	})
 
@@ -280,9 +295,14 @@ func (loop *EventLoop) deliverWhenSettled(v goja.Value, p *goja.Promise, result 
 	}
 }
 
-func settledOutcome(p *goja.Promise) outcome {
+func (loop *EventLoop) settledOutcome(p *goja.Promise) outcome {
 	if p.State() == goja.PromiseStateRejected {
-		return outcome{err: fmt.Errorf("%v", p.Result().ToString())}
+		reason := p.Result()
+		return outcome{err: &RejectionError{
+			message: reason.ToString().String(),
+			// goja only gives access to the stack of an Error by throwing it
+			exception: loop.vm.Try(func() { panic(reason) }),
+		}}
 	}
 	return outcome{value: p.Result()}
 }

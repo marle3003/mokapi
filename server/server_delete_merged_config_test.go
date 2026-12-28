@@ -18,7 +18,7 @@ import (
 )
 
 // Two files with the same AsyncAPI title are merged into one config.
-// Deleting one of them must remove only its contribution.
+// Deleting one of them must remove only its contribution, also if it is broken.
 type mergedFiles struct {
 	portA, portB int
 	a, b         dynamic.ConfigEvent
@@ -41,6 +41,14 @@ func newMergedFiles(protocol string) mergedFiles {
 
 func mergedFileEvent(file string, cfg *asyncapi3.Config) dynamic.ConfigEvent {
 	return dynamic.ConfigEvent{Config: dynamictest.NewConfig(cfg, dynamictest.WithInfo(dynamic.ConfigInfo{Url: try.MustUrl(file)}))}
+}
+
+// breakFile changes the file of the event to content that can't be parsed and loads it like the
+// ConfigWatcher does, which sends no event for it.
+func breakFile(t *testing.T, e dynamic.ConfigEvent) {
+	t.Helper()
+	e.Config.Raw = []byte("{")
+	require.Error(t, dynamic.Parse(e.Config, &dynamictest.Reader{}))
 }
 
 func (f mergedFiles) deleteB() dynamic.ConfigEvent {
@@ -79,6 +87,8 @@ func TestKafkaManager_DeleteOneOfTwoFilesWithSameTitle(t *testing.T) {
 	m.UpdateConfig(f.b)
 	requirePortOpen(t, f.portB)
 
+	breakFile(t, f.b)
+	m.UpdateConfig(f.a)
 	m.UpdateConfig(f.deleteB())
 
 	info := app.Kafka.Get("foo")
@@ -97,6 +107,8 @@ func TestMqttManager_DeleteOneOfTwoFilesWithSameTitle(t *testing.T) {
 	m.UpdateConfig(f.b)
 	requirePortOpen(t, f.portB)
 
+	breakFile(t, f.b)
+	m.UpdateConfig(f.a)
 	m.UpdateConfig(f.deleteB())
 
 	info := app.Mqtt.Get("foo")
@@ -115,6 +127,8 @@ func TestWebsocketManager_DeleteOneOfTwoFilesWithSameTitle(t *testing.T) {
 	m.UpdateConfig(f.b)
 	requirePortOpen(t, f.portB)
 
+	breakFile(t, f.b)
+	m.UpdateConfig(f.a)
 	m.UpdateConfig(f.deleteB())
 
 	info := app.Websocket.Get("foo")

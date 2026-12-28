@@ -54,7 +54,7 @@ func newAppWithEveryType(t *testing.T) *runtime.App {
 	require.NoError(t, app.Events.Push(&eventstest.Event{Name: "foo", Api: "foo"}, trait))
 
 	app.UpdateConfig(dynamic.ConfigEvent{
-		Config: dynamictest.NewConfig(&openapi.Config{}, dynamictest.WithInfo(dynamictest.NewConfigInfo()), dynamictest.WithRaw([]byte(`{"name":"foo"}`))),
+		Config: newFile("file://foo.yml", &openapi.Config{}, `{"name":"foo"}`),
 		Event:  dynamic.Create,
 	})
 

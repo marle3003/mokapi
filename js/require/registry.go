@@ -1,7 +1,6 @@
 package require
 
 import (
-	"bytes"
 	"mokapi/config/dynamic"
 	"mokapi/engine/common"
 	"mokapi/js/compiler"
@@ -23,8 +22,9 @@ type SourceLoader interface {
 
 type entry struct {
 	program *goja.Program
-	hash    []byte
-	m       sync.Mutex
+	// source is the content the program was compiled from
+	source string
+	m      sync.Mutex
 }
 
 type Registry struct {
@@ -50,7 +50,10 @@ func NewRegistry(aliases map[string]string) (*Registry, error) {
 	return reg, err
 }
 
-func (r *Registry) Enable(vm *goja.Runtime) {
+// Enable adds require to vm and returns a function that describes an error of running the program
+// with the given name: a JavaScript exception gets its message without positions and its position
+// in that program. Call it on the goroutine that runs the script.
+func (r *Registry) Enable(vm *goja.Runtime) (describe func(err error, program string) error) {
 	o := vm.Get("mokapi/internal").(*goja.Object)
 	host := o.Get("host").Export().(common.Host)
 	file := o.Get("file").Export().(*dynamic.Config)
@@ -61,10 +64,12 @@ func (r *Registry) Enable(vm *goja.Runtime) {
 		vm:            vm,
 		modules:       map[string]*goja.Object{},
 		currentSource: file,
+		messages:      map[string]string{},
 	}
 	if err := vm.Set("require", m.require); err != nil {
 		log.Errorf("enabling require module: %v", err)
 	}
+	return m.describe
 }
 
 func (r *Registry) RegisterNativeModule(name string, loader ModuleLoader) {
@@ -91,7 +96,7 @@ func (r *Registry) getModuleProgram(modPath string, file *dynamic.Config) (*goja
 	r.m.Lock()
 	e, found := r.modules[modPath]
 	if !found {
-		e = &entry{hash: file.Info.Checksum}
+		e = &entry{}
 		r.modules[modPath] = e
 	}
 	r.m.Unlock()
@@ -99,8 +104,9 @@ func (r *Registry) getModuleProgram(modPath string, file *dynamic.Config) (*goja
 	e.m.Lock()
 	defer e.m.Unlock()
 
-	if e.program == nil || !bytes.Equal(e.hash, file.Info.Checksum) {
-		source := string(file.Raw)
+	content := sourceOf(file)
+	if e.program == nil || e.source != content {
+		source := content
 		if filepath.Ext(modPath) == ".json" {
 			source = "module.exports = JSON.parse('" + template.JSEscapeString(source) + "')"
 		}
@@ -110,18 +116,23 @@ func (r *Registry) getModuleProgram(modPath string, file *dynamic.Config) (*goja
 			return nil, err
 		}
 		e.program = prg
-		e.hash = file.Info.Checksum
+		e.source = content
 	}
 	return e.program, nil
 }
 
+// ScriptName is the name of the program of a script, as its stack frames have it.
+func ScriptName(file *dynamic.Config) string {
+	return getScriptPath(file.Info.Kernel().Url)
+}
+
 func (r *Registry) GetProgram(file *dynamic.Config) (*goja.Program, error) {
-	path := getScriptPath(file.Info.Kernel().Url)
+	path := ScriptName(file)
 
 	r.m.Lock()
 	e, found := r.scripts[path]
 	if !found {
-		e = &entry{hash: file.Info.Checksum}
+		e = &entry{}
 		r.scripts[path] = e
 	}
 	r.m.Unlock()
@@ -129,15 +140,26 @@ func (r *Registry) GetProgram(file *dynamic.Config) (*goja.Program, error) {
 	e.m.Lock()
 	defer e.m.Unlock()
 
-	if e.program == nil || !bytes.Equal(e.hash, file.Info.Checksum) {
-		prg, err := r.compiler.Compile(path, string(file.Raw))
+	source := sourceOf(file)
+	if e.program == nil || e.source != source {
+		prg, err := r.compiler.Compile(path, source)
 		if err != nil {
 			return nil, err
 		}
 		e.program = prg
-		e.hash = file.Info.Checksum
+		e.source = source
 	}
 	return e.program, nil
+}
+
+// sourceOf returns the content of a text file. Its data is the content and, unlike Raw, safe to
+// read while the file is updated.
+func sourceOf(file *dynamic.Config) string {
+	// a config that only has Raw so far, e.g. in a test, has empty or no data
+	if s, ok := file.Data().(string); ok && s != "" {
+		return s
+	}
+	return string(file.Raw)
 }
 
 func getScriptPath(u *url.URL) string {

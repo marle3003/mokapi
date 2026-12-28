@@ -22,6 +22,9 @@ The endpoints:
 | GET /api/events                   | Recorded events, newest first by default, in pages (`page`, `size`, `order`), see [Filter events](#filter-events) and [Failed events](#failed-events) |
 | GET /api/events/{id}              | One event                                                 |
 | GET /api/jobs                     | Scheduled jobs                                            |
+| GET /api/configs                  | The files that Mokapi uses, with load errors, see [Configs](#configs) |
+| GET /api/configs/{id}             | One file                                                  |
+| GET /api/configs/{id}/data        | The content of a file                                     |
 | GET /api/search/query?q=...       | Full-text search, see [Search](#search). The dashboard uses it for its [Search tab](/docs/get-started/dashboard.md#search) |
 | GET /api/services/ldap/{service}/entry?dn=... | One entry of an LDAP directory, see [LDAP entry](#ldap-entry) |
 | POST /api/services/http/validate  | Validate an HTTP request and response, see below          |
@@ -213,6 +216,37 @@ curl -g 'http://localhost:8080/api/services/ldap/HR%20Employee%20Directory/entry
 
 Mokapi replaces every value of a password attribute (`userPassword`, with or without options) with
 `********`. A request without `dn` answers `400`, an unknown service or entry `404`.
+
+## Configs
+
+`GET /api/configs` returns the files that Mokapi uses, see
+[Dashboard](/docs/configuration/dynamic/overview.md#dashboard), and `GET /api/configs/{id}` returns
+one of them. A file that failed to load has the field `error`, all others don't:
+
+```json
+{
+  "id": "6f5cab53-9f51-4bbe-bb32-fe41ee71d542",
+  "url": "file:///Users/anna/mocks/orders/asyncapi.yaml",
+  "provider": "file",
+  "time": "2026-12-27T10:08:32Z",
+  "error": {
+    "message": "could not find expected ':'",
+    "line": 17,
+    "activeSince": "2026-12-27T10:02:11Z"
+  }
+}
+```
+
+| Field       | Description                                                                          |
+|-------------|--------------------------------------------------------------------------------------|
+| message     | Why the file failed to parse or validate, or why a script failed while it was loaded. It has one line per error. |
+| line        | Line of the first error. Missing if the line is unknown or the error is in another file, and for `.tmpl` files and Lua scripts. |
+| activeSince | When Mokapi loaded the version that it still uses. Missing if there is none, and for scripts. |
+
+Errors in event handlers and jobs don't set `error`, see [Failed events](#failed-events).
+
+`GET /api/configs/{id}/data` returns the content that Mokapi read last. For a failed file that's the
+broken content, not the version still in use. An unknown `id` returns `404`.
 
 ## Override an operation
 

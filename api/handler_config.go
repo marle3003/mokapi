@@ -26,6 +26,16 @@ type config struct {
 	Time     time.Time    `json:"time"`
 	Refs     []configInfo `json:"refs,omitempty"`
 	Tags     []string     `json:"tags,omitempty"`
+	// Error is only set by /api/configs, the files of a service don't have it.
+	Error *configError `json:"error,omitempty"`
+}
+
+// configError says why the newest content of a file is not in use.
+type configError struct {
+	Message string `json:"message"`
+	Line    int    `json:"line,omitempty"`
+	// ActiveSince is the time of the version that is still in use.
+	ActiveSince time.Time `json:"activeSince,omitzero"`
 }
 
 func (h *handler) handleConfig(w http.ResponseWriter, r *http.Request) {
@@ -43,8 +53,8 @@ func (h *handler) handleConfig(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) getConfigs(w http.ResponseWriter) {
 	var configs []config
-	for _, c := range h.app.Configs {
-		configs = append(configs, toConfig(c))
+	for _, c := range h.app.Configs() {
+		configs = append(configs, toLoadedConfig(c))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	writeJsonBody(w, configs)
@@ -58,7 +68,7 @@ func (h *handler) getConfigMetaData(w http.ResponseWriter, key string) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	writeJsonBody(w, toConfig(c))
+	writeJsonBody(w, toLoadedConfig(c))
 }
 
 func (h *handler) getConfigData(w http.ResponseWriter, r *http.Request, key string) {
@@ -68,19 +78,21 @@ func (h *handler) getConfigData(w http.ResponseWriter, r *http.Request, key stri
 		return
 	}
 
+	// content and info of the same load, the watcher may write the next version meanwhile
+	state := c.LoadState()
 	token := r.Header.Get("If-None-Match")
-	checksum := fmt.Sprintf(`"%x"`, c.Info.Checksum)
+	checksum := fmt.Sprintf(`"%x"`, state.Info.Checksum)
 	if token != "" && token == checksum {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 
-	path := c.Info.Kernel().Path()
+	path := state.Info.Kernel().Path()
 	ext := filepath.Ext(path)
 	mt := mime.TypeByExtension(filepath.Ext(ext))
 	if mt == "" {
 		if ext == "" {
-			values, err := mime.ExtensionsByType(c.Info.Kernel().ContentType)
+			values, err := mime.ExtensionsByType(state.Info.Kernel().ContentType)
 			if err == nil && len(values) > 0 {
 				ext = values[0]
 				path += ext
@@ -91,30 +103,34 @@ func (h *handler) getConfigData(w http.ResponseWriter, r *http.Request, key stri
 			mt = "text/plain"
 		}
 	}
-	w.Header().Set("Last-Modified", c.Info.Time.UTC().Format(http.TimeFormat))
+	w.Header().Set("Last-Modified", state.Info.Time.UTC().Format(http.TimeFormat))
 	w.Header().Set("Content-Type", mt)
 	w.Header().Set("Content-Disposition", "inline; filename=\""+filepath.Base(path)+"\"")
 	w.Header().Set("ETag", checksum)
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
 
-	_, err := w.Write(c.Raw)
+	_, err := w.Write(state.Raw)
 	if err != nil {
-		log.Errorf("http write file %v failed: %v", c.Info.Url.String(), err)
+		log.Errorf("http write file %v failed: %v", state.Info.Url.String(), err)
 	}
 }
 
 func getConfigInfos(list []*dynamic.Config) []configInfo {
 	var result []configInfo
 	for _, c := range list {
-		result = append(result, configInfo{
-			Id:       c.Info.Key(),
-			Url:      filepath.ToSlash(c.Info.Path()),
-			Provider: c.Info.Provider,
-			Time:     c.Info.Time,
-		})
+		result = append(result, toConfigInfo(&c.Info))
 	}
 	return result
+}
+
+func toConfigInfo(info *dynamic.ConfigInfo) configInfo {
+	return configInfo{
+		Id:       info.Key(),
+		Url:      filepath.ToSlash(info.Path()),
+		Provider: info.Provider,
+		Time:     info.Time,
+	}
 }
 
 func getConfigs(src []*dynamic.Config) (dst []config) {
@@ -125,22 +141,34 @@ func getConfigs(src []*dynamic.Config) (dst []config) {
 }
 
 func toConfig(cfg *dynamic.Config) config {
+	return newConfig(&cfg.Info, getConfigInfos(cfg.Refs.List(false)))
+}
+
+// toLoadedConfig describes a file of App.Configs as it was at the end of its newest load.
+func toLoadedConfig(cfg *dynamic.Config) config {
 	var refs []configInfo
 	for _, ref := range cfg.Refs.List(false) {
-		refs = append(refs, configInfo{
-			Id:       ref.Info.Key(),
-			Url:      filepath.ToSlash(ref.Info.Path()),
-			Provider: ref.Info.Provider,
-			Time:     ref.Info.Time,
-		})
+		if state := ref.LoadState(); state != nil && !ref.Deleted() {
+			refs = append(refs, toConfigInfo(&state.Info))
+		}
 	}
 
+	state := cfg.LoadState()
+	result := newConfig(&state.Info, refs)
+	if err := state.Error; err != nil {
+		result.Error = &configError{Message: err.Message, Line: err.Line, ActiveSince: err.ActiveSince}
+	}
+	return result
+}
+
+func newConfig(info *dynamic.ConfigInfo, refs []configInfo) config {
+	c := toConfigInfo(info)
 	return config{
-		Id:       cfg.Info.Key(),
-		Url:      filepath.ToSlash(cfg.Info.Path()),
-		Time:     cfg.Info.Time,
-		Provider: cfg.Info.Provider,
+		Id:       c.Id,
+		Url:      c.Url,
+		Provider: c.Provider,
+		Time:     c.Time,
 		Refs:     refs,
-		Tags:     cfg.Info.Tags,
+		Tags:     info.Tags,
 	}
 }

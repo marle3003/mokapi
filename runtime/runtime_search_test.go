@@ -15,7 +15,9 @@ import (
 	"mokapi/runtime"
 	"mokapi/runtime/search"
 	"mokapi/safe"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
@@ -40,6 +42,8 @@ func TestIndex_Config(t *testing.T) {
 				info.Provider = "file"
 
 				cfg := dynamictest.NewConfig(&openapi.Config{}, dynamictest.WithInfo(info), dynamictest.WithRaw([]byte(`{"name":"test"}`)))
+
+				cfg.PublishContent()
 
 				app.UpdateConfig(dynamic.ConfigEvent{
 					Name:   "",
@@ -74,7 +78,7 @@ func TestIndex_Config(t *testing.T) {
 			test: func(t *testing.T, app *runtime.App) {
 				for name, data := range map[string]any{"mailconfig": &mail.Config{}, "ldapconfig": &directory.Config{}} {
 					app.UpdateConfig(dynamic.ConfigEvent{
-						Config: dynamictest.NewConfig(data, dynamictest.WithInfo(dynamictest.NewConfigInfo(dynamictest.WithUrl("file://"+name+".yml"))), dynamictest.WithRaw([]byte(`{"name":"`+name+`"}`))),
+						Config: newFile("file://"+name+".yml", data, `{"name":"`+name+`"}`),
 						Event:  dynamic.Create,
 					})
 				}
@@ -138,6 +142,51 @@ func TestIndex_Config(t *testing.T) {
 				require.Equal(t, "bar", r.Results[0].Title)
 			},
 		},
+		{
+			name: "content of a file that can't be parsed is found",
+			test: func(t *testing.T, app *runtime.App) {
+				publish(app, newBrokenFile("file://broken.yml", "openapi: 3.0\nsummary: wombat\n  ["))
+
+				requireFound(t, app, "wombat", "file://broken.yml")
+			},
+		},
+		{
+			name: "only used files are found, a script once it ran",
+			test: func(t *testing.T, app *runtime.App) {
+				script := newTextFile("file://a.js", "// wombat")
+				publish(app, newTextFile("file://README.md", "wombat"), script, newTextFile("file://b.ldif", "wombat"))
+				requireFound(t, app, "wombat", "file://b.ldif")
+
+				script.MarkUsed()
+				app.ScriptRan(script)
+
+				requireFound(t, app, "wombat", "file://a.js", "file://b.ldif")
+			},
+		},
+		{
+			name: "referenced file is found",
+			test: func(t *testing.T, app *runtime.App) {
+				spec := newFile("file://spec.yml", &openapi.Config{}, "")
+				dynamic.AddRef(spec, newTextFile("file://a.txt", "wombat"))
+
+				publish(app, spec)
+
+				requireFound(t, app, "wombat", "file://a.txt")
+			},
+		},
+		{
+			name: "deleted file is not found",
+			test: func(t *testing.T, app *runtime.App) {
+				f := newTextFile("file://a.ldif", "wombat")
+				publish(app, f)
+				requireFound(t, app, "wombat", "file://a.ldif")
+
+				deleteFile(app, f)
+				publish(app, f)
+
+				requireFound(t, app, "wombat")
+			},
+		},
 	}
 
 	t.Parallel()
@@ -158,4 +207,20 @@ func TestIndex_Config(t *testing.T) {
 			tc.test(t, app)
 		})
 	}
+}
+
+// requireFound waits until the search for query has exactly the files with the given titles.
+func requireFound(t *testing.T, app *runtime.App, query string, titles ...string) {
+	t.Helper()
+	var found []string
+	require.Eventually(t, func() bool {
+		r, err := app.Search(search.Request{QueryText: query, Limit: 10})
+		require.NoError(t, err)
+		found = nil
+		for _, item := range r.Results {
+			found = append(found, item.Title)
+		}
+		slices.Sort(found)
+		return slices.Equal(titles, found)
+	}, 5*time.Second, 10*time.Millisecond, "found %v", &found)
 }

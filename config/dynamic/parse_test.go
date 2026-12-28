@@ -1,6 +1,7 @@
 package dynamic_test
 
 import (
+	"errors"
 	"fmt"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
@@ -89,7 +90,7 @@ func TestParse(t *testing.T) {
 
 				err := dynamic.Parse(c, &dynamictest.Reader{})
 				require.EqualError(t, err, "schema error at field 'info': expected object, got array at line 1, column 28")
-				require.Nil(t, c.Data())
+				require.Same(t, d, c.Data(), "the previous data stays")
 			},
 		},
 		{
@@ -380,7 +381,7 @@ func TestParse_Reparse(t *testing.T) {
 			},
 		},
 		{
-			name: "failed reparse sets data to nil",
+			name: "failed reparse keeps the data of the last good version",
 			test: func(t *testing.T) {
 				c := dynamictest.NewConfig(&untyped{}, dynamictest.WithInfo(dynamic.ConfigInfo{Url: mustUrl("foo.json")}), dynamictest.WithRaw([]byte(`{"foo": "foo"}`)))
 				require.NoError(t, dynamic.Parse(c, &dynamictest.Reader{}))
@@ -389,8 +390,38 @@ func TestParse_Reparse(t *testing.T) {
 				c.Raw = []byte(`{"foo": `)
 				require.Error(t, dynamic.Parse(c, &dynamictest.Reader{}))
 
-				require.Nil(t, c.Data())
+				require.Same(t, held, c.Data())
 				require.Equal(t, "foo", held.Foo, "held object must stay as it was")
+			},
+		},
+		{
+			name: "failed first parse has no data",
+			test: func(t *testing.T) {
+				c := &dynamic.Config{Info: dynamic.ConfigInfo{Url: mustUrl("foo.json")}, Raw: []byte(`{"foo": `)}
+
+				require.Error(t, dynamic.Parse(c, &dynamictest.Reader{}))
+
+				require.Nil(t, c.Data())
+			},
+		},
+		{
+			name: "type hint of ParseAs wins over the current data",
+			test: func(t *testing.T) {
+				c := dynamictest.NewConfig(&failingHook{}, dynamictest.WithInfo(dynamic.ConfigInfo{Url: mustUrl("foo.json")}), dynamictest.WithRaw([]byte(`{"foo": "foo"}`)))
+
+				require.NoError(t, dynamic.ParseAs(c, &untyped{}, &dynamictest.Reader{}))
+
+				require.Equal(t, &untyped{Foo: "foo"}, c.Data())
+			},
+		},
+		{
+			name: "type hint of ParseAs is not published by a failed parse",
+			test: func(t *testing.T) {
+				c := &dynamic.Config{Info: dynamic.ConfigInfo{Url: mustUrl("foo.json")}, Raw: []byte(`{"foo": `)}
+
+				require.Error(t, dynamic.ParseAs(c, &untyped{}, &dynamictest.Reader{}))
+
+				require.Nil(t, c.Data())
 			},
 		},
 		{
@@ -422,7 +453,7 @@ func TestParse_Reparse(t *testing.T) {
 		{
 			name: "target given by Read is only a type hint",
 			test: func(t *testing.T) {
-				// ConfigWatcher.Read sets the target of the caller as Data before the first parse
+				// a test reader may set the target of the caller as Data before the first parse
 				target := &untyped{}
 				c := dynamictest.NewConfig(target, dynamictest.WithInfo(dynamic.ConfigInfo{Url: mustUrl("foo.json")}), dynamictest.WithRaw([]byte(`{"foo": "foo"}`)))
 
@@ -582,16 +613,21 @@ func TestParse_ReparseScope(t *testing.T) {
 		require.Error(t, err, "entries of the failed parse must not be published")
 	})
 
-	t.Run("failed data parse clears data and scope", func(t *testing.T) {
+	t.Run("failed data parse keeps data and scope of the previous parse", func(t *testing.T) {
 		c := newConfig(`scopehook: first`)
 		require.NoError(t, dynamic.Parse(c, &dynamictest.Reader{}))
+
+		previousData := c.Data()
+		previousScope := c.Scope()
 
 		c.Raw = []byte(`scopehook: [`)
 		require.Error(t, dynamic.Parse(c, &dynamictest.Reader{}))
 
-		require.Nil(t, c.Data())
-		_, err := c.Scope().GetLexical("anchor")
-		require.Error(t, err, "anchors of the previous parse must not resolve")
+		require.Same(t, previousData, c.Data())
+		require.Same(t, previousScope, c.Scope())
+		v, err := c.Scope().GetLexical("anchor")
+		require.NoError(t, err)
+		require.Same(t, previousData, v)
 	})
 }
 
@@ -673,4 +709,32 @@ func TestParse_ReparseScopeWhileResolving(t *testing.T) {
 		require.NotNil(t, v)
 	}
 	wg.Wait()
+}
+
+type onlyValid struct {
+	Value string `json:"value"`
+}
+
+func (o *onlyValid) Validate() error {
+	if o.Value == "invalid" {
+		return errors.New("value is invalid")
+	}
+	return nil
+}
+
+func TestParseAndValidate(t *testing.T) {
+	u := &url.URL{Path: "foo.json"}
+	c := dynamictest.NewConfig(&onlyValid{},
+		dynamictest.WithInfo(dynamic.ConfigInfo{Url: u}),
+		dynamictest.WithRaw([]byte(`{"value": "good"}`)))
+	require.NoError(t, dynamic.ParseAndValidate(c, &dynamictest.Reader{}))
+	good := c.Data()
+
+	c.Raw = []byte(`{"value": "invalid"}`)
+	err := dynamic.ParseAndValidate(c, &dynamictest.Reader{})
+
+	var invalid *dynamic.ValidationError
+	require.ErrorAs(t, err, &invalid)
+	require.EqualError(t, err, "value is invalid")
+	require.Same(t, good, c.Data())
 }

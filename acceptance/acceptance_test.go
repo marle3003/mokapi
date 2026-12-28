@@ -22,6 +22,7 @@ func TestAcceptance(t *testing.T) {
 	suite.Run(t, new(KafkaSuite))
 	suite.Run(t, new(KafkaMessageIdSuite))
 	suite.Run(t, new(KafkaScriptingSuite))
+	suite.Run(t, new(ConfigErrorsSuite))
 	suite.Run(t, new(MailSuite))
 	suite.Run(t, new(MailReloadSuite))
 	suite.Run(t, new(MailScriptSuite))

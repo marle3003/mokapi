@@ -1259,3 +1259,34 @@ func TestHttpInfo_Overrides(t *testing.T) {
 		require.Equal(t, http.StatusServiceUnavailable, rr.Code)
 	})
 }
+
+// A file that breaks keeps its last good version in the service.
+func TestHttpStore_BrokenFile(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	newFile := func(file string, paths ...string) *dynamic.Config {
+		opts := []openapitest.ConfigOptions{openapitest.WithInfo("foo", "", "")}
+		for _, path := range paths {
+			opts = append(opts, openapitest.WithPath(path, openapitest.WithOperation(http.MethodGet)))
+		}
+		c := newConfig(openapitest.NewConfig("3.0", opts...))
+		c.Info.Url, _ = url.Parse("https://mokapi.io/" + file)
+		return c
+	}
+
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	b := newFile("b.yml", "/b")
+	app.Http.Add(newFile("a.yml", "/a"))
+	app.Http.Add(b)
+	breakFile(t, b)
+
+	info := app.Http.Add(newFile("a.yml", "/a", "/added"))
+
+	require.NotNil(t, info.Config().Paths.Lookup("/added"), "change of a.yml")
+	require.NotNil(t, info.Config().Paths.Lookup("/b"), "last good version of b.yml")
+
+	app.Http.Remove(b)
+
+	require.Nil(t, info.Config().Paths.Lookup("/b"))
+	require.NotNil(t, info.Config().Paths.Lookup("/added"))
+}

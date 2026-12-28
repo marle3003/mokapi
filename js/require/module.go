@@ -27,6 +27,8 @@ type module struct {
 	modules map[string]*goja.Object
 
 	currentSource *dynamic.Config
+	// messages maps the text of a thrown import error to its message without positions.
+	messages map[string]string
 }
 
 func (m *module) require(call goja.FunctionCall) (module goja.Value) {
@@ -54,11 +56,12 @@ func (m *module) requireModule(modPath string) *goja.Object {
 			strings.Join(m.registry.nativeModules(), ", "), original)))
 	}
 	if u, err := url.Parse(modPath); err == nil && len(u.Scheme) > 0 {
-		src, err := m.host.OpenFile(modPath, "")
-		if err == nil {
-			if mod, err := m.loadModule(modPath, src); err == nil && mod != nil {
-				return mod
+		if src, err := m.host.OpenFile(modPath, ""); src != nil {
+			mod, err := m.loadOpened(modPath, src, err)
+			if err != nil {
+				m.throwModuleError(modPath, err)
 			}
+			return mod
 		}
 	}
 
@@ -67,17 +70,68 @@ func (m *module) requireModule(modPath string) *goja.Object {
 	if err == nil && mod != nil {
 		return mod
 	} else if !errors.Is(err, ModuleFileNotFound) {
-		panic(m.vm.ToValue(fmt.Sprintf("loaded module %v contains error: %v", modPath, err)))
+		m.throwModuleError(modPath, err)
 	}
 
 	mod, err = m.loadNodeModule(modPath, dir)
 	if err == nil && mod != nil {
 		return mod
 	} else if !errors.Is(err, ModuleFileNotFound) {
-		panic(m.vm.ToValue(fmt.Sprintf("loaded module %v contains error: %v", modPath, err)))
+		m.throwModuleError(modPath, err)
 	}
 
-	panic(m.vm.ToValue(fmt.Sprintf("module %v not found in %v", original, cmp)))
+	m.throw(fmt.Sprintf("module %v not found in %v", original, cmp), fmt.Sprintf("module %v not found", original))
+	return nil
+}
+
+func (m *module) throwModuleError(modPath string, err error) {
+	const text = "loaded module %v contains error: %v"
+	message := err.Error()
+	if se := m.sourceError(err, ""); se != nil {
+		message = se.Message
+	}
+	m.throw(fmt.Sprintf(text, modPath, err), fmt.Sprintf(text, modPath, message))
+}
+
+// throw throws text into the script and remembers message as its form without positions.
+func (m *module) throw(text, message string) {
+	m.messages[text] = message
+	panic(m.vm.ToValue(text))
+}
+
+func (m *module) describe(err error, program string) error {
+	if se := m.sourceError(err, program); se != nil {
+		return se
+	}
+	return err
+}
+
+// sourceError returns the error of running or compiling a program with its message without
+// positions. For an exception the position is the one in the given program. Nil if err has none.
+func (m *module) sourceError(err error, program string) *dynamic.SourceError {
+	// an exception comes first: it may wrap the error of another file, e.g. from open
+	var ex *goja.Exception
+	if !errors.As(err, &ex) {
+		var se *dynamic.SourceError
+		if errors.As(err, &se) {
+			return se
+		}
+		return nil
+	}
+
+	result := &dynamic.SourceError{Message: ex.Value().String(), Err: err}
+	if message, ok := m.messages[result.Message]; ok {
+		result.Message = message
+	}
+	for _, frame := range ex.Stack() {
+		if frame.SrcName() == program {
+			position := frame.Position()
+			// columns of a source map are counted from 0, the text of the exception keeps that
+			result.Line, result.Column = position.Line, position.Column+1
+			break
+		}
+	}
+	return result
 }
 
 // isPlaygroundScript reports whether the running script comes from the dashboard playground. Such a
@@ -90,15 +144,11 @@ func (m *module) loadFileModule(modPath string) (*goja.Object, error) {
 	ext := filepath.Ext(modPath)
 	if len(ext) > 0 && slices.Contains(supportedExtensions, ext) {
 		src, err := m.host.OpenFile(modPath, "")
-		if err != nil {
+		if src == nil {
 			return nil, ModuleFileNotFound
 		}
 
-		if filepath.Ext(modPath) == ".yaml" {
-			return m.loadYaml(string(src.Raw))
-		}
-
-		return m.loadModule(modPath, src)
+		return m.loadOpened(modPath, src, err)
 	}
 
 	for _, ext = range supportedExtensions {
@@ -111,6 +161,32 @@ func (m *module) loadFileModule(modPath string) (*goja.Object, error) {
 	}
 
 	return m.loadDirectoryModule(modPath)
+}
+
+// loadOpened loads a file that was opened, also with an error. It is referenced before it is
+// compiled, so that fixing it runs the script again.
+func (m *module) loadOpened(modPath string, src *dynamic.Config, openErr error) (*goja.Object, error) {
+	dynamic.AddRef(m.currentSource, src)
+	if openErr != nil {
+		return nil, describeOpenError(openErr, src)
+	}
+
+	if filepath.Ext(modPath) == ".yaml" {
+		return m.loadYaml(sourceOf(src))
+	}
+	return m.loadModule(modPath, src)
+}
+
+func describeOpenError(err error, src *dynamic.Config) error {
+	// the published state can be read while the file is updated, Info can't
+	var info dynamic.ConfigInfo
+	if state := src.LoadState(); state != nil {
+		info = state.Info
+	} else {
+		info = src.Info
+	}
+	message, line := dynamic.DescribeError(err, info)
+	return &dynamic.SourceError{Line: line, Message: message, Err: err}
 }
 
 func (m *module) loadDirectoryModule(modPath string) (*goja.Object, error) {
@@ -148,8 +224,12 @@ func (m *module) loadDirectoryModule(modPath string) (*goja.Object, error) {
 
 func (m *module) loadFromPackageFile(modPath string) (*goja.Object, error) {
 	src, err := m.host.OpenFile(filepath.Join(modPath, "package.json"), "")
-	if err != nil {
+	if src == nil {
 		return nil, ModuleFileNotFound
+	}
+	dynamic.AddRef(m.currentSource, src)
+	if err != nil {
+		return nil, describeOpenError(err, src)
 	}
 
 	pkg := struct {
@@ -185,6 +265,7 @@ func (m *module) loadNodeModule(modPath, dir string) (*goja.Object, error) {
 	return nil, ModuleFileNotFound
 }
 
+// loadModule compiles and runs a module and records the outcome on its file.
 func (m *module) loadModule(modPath string, source *dynamic.Config) (*goja.Object, error) {
 	if mod, ok := m.modules[modPath]; ok {
 		return mod, nil
@@ -192,11 +273,11 @@ func (m *module) loadModule(modPath string, source *dynamic.Config) (*goja.Objec
 
 	prg, err := m.registry.getModuleProgram(modPath, source)
 	if err != nil {
+		m.recordImport(source, err)
 		return nil, err
 	}
 
 	parent := m.currentSource
-	dynamic.AddRef(parent, source)
 	m.currentSource = source
 	defer func() {
 		m.currentSource = parent
@@ -213,9 +294,23 @@ func (m *module) loadModule(modPath string, source *dynamic.Config) (*goja.Objec
 
 		_, err = call(exports, exports, mod, require)
 		m.modules[modPath] = mod
+		m.recordImport(source, err)
 		return mod, err
 	} else {
 		return nil, fmt.Errorf("invalid module")
+	}
+}
+
+// recordImport writes the outcome of an import to the module. An interrupted script tells nothing
+// about the module.
+func (m *module) recordImport(source *dynamic.Config, err error) {
+	if err == nil {
+		source.ImportSucceeded()
+		return
+	}
+	// the name of the module's program, see getModuleProgram
+	if se := m.sourceError(err, source.Info.Kernel().Path()); se != nil {
+		source.ImportFailed(se.Message, se.Line)
 	}
 }
 

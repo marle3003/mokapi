@@ -393,20 +393,16 @@ func TestIndex_Reload_Ldap_EntryDeletedByClient(t *testing.T) {
 // TestIndex_Reload_DeletedConfigFile: a deleted file is no longer a search result of type Config.
 func TestIndex_Reload_DeletedConfigFile(t *testing.T) {
 	app := newReloadApp(t)
-	cfg := dynamictest.NewConfig(&openapi.Config{},
-		dynamictest.WithInfo(dynamictest.NewConfigInfo(dynamictest.WithUrl("file:///reload/obsolete.yml"))),
-		dynamictest.WithRaw([]byte(`{"title":"obsolete"}`)))
+	cfg := newFile("file:///reload/obsolete.yml", &openapi.Config{}, `{"title":"obsolete"}`)
 
 	app.UpdateConfig(dynamic.ConfigEvent{Config: cfg, Event: dynamic.Create})
 	awaitFound(t, app, "obsolete", true)
 
-	app.UpdateConfig(dynamic.ConfigEvent{Config: cfg, Event: dynamic.Delete})
+	deleteFile(app, cfg)
 	// the index applies its operations in order, so the marker is found after the delete is done
 	app.UpdateConfig(dynamic.ConfigEvent{
-		Config: dynamictest.NewConfig(&openapi.Config{},
-			dynamictest.WithInfo(dynamictest.NewConfigInfo(dynamictest.WithUrl("file:///reload/marker.yml"))),
-			dynamictest.WithRaw([]byte(`{"title":"marker"}`))),
-		Event: dynamic.Create,
+		Config: newFile("file:///reload/marker.yml", &openapi.Config{}, `{"title":"marker"}`),
+		Event:  dynamic.Create,
 	})
 	awaitFound(t, app, "marker", true)
 

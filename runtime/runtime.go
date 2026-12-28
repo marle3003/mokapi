@@ -37,7 +37,10 @@ type App struct {
 	reader dynamic.Reader
 	hook   *LogHook
 
-	Configs map[string]*dynamic.Config
+	// files are all files that reached the App, used or not. indexed holds the load state of each
+	// file in the search index. Both are guarded by m.
+	files   map[string]*dynamic.Config
+	indexed map[string]*dynamic.LoadState
 }
 
 func New(cfg *static.Config, reader dynamic.Reader) *App {
@@ -65,7 +68,8 @@ func New(cfg *static.Config, reader dynamic.Reader) *App {
 		BuildTime:   version.BuildTime,
 		Monitor:     m,
 		Events:      em,
-		Configs:     map[string]*dynamic.Config{},
+		files:       map[string]*dynamic.Config{},
+		indexed:     map[string]*dynamic.LoadState{},
 		Http:        &HttpStore{cfg: cfg, index: newServiceDocuments(index), events: em, reader: reader},
 		Kafka:       &KafkaStore{monitor: m, cfg: cfg, index: newServiceDocuments(index), events: em, reader: reader},
 		Mqtt:        &MqttStore{monitor: m, cfg: cfg, index: newServiceDocuments(index), events: em, reader: reader},
@@ -96,49 +100,11 @@ func (a *App) EnableLogHook() {
 	log.AddHook(a.hook)
 }
 
-func (a *App) UpdateConfig(e dynamic.ConfigEvent) {
-	a.m.Lock()
-
-	if e.Event == dynamic.Delete {
-		delete(a.Configs, e.Config.Info.Key())
-	} else {
-		a.Configs[e.Config.Info.Key()] = e.Config
-		for _, r := range e.Config.Refs.List(true) {
-			a.Configs[r.Info.Key()] = r
-		}
-	}
-	a.m.Unlock()
-
-	if a.cfg.Api.Search.Enabled {
-		a.removeConfigFromIndex(e.Config)
-		if e.Event != dynamic.Delete {
-			a.addConfigToIndex(e.Config)
-		}
-	}
-}
-
 // Jobs lists the jobs of the script engine, nil if the engine can't list them.
 func (a *App) Jobs() []common.JobInfo {
 	if lister, ok := a.Engine.(common.JobLister); ok {
 		return lister.Jobs()
 	}
-	return nil
-}
-
-func (a *App) FindConfig(key string) *dynamic.Config {
-	c, ok := a.Configs[key]
-	if ok {
-		return c
-	}
-
-	for _, c = range a.Configs {
-		for _, ref := range c.Refs.List(true) {
-			if ref.Info.Key() == key {
-				return ref
-			}
-		}
-	}
-
 	return nil
 }
 

@@ -8,6 +8,13 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+// WithParallel runs each script in its own goroutine, as Mokapi does.
+func WithParallel() Options {
+	return func(e *Engine) {
+		e.parallel = true
+	}
+}
+
 func WithScriptLoader(loader ScriptLoader) Options {
 	return func(e *Engine) {
 		e.loader = loader

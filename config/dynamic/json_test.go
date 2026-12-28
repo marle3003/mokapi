@@ -138,7 +138,6 @@ func TestSchema_UnmarshalJSON(t *testing.T) {
 				}
 				err := UnmarshalJSON([]byte(`{"name": []}`), &v)
 				require.EqualError(t, err, "schema error at field 'name': expected string, got array")
-				require.Equal(t, int64(9), err.(*SchemaError).Offset)
 			},
 		},
 		{

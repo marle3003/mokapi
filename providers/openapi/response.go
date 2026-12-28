@@ -60,14 +60,11 @@ func (r *Responses) UnmarshalJSON(b []byte) error {
 			return nil
 		}
 		key := token.(string)
-		offset := dec.InputOffset()
 		val := &ResponseRef{}
 		err = dec.Decode(&val)
 		if err != nil {
-			offset += dynamic.NextTokenIndex(b[offset:])
 			return &dynamic.SchemaError{
 				Field:   key,
-				Offset:  offset,
 				Message: err,
 			}
 		}
@@ -111,7 +108,13 @@ func (r *Responses) UnmarshalYAML(value *yaml.Node) error {
 		switch m := any(&r.LinkedHashMap).(type) {
 		case *sortedmap.LinkedHashMap[string, *ResponseRef]:
 			if !isValidStatusCode(key) {
-				return fmt.Errorf("invalid http status code '%v': only valid HTTP status codes, default or range (1XX, 2XX,...) are allowed at line %d, column %d", key, value.Line, value.Column)
+				msg := fmt.Sprintf("invalid http status code '%v': only valid HTTP status codes, default or range (1XX, 2XX,...) are allowed", key)
+				return &dynamic.SourceError{
+					Line:    value.Line,
+					Column:  value.Column,
+					Message: msg,
+					Err:     fmt.Errorf("%s at line %d, column %d", msg, value.Line, value.Column),
+				}
 			}
 			m.Set(key, val)
 		}

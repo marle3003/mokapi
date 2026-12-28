@@ -182,7 +182,8 @@ func (suite *MailSuite) TestSearch() {
 			assert.NoError(t, err)
 			assert.NotNil(t, data)
 
-			assert.Equal(t, float64(5), data["total"])
+			// two mail services and their files, the certificate in the folder is not used by any of them
+			assert.Equal(t, float64(4), data["total"])
 		}),
 	)
 }

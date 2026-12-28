@@ -84,10 +84,13 @@ func (c *Config) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 
 		d := &Ldif{}
 		ref, err := reader.Read(u, d)
+		// a file with an error is a reference too, fixing it has to reload config
+		if ref != nil {
+			dynamic.AddRef(config, ref)
+		}
 		if err != nil {
 			return fmt.Errorf("read file %s failed: %v", file, err)
 		}
-		dynamic.AddRef(config, ref)
 		err = d.Parse(ref, reader)
 		if err != nil {
 			return fmt.Errorf("parse file %s failed: %v", file, err)
@@ -208,11 +211,14 @@ func (e *Entry) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 				continue
 			}
 			f, err := reader.Read(u, nil)
+			// a file with an error is a reference too, fixing it has to reload config
+			if f != nil {
+				dynamic.AddRef(config, f)
+			}
 			if err != nil {
-				return err
+				return fmt.Errorf("read file %s failed: %w", file, err)
 			}
 
-			dynamic.AddRef(config, f)
 			aList[i] = f.Data().(string)
 		}
 	}

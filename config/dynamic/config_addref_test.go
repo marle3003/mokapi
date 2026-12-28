@@ -61,13 +61,56 @@ func TestAddRef_Listener(t *testing.T) {
 		require.True(t, parent.Info.Time.IsZero(), "listener must not write the parent's info")
 	})
 
-	t.Run("Delete of the reference removes it from the parent", func(t *testing.T) {
+	t.Run("a deleted reference is not listed and waits for a new config of its path", func(t *testing.T) {
 		parent, ref, events := setup()
-		require.Len(t, parent.Refs.List(false), 1)
+		next := &dynamic.Config{Info: ref.Info}
+		require.False(t, parent.Refs.AwaitsSuccessor(next))
 
+		ref.MarkDeleted()
 		invoke(ref, dynamic.Delete, 1, time.Time{})
 
 		require.Len(t, *events, 1)
 		require.Empty(t, parent.Refs.List(false))
+		require.True(t, parent.Refs.AwaitsSuccessor(next))
+
+		dynamic.AddRef(parent, next)
+
+		require.Equal(t, []*dynamic.Config{next}, parent.Refs.List(false))
+		require.Empty(t, ref.Listeners.List())
+		require.Len(t, next.Listeners.List(), 1)
+
+		// a load that read the deleted config before must not take it back
+		dynamic.AddRef(parent, ref)
+		require.Equal(t, []*dynamic.Config{next}, parent.Refs.List(false))
 	})
+
+	t.Run("Release removes the listeners, also from a deleted reference", func(t *testing.T) {
+		parent, ref, _ := setup()
+		ref.MarkDeleted()
+
+		parent.Refs.Release()
+
+		require.Empty(t, ref.Listeners.List())
+	})
+}
+
+func TestAddRef_CycleNotifiesEachConfigOnce(t *testing.T) {
+	newConfig := func(name string) *dynamic.Config {
+		return &dynamic.Config{Info: dynamic.ConfigInfo{Url: &url.URL{Scheme: "foo", Host: name}}}
+	}
+	a, b, c := newConfig("a.yml"), newConfig("b.yml"), newConfig("c.yml")
+	changes := map[*dynamic.Config]int{}
+	for _, config := range []*dynamic.Config{a, b, c} {
+		config.Listeners.Add("test", func(dynamic.ConfigEvent) {
+			changes[config]++
+			require.LessOrEqual(t, changes[config], 1, "a cycle must not notify again")
+		})
+	}
+	dynamic.AddRef(a, b)
+	dynamic.AddRef(b, c)
+	dynamic.AddRef(c, a)
+
+	c.Listeners.Invoke(dynamic.ConfigEvent{Config: c, Event: dynamic.Update})
+
+	require.Equal(t, map[*dynamic.Config]int{a: 1, b: 1, c: 1}, changes)
 }

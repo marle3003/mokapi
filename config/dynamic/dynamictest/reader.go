@@ -25,8 +25,7 @@ func (r *Reader) Read(u *url.URL, v any) (*dynamic.Config, error) {
 
 	if c, ok := r.Data[path]; ok {
 		if c.Data() == nil {
-			c.SetData(v)
-			err := dynamic.Parse(c, r)
+			err := dynamic.ParseAs(c, v, r)
 			return c, err
 		}
 

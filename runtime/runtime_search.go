@@ -21,17 +21,29 @@ type config struct {
 	Source        string `json:"source"`
 }
 
-func (a *App) addConfigToIndex(cfg *dynamic.Config) {
+// index adds a used file to the search index, or updates its entry after a load. The caller holds
+// a.m, so a removed file can't be added again.
+func (a *App) index(f *dynamic.Config) {
+	if !a.cfg.Api.Search.Enabled {
+		return
+	}
+	state := f.LoadState()
+	key := f.Info.Key()
+	if state == nil || a.indexed[key] == state {
+		return
+	}
+	a.indexed[key] = state
+
 	data := config{
 		Type:          "config",
 		Discriminator: "config",
-		Provider:      cfg.Info.Provider,
-		Name:          cfg.Info.Path(),
-		Id:            cfg.Info.Key(),
-		Data:          string(cfg.Raw),
+		Provider:      state.Info.Provider,
+		Name:          state.Info.Path(),
+		Id:            key,
+		Data:          string(state.Raw),
 	}
 
-	switch cfg.Data().(type) {
+	switch f.Data().(type) {
 	case *openapi.Config:
 		data.Source = "OpenAPI"
 	case *asyncapi3.Config:
@@ -41,7 +53,7 @@ func (a *App) addConfigToIndex(cfg *dynamic.Config) {
 	case *mail.Config:
 		data.Source = "Mail"
 	default:
-		ext := filepath.Ext(cfg.Info.Path())
+		ext := filepath.Ext(state.Info.Path())
 		switch ext {
 		case ".js", ".ts":
 			data.Source = "JavaScript"
@@ -50,11 +62,15 @@ func (a *App) addConfigToIndex(cfg *dynamic.Config) {
 		}
 	}
 
-	a.searchIndex.Add(cfg.Info.Key(), data)
+	a.searchIndex.Add(key, data)
 }
 
-func (a *App) removeConfigFromIndex(cfg *dynamic.Config) {
-	a.searchIndex.Delete(cfg.Info.Key())
+// unindex removes a file from the search index. The caller holds a.m.
+func (a *App) unindex(key string) {
+	if _, ok := a.indexed[key]; ok {
+		delete(a.indexed, key)
+		a.searchIndex.Delete(key)
+	}
 }
 
 func getConfigSearchResult(fields map[string]string, _ []string) (search.ResultItem, error) {

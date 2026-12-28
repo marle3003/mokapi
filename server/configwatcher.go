@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/provider/file"
@@ -23,18 +24,28 @@ import (
 type ConfigWatcher struct {
 	providers map[string]dynamic.Provider
 	listener  []dynamic.ConfigListener
-	configs   map[string]*entry
-	cfg       *static.Config
-	m         sync.Mutex
+	// loadErrorListener get the files that failed to load, listener never get them.
+	loadErrorListener []dynamic.ConfigListener
+	configs           map[string]*entry
+	// hasDeleted is set once a config was deleted, only then a reference can wait for a new one.
+	hasDeleted bool
+	cfg        *static.Config
+	m          sync.Mutex
 }
 
 type entry struct {
 	config *dynamic.Config
 	m      sync.Mutex
-	// parsed is the lock-free fast path of Read: the config was parsed successfully and has Data.
-	// It is set under m and cleared when a (re)parse fails or leaves Data nil, so a later Read
-	// can still parse into the caller's target.
+	// parsed is the lock-free fast path of Read: Read doesn't parse the config. It is set under m
+	// and cleared when a (re)parse fails or leaves Data nil, so a later Read can still parse into
+	// the caller's target.
 	parsed atomic.Bool
+	// validated is set under m once a reload has brought a valid version into use. A file that never
+	// was valid can still be referenced, e.g. an OpenAPI file that only has parts of a specification.
+	validated bool
+	// invalid is the error Read returns while the last good version stays because the newer content
+	// doesn't validate. Read can't find this error by parsing, because it doesn't validate.
+	invalid atomic.Pointer[error]
 }
 
 func NewConfigWatcher(cfg *static.Config) *ConfigWatcher {
@@ -54,6 +65,9 @@ func NewConfigWatcher(cfg *static.Config) *ConfigWatcher {
 	return w
 }
 
+// Read returns the config of u, loading it if necessary. A config whose content has an error is
+// returned together with the error, so that the caller can reference it and is loaded again after
+// its fix.
 func (w *ConfigWatcher) Read(u *url.URL, v any) (*dynamic.Config, error) {
 	p, ok := w.providers[u.Scheme]
 	if !ok {
@@ -80,29 +94,51 @@ func (w *ConfigWatcher) Read(u *url.URL, v any) (*dynamic.Config, error) {
 	c := e.config
 	w.m.Unlock()
 
-	var err error
 	if !e.parsed.Load() {
 		e.m.Lock()
 		defer e.m.Unlock()
 
 		if !e.parsed.Load() {
-			if v != nil {
-				c.SetData(v)
-			}
-
 			log.Debugf("read processing %v", c.Info.Path())
 			defer log.Debugf("processed %v", c.Info.Path())
 
 			// Currently, read does not validate config. Add Validate would break compatibility
-			err = dynamic.Parse(e.config, w)
+			// v is passed as a hint only, it must not replace the data of the last good version
+			err := w.load(c, func() error { return dynamic.ParseAs(c, v, w) })
 			if err != nil {
-				return nil, err
+				return c, err
 			}
 			e.parsed.Store(c.Data() != nil)
 		}
 	}
 
+	if err := e.invalid.Load(); err != nil {
+		return c, *err
+	}
 	return c, nil
+}
+
+// load parses the config and records the outcome as its load state. The caller must hold the lock
+// of the config's entry.
+func (w *ConfigWatcher) load(c *dynamic.Config, parse func() error) error {
+	load := c.BeginLoad()
+	err := parse()
+	switch {
+	case err != nil:
+		load.Failed(dynamic.DescribeError(err, c.Info))
+	case isText(c):
+		// a script is loaded by the engine, ending the load here would remove what it imports
+		c.PublishContent()
+	default:
+		load.Succeeded()
+	}
+	return err
+}
+
+// isText reports whether the file is only text, e.g. a script, so parsing doesn't load it.
+func isText(c *dynamic.Config) bool {
+	_, ok := c.Data().(string)
+	return ok
 }
 
 func (w *ConfigWatcher) Start(pool *safe.Pool) error {
@@ -145,7 +181,8 @@ func (w *ConfigWatcher) Start(pool *safe.Pool) error {
 						continue
 					}
 					evt.Config = e.config
-					go invokeAll(e.config.Listeners.List(), evt)
+					// the config is removed before the next event, which can create the file again
+					invokeListeners(evt)
 				} else {
 					if err := w.addOrUpdate(evt); err != nil {
 						log.Error(err)
@@ -174,6 +211,12 @@ func (w *ConfigWatcher) configForDeleteEvent(name string) (*entry, bool) {
 
 func (w *ConfigWatcher) AddListener(f func(e dynamic.ConfigEvent)) {
 	w.listener = append(w.listener, f)
+}
+
+// AddLoadErrorListener adds a listener for files that can't be parsed or validated. Their data is
+// the one of the last successful load, nil if there is none, and LoadState tells what is wrong.
+func (w *ConfigWatcher) AddLoadErrorListener(f func(e dynamic.ConfigEvent)) {
+	w.loadErrorListener = append(w.loadErrorListener, f)
 }
 
 func (w *ConfigWatcher) addOrUpdate(evt dynamic.ConfigEvent) error {
@@ -205,9 +248,12 @@ func (w *ConfigWatcher) addOrUpdate(evt dynamic.ConfigEvent) error {
 		evt.Checksum, evt.Time = c.Info.Checksum, c.Info.Time
 		w.m.Unlock()
 		invokeListeners(evt)
+		w.relink(c)
 		return nil
 	}
 	w.m.Unlock()
+	// also for an unchanged file: a Read may have added it before its event arrived
+	defer w.relink(e.config)
 
 	// Update existing entry under e.m
 	e.m.Lock()
@@ -234,6 +280,26 @@ func (w *ConfigWatcher) addOrUpdate(evt dynamic.ConfigEvent) error {
 	return nil
 }
 
+// relink moves the references to a deleted config with the path of c over to c and loads the
+// referencing files again. Otherwise they would never hear of a restored file.
+func (w *ConfigWatcher) relink(c *dynamic.Config) {
+	var parents []*dynamic.Config
+	w.m.Lock()
+	if w.hasDeleted {
+		for _, e := range w.configs {
+			if e.config.Refs.AwaitsSuccessor(c) {
+				parents = append(parents, e.config)
+			}
+		}
+	}
+	w.m.Unlock()
+
+	for _, parent := range parents {
+		dynamic.AddRef(parent, c)
+		invokeListener(parent.Listeners.Invoke, dynamic.ConfigEvent{Event: dynamic.Update, Config: parent, Name: parent.Info.Path(), Time: time.Now()})
+	}
+}
+
 func (w *ConfigWatcher) configChanged(evt dynamic.ConfigEvent) {
 	if evt.Event == dynamic.Delete {
 		w.remove(evt)
@@ -250,18 +316,15 @@ func (w *ConfigWatcher) configChanged(evt dynamic.ConfigEvent) {
 	}
 	w.m.Unlock()
 
-	if !w.reload(e, &evt) {
-		return
-	}
-
-	for _, l := range w.listener {
+	// the listeners are called without the entry lock, they may read the config
+	for _, l := range w.reload(e, &evt) {
 		go invokeListener(l, evt)
 	}
 }
 
-// reload parses and validates the entry's config and reports whether listeners should be notified.
-// The deferred unlock keeps the entry usable if Parse or Validate panics.
-func (w *ConfigWatcher) reload(e *entry, evt *dynamic.ConfigEvent) bool {
+// reload parses and validates the entry's config and returns the listeners to notify about the
+// outcome. The deferred unlock keeps the entry usable if Parse or Validate panics.
+func (w *ConfigWatcher) reload(e *entry, evt *dynamic.ConfigEvent) []dynamic.ConfigListener {
 	e.m.Lock()
 	defer e.m.Unlock()
 
@@ -275,26 +338,53 @@ func (w *ConfigWatcher) reload(e *entry, evt *dynamic.ConfigEvent) bool {
 
 	log.Debugf("processing %v", c.Info.Path())
 
-	err := dynamic.Parse(c, w)
-	if err != nil {
-		log.Errorf("parse error %v: %v", c.Info.Path(), err)
-		e.parsed.Store(false)
-		return false
-	}
-	e.parsed.Store(c.Data() != nil)
-
-	if c.Data() == nil {
-		log.Debugf("processed %v", c.Info.Path())
-		return false
-	}
-
-	if err = dynamic.Validate(c); err != nil {
+	err := w.load(c, func() error { return w.parseAndValidate(e) })
+	var invalid *dynamic.ValidationError
+	switch {
+	case errors.As(err, &invalid):
 		log.Errorf("skipping file %v: %v", c.Info.Path(), err)
-		return false
+		if e.validated {
+			// %v: the error of a referencing file must not count as a validation error of that file
+			readErr := fmt.Errorf("skipping file %v: %v", c.Info.Path(), err)
+			e.invalid.Store(&readErr)
+		}
+		e.parsed.Store(c.Data() != nil)
+		return w.loadErrorListener
+	case err != nil:
+		log.Errorf("parse error %v: %v", c.Info.Path(), err)
+		e.invalid.Store(nil)
+		e.parsed.Store(false)
+		return w.loadErrorListener
 	}
 
+	e.invalid.Store(nil)
+	e.parsed.Store(c.Data() != nil)
 	log.Debugf("processed %v", c.Info.Path())
-	return true
+	if c.Data() == nil {
+		return nil
+	}
+	e.validated = true
+	if isText(c) {
+		// the engine runs scripts and ends the load
+		evt.Load = c.BeginLoad()
+	}
+	return w.listener
+}
+
+// parseAndValidate publishes an invalid result only if the file never was valid: such a file is in no
+// service, but others can reference it. The caller must hold the lock of the entry.
+func (w *ConfigWatcher) parseAndValidate(e *entry) error {
+	c := e.config
+	if e.validated {
+		return dynamic.ParseAndValidate(c, w)
+	}
+	if err := dynamic.Parse(c, w); err != nil {
+		return err
+	}
+	if err := dynamic.Validate(c); err != nil {
+		return &dynamic.ValidationError{Err: err}
+	}
+	return nil
 }
 
 func (w *ConfigWatcher) remove(evt dynamic.ConfigEvent) {
@@ -302,20 +392,23 @@ func (w *ConfigWatcher) remove(evt dynamic.ConfigEvent) {
 	key := getConfigKey(evt.Config.Info.Url)
 	e := w.configs[key]
 	delete(w.configs, key)
+	w.hasDeleted = true
 	w.m.Unlock()
 
 	if e == nil {
 		return
 	}
+	// before the listeners: others may still have the config, e.g. through a reference
+	e.config.MarkDeleted()
 
 	e.m.Lock()
 
 	log.Debugf("removing %v", evt.Config.Info.Url.String())
 
-	// remove from child listener list
-	for _, r := range e.config.Refs.List(false) {
-		r.Listeners.Remove(e.config.Info.Url.String())
-	}
+	// events of earlier changes that are still on their way are outdated
+	e.config.BeginLoad()
+
+	e.config.Refs.Release()
 
 	e.m.Unlock()
 
@@ -352,18 +445,11 @@ func invokeListeners(e dynamic.ConfigEvent) {
 	for i, l := range e.Config.Listeners.List() {
 		if i == 0 {
 			// run parser (ConfigWatcher, first listener) synchronously
-			// this ensures config is parsed before other listeners are called
+			// this ensures config is parsed (or removed) before other listeners are called
 			invokeListener(l, e)
 		} else {
 			go invokeListener(l, e)
 		}
-	}
-}
-
-// invokeAll calls the listeners in order; a panicking listener does not skip the others.
-func invokeAll(listeners []dynamic.ConfigListener, e dynamic.ConfigEvent) {
-	for _, l := range listeners {
-		invokeListener(l, e)
 	}
 }
 

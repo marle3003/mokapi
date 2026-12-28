@@ -1,6 +1,7 @@
 package file_test
 
 import (
+	"errors"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/engine/enginetest"
@@ -211,4 +212,24 @@ func TestModule_Open(t *testing.T) {
 			tc.test(t, vm, host)
 		})
 	}
+}
+
+// A script that opens a file with an error references it, the fix of the file runs the script again.
+func TestModule_OpenFileWithError(t *testing.T) {
+	broken := &dynamic.Config{Info: dynamictest.NewConfigInfo(dynamictest.WithUrl("file://broken.yaml"))}
+	host := &enginetest.Host{OpenFunc: func(string, string) (*dynamic.Config, error) {
+		return broken, errors.New("TEST ERROR")
+	}}
+	vm := goja.New()
+	loop := eventloop.New(vm, host)
+	defer loop.Stop()
+	loop.StartLoop()
+	source := &dynamic.Config{Info: dynamictest.NewConfigInfo()}
+	js.EnableInternal(vm, host, loop, source)
+	file.Enable(vm, host, source)
+
+	_, err := vm.RunString(`open('broken.yaml')`)
+
+	r.ErrorContains(t, err, "TEST ERROR")
+	r.Equal(t, []*dynamic.Config{broken}, source.Refs.List(false))
 }

@@ -1,0 +1,6 @@
+{
+  // comments are allowed here, but not in JSON
+  "compilerOptions": {
+    "strict": true
+  }
+}

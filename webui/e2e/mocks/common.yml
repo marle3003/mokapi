@@ -89,6 +89,18 @@ components:
           type: string
         time:
           type: string
+    ConfigError:
+      type: object
+      description: why the newest content of a file is not in use
+      required: [message]
+      properties:
+        message:
+          type: string
+        line:
+          type: integer
+        activeSince:
+          type: string
+          format: date-time
     Config:
       type: object
       properties:
@@ -108,3 +120,5 @@ components:
           type: array
           items:
             type: string
+        error:
+          $ref: '#/components/schemas/ConfigError'

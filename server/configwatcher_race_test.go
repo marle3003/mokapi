@@ -244,3 +244,38 @@ func TestConfigWatcher_ReadProviderDeliveredFileWithoutConfigType(t *testing.T) 
 	require.NoError(t, err)
 	require.Equal(t, &plainFile{Foo: "bar"}, c.Data())
 }
+
+// Read passes the target of its caller as type hint. It must not replace the data of the last good
+// version of a file whose reload failed.
+func TestConfigWatcher_ReadKeepsLastGoodVersionOfBrokenFile(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	type target struct{ Foo string }
+	w := server.NewConfigWatcher(&static.Config{})
+	configPath := mustParse("foo://mocks/file.json")
+	var ch chan dynamic.ConfigEvent
+	w.AddProvider("foo", &testprovider{
+		read: func(u *url.URL) (*dynamic.Config, error) {
+			return &dynamic.Config{Info: dynamic.ConfigInfo{Url: u, Checksum: []byte{0}}, Raw: []byte(`{"foo": "good"}`)}, nil
+		},
+		start: func(configs chan dynamic.ConfigEvent, pool *safe.Pool) error {
+			ch = configs
+			return nil
+		},
+	})
+	pool := safe.NewPool(context.Background())
+	require.NoError(t, w.Start(pool))
+	defer pool.Stop()
+
+	c, err := w.Read(configPath, &target{})
+	require.NoError(t, err)
+	good := c.Data()
+
+	ch <- dynamic.ConfigEvent{Config: &dynamic.Config{Info: dynamic.ConfigInfo{Url: configPath, Checksum: []byte{1}}, Raw: []byte(`{"foo": `)}}
+
+	require.Eventually(t, func() bool {
+		_, err = w.Read(configPath, &target{})
+		return err != nil
+	}, 2*time.Second, 5*time.Millisecond)
+	require.Same(t, good, c.Data())
+}

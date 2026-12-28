@@ -8,9 +8,23 @@ import (
 	"mokapi/js"
 	"mokapi/lua"
 	"path/filepath"
+	"regexp"
 )
 
 var UnsupportedError = errors.New("unsupported script")
+
+// defaultFunctionRunner is a script that knows whether its default function was run.
+type defaultFunctionRunner interface {
+	HasRunDefault() bool
+}
+
+// mokapiImport matches an import or require of mokapi or one of its modules. It reads the text,
+// because a script that fails to compile can't be asked.
+var mokapiImport = regexp.MustCompile(`(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"]mokapi(?:/[^'"]*)?['"]`)
+
+func importsMokapi(source string) bool {
+	return mokapiImport.MatchString(source)
+}
 
 type ScriptLoader interface {
 	Load(file *dynamic.Config, host common.Host) (common.Script, error)

@@ -215,7 +215,7 @@ func (s *PlaygroundStore) LoadFailed(name string, run []byte, err error) {
 	if !ok {
 		return
 	}
-	line, column := errorPosition(name, err.Error())
+	line, column := scriptPosition(err)
 	script.Status = PlaygroundError
 	script.Error = &PlaygroundScriptError{Message: err.Error(), Line: line, Column: column}
 	script.add("error", err.Error(), "")
@@ -290,16 +290,12 @@ func send(events chan<- dynamic.ConfigEvent, done <-chan struct{}, evt dynamic.C
 	}
 }
 
-// errorPosition finds the position of the script in an error message. Both the compiler
-// ("script error: ...: /orders.ts:3:7") and a goja exception ("Error: boom at /orders.ts:3:7(5)")
-// name the script with its path.
-func errorPosition(name, message string) (line, column int) {
-	re := regexp.MustCompile(regexp.QuoteMeta("/"+name) + `:(\d+):(\d+)`)
-	m := re.FindStringSubmatch(message)
-	if m == nil {
+// scriptPosition is the position of a load error in the script, zero if it is unknown or in another
+// file. The column counts from 0, as in the text of a JavaScript error.
+func scriptPosition(err error) (line, column int) {
+	var se *dynamic.SourceError
+	if !errors.As(err, &se) || se.Path != "" {
 		return 0, 0
 	}
-	line, _ = strconv.Atoi(m[1])
-	column, _ = strconv.Atoi(m[2])
-	return line, column
+	return se.Line, max(se.Column-1, 0)
 }

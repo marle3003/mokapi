@@ -711,6 +711,8 @@ paths:
                     time:
                       type: string
                       format: date-time
+                    error:
+                      $ref: './common.yml#/components/schemas/ConfigError'
   /api/configs/{id}:
     get:
       summary: returns the config for given id
@@ -752,6 +754,8 @@ paths:
                         time:
                           type: string
                           format: date-time
+                  error:
+                    $ref: './common.yml#/components/schemas/ConfigError'
         "404":
           description: config not found
           content:

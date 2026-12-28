@@ -83,7 +83,7 @@ func TestHandler_Playground(t *testing.T) {
 		f := newPlaygroundFixture(t, playgroundApi())
 		f.run("orders.ts", "x")
 		run := (<-f.events).Config.Info.Checksum
-		f.app.Playground.LoadFailed("orders.ts", run, errTest("script error: unexpected: /orders.ts:3:7"))
+		f.app.Playground.LoadFailed("orders.ts", run, &dynamic.SourceError{Line: 3, Column: 8, Err: errTest("script error: unexpected: /orders.ts:3:7")})
 
 		rr := f.do(http.MethodGet, "/api/playground/scripts", "")
 

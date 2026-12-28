@@ -184,6 +184,8 @@ func createServer(cfg *static.Config) (*server.Server, error) {
 		app.UpdateConfig(e)
 		reportMockability(e)
 	})
+	// only the App gets files that failed to load, services and scripts must not see them
+	watcher.AddLoadErrorListener(app.UpdateConfig)
 
 	return server.NewServer(pool, app, watcher, kafka, http, mailManager, ldap, mqtt, websocket, scriptEngine), nil
 }

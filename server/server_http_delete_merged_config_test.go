@@ -47,6 +47,8 @@ func TestHttpManager_DeleteOneOfTwoFilesWithSameTitle(t *testing.T) {
 	m.Update(b)
 	requirePortOpen(t, portB)
 
+	breakFile(t, b)
+	m.Update(a)
 	b.Event = dynamic.Delete
 	m.Update(b)
 

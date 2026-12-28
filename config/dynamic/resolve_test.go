@@ -464,3 +464,130 @@ type converter struct {
 func (c *converter) ConvertTo(i interface{}) (interface{}, error) {
 	return c.convert(i)
 }
+
+// refList references the root of each file it lists.
+type refList struct {
+	Files []string `json:"files"`
+}
+
+func (l *refList) Parse(c *dynamic.Config, reader dynamic.Reader) error {
+	for _, file := range l.Files {
+		r := dynamic.Reference[any]{Ref: file}
+		if _, err := r.Resolve(c, reader); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// lazyRef is a reference that is only followed when it is resolved itself.
+type lazyRef struct {
+	Ref string
+}
+
+func (l *lazyRef) Parse(c *dynamic.Config, reader dynamic.Reader) error {
+	r := dynamic.Reference[any]{Ref: l.Ref}
+	_, err := r.Resolve(c, reader)
+	return err
+}
+
+func TestResolve_References(t *testing.T) {
+	newConfig := func(name string, data any) *dynamic.Config {
+		return dynamictest.NewConfig(data, dynamictest.WithInfo(dynamictest.NewConfigInfo(dynamictest.WithUrl("file:///"+name))))
+	}
+	readerOf := func(broken string, configs ...*dynamic.Config) dynamic.Reader {
+		return dynamictest.ReaderFunc(func(u *url.URL, _ any) (*dynamic.Config, error) {
+			for _, c := range configs {
+				if c.Info.Url.String() == u.String() {
+					if u.Path == "/"+broken {
+						return c, fmt.Errorf("TEST ERROR")
+					}
+					return c, nil
+				}
+			}
+			return nil, dynamictest.NotFound
+		})
+	}
+	// load parses raw as the config watcher does
+	load := func(c *dynamic.Config, raw string, reader dynamic.Reader) error {
+		c.Raw = []byte(raw)
+		l := c.BeginLoad()
+		err := dynamic.Parse(c, reader)
+		if err != nil {
+			l.Failed(err.Error(), 0)
+			return err
+		}
+		l.Succeeded()
+		return nil
+	}
+
+	testcases := []struct {
+		name string
+		test func(t *testing.T)
+	}{
+		{
+			name: "removed $ref is no longer a reference",
+			test: func(t *testing.T) {
+				a, b := newConfig("a.json", map[string]any{}), newConfig("b.json", map[string]any{})
+				c := newConfig("main.json", &refList{})
+				reader := readerOf("", a, b)
+				require.NoError(t, load(c, `{"files": ["file:///a.json", "file:///b.json"]}`, reader))
+
+				require.NoError(t, load(c, `{"files": ["file:///b.json"]}`, reader))
+
+				require.Equal(t, []*dynamic.Config{b}, c.Refs.List(false))
+				require.Empty(t, a.Listeners.List())
+			},
+		},
+		{
+			name: "failed load keeps the references",
+			test: func(t *testing.T) {
+				a, b := newConfig("a.json", map[string]any{}), newConfig("b.json", map[string]any{})
+				c := newConfig("main.json", &refList{})
+				reader := readerOf("", a, b)
+				require.NoError(t, load(c, `{"files": ["file:///a.json", "file:///b.json"]}`, reader))
+
+				require.Error(t, load(c, `{"files": ["file:///missing.json"]}`, reader))
+
+				require.ElementsMatch(t, []*dynamic.Config{a, b}, c.Refs.List(false))
+			},
+		},
+		{
+			name: "a reference with an error is kept, so that fixing it reloads the file",
+			test: func(t *testing.T) {
+				a := newConfig("a.json", nil)
+				c := newConfig("main.json", &refList{})
+				changes := 0
+				c.Listeners.Add("test", func(dynamic.ConfigEvent) { changes++ })
+
+				require.Error(t, load(c, `{"files": ["file:///a.json"]}`, readerOf("a.json", a)))
+
+				require.Equal(t, []*dynamic.Config{a}, c.Refs.List(false))
+				a.Listeners.Invoke(dynamic.ConfigEvent{Config: a, Event: dynamic.Update})
+				require.Equal(t, 1, changes)
+			},
+		},
+		{
+			name: "nested reference of a referenced file is registered on that file",
+			test: func(t *testing.T) {
+				nested := newConfig("nested.json", map[string]any{})
+				// the parse of the referenced file does not follow the reference of its item
+				referenced := newConfig("a.json", &struct{ Item *lazyRef }{Item: &lazyRef{Ref: "nested.json"}})
+
+				r := dynamic.Reference[*lazyRef]{Ref: "file:///a.json#/item"}
+				c := newConfig("main.json", &struct{}{})
+				_, err := r.Resolve(c, readerOf("", referenced, nested))
+				require.NoError(t, err)
+
+				require.Equal(t, []*dynamic.Config{nested}, referenced.Refs.List(false))
+				require.ElementsMatch(t, []*dynamic.Config{referenced, nested}, c.Refs.List(true))
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.test(t)
+		})
+	}
+}

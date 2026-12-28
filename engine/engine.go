@@ -85,9 +85,17 @@ func (e *Engine) AddScript(evt dynamic.ConfigEvent) error {
 		return nil
 	}
 
-	host := newScriptHost(evt, e)
+	load := evt.Load
+	if load == nil {
+		load = evt.Config.BeginLoad()
+	}
+	// listeners run concurrently: the event of a newer version can be here first
+	if load.Superseded() {
+		return nil
+	}
+
+	host := newScriptHost(evt, load, e)
 	e.addOrUpdate(host)
-	e.scripts[host.name] = host
 
 	if e.parallel {
 		go func() {
@@ -145,6 +153,7 @@ func (e *Engine) removeScript(name string) {
 func (e *Engine) run(host *scriptHost) error {
 	err := host.Run()
 	host.reportLoadResult(err)
+	host.endLoad(err)
 
 	if host.CanClose() {
 		if e.parallel {
@@ -152,8 +161,10 @@ func (e *Engine) run(host *scriptHost) error {
 			defer e.m.Unlock()
 		}
 
-		host.close()
-		delete(e.scripts, host.name)
+		// a run that ends late must not remove the host of a newer one, which already closed this one
+		if e.scripts[host.name] == host {
+			e.removeScript(host.name)
+		}
 	}
 
 	return err

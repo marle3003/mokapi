@@ -67,6 +67,7 @@ test.describe('On this page', () => {
                 'Failed events',
                 'Search',
                 'LDAP entry',
+                'Configs',
                 'Override an operation',
                 'Validate a request and response',
                 'Result',

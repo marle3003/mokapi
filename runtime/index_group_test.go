@@ -59,7 +59,7 @@ func newGroupApp(t *testing.T) *runtime.App {
 	}
 
 	app.UpdateConfig(dynamic.ConfigEvent{
-		Config: dynamictest.NewConfig(&openapi.Config{}, dynamictest.WithInfo(dynamictest.NewConfigInfo()), dynamictest.WithRaw([]byte(`{"name":"foo"}`))),
+		Config: newFile("file://foo.yml", &openapi.Config{}, `{"name":"foo"}`),
 		Event:  dynamic.Create,
 	})
 

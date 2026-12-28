@@ -1,15 +1,18 @@
 package lua
 
 import (
+	"errors"
 	"fmt"
 	log "github.com/sirupsen/logrus"
 	lua "github.com/yuin/gopher-lua"
 	luar "layeh.com/gopher-luar"
+	"mokapi/config/dynamic"
 	"mokapi/engine/common"
 	"mokapi/lua/http"
 	"mokapi/lua/kafka"
 	"mokapi/lua/modules"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"strings"
 )
@@ -55,9 +58,23 @@ func (s *Script) Run() error {
 
 	err := s.state.DoString(s.src)
 	if err != nil {
-		return fmt.Errorf("syntax error %q: %v", s.Key, err)
+		return &dynamic.SourceError{Message: errorMessage(err), Err: fmt.Errorf("syntax error %q: %v", s.Key, err)}
 	}
 	return nil
+}
+
+// luaPosition matches the positions that gopher-lua writes into its error messages. They refer to
+// the source with the prepended package path, so they are not shown as line of the file.
+var luaPosition = regexp.MustCompile(`^(?:compile error near line\(\d+\) <string>: |<string>(?::\d+:| line:\d+\(column:\d+\))?)| at line \d+$`)
+
+// errorMessage is the message of a Lua error without position and stack trace.
+func errorMessage(err error) string {
+	message := err.Error()
+	var apiError *lua.ApiError
+	if errors.As(err, &apiError) {
+		message = apiError.Object.String()
+	}
+	return strings.Join(strings.Fields(luaPosition.ReplaceAllString(message, "")), " ")
 }
 
 func (s *Script) Close() {

@@ -49,10 +49,8 @@ func resolve[T any](ref string, config *Config, reader Reader) (T, error) {
 	p, ok := v.Interface().(Parser)
 	if ok {
 		if !isLocal {
-			// set parent scope hierarchy
-			scoped := &Config{Raw: config.Raw, Info: config.Info}
-			scoped.SetData(copyData(config.Data()))
-			config = scoped
+			// set parent scope hierarchy, references found in this context belong to the referenced file
+			config = config.viewOf(copyData(config.Data()))
 			config.Scope().SetParent(*parent.Scope())
 		}
 		if !config.EnterRef(ref) {
@@ -317,7 +315,8 @@ func resolveResource[T any](ref string, config *Config, reader Reader) (string, 
 	}
 
 	sub, err := reader.Read(removeFragment(u), data)
-	if err == nil {
+	// a file with an error is a reference too, fixing it has to reload config
+	if sub != nil {
 		AddRef(config, sub)
 	}
 	return u.Fragment, sub, err

@@ -6,6 +6,7 @@ import (
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
 	"mokapi/engine/enginetest"
+	"mokapi/providers/asyncapi3"
 	"mokapi/providers/asyncapi3/asyncapi3test"
 	"mokapi/runtime"
 	"sync"
@@ -260,4 +261,18 @@ func TestWebsocketInfo_Snapshot(t *testing.T) {
 		}()
 		wg.Wait()
 	})
+}
+
+func TestWebsocketStore_BrokenFile(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+
+	requireBrokenFileKeepsItsPart(t, "ws",
+		func(c *dynamic.Config) {
+			_, err := app.Websocket.Add(c, enginetest.NewEngine())
+			require.NoError(t, err)
+		},
+		app.Websocket.Remove,
+		func() *asyncapi3.Config { return app.Websocket.Get("foo").Config() },
+	)
 }

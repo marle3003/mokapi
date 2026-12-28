@@ -56,7 +56,6 @@ func (ut *UnionType[T1, T2]) UnmarshalJSON(b []byte) error {
 		var te *json.UnmarshalTypeError
 		if errors.As(err, &te) {
 			return &dynamic.SchemaError{
-				Offset:  te.Offset,
 				Message: fmt.Errorf("expected type %s or %s, got %s (%s)", dynamic.ToTypeName(reflect.TypeFor[T1]()), dynamic.ToTypeName(reflect.TypeFor[T2]()), te.Value, b),
 			}
 		}

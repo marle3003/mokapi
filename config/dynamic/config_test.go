@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -212,13 +213,14 @@ func TestAddRef(t *testing.T) {
 			},
 		},
 		{
-			name: "ref is removed when deleted",
+			name: "a deleted ref is not listed",
 			test: func(t *testing.T) {
 				parent := &dynamic.Config{Info: dynamictest.NewConfigInfo(dynamictest.WithUrl("file://parent.yaml"))}
 				child := &dynamic.Config{Info: dynamictest.NewConfigInfo(dynamictest.WithUrl("file://child.yaml"))}
 
 				dynamic.AddRef(parent, child)
 
+				child.MarkDeleted()
 				child.Listeners.Invoke(dynamic.ConfigEvent{Config: child, Event: dynamic.Delete})
 				list := parent.Refs.List(false)
 				require.Len(t, list, 0)
@@ -345,4 +347,538 @@ type validatedData struct {
 
 func (v *validatedData) Validate() error {
 	return v.validate()
+}
+
+func TestConfig_LoadState(t *testing.T) {
+	newConfig := func() *dynamic.Config {
+		return &dynamic.Config{
+			Info: dynamictest.NewConfigInfo(dynamictest.WithUrl("file://foo.yaml")),
+			Raw:  []byte("v1"),
+		}
+	}
+	// change simulates what the config watcher does before it loads a changed file
+	change := func(c *dynamic.Config, raw string) {
+		c.Raw = []byte(raw)
+		c.Info.Time = c.Info.Time.Add(time.Minute)
+		c.Info.Checksum = []byte(raw)
+	}
+
+	testcases := []struct {
+		name string
+		test func(t *testing.T)
+	}{
+		{
+			name: "no state before a load ended",
+			test: func(t *testing.T) {
+				c := newConfig()
+				require.Nil(t, c.LoadState())
+
+				c.BeginLoad()
+
+				require.Nil(t, c.LoadState())
+			},
+		},
+		{
+			name: "successful load",
+			test: func(t *testing.T) {
+				c := newConfig()
+
+				c.BeginLoad().Succeeded()
+
+				s := c.LoadState()
+				require.Nil(t, s.Error)
+				require.Equal(t, c.Info, s.Info)
+				require.Equal(t, []byte("v1"), s.Raw)
+				require.Same(t, &c.Raw[0], &s.Raw[0], "content is not copied")
+			},
+		},
+		{
+			name: "state belongs to the content of its load",
+			test: func(t *testing.T) {
+				c := newConfig()
+				loadedAt := c.Info.Time
+				load := c.BeginLoad()
+
+				change(c, "v2")
+				load.Succeeded()
+
+				require.Equal(t, []byte("v1"), c.LoadState().Raw)
+				require.Equal(t, loadedAt, c.LoadState().Info.Time)
+			},
+		},
+		{
+			name: "first load fails",
+			test: func(t *testing.T) {
+				c := newConfig()
+
+				c.BeginLoad().Failed("broken", 3)
+
+				s := c.LoadState()
+				require.Equal(t, &dynamic.LoadError{Message: "broken", Line: 3}, s.Error)
+				require.Equal(t, []byte("v1"), s.Raw)
+			},
+		},
+		{
+			name: "failed change keeps the time of the version in use",
+			test: func(t *testing.T) {
+				c := newConfig()
+				activeSince := c.Info.Time
+				c.BeginLoad().Succeeded()
+
+				change(c, "v2")
+				c.BeginLoad().Failed("broken", 0)
+
+				s := c.LoadState()
+				require.Equal(t, activeSince, s.Error.ActiveSince)
+				require.Equal(t, c.Info.Time, s.Info.Time)
+				require.Equal(t, []byte("v2"), s.Raw, "the content that was read last")
+			},
+		},
+		{
+			name: "repeated failures keep the time of the version in use",
+			test: func(t *testing.T) {
+				c := newConfig()
+				activeSince := c.Info.Time
+				c.BeginLoad().Succeeded()
+				change(c, "v2")
+				c.BeginLoad().Failed("broken", 0)
+
+				change(c, "v3")
+				c.BeginLoad().Failed("still broken", 0)
+				// the same content again, e.g. because a reference changed
+				c.BeginLoad().Failed("still broken", 0)
+
+				require.Equal(t, activeSince, c.LoadState().Error.ActiveSince)
+			},
+		},
+		{
+			name: "fixed file has no error",
+			test: func(t *testing.T) {
+				c := newConfig()
+				c.BeginLoad().Failed("broken", 1)
+
+				change(c, "v2")
+				c.BeginLoad().Succeeded()
+				require.Nil(t, c.LoadState().Error)
+
+				change(c, "v3")
+				c.BeginLoad().Failed("broken", 1)
+				require.Equal(t, c.Info.Time.Add(-time.Minute), c.LoadState().Error.ActiveSince)
+			},
+		},
+		{
+			name: "a published state is not modified",
+			test: func(t *testing.T) {
+				c := newConfig()
+				c.BeginLoad().Succeeded()
+				s := c.LoadState()
+				info := s.Info
+
+				change(c, "v2")
+				c.BeginLoad().Failed("broken", 1)
+
+				require.Nil(t, s.Error)
+				require.Equal(t, info, s.Info)
+				require.Equal(t, []byte("v1"), s.Raw)
+			},
+		},
+		{
+			name: "failed script has no version in use",
+			test: func(t *testing.T) {
+				c := newConfig()
+				c.BeginLoad().Succeeded()
+
+				change(c, "v2")
+				c.BeginLoad().ScriptFailed("boom", 2)
+				require.Equal(t, &dynamic.LoadError{Message: "boom", Line: 2}, c.LoadState().Error)
+
+				c.BeginLoad().ScriptFailed("boom", 2)
+				require.Zero(t, c.LoadState().Error.ActiveSince)
+			},
+		},
+		{
+			name: "only the newest load counts",
+			test: func(t *testing.T) {
+				c := newConfig()
+				old := c.BeginLoad()
+				change(c, "v2")
+				newest := c.BeginLoad()
+
+				old.Failed("outdated", 0)
+				require.Nil(t, c.LoadState())
+
+				newest.Succeeded()
+				old.ScriptFailed("outdated", 0)
+				require.Nil(t, c.LoadState().Error)
+				require.Equal(t, []byte("v2"), c.LoadState().Raw)
+			},
+		},
+		{
+			name: "content published without a load keeps the references",
+			test: func(t *testing.T) {
+				c := newConfig()
+				dynamic.AddRef(c, &dynamic.Config{Info: dynamictest.NewConfigInfo(dynamictest.WithUrl("file://ref.js"))})
+				c.BeginLoad()
+
+				c.PublishContent()
+
+				require.Nil(t, c.LoadState().Error)
+				require.Equal(t, []byte("v1"), c.LoadState().Raw)
+				require.Len(t, c.Refs.List(false), 1)
+			},
+		},
+		{
+			name: "content published without a load replaces a failed load",
+			test: func(t *testing.T) {
+				c := newConfig()
+				c.BeginLoad().Failed("broken", 1)
+				change(c, "v2")
+
+				c.PublishContent()
+
+				require.Nil(t, c.LoadState().Error)
+				require.Equal(t, []byte("v2"), c.LoadState().Raw)
+			},
+		},
+		{
+			name: "the same content published again keeps the error of a script run",
+			test: func(t *testing.T) {
+				c := newConfig()
+				c.BeginLoad().ScriptFailed("boom", 2)
+
+				c.PublishContent()
+
+				require.Equal(t, "boom", c.LoadState().Error.Message)
+			},
+		},
+		{
+			name: "changed content doesn't have the error of the run before",
+			test: func(t *testing.T) {
+				c := newConfig()
+				old := c.BeginLoad()
+				old.ScriptFailed("boom", 2)
+				change(c, "v2")
+				c.BeginLoad()
+
+				c.PublishContent()
+				old.ScriptFailed("late", 2)
+
+				require.Nil(t, c.LoadState().Error)
+				require.Equal(t, []byte("v2"), c.LoadState().Raw)
+			},
+		},
+		{
+			name: "content published without a load doesn't end the running one",
+			test: func(t *testing.T) {
+				c := newConfig()
+				load := c.BeginLoad()
+				c.PublishContent()
+
+				load.ScriptFailed("boom", 2)
+
+				require.Equal(t, "boom", c.LoadState().Error.Message)
+			},
+		},
+		{
+			name: "a newer load supersedes a load",
+			test: func(t *testing.T) {
+				c := newConfig()
+				old := c.BeginLoad()
+				require.False(t, old.Superseded())
+
+				newest := c.BeginLoad()
+
+				require.True(t, old.Superseded())
+				require.False(t, newest.Superseded())
+			},
+		},
+		{
+			name: "a load has the info of its begin",
+			test: func(t *testing.T) {
+				c := newConfig()
+				load := c.BeginLoad()
+				checksum := c.Info.Checksum
+
+				change(c, "v2")
+
+				require.Equal(t, checksum, load.Info().Checksum)
+			},
+		},
+		{
+			name: "failed import of a file that is loaded",
+			test: func(t *testing.T) {
+				c := newConfig()
+				c.PublishContent()
+
+				c.ImportFailed("broken", 3)
+
+				require.Equal(t, &dynamic.LoadError{Message: "broken", Line: 3}, c.LoadState().Error)
+				require.Equal(t, []byte("v1"), c.LoadState().Raw)
+			},
+		},
+		{
+			name: "failed import of a file without a load state",
+			test: func(t *testing.T) {
+				c := newConfig()
+
+				c.ImportFailed("broken", 3)
+
+				require.Equal(t, []byte("v1"), c.LoadState().Raw)
+			},
+		},
+		{
+			name: "a successful import removes the error of an earlier one only",
+			test: func(t *testing.T) {
+				c := newConfig()
+				c.ImportFailed("broken", 3)
+				c.ImportSucceeded()
+				require.Nil(t, c.LoadState().Error)
+
+				c.BeginLoad().ScriptFailed("boom", 2)
+				c.ImportFailed("other", 1)
+				c.ImportSucceeded()
+
+				require.Equal(t, "boom", c.LoadState().Error.Message)
+			},
+		},
+		{
+			name: "content published after a failed import has no error",
+			test: func(t *testing.T) {
+				c := newConfig()
+				c.ImportFailed("broken", 3)
+				change(c, "v2")
+
+				c.PublishContent()
+
+				require.Nil(t, c.LoadState().Error)
+			},
+		},
+		{
+			name: "used once is used",
+			test: func(t *testing.T) {
+				c := newConfig()
+				require.False(t, c.Used())
+
+				c.MarkUsed()
+				c.BeginLoad().Succeeded()
+
+				require.True(t, c.Used())
+			},
+		},
+		{
+			name: "concurrent loads and readers",
+			test: func(t *testing.T) {
+				c := newConfig()
+				var wg sync.WaitGroup
+				for range 20 {
+					wg.Add(2)
+					go func() {
+						defer wg.Done()
+						c.BeginLoad().Failed("broken", 0)
+					}()
+					go func() {
+						defer wg.Done()
+						_ = c.LoadState()
+					}()
+				}
+				wg.Wait()
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.test(t)
+		})
+	}
+}
+
+func TestRefs_PerLoad(t *testing.T) {
+	newConfig := func(url string) *dynamic.Config {
+		return &dynamic.Config{Info: dynamictest.NewConfigInfo(dynamictest.WithUrl(url))}
+	}
+
+	testcases := []struct {
+		name string
+		test func(t *testing.T)
+	}{
+		{
+			name: "successful load removes the references it did not use",
+			test: func(t *testing.T) {
+				parent, a, b := newConfig("file://parent.yaml"), newConfig("file://a.yaml"), newConfig("file://b.yaml")
+				load := parent.BeginLoad()
+				dynamic.AddRef(parent, a)
+				dynamic.AddRef(parent, b)
+				load.Succeeded()
+
+				load = parent.BeginLoad()
+				dynamic.AddRef(parent, a)
+				require.Len(t, parent.Refs.List(false), 2, "nothing is removed while the load runs")
+				load.Succeeded()
+
+				require.Equal(t, []*dynamic.Config{a}, parent.Refs.List(false))
+				require.Len(t, a.Listeners.List(), 1)
+				require.Empty(t, b.Listeners.List())
+			},
+		},
+		{
+			name: "failed load keeps all references",
+			test: func(t *testing.T) {
+				for _, fail := range []func(*dynamic.Load){
+					func(l *dynamic.Load) { l.Failed("broken", 0) },
+					func(l *dynamic.Load) { l.ScriptFailed("broken", 0) },
+				} {
+					parent, a := newConfig("file://parent.yaml"), newConfig("file://a.yaml")
+					load := parent.BeginLoad()
+					dynamic.AddRef(parent, a)
+					load.Succeeded()
+
+					fail(parent.BeginLoad())
+
+					require.Equal(t, []*dynamic.Config{a}, parent.Refs.List(false))
+					require.Len(t, a.Listeners.List(), 1)
+				}
+			},
+		},
+		{
+			name: "reference added outside of a load is kept until the next load ends",
+			test: func(t *testing.T) {
+				parent, a := newConfig("file://parent.yaml"), newConfig("file://a.yaml")
+				parent.BeginLoad().Succeeded()
+
+				// e.g. a script opens a file in an event handler
+				dynamic.AddRef(parent, a)
+				load := parent.BeginLoad()
+				require.Len(t, parent.Refs.List(false), 1)
+				load.Succeeded()
+
+				require.Empty(t, parent.Refs.List(false))
+				require.Empty(t, a.Listeners.List())
+			},
+		},
+		{
+			name: "an outdated load does not remove references",
+			test: func(t *testing.T) {
+				parent, a := newConfig("file://parent.yaml"), newConfig("file://a.yaml")
+				old := parent.BeginLoad()
+				newest := parent.BeginLoad()
+				dynamic.AddRef(parent, a)
+				newest.Succeeded()
+
+				old.Succeeded()
+
+				require.Equal(t, []*dynamic.Config{a}, parent.Refs.List(false))
+			},
+		},
+		{
+			name: "an outdated load does not remove while the newest one runs",
+			test: func(t *testing.T) {
+				parent, a := newConfig("file://parent.yaml"), newConfig("file://a.yaml")
+				old := parent.BeginLoad()
+				dynamic.AddRef(parent, a)
+				parent.BeginLoad()
+
+				old.Succeeded()
+
+				require.Equal(t, []*dynamic.Config{a}, parent.Refs.List(false))
+			},
+		},
+		{
+			name: "a reference used again keeps its listener",
+			test: func(t *testing.T) {
+				parent, a := newConfig("file://parent.yaml"), newConfig("file://a.yaml")
+				a.Info.Checksum = []byte{1}
+				events := 0
+				parent.Listeners.Add("test", func(dynamic.ConfigEvent) { events++ })
+				load := parent.BeginLoad()
+				dynamic.AddRef(parent, a)
+				load.Succeeded()
+
+				load = parent.BeginLoad()
+				dynamic.AddRef(parent, a)
+				load.Succeeded()
+
+				a.Listeners.Invoke(dynamic.ConfigEvent{Config: a, Event: dynamic.Create, Checksum: []byte{1}})
+				require.Equal(t, 0, events, "the version already read does not reload the parent")
+				a.Listeners.Invoke(dynamic.ConfigEvent{Config: a, Event: dynamic.Update, Checksum: []byte{2}})
+				require.Equal(t, 1, events)
+			},
+		},
+		{
+			name: "removed reference can be added again",
+			test: func(t *testing.T) {
+				parent, a := newConfig("file://parent.yaml"), newConfig("file://a.yaml")
+				dynamic.AddRef(parent, a)
+				parent.BeginLoad().Succeeded()
+				require.Empty(t, parent.Refs.List(false))
+
+				dynamic.AddRef(parent, a)
+
+				require.Len(t, parent.Refs.List(false), 1)
+				require.Len(t, a.Listeners.List(), 1)
+			},
+		},
+		{
+			name: "cycle lists each config once",
+			test: func(t *testing.T) {
+				a, b, c := newConfig("file://a.yaml"), newConfig("file://b.yaml"), newConfig("file://c.yaml")
+				dynamic.AddRef(a, b)
+				dynamic.AddRef(b, c)
+				dynamic.AddRef(c, a)
+				dynamic.AddRef(c, b)
+
+				require.ElementsMatch(t, []*dynamic.Config{a, b, c}, a.Refs.List(true))
+				require.Equal(t, []*dynamic.Config{b}, a.Refs.List(false))
+			},
+		},
+		{
+			name: "densely connected references are listed without exponential effort",
+			test: func(t *testing.T) {
+				var configs []*dynamic.Config
+				for i := range 30 {
+					configs = append(configs, newConfig(fmt.Sprintf("file://%d.yaml", i)))
+				}
+				for _, parent := range configs {
+					for _, ref := range configs {
+						dynamic.AddRef(parent, ref)
+					}
+				}
+
+				require.ElementsMatch(t, configs, configs[0].Refs.List(true))
+			},
+		},
+		{
+			name: "concurrent add, load and list",
+			test: func(t *testing.T) {
+				parent, child := newConfig("file://parent.yaml"), newConfig("file://child.yaml")
+				dynamic.AddRef(child, parent)
+				var wg sync.WaitGroup
+				for i := range 50 {
+					ref := newConfig(fmt.Sprintf("file://%d.yaml", i))
+					wg.Add(3)
+					go func() {
+						defer wg.Done()
+						dynamic.AddRef(parent, ref)
+						dynamic.AddRef(parent, child)
+						dynamic.AddRef(ref, parent)
+					}()
+					go func() {
+						defer wg.Done()
+						parent.BeginLoad().Succeeded()
+					}()
+					go func() {
+						defer wg.Done()
+						parent.Refs.List(true)
+					}()
+				}
+				wg.Wait()
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.test(t)
+		})
+	}
 }

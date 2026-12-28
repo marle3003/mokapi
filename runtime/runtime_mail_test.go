@@ -462,3 +462,21 @@ func TestMailInfo_Snapshot(t *testing.T) {
 		wg.Wait()
 	})
 }
+
+func TestMailStore_BrokenFile(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	b := mailFile("https://mokapi.io/b.yml", "", "bob@foo.bar")
+	app.Mail.Add(mailFile("https://mokapi.io/a.yml", "", "alice@foo.bar"))
+	app.Mail.Add(b)
+	breakFile(t, b)
+
+	info := app.Mail.Add(mailFile("https://mokapi.io/a.yml", "changed", "carol@foo.bar"))
+
+	require.Contains(t, info.Config().Mailboxes, "carol@foo.bar", "change of a.yml")
+	require.Contains(t, info.Config().Mailboxes, "bob@foo.bar", "last good version of b.yml")
+
+	app.Mail.Remove(b)
+
+	require.NotContains(t, info.Config().Mailboxes, "bob@foo.bar")
+}

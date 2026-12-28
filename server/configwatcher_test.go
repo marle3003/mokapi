@@ -210,7 +210,7 @@ func TestConfigWatcher_Read(t *testing.T) {
 
 				c, err := w.Read(configPath, &parseError{})
 				require.EqualError(t, err, "parsing file foo://file.yml: TEST ERROR")
-				require.Nil(t, c)
+				require.NotNil(t, c, "the caller has to be able to reference the file")
 			},
 		},
 		{

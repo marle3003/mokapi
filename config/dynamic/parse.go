@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"reflect"
+	"regexp"
 
 	"github.com/pkg/errors"
 	"gopkg.in/yaml.v3"
@@ -17,7 +18,7 @@ type dynamicObject struct {
 
 type Reader interface {
 	// Read reads data from the given url. If v is not nil then
-	// read uses the type of v as a hint for the first parse. v itself is not filled,
+	// read uses the type of v as a hint for parsing. v itself is not filled,
 	// the parsed data is available by Config.Data().
 	Read(u *url.URL, v any) (*Config, error)
 }
@@ -31,11 +32,44 @@ type Parser interface {
 	Parse(config *Config, reader Reader) error
 }
 
+// Parse parses Raw and publishes the result as data of c. If it fails, data and scope of the
+// last successful parse stay.
 func Parse(c *Config, r Reader) error {
-	data, err := parse(c)
+	return ParseAs(c, nil, r)
+}
+
+// ParseAs is Parse with a hint for the type of the data. The hint is only used for this call and
+// is never published. Without a hint the type of the current data is used.
+func ParseAs(c *Config, typeHint any, r Reader) error {
+	return parseAndPublish(c, typeHint, r, func(*Config) error { return nil })
+}
+
+// ValidationError is the error of content that can be parsed but isn't valid.
+type ValidationError struct {
+	Err error
+}
+
+func (e *ValidationError) Error() string {
+	return e.Err.Error()
+}
+
+// ParseAndValidate is Parse for a file that is brought into use: a result that isn't valid isn't
+// published either.
+func ParseAndValidate(c *Config, r Reader) error {
+	return parseAndPublish(c, nil, r, func(view *Config) error {
+		if err := Validate(view); err != nil {
+			return &ValidationError{Err: err}
+		}
+		return nil
+	})
+}
+
+func parseAndPublish(c *Config, typeHint any, r Reader, check func(*Config) error) error {
+	if typeHint == nil {
+		typeHint = c.Data()
+	}
+	data, err := parse(c, typeHint)
 	if err != nil {
-		// clears data and scope, anchors of the previous parse must not resolve anymore
-		c.data.Store(nil)
 		return err
 	}
 
@@ -48,26 +82,31 @@ func Parse(c *Config, r Reader) error {
 			return errors.Wrapf(err, "parsing file %v", c.Info.Path())
 		}
 	}
+	if err = check(view); err != nil {
+		return err
+	}
 	c.data.Store(view.data.Load())
 
 	return nil
 }
 
-func parse(c *Config) (any, error) {
+func parse(c *Config, typeHint any) (any, error) {
 	name := getFileName(c)
 
 	b := c.Raw
-	var err error
-	if filepath.Ext(name) == ".tmpl" {
+	isTemplate := filepath.Ext(name) == ".tmpl"
+	if isTemplate {
+		var err error
 		b, err = renderTemplate(b)
 		if err != nil {
-			return nil, fmt.Errorf("unable to render template %v: %v", c.Info.Path(), err)
+			return nil, templateError(c.Info.Path(), err)
 		}
 		name = name[0 : len(name)-len(filepath.Ext(name))]
 	}
 
-	// the previous data is only a type hint, it is never filled
-	result := c.Data()
+	// the hint is never filled, see newTarget
+	result := typeHint
+	var err error
 	switch filepath.Ext(name) {
 	case ".yml", ".yaml":
 		result, err = parseYaml(b, result)
@@ -77,29 +116,61 @@ func parse(c *Config) (any, error) {
 		result = string(b)
 	default:
 		// try parse from JSON and YAML
-		var v any
-		v, err = parseJson(b, result)
-		if err == nil {
+		v, jsonErr := parseJson(b, result)
+		if jsonErr == nil {
 			c.Info.ContentType = "application/json"
 			return v, nil
 		}
-		v, err = parseYaml(b, result)
-		if v != nil && err == nil {
+		v, yamlErr := parseYaml(b, result)
+		if v != nil && yamlErr == nil {
 			c.Info.ContentType = "application/yaml"
 			return v, nil
 		}
-		err = nil
+		// any other file that can't be parsed is just text
+		if yamlErr != nil && LooksLikeSpec(b) {
+			err = yamlErr
+			if startsLikeJson(b) {
+				err = jsonErr
+			}
+		}
 		result = string(b)
 	}
 
-	return result, err
+	if err != nil {
+		return nil, locate(err, c.Info.Path(), isTemplate)
+	}
+	return result, nil
+}
+
+// locate records the file of the position of an error of parsing it. A template has no position,
+// because the rendered text that was parsed has other lines than the file.
+func locate(err error, path string, isTemplate bool) error {
+	var se *SourceError
+	if errors.As(err, &se) {
+		se.Path = path
+		if isTemplate {
+			se.Line, se.Column = 0, 0
+		}
+	}
+	return err
+}
+
+// templatePosition is how text/template names the position, here without the name of a template.
+var templatePosition = regexp.MustCompile(`template: :\d+(?::\d+)?: `)
+
+func templateError(path string, err error) error {
+	return &SourceError{
+		Path:    path,
+		Message: "unable to render template: " + templatePosition.ReplaceAllString(err.Error(), ""),
+		Err:     fmt.Errorf("unable to render template %v: %w", path, err),
+	}
 }
 
 func parseJson(b []byte, v any) (any, error) {
 	d := &dynamicObject{data: v}
 	err := UnmarshalJSON(b, d)
 	if err != nil {
-		return nil, FormatError(b, err)
+		return nil, jsonError(b, d.data, err)
 	}
 	return d.data, nil
 }
@@ -108,7 +179,7 @@ func parseYaml(b []byte, v any) (any, error) {
 	d := &dynamicObject{data: v}
 	err := yaml.Unmarshal(b, d)
 	if err != nil {
-		return nil, err
+		return nil, yamlError(err)
 	}
 	return d.data, nil
 }
@@ -119,11 +190,7 @@ func (d *dynamicObject) UnmarshalJSON(b []byte) error {
 
 	if ct := getConfigType(data); ct != nil {
 		d.data = reflect.New(ct.configType).Interface()
-		err := UnmarshalJSON(b, d.data)
-		if err != nil {
-			return FormatError(b, err)
-		}
-		return nil
+		return UnmarshalJSON(b, d.data)
 	}
 
 	if d.data == nil {

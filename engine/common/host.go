@@ -95,6 +95,7 @@ type Host interface {
 	Cron(expr string, do func(cause string, eventLogger func(level, message string)), opt JobOptions) (int, error)
 	Cancel(jobId int) error
 
+	// OpenFile returns a file that has an error together with the error.
 	OpenFile(file string, hint string) (*dynamic.Config, error)
 
 	OnHttp(filter HttpFilter, do EventHandlerFunc, args EventArgs)

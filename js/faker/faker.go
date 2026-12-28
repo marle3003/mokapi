@@ -113,7 +113,7 @@ func toStruct[T any](v goja.Value, vm *goja.Runtime) (T, error) {
 
 	err = dynamic.UnmarshalJSON([]byte(res.String()), &out)
 	if err != nil {
-		return out, dynamic.FormatError(nil, err)
+		return out, dynamic.FormatError(err)
 	}
 	return out, err
 }

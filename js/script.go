@@ -24,6 +24,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/dop251/goja"
 	"github.com/pkg/errors"
@@ -50,6 +51,9 @@ type Script struct {
 	loop     *eventloop.EventLoop
 	registry *require.Registry
 	cfg      static.JavaScript
+	// describeError adds position and message to an error of running the script, see require.Registry.Enable
+	describeError func(err error, program string) error
+	ranDefault    atomic.Bool
 }
 
 func New(file *dynamic.Config, host engine.Host, cfg static.JavaScript) (*Script, error) {
@@ -77,6 +81,8 @@ func (s *Script) Run() error {
 		if isClosingError(err) {
 			return nil
 		}
+		// handlers registered before the error have to answer, a closed script starts no loop
+		_, _ = s.startLoop()
 		return err
 	}
 
@@ -116,10 +122,16 @@ func (s *Script) RunDefault() (goja.Value, error) {
 		mod := v.ToObject(vm)
 		exports := mod.Get("exports").ToObject(vm)
 		if f, ok := goja.AssertFunction(exports.Get("default")); ok {
-			return f(goja.Undefined())
+			s.ranDefault.Store(true)
+			result, err := f(goja.Undefined())
+			if err != nil {
+				return nil, s.describe(err)
+			}
+			return result, nil
 		} else {
 			data := exports.Get("mokapi")
 			if data != nil && !goja.IsUndefined(data) && !goja.IsNull(data) {
+				s.ranDefault.Store(true)
 				return data, nil
 			}
 		}
@@ -127,6 +139,14 @@ func (s *Script) RunDefault() (goja.Value, error) {
 	}, &eventloop.JobContext{})
 
 	if err != nil {
+		var rejection *eventloop.RejectionError
+		if errors.As(err, &rejection) {
+			// the position is in the rejected value, which is only safe to read on the loop
+			_, _ = loop.RunSync(func(*goja.Runtime) (goja.Value, error) {
+				err = s.describe(err)
+				return nil, nil
+			})
+		}
 		return nil, err
 	}
 
@@ -171,6 +191,17 @@ func (s *Script) CanClose() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.loop == nil || !s.loop.HasJobs()
+}
+
+// HasRunDefault reports whether the script had a default function or a mokapi export and it was used.
+func (s *Script) HasRunDefault() bool {
+	return s.ranDefault.Load()
+}
+
+// describe returns the error of running the script with its position in the script and its message
+// without positions. Call it on the goroutine that runs the script.
+func (s *Script) describe(err error) error {
+	return s.describeError(err, require.ScriptName(s.file))
 }
 
 // startLoop starts the event loop unless the script was closed in the meantime.
@@ -221,7 +252,7 @@ func (s *Script) ensureRuntime() error {
 
 	EnableInternal(vm, s.host, loop, s.file)
 
-	registry.Enable(vm)
+	s.describeError = registry.Enable(vm)
 	console.Enable(vm)
 	file.Enable(vm, s.host, s.file)
 	process.Enable(vm)
@@ -236,7 +267,9 @@ func (s *Script) ensureRuntime() error {
 		_ = mod.Set("exports", vm.NewObject())
 		_ = vm.Set("module", mod)
 
-		_, err = vm.RunProgram(prg)
+		if _, err = vm.RunProgram(prg); err != nil {
+			err = s.describe(err)
+		}
 	})
 	return err
 }

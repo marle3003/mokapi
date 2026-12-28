@@ -403,3 +403,25 @@ func TestLdapInfo_Snapshot(t *testing.T) {
 		require.True(t, ok, "the write is visible in the running directory")
 	})
 }
+
+func TestLdapStore_BrokenFile(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+	app := runtime.New(&static.Config{}, &dynamictest.Reader{})
+	b := ldapFileWithEntries("https://mokapi.io/b.yml", "foo", "", map[string]string{"cn=bob": "bob@foo.bar"})
+	app.Ldap.Add(ldapFileWithEntries("https://mokapi.io/a.yml", "foo", "", map[string]string{"cn=alice": "alice@foo.bar"}), enginetest.NewEngine())
+	app.Ldap.Add(b, enginetest.NewEngine())
+	breakFile(t, b)
+
+	changed := ldapFileWithEntries("https://mokapi.io/a.yml", "foo", "", map[string]string{"cn=carol": "carol@foo.bar"})
+	info := app.Ldap.Add(changed, enginetest.NewEngine())
+
+	_, ok := info.Config().Entries.Get("cn=carol")
+	require.True(t, ok, "change of a.yml")
+	_, ok = info.Config().Entries.Get("cn=bob")
+	require.True(t, ok, "last good version of b.yml")
+
+	app.Ldap.Remove(b)
+
+	_, ok = info.Config().Entries.Get("cn=bob")
+	require.False(t, ok)
+}

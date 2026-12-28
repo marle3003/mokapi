@@ -3,6 +3,7 @@ package dynamic
 import (
 	"bytes"
 	"mokapi/sortedmap"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -49,11 +50,17 @@ type Config struct {
 	SourceType SourceType
 	resolving  map[string]bool
 	data       atomic.Pointer[dataBox]
+	// loads counts the started loads, loadMu serialises their begin and end.
+	loads     atomic.Uint64
+	loadMu    sync.Mutex
+	loadState atomic.Pointer[LoadState]
+	used      atomic.Bool
+	deleted   atomic.Bool
 	// origin is set on a view created by Parse and is the config the view stands for.
 	origin *Config
 }
 
-// viewOf returns a config for running a parse hook on data that is not published yet.
+// viewOf returns a config for running a parse hook on other data than the published one.
 // References and listeners are registered on the real config, see AddRef.
 func (c *Config) viewOf(data any) *Config {
 	v := &Config{Info: c.Info, Raw: c.Raw, SourceType: c.SourceType, origin: c}
@@ -69,8 +76,8 @@ type dataBox struct {
 	scope *Scope
 }
 
-// Data returns the parsed data. The returned object is not changed by a later parse,
-// parsing publishes a new object with SetData.
+// Data returns the parsed data of the last parse that succeeded. The returned object is not
+// changed by a later parse, parsing publishes a new object with SetData.
 func (c *Config) Data() any {
 	if b := c.data.Load(); b != nil {
 		return b.value
@@ -95,9 +102,18 @@ func (c *Config) Scope() *Scope {
 	return c.data.Load().scope
 }
 
+// Refs are the configs a config needs, e.g. by $ref, import or open.
 type Refs struct {
-	refs map[string]*Config
+	refs map[string]*reference
 	m    sync.Mutex
+}
+
+type reference struct {
+	config *Config
+	// load is the number of the newest load of the parent that used the reference.
+	load uint64
+	// listenerKey identifies the listener of the parent on the referenced config.
+	listenerKey string
 }
 
 type Listeners struct {
@@ -114,8 +130,16 @@ type ConfigEvent struct {
 	// not read these values from Config.
 	Checksum []byte
 	Time     time.Time
+	// Load is the load of a file with only text, e.g. a script, that the receiver has to end. It
+	// is begun while nothing writes Config. Nil for other events.
+	Load *Load
+	// changed are the references this change has passed on its way to Config.
+	changed []*Config
 }
 
+// AddRef registers ref as a reference of parent and reloads parent if ref changes. The reference
+// lasts until a later load of parent succeeds without adding it again, see Config.BeginLoad. It
+// also lasts while ref is deleted, so that a new config of the same path can take its place.
 func AddRef(parent, ref *Config) {
 	if parent.origin != nil {
 		parent = parent.origin
@@ -124,25 +148,27 @@ func AddRef(parent, ref *Config) {
 		return
 	}
 
-	added := parent.Refs.Add(ref)
-	if !added {
-		return
-	}
-	if parent.Info.Url == nil {
-		return
-	}
+	parent.Refs.use(parent, ref)
+}
+
+// reloadOnChange returns the listener on ref that notifies parent.
+func reloadOnChange(parent, ref *Config) ConfigListener {
 	checksum := ref.Info.Checksum
-	ref.Listeners.Add(parent.Info.Url.String(), func(e ConfigEvent) {
+	return func(e ConfigEvent) {
 		// event Create is used for reading first time
 		if bytes.Equal(e.Checksum, checksum) && e.Event == Create {
 			return
 		}
-
-		parent.Listeners.Invoke(ConfigEvent{Event: Update, Config: parent, Name: parent.Info.Path(), Time: e.Time})
-		if e.Event == Delete {
-			parent.Refs.Remove(ref)
+		// files that reference each other would notify each other endlessly
+		if slices.Contains(e.changed, parent) {
+			return
 		}
-	})
+
+		parent.Listeners.Invoke(ConfigEvent{
+			Event: Update, Config: parent, Name: parent.Info.Path(), Time: e.Time,
+			changed: append(slices.Clip(e.changed), ref),
+		})
+	}
 }
 
 func (l *Listeners) Add(key string, fn ConfigListener) {
@@ -204,53 +230,102 @@ func Validate(c *Config) error {
 	return nil
 }
 
+// List returns the references, with recursive also the references of the references. Each config
+// is listed once, a cycle can lead back to the config the references belong to. Deleted configs
+// are not listed.
 func (r *Refs) List(recursive bool) []*Config {
-	m := 20
-	if !recursive {
-		m = 1
-	}
-	return r.list(m)
+	var result []*Config
+	r.collect(recursive, map[string]bool{}, &result)
+	return result
 }
 
-func (r *Refs) list(max int) []*Config {
-	if max == 0 {
-		return nil
+func (r *Refs) collect(recursive bool, visited map[string]bool, result *[]*Config) {
+	// the lock is not held during the recursion, a cycle would deadlock
+	for path, ref := range r.direct() {
+		if visited[path] {
+			continue
+		}
+		visited[path] = true
+		*result = append(*result, ref)
+		if recursive {
+			ref.Refs.collect(recursive, visited, result)
+		}
 	}
-
-	var refs []*Config
-	for _, v := range r.refs {
-		refs = append(refs, v)
-		refs = append(refs, v.Refs.list(max-1)...)
-	}
-	return refs
 }
 
-func (r *Refs) Add(ref *Config) bool {
+func (r *Refs) direct() map[string]*Config {
 	r.m.Lock()
 	defer r.m.Unlock()
 
-	if r.refs == nil {
-		r.refs = make(map[string]*Config)
+	configs := make(map[string]*Config, len(r.refs))
+	for path, ref := range r.refs {
+		if !ref.config.Deleted() {
+			configs[path] = ref.config
+		}
 	}
-
-	key := ref.Info.Path()
-	if _, ok := r.refs[key]; ok {
-		return false
-	}
-	r.refs[key] = ref
-	return true
+	return configs
 }
 
-func (r *Refs) Remove(ref *Config) {
+// use marks ref as used by the current load of parent, the owner of r. The listener on ref is
+// added and removed under r.m, so a reference never exists without it.
+func (r *Refs) use(parent, ref *Config) {
 	r.m.Lock()
 	defer r.m.Unlock()
 
-	if r.refs == nil {
-		return
+	path := ref.Info.Path()
+	load := parent.loads.Load()
+	if existing, ok := r.refs[path]; ok {
+		// a new config takes the place of a deleted one, a load that still has the deleted one
+		// must not go back to it
+		if existing.config == ref || ref.Deleted() {
+			existing.load = load
+			return
+		}
+		existing.config.Listeners.Remove(existing.listenerKey)
 	}
 
-	key := ref.Info.Path()
-	delete(r.refs, key)
+	added := &reference{config: ref, load: load}
+	if parent.Info.Url != nil {
+		added.listenerKey = parent.Info.Url.String()
+		ref.Listeners.Add(added.listenerKey, reloadOnChange(parent, ref))
+	}
+	if r.refs == nil {
+		r.refs = make(map[string]*reference)
+	}
+	r.refs[path] = added
+}
+
+// removeUnused removes the references that were last used before the given load.
+func (r *Refs) removeUnused(load uint64) {
+	r.m.Lock()
+	defer r.m.Unlock()
+
+	for path, ref := range r.refs {
+		if ref.load < load {
+			ref.config.Listeners.Remove(ref.listenerKey)
+			delete(r.refs, path)
+		}
+	}
+}
+
+// AwaitsSuccessor reports whether a reference to a deleted config has the path of c.
+func (r *Refs) AwaitsSuccessor(c *Config) bool {
+	r.m.Lock()
+	defer r.m.Unlock()
+
+	ref, ok := r.refs[c.Info.Path()]
+	return ok && ref.config != c && ref.config.Deleted()
+}
+
+// Release removes the listeners from all referenced configs, also from deleted ones. It is for a
+// config that doesn't exist anymore.
+func (r *Refs) Release() {
+	r.m.Lock()
+	defer r.m.Unlock()
+
+	for _, ref := range r.refs {
+		ref.config.Listeners.Remove(ref.listenerKey)
+	}
 }
 
 func renderTemplate(b []byte) ([]byte, error) {

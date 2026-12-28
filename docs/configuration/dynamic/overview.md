@@ -60,10 +60,15 @@ For a changed file, Mokapi reads it again and skips it if the content is identic
 logs `reloading <file>`, parses the file again and updates the mock. Scripts run again from the
 start.
 
-If the new content doesn't parse or fails validation, Mokapi logs the error and keeps
-the last working version of the mock. Fix the file and save it again. This applies to
-specifications. Mokapi stops a script before it runs the new version, so if the new version
-fails, the old one is no longer running either.
+If the new content of a specification or data file doesn't parse or fails validation, Mokapi
+logs the error and keeps the last working version. Fix the file and save it again. A specification
+that's already broken at startup has no such version, so Mokapi doesn't mock it.
+
+A script has no last working version, because Mokapi stops the old one before it runs the new one.
+If the new version fails while it's loaded, only what it registered before the error is active:
+those event handlers answer, the ones further down don't exist. This also happens when a data file
+that the script imports or reads with `open()` during loading breaks. The script runs again and
+fails at that point.
 
 If you delete a file, Mokapi removes what it contributed. A server that was defined only in that file
 stops, and a script stops with all its event handlers and jobs. The HTTP provider only detects changed
@@ -113,5 +118,16 @@ By default, Mokapi skips files and directories whose name starts with `_`, see
 
 ## Dashboard
 
-The **Configs** tab in the [dashboard](/docs/get-started/dashboard.md) lists all loaded files. The
-**Configs** tab of an API shows the files that Mokapi merged into it.
+The **Configs** tab in the [dashboard](/docs/get-started/dashboard.md) lists the files that Mokapi
+uses:
+
+- OpenAPI, AsyncAPI, LDAP and mail specifications, and LDIF files
+- scripts that import `mokapi` or whose default function ran
+- files that one of these references, imports or opens
+
+Other files in your directories, such as a README, aren't listed. A specification that can't be
+parsed is listed if Mokapi still finds its top-level key, for example `openapi`. The table doesn't
+show why a file failed. You find the reason in the log and in the
+[Dashboard API](/docs/configuration/dashboard-api.md#configs).
+
+The **Configs** tab of an API shows the files that Mokapi merged into it.

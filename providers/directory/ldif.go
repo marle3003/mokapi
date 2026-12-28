@@ -113,10 +113,13 @@ func (l *Ldif) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 					}
 					var c *dynamic.Config
 					c, err = reader.Read(u, nil)
+					// a file with an error is a reference too, fixing it has to reload config
+					if c != nil {
+						dynamic.AddRef(config, c)
+					}
 					if err != nil {
 						return fmt.Errorf("read file for attribute %s failed: %w", kv[0], err)
 					}
-					dynamic.AddRef(config, c)
 					val = string(c.Raw)
 				case ':':
 					b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(val[1:]))
