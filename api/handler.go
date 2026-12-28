@@ -11,6 +11,7 @@ import (
 	"mokapi/webui"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -40,6 +41,8 @@ type handler struct {
 	mcpHandler    http.Handler
 	router        *mux.Router
 	cors          corsPolicy
+	// rootFS is the file system the container memory is read from
+	rootFS fs.FS
 }
 
 type info struct {
@@ -95,6 +98,7 @@ func New(app *runtime.App, config static.Api) Handler {
 		app:    app,
 		router: mux.NewRouter(),
 		cors:   newCorsPolicy(config.Cors),
+		rootFS: os.DirFS("/"),
 	}
 
 	if config.Dashboard {

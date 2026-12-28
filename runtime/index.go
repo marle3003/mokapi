@@ -2,7 +2,9 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"mokapi/config/static"
 	"mokapi/runtime/events"
 	"mokapi/runtime/search"
@@ -44,9 +46,18 @@ type SearchIndex struct {
 	// close(ready), and Search reads it only after <-ready.
 	idx     bleve.Index
 	enabled atomic.Bool // set to false if the index cannot be created
+	// info is set once by start() as soon as the index exists or failed, location and error
+	// belong together, so a reader never sees one without the other
+	info    atomic.Pointer[indexInfo]
 	ready   chan struct{}
 	queue   chan indexOp
 	pending atomic.Int64 // operations queued but not yet flushed to the index
+}
+
+// indexInfo is where the index is, or why it could not be created.
+type indexInfo struct {
+	location string
+	err      error
 }
 
 func newSearchIndex(cfg static.Search) *SearchIndex {
@@ -124,7 +135,9 @@ func (s *SearchIndex) start(pool *safe.Pool) {
 	}
 
 	var removeIndexDir func()
-	s.idx, removeIndexDir, err = s.createIndex(mapping)
+	var location string
+	s.idx, location, removeIndexDir, err = s.createIndex(mapping)
+	s.info.Store(&indexInfo{location: location, err: err})
 	if err != nil {
 		log.Errorf("disabling search due to error: %s", err)
 		s.enabled.Store(false)
@@ -150,34 +163,35 @@ func (s *SearchIndex) start(pool *safe.Pool) {
 	close(s.ready)
 }
 
-// createIndex returns the index and a function that removes the directory the
-// index owns. Without a configured IndexPath every index gets its own temporary
+// createIndex returns the index, its location (empty in memory) and a function that removes the
+// directory the index owns. Without a configured IndexPath every index gets its own temporary
 // directory, because several Mokapi processes must not share (and delete) one.
-func (s *SearchIndex) createIndex(m mapping.IndexMapping) (bleve.Index, func(), error) {
+func (s *SearchIndex) createIndex(m mapping.IndexMapping) (bleve.Index, string, func(), error) {
 	if s.cfg.InMemory {
 		idx, err := bleve.NewMemOnly(m)
-		return idx, func() {}, err
+		return idx, "", func() {}, err
 	}
 
 	if s.cfg.IndexPath != "" {
 		indexPath := filepath.Join(s.cfg.IndexPath, "mokapi-bleve-index")
 		_ = os.RemoveAll(indexPath)
 		idx, err := bleve.New(indexPath, m)
-		return idx, func() {}, err
+		return idx, indexPath, func() {}, err
 	}
 
 	dir, err := os.MkdirTemp("", "mokapi-bleve-index-*")
 	if err != nil {
-		return nil, nil, err
+		return nil, "", nil, err
 	}
 	remove := func() { _ = os.RemoveAll(dir) }
 	// bleve.New requires that its path does not exist yet
-	idx, err := bleve.New(filepath.Join(dir, "index"), m)
+	indexPath := filepath.Join(dir, "index")
+	idx, err := bleve.New(indexPath, m)
 	if err != nil {
 		remove()
-		return nil, nil, err
+		return nil, "", nil, err
 	}
-	return idx, remove, nil
+	return idx, indexPath, remove, nil
 }
 
 // closeIndex runs when the pool stops. A search that is still running gets
@@ -292,6 +306,80 @@ func (s *SearchIndex) Delete(id string) {
 		id:  id,
 		typ: opDelete,
 	}
+}
+
+// SearchIndexStatus is the state of the search index. Documents and Bytes are left out if they are
+// not available: while the index is building, after it failed or closed, and Bytes also in memory.
+type SearchIndexStatus struct {
+	// State is off, building, ready or failed
+	State string `json:"state"`
+	// Reason is why the index failed
+	Reason    string  `json:"reason,omitempty"`
+	Location  string  `json:"location,omitempty"`
+	InMemory  bool    `json:"inMemory"`
+	Documents *uint64 `json:"documents,omitempty"`
+	Bytes     *uint64 `json:"bytes,omitempty"`
+}
+
+// Status never waits: idx is only read once ready is closed, and a building index answers at once.
+func (s *SearchIndex) Status() SearchIndexStatus {
+	if !s.cfg.Enabled {
+		return SearchIndexStatus{State: "off"}
+	}
+
+	status := SearchIndexStatus{InMemory: s.cfg.InMemory}
+	if info := s.info.Load(); info != nil {
+		status.Location = info.location
+		if info.err != nil {
+			status.State, status.Reason = "failed", info.err.Error()
+			return status
+		}
+	}
+
+	select {
+	case <-s.ready:
+	default:
+		status.State = "building"
+		return status
+	}
+
+	status.State = "ready"
+	if documents, err := s.idx.DocCount(); err == nil {
+		status.Documents = &documents
+	}
+	if status.Location != "" {
+		if bytes, err := directorySize(os.DirFS(status.Location)); err == nil {
+			status.Bytes = &bytes
+		}
+	}
+	return status
+}
+
+// directorySize is the size of all files in dir. The index deletes files while it is in use, so a
+// file that is gone meanwhile is skipped.
+func directorySize(dir fs.FS) (uint64, error) {
+	var size uint64
+	err := fs.WalkDir(dir, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if path != "." && errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		size += uint64(info.Size())
+		return nil
+	})
+	return size, err
 }
 
 func (s *SearchIndex) Search(r search.Request) (search.Result, error) {

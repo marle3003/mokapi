@@ -19,6 +19,8 @@ type testEvent struct{}
 
 func (*testEvent) Title() string { return "" }
 
+func (*testEvent) Size() int { return 0 }
+
 func newEventStoreApp() *runtime.App {
 	logrus.SetOutput(io.Discard)
 	cfg := &static.Config{}

@@ -25,6 +25,7 @@ The endpoints:
 | GET /api/configs                  | The files that Mokapi uses, with load errors, see [Configs](#configs) |
 | GET /api/configs/{id}             | One file                                                  |
 | GET /api/configs/{id}/data        | The content of a file                                     |
+| GET /api/system/memory            | Memory of Mokapi and the estimated size of the event stores, see [System memory](#system-memory) |
 | GET /api/search/query?q=...       | Full-text search, see [Search](#search). The dashboard uses it for its [Search tab](/docs/get-started/dashboard.md#search) |
 | GET /api/services/ldap/{service}/entry?dn=... | One entry of an LDAP directory, see [LDAP entry](#ldap-entry) |
 | POST /api/services/http/validate  | Validate an HTTP request and response, see below          |
@@ -250,6 +251,122 @@ Errors in event handlers and jobs don't set `error`, see [Failed events](#failed
 
 `GET /api/configs/{id}/data` returns the content that Mokapi read last. For a failed file that's the
 broken content, not the version still in use. An unknown `id` returns `404`.
+
+## System memory
+
+`GET /api/system/memory` shows how much memory Mokapi uses and which event stores hold how much of it. Use it to
+find out which path or topic fills the memory, and whether
+[`--event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size) is too high for your container.
+
+```bash
+curl http://localhost:8080/api/system/memory
+```
+
+```json
+{
+  "go": { "heap": 98000000, "system": 141000000, "memoryLimit": 471859200 },
+  "container": { "usage": 164000000, "limit": 536870912 },
+  "eventStores": {
+    "default": {
+      "size": 500,
+      "streamSize": 1000,
+      "sizeFrom": { "entry": "default", "key": "event.store.default.size" }
+    },
+    "groups": [
+      {
+        "type": "http",
+        "name": "Swagger Petstore",
+        "size": 500,
+        "streamSize": 1000,
+        "sizeFrom": { "entry": "default", "key": "event.store.default.size" },
+        "stores": [
+          { "kind": "path", "name": "/pet", "events": 90, "max": 500, "bytes": 5529600 },
+          { "kind": "stream", "name": "/events", "events": 640, "max": 1000, "bytes": 524288 },
+          { "kind": "none", "events": 3, "max": 500, "bytes": 6144 }
+        ]
+      }
+    ]
+  },
+  "searchIndex": {
+    "state": "ready",
+    "location": "/tmp/mokapi/index",
+    "inMemory": false,
+    "documents": 1284,
+    "bytes": 18874368
+  }
+}
+```
+
+All sizes are in bytes.
+
+| Field       | Description                                                                          |
+|-------------|--------------------------------------------------------------------------------------|
+| go          | `heap` is the memory of live and not yet collected Go objects, the number of the memory usage in the dashboard. `system` is the memory Mokapi took from the operating system and didn't give back. `memoryLimit` is `GOMEMLIMIT`. |
+| container   | `usage` and `limit` of the memory cgroup Mokapi runs in, for example a Docker or Kubernetes limit. |
+| eventStores | The event stores, see below                                                          |
+| searchIndex | The state of the [search index](#search), see below                                  |
+
+### Values that can be missing
+
+Mokapi leaves out a value that it can't tell, so check for the field before you use it:
+
+- `go.memoryLimit` is missing if `GOMEMLIMIT` isn't set.
+- `container` is missing outside a container, on a platform without cgroups (Windows, macOS), and if Mokapi can't read the
+  files of the cgroup. Mokapi reads cgroup v2 and v1. `container.limit` is missing if the container has no memory limit.
+  The usage doesn't include the file cache that the kernel gives back, like `kubectl top`. It can still differ
+  from the number that Docker shows.
+- `eventStores.groups[].streamSize` and `eventStores.default.streamSize` are only set where streams exist, in the default
+  and in HTTP groups. `sizeFrom.key` is missing if the size is the built-in value.
+- `name` is missing for a group or store that has none, for example the group `log`.
+- `searchIndex.documents` and `bytes` are missing while the index is building and after it failed. `bytes` is also
+  missing for an index in memory, which has no size on disk. `location` is missing for an index in memory.
+
+### Event stores
+
+`default` is the size that applies to every API without an entry of its own. `groups` has one entry per type and name,
+because two APIs of different protocols can have the same name. A group has the `size`, `streamSize` and `sizeFrom` of
+its API and its `stores`.
+
+`sizeFrom` tells where the size comes from. `entry` is `api` (the entry of the API itself), `default` (the entry
+`default`) or `builtin`. `key` is the key in the configuration file, for example `event.store.default.size`, see
+[`--event-store-<name>-size`](/docs/configuration/static/cli-flags#event-store-name-size).
+
+| Group `type`                      | Stores                                                                   |
+|-----------------------------------|--------------------------------------------------------------------------|
+| `http`                            | One per path, webhook and stream of a path, and one for requests without a path |
+| `kafka`, `mqtt`, `websocket`      | One per topic or channel, and one for events without one                 |
+| `ldap`, `mail`                    | One for the API                                                          |
+| `job`                             | One per job, the group has the name of the job                           |
+| `log`                             | The log lines that Mokapi stores as events                               |
+| `httpClient`                      | The outgoing HTTP requests of scripts                                    |
+| `other`                           | Stores that belong to no API. The `name` of the store is its namespace.  |
+
+| Store field | Description                                                                          |
+|-------------|--------------------------------------------------------------------------------------|
+| kind        | `path`, `webhook`, `stream`, `topic`, `channel`, `job` or `none`. `none` holds the events of the API that have no path or topic. |
+| name        | The path, webhook, topic, channel or job. Missing for `none`.                        |
+| events      | The number of events in the store now                                                |
+| max         | The number of events the store keeps, see [`event-store-default-size`](/docs/configuration/static/cli-flags#event-store-default-size) |
+| bytes       | The estimated size of these events                                                   |
+
+The size is an estimate. Mokapi adds up the data that an event keeps: bodies, headers, keys and values, messages and log
+lines. It doesn't count the overhead of the Go runtime, the search index or the other parts of an event. Add the
+numbers up to see which store is the largest, but don't expect them to match `go.heap`. Mokapi reads the estimate and the
+heap one after the other, so the estimate can even be above the heap. Reading it never delays a request to your mock.
+
+The mails of a mailbox aren't part of the estimate, only the events of the mail server. Their number is limited by
+`maxInboxMails`, see [Mail](/docs/mail/overview.md).
+
+### Search index
+
+`searchIndex.state` is one of:
+
+| State    | Description                                                                          |
+|----------|--------------------------------------------------------------------------------------|
+| off      | Search is turned off with [`--api-search-enabled`](/docs/configuration/static/cli-flags#api-search-enabled) |
+| building | The index isn't ready yet. The request doesn't wait for it.                          |
+| ready    | The index answers queries                                                            |
+| failed   | The index couldn't start, `reason` has the error                                     |
 
 ## Override an operation
 

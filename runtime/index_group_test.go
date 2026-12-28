@@ -27,6 +27,8 @@ type fieldsEvent struct {
 
 func (e *fieldsEvent) Title() string { return e.title }
 
+func (e *fieldsEvent) Size() int { return len(e.title) }
+
 func (e *fieldsEvent) IndexFields() map[string]any { return e.fields }
 
 // newGroupApp is an app with a service of every protocol and one config file (11 documents:

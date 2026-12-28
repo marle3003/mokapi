@@ -12,9 +12,11 @@ func RegisterEventStoreFlags(cmd *cli.Command) {
 }
 
 var eventStoreDefaultSize = cli.FlagDoc{
-	Short: "Default maximum number of stored events per API",
-	Long: `Defines the default maximum number of events stored per API.
-When the limit is reached, older events are discarded. This helps control memory usage while still allowing recent events to be inspected.`,
+	Short: "Default maximum number of stored events per path, webhook or topic",
+	Long: `Defines the default maximum number of events stored per HTTP path or webhook, per Kafka or MQTT topic and per WebSocket channel.
+Events that belong to none of them, and the events of LDAP, mail and jobs, have a store of their own for each API or job.
+When the limit is reached, older events are discarded. This helps control memory usage while still allowing recent events to be inspected.
+An API without its own size, or with a size of 0 or less, uses this value.`,
 	Examples: []cli.Example{
 		{
 			Codes: []cli.Code{
@@ -58,8 +60,9 @@ The event store keeps track of events produced by mocked APIs, allowing them to 
 
 var eventStoreName = cli.FlagDoc{
 	Short: "Sets event store size for a specific API",
-	Long: `Configures the event store.
-The event store keeps track of events produced by mocked APIs, allowing them to be inspected via the API server or web dashboard.`,
+	Long: `Configures how many events are stored per path, webhook or topic of an API. The size applies to each of them, not to the API as a whole.
+The event store keeps track of events produced by mocked APIs, allowing them to be inspected via the API server or web dashboard.
+A missing size, or one of 0 or less, comes from the default entry, then from the built-in value.`,
 	Examples: []cli.Example{
 		{
 			Codes: []cli.Code{
@@ -74,7 +77,7 @@ The event store keeps track of events produced by mocked APIs, allowing them to 
 var eventStoreStreamSizeName = cli.FlagDoc{
 	Short: "Sets stream message store size for a specific API",
 	Long: `Configures how many HTTP stream messages are stored per path of an API.
-Without it, the default stream size applies to the API.`,
+A missing stream size, or one of 0 or less, comes from the default entry, then from the built-in value.`,
 	Examples: []cli.Example{
 		{
 			Codes: []cli.Code{

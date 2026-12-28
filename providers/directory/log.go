@@ -508,3 +508,78 @@ func marshalLog(e *common.EventLog, request, response any) ([]byte, error) {
 		Actions  []*common.Action `json:"actions"`
 	}{request, response, e.GetDuration(), e.GetActions()})
 }
+
+// The Size methods below count what the client and the handlers wrote: names, values and
+// messages. Operation names, status texts and the controls of a search are left out, they are
+// constants or not kept. Bind, add, modify, delete and compare logs are complete when they are
+// stored, except for the actions that EventLog guards.
+
+func (l *BindLog) Size() int {
+	return len(l.Request.Name) + len(l.Request.Password) + l.Response.size() + common.ActionsSize(l.GetActions())
+}
+
+func (l *UnbindLog) Size() int {
+	return common.ActionsSize(l.GetActions())
+}
+
+func (l *AddLog) Size() int {
+	return len(l.Request.Dn) + attributesSize(l.Request.Attributes) + l.Response.size() + common.ActionsSize(l.GetActions())
+}
+
+func (l *ModifyLog) Size() int {
+	n := len(l.Request.Dn)
+	for _, item := range l.Request.Items {
+		n += item.Attribute.size()
+	}
+	return n + l.Response.size() + common.ActionsSize(l.GetActions())
+}
+
+func (l *ModifyDNLog) Size() int {
+	r := l.Request
+	return len(r.Dn) + len(r.NewRdn) + len(r.NewSuperiorDn) + l.Response.size() + common.ActionsSize(l.GetActions())
+}
+
+func (l *DeleteLog) Size() int {
+	return len(l.Request.Dn) + l.Response.size() + common.ActionsSize(l.GetActions())
+}
+
+func (l *CompareLog) Size() int {
+	r := l.Request
+	return len(r.Dn) + len(r.Attribute) + len(r.Value) + l.Response.size() + common.ActionsSize(l.GetActions())
+}
+
+// Size reads the response under the lock only to take its status and results. SetResponse
+// replaces the results and never changes them, so they are counted without the lock.
+func (l *SearchLog) Size() int {
+	r := l.Request
+	n := len(r.BaseDN) + len(r.Filter) + events.SizeOf(r.Attributes)
+
+	l.m.Lock()
+	reason, results := l.Response.reason, l.Response.Results
+	l.m.Unlock()
+
+	n += len(reason)
+	for _, result := range results {
+		n += len(result.Dn) + events.SizeOf(result.Attributes)
+	}
+	return n + common.ActionsSize(l.GetActions())
+}
+
+func (r *Response) size() int {
+	return len(r.MatchedDn) + len(r.Message)
+}
+
+func (a *Attribute) size() int {
+	if a == nil {
+		return 0
+	}
+	return len(a.Type) + events.SizeOf(a.Values)
+}
+
+func attributesSize(attributes []Attribute) int {
+	n := 0
+	for i := range attributes {
+		n += attributes[i].size()
+	}
+	return n
+}

@@ -697,3 +697,30 @@ func TestStoreManager_WithoutSearchIndexDropsTheOldestEvent(t *testing.T) {
 	require.Len(t, evts, 1)
 	require.Equal(t, "second", evts[0].Data.Title())
 }
+
+func TestStoreMaximum(t *testing.T) {
+	testcases := []struct {
+		name     string
+		size     int
+		pushed   int
+		expected int
+	}{
+		{"size limits the events", 3, 10, 3},
+		{"size 0 keeps 20 events", 0, 30, 20},
+		{"negative size keeps all events", -1, 30, 30},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			sm := &events.StoreManager{}
+			traits := events.NewTraits().WithNamespace("foo")
+			sm.SetStore(tc.size, traits)
+
+			for i := 0; i < tc.pushed; i++ {
+				require.NoError(t, sm.Push(&eventstest.Event{Name: "event"}, traits))
+			}
+
+			require.Len(t, sm.GetEvents(traits), tc.expected)
+		})
+	}
+}

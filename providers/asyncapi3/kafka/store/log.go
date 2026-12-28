@@ -55,6 +55,25 @@ func (l *KafkaMessageLog) Title() string {
 	return string(l.Key.Binary)
 }
 
+// Size is the estimate of the bytes of the record. The log is complete when it is stored, only
+// Deleted changes afterwards and it has no bytes.
+func (l *KafkaMessageLog) Size() int {
+	n := len(l.Topic) + len(l.MessageId) + len(l.Api) + len(l.ClientId) + len(l.ScriptFile) + len(l.Error)
+	n += l.Key.Size() + l.Message.Size()
+	for key, header := range l.Headers {
+		n += len(key) + header.Size()
+	}
+	return n + common.ActionsSize(l.Actions)
+}
+
+// Size is the estimate of the bytes of a value, 0 for nil.
+func (v *LogValue) Size() int {
+	if v == nil {
+		return 0
+	}
+	return len(v.Value) + len(v.Binary)
+}
+
 // Failure returns why the record was rejected or its handler failed, nil if neither.
 func (l *KafkaMessageLog) Failure() *events.Failure {
 	if l.Error != "" {
@@ -163,8 +182,20 @@ func (l *KafkaRequestLogEvent) Title() string {
 	return l.Request.Title()
 }
 
+// Size counts the names of the event and the request. The response is left out, it is small
+// compared to a record.
+func (l *KafkaRequestLogEvent) Size() int {
+	n := len(l.Api) + len(l.Header.RequestName)
+	if l.Request == nil {
+		return n
+	}
+	return n + l.Request.Size()
+}
+
 type KafkaRequest interface {
 	Title() string
+	// Size is the estimate of the bytes of the request data.
+	Size() int
 }
 
 type KafkaRequestHeader struct {
@@ -195,6 +226,10 @@ func (r *KafkaJoinGroupRequest) Title() string {
 	return fmt.Sprintf("JoinGroup %s", r.GroupName)
 }
 
+func (r *KafkaJoinGroupRequest) Size() int {
+	return len(r.GroupName) + len(r.MemberId) + len(r.ProtocolType) + events.SizeOf(r.Protocols)
+}
+
 type KafkaJoinGroupResponse struct {
 	KafkaResponseError
 	GenerationId int32    `json:"generationId"`
@@ -222,6 +257,17 @@ func (r *KafkaSyncGroupRequest) Title() string {
 	return fmt.Sprintf("SyncGroup %s", r.GroupName)
 }
 
+func (r *KafkaSyncGroupRequest) Size() int {
+	n := len(r.GroupName) + len(r.MemberId) + len(r.ProtocolType) + len(r.ProtocolName)
+	for member, assignment := range r.GroupAssignments {
+		n += len(member)
+		for topic := range assignment.Topics {
+			n += len(topic)
+		}
+	}
+	return n
+}
+
 type KafkaSyncGroupResponse struct {
 	KafkaResponseError
 	ProtocolType string                   `json:"protocolType"`
@@ -235,6 +281,14 @@ type KafkaListOffsetsRequest struct {
 
 func (r *KafkaListOffsetsRequest) Title() string {
 	return "ListOffsets"
+}
+
+func (r *KafkaListOffsetsRequest) Size() int {
+	n := 0
+	for topic := range r.Topics {
+		n += len(topic)
+	}
+	return n
 }
 
 type KafkaListOffsetsRequestPartition struct {
@@ -267,6 +321,10 @@ func (r *KafkaFindCoordinatorRequest) Title() string {
 	return "FindCoordinator"
 }
 
+func (r *KafkaFindCoordinatorRequest) Size() int {
+	return len(r.Key)
+}
+
 type KafkaFindCoordinatorResponse struct {
 	KafkaResponseError
 	Host string `json:"host"`
@@ -283,6 +341,10 @@ type KafkaInitProducerIdRequest struct {
 
 func (r *KafkaInitProducerIdRequest) Title() string {
 	return "InitProducerId"
+}
+
+func (r *KafkaInitProducerIdRequest) Size() int {
+	return len(r.TransactionalId)
 }
 
 type KafkaInitProducerIdResponse struct {

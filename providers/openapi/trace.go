@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"mokapi/engine/common"
+	"mokapi/runtime/events"
 	"net/http"
 	"regexp"
 	"sort"
@@ -95,6 +96,18 @@ type TraceStep struct {
 	Response          string `json:"response,omitempty"`
 	ContentTypeSource string `json:"contentTypeSource,omitempty"`
 	BodySource        string `json:"bodySource,omitempty"`
+}
+
+// size counts the text of the step, the JSON before and after a change, and the changes.
+func (s TraceStep) size() int {
+	n := len(s.Error) + len(s.Method) + len(s.Path) + len(s.OperationId) + len(s.Reason) + len(s.ContentType) +
+		len(s.Accept) + len(s.Matched) + len(s.Source) + len(s.Example) + len(s.Before) + len(s.Skipped) +
+		len(s.After) + len(s.Response) + len(s.ContentTypeSource) + len(s.BodySource)
+	n += events.SizeOf(s.Tags)
+	for _, c := range s.Changes {
+		n += len(c.Path) + len(c.Old) + len(c.New)
+	}
+	return n
 }
 
 type TraceChangeKind string

@@ -3,6 +3,7 @@ package events
 import (
 	"fmt"
 	"mokapi/runtime/search"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -25,6 +26,10 @@ type Handler interface {
 
 type EventData interface {
 	Title() string
+	// Size is the estimate of the bytes of the data the event keeps: bodies, headers, keys and
+	// values, messages. It is only called when the memory is shown, never when the event is
+	// stored. It is safe to call while the data is still written to.
+	Size() int
 }
 
 // Failure tells why an event failed: Mokapi rejected it, or it failed in Mokapi, in a script or
@@ -185,6 +190,45 @@ func (m *StoreManager) GetStores(traits Traits) []StoreInfo {
 		}
 	}
 	return result
+}
+
+// StoreUsage is what a store holds at the moment of the call.
+type StoreUsage struct {
+	Traits Traits
+	// Stream is true for a store of stream messages
+	Stream bool
+	Events int
+	// Max is the number of events the store keeps, negative if it never drops one
+	Max int
+	// Bytes is the estimate of the data of all events
+	Bytes int
+	// Newest holds the traits of the newest event, nil if the store has none
+	Newest Traits
+}
+
+// Usage returns the usage of every store. The estimate goes through the events of a store after
+// its lock is released: Push always builds a new slice, so the one taken here stays valid and
+// recording an event never waits for the estimate.
+func (m *StoreManager) Usage() []StoreUsage {
+	m.m.RLock()
+	stores := slices.Clone(m.stores)
+	m.m.RUnlock()
+
+	usage := make([]StoreUsage, 0, len(stores))
+	for _, s := range stores {
+		evts := s.snapshot()
+		u := StoreUsage{Traits: s.traits, Stream: s.stream, Events: len(evts), Max: s.max()}
+		for _, e := range evts {
+			if e.Data != nil {
+				u.Bytes += e.Data.Size()
+			}
+		}
+		if len(evts) > 0 {
+			u.Newest = evts[0].Traits
+		}
+		usage = append(usage, u)
+	}
+	return usage
 }
 
 func (m *StoreManager) GetEvents(traits Traits) []Event {

@@ -124,7 +124,7 @@ mokapi [flags] [CONFIG-URL|DIRECTORY|FILE]...
 
 | Flag | Description |
 |------|-------------|
-| --[event-store-default-size](#event-store-default-size) | Default maximum number of stored events per API |
+| --[event-store-default-size](#event-store-default-size) | Default maximum number of stored events per path, webhook or topic |
 | --[event-store-default-stream-size](#event-store-default-stream-size) | Default maximum number of stored HTTP stream messages per path |
 | --[event-store](#event-store) | Configure event store using shorthand syntax |
 
@@ -1575,8 +1575,10 @@ rootCaKey: /path/to/caKey.pem
 
 ## <a id="event-store-default-size" name="event-store-default-size"></a>event-store-default-size
 
-Defines the default maximum number of events stored per API.
+Defines the default maximum number of events stored per HTTP path or webhook, per Kafka or MQTT topic and per WebSocket channel.
+Events that belong to none of them, and the events of LDAP, mail and jobs, have a store of their own for each API or job.
 When the limit is reached, older events are discarded. This helps control memory usage while still allowing recent events to be inspected.
+An API without its own size, or with a size of 0 or less, uses this value.
 
 | Flag | Env | Config file | Type | Default |
 |------|------|-------------|:----:|:-------:|
@@ -1648,8 +1650,9 @@ event:
 
 #### `--event-store-<name>-size`
 
-Configures the event store.
+Configures how many events are stored per path, webhook or topic of an API. The size applies to each of them, not to the API as a whole.
 The event store keeps track of events produced by mocked APIs, allowing them to be inspected via the API server or web dashboard.
+A missing size, or one of 0 or less, comes from the default entry, then from the built-in value.
 
 ```bash tab=CLI
 --event-store-foo-size 500
@@ -1667,7 +1670,7 @@ event:
 #### `--event-store-<name>-stream-size`
 
 Configures how many HTTP stream messages are stored per path of an API.
-Without it, the default stream size applies to the API.
+A missing stream size, or one of 0 or less, comes from the default entry, then from the built-in value.
 
 ```bash tab=CLI
 --event-store-foo-stream-size 5000

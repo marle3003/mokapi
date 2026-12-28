@@ -178,27 +178,53 @@ type Store struct {
 	StreamSize int64 `yaml:"streamSize" json:"streamSize" name:"stream-size"`
 }
 
+// SizeOrigin tells where the size of an event store comes from.
+type SizeOrigin string
+
+const (
+	// SizeFromApi is the entry of the API itself
+	SizeFromApi SizeOrigin = "api"
+	// SizeFromDefault is the entry "default"
+	SizeFromDefault SizeOrigin = "default"
+	// SizeFromBuiltIn is the value that is built in, no entry sets it
+	SizeFromBuiltIn SizeOrigin = "builtin"
+)
+
 // SizeOf returns the event store size of an API: its own entry, else the default entry, else the
 // built-in value.
 func (e Event) SizeOf(api string) int64 {
-	return e.sizeOf(api, func(s Store) int64 { return s.Size }, defaultEventStoreSize)
+	size, _ := e.sizeOf(api, sizeField, defaultEventStoreSize)
+	return size
+}
+
+// SizeOriginOf tells where SizeOf gets its value for the API from.
+func (e Event) SizeOriginOf(api string) SizeOrigin {
+	_, origin := e.sizeOf(api, sizeField, defaultEventStoreSize)
+	return origin
 }
 
 // StreamSizeOf returns the stream message store size of an API, resolved like SizeOf.
 func (e Event) StreamSizeOf(api string) int64 {
-	return e.sizeOf(api, func(s Store) int64 { return s.StreamSize }, defaultEventStoreStreamSize)
+	size, _ := e.sizeOf(api, streamSizeField, defaultEventStoreStreamSize)
+	return size
 }
 
+func sizeField(s Store) int64       { return s.Size }
+func streamSizeField(s Store) int64 { return s.StreamSize }
+
 // sizeOf resolves each field of a store entry on its own, so an entry that sets only one of them
-// takes the other from the default entry.
-func (e Event) sizeOf(api string, field func(Store) int64, builtIn int64) int64 {
-	if v := field(e.Store[api]); v > 0 {
-		return v
+// takes the other from the default entry. A value of 0 or less counts as not set.
+func (e Event) sizeOf(api string, field func(Store) int64, builtIn int64) (int64, SizeOrigin) {
+	// the entry "default" is the default, not an entry of an API
+	if api != "default" {
+		if v := field(e.Store[api]); v > 0 {
+			return v, SizeFromApi
+		}
 	}
 	if v := field(e.Store["default"]); v > 0 {
-		return v
+		return v, SizeFromDefault
 	}
-	return builtIn
+	return builtIn, SizeFromBuiltIn
 }
 
 type Configs []string

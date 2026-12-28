@@ -20,17 +20,21 @@ func (s *store) indexed() bool {
 	return !s.stream && !s.unindexed
 }
 
+// max is the number of events the store keeps. A store without a size keeps defaultSize events, a
+// negative size never drops one.
+func (s *store) max() int {
+	if s.size == 0 {
+		return defaultSize
+	}
+	return s.size
+}
+
 func (s *store) Push(e Event) *Event {
 	s.m.Lock()
 	defer s.m.Unlock()
 
-	size := s.size
-	if size == 0 {
-		size = defaultSize
-	}
-
 	var removed *Event
-	if len(s.events) == size {
+	if len(s.events) == s.max() {
 		removed = &s.events[len(s.events)-1]
 		s.events = s.events[0 : len(s.events)-1]
 	}
@@ -88,6 +92,15 @@ func (s *store) findById(id string) (Event, bool) {
 		}
 	}
 	return Event{}, false
+}
+
+// snapshot returns the stored events, newest first. The slice is never changed afterwards, Push
+// builds a new one, so it is safe to read without the lock.
+func (s *store) snapshot() []Event {
+	s.m.RLock()
+	defer s.m.RUnlock()
+
+	return s.events
 }
 
 func (s *store) count() int {

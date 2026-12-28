@@ -14,6 +14,10 @@ func (e *Event) Title() string {
 	return e.Name
 }
 
+func (e *Event) Size() int {
+	return len(e.Name) + len(e.Api)
+}
+
 func (e *Event) IndexFields() map[string]any {
 	return map[string]any{
 		"name": e.Name,

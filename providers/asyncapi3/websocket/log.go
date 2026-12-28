@@ -38,6 +38,11 @@ func (l *actionLog) GetActions() []*common.Action {
 	return l.actions
 }
 
+// actionsSize is the estimate of the bytes of the actions, read under the lock.
+func (l *actionLog) actionsSize() int {
+	return common.ActionsSize(l.GetActions())
+}
+
 type MessageLog struct {
 	actionLog
 	Channel   string
@@ -64,6 +69,13 @@ func (l *MessageLog) MarshalJSON() ([]byte, error) {
 		ValidationErrors map[string]string `json:"validationErrors,omitempty"`
 		Script           string            `json:"script,omitempty"`
 	}{l.Channel, l.Message, l.MessageId, l.Direction, l.Client, l.Api, l.GetActions(), l.ValidationErrors, l.Script})
+}
+
+// Size is the estimate of the bytes of the message. Channel, message and validation errors are
+// final when the log is stored, only the actions are set later.
+func (l *MessageLog) Size() int {
+	n := len(l.Channel) + l.Message.Size() + len(l.MessageId) + len(l.Direction) + l.Client.size() + len(l.Api) + len(l.Script)
+	return n + events.SizeOf(l.ValidationErrors) + l.actionsSize()
 }
 
 // IndexFields makes the payload searchable. A message without text is searched by its bytes, like
@@ -106,9 +118,23 @@ type ClientLog struct {
 	Server  string         `json:"server"`
 }
 
+// size counts the maps of the connection once for every event, they are shared by all events of
+// the connection.
+func (c ClientLog) size() int {
+	return len(c.Id) + events.SizeOf(c.Query) + events.SizeOf(c.Header) + len(c.Address) + len(c.Server)
+}
+
 type LogValue struct {
 	Value  string `json:"value"`
 	Binary []byte `json:"binary"`
+}
+
+// Size is the estimate of the bytes of a value, 0 for nil.
+func (v *LogValue) Size() int {
+	if v == nil {
+		return 0
+	}
+	return len(v.Value) + len(v.Binary)
 }
 
 func (l *MessageLog) Title() string {
@@ -171,6 +197,11 @@ func (l *ConnectLog) Title() string {
 	return fmt.Sprintf("Connect to %s", l.Channel)
 }
 
+// Size is the estimate of the bytes of the log. The actions are set after the log is stored.
+func (l *ConnectLog) Size() int {
+	return len(l.Type) + len(l.Channel) + l.Client.size() + len(l.Api) + l.actionsSize()
+}
+
 // Failure returns why the connect handler failed, nil if it did not.
 func (l *ConnectLog) Failure() *events.Failure {
 	return common.HandlerFailure(l.GetActions())
@@ -199,6 +230,12 @@ func closeLog(c *Channel, client *Client, reason, closedBy string) *CloseLog {
 
 func (l *CloseLog) Title() string {
 	return fmt.Sprintf("Close %s", l.Channel)
+}
+
+// Size is the estimate of the bytes of the log. It is complete when it is stored.
+func (l *CloseLog) Size() int {
+	n := len(l.Type) + len(l.Channel) + len(l.Reason) + len(l.ClosedBy) + l.Client.size() + len(l.Api)
+	return n + common.ActionsSize(l.Actions)
 }
 
 // Failure returns why the close handler failed, nil if it did not. A connection that the server

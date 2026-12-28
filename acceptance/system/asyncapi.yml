@@ -1,0 +1,27 @@
+asyncapi: 3.0.0
+info:
+  title: Order Service
+  version: 1.0.0
+servers:
+  broker:
+    host: localhost:__KAFKA__
+    protocol: kafka
+defaultContentType: application/json
+channels:
+  orders:
+    address: orders
+    bindings:
+      kafka:
+        partitions: 1
+    messages:
+      orderCreated:
+        payload:
+          type: object
+          properties:
+            orderId:
+              type: integer
+operations:
+  sendOrderEvents:
+    action: send
+    channel:
+      $ref: '#/channels/orders'

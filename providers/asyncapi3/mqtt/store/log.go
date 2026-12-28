@@ -68,6 +68,28 @@ func (l *LogMessage) Title() string {
 	return l.Topic
 }
 
+// Size is the estimate of the bytes of the message. The log is complete when it is stored.
+func (l *LogMessage) Size() int {
+	n := len(l.Topic) + len(l.MessageId) + len(l.Api) + len(l.ClientId) + len(l.ScriptFile) + len(l.Error)
+	n += l.Message.Size() + l.Properties.size()
+	return n + engine.ActionsSize(l.Actions)
+}
+
+// Size is the estimate of the bytes of a value, 0 for nil.
+func (v *LogValue) Size() int {
+	if v == nil {
+		return 0
+	}
+	return len(v.Value) + len(v.Binary)
+}
+
+func (p *LogProperties) size() int {
+	if p == nil {
+		return 0
+	}
+	return len(p.ContentType) + len(p.ResponseTopic) + len(p.CorrelationData) + len(p.CorrelationDataBase64)
+}
+
 // IndexFields makes the payload searchable. A message without text is searched by its bytes, like
 // in a Kafka record.
 func (l *LogMessage) IndexFields() map[string]any {
@@ -96,6 +118,15 @@ func (r *RequestLogEvent) Title() string {
 	return r.Request.Title()
 }
 
+// Size counts the name of the API and the request. The response is left out, it is small
+// compared to a message.
+func (r *RequestLogEvent) Size() int {
+	if r.Request == nil {
+		return len(r.Api)
+	}
+	return len(r.Api) + r.Request.Size()
+}
+
 // Failure returns why the server rejected a connect or ended a connection, nil if it did not.
 func (r *RequestLogEvent) Failure() *events.Failure {
 	if res, ok := r.Response.(ConnectResponse); ok && res.Error != "" {
@@ -109,6 +140,8 @@ func (r *RequestLogEvent) Failure() *events.Failure {
 
 type RequestLog interface {
 	Title() string
+	// Size is the estimate of the bytes of the request data.
+	Size() int
 }
 
 type ConnectRequest struct {
@@ -122,6 +155,14 @@ type ConnectRequest struct {
 
 func (r *ConnectRequest) Title() string {
 	return "Connect"
+}
+
+func (r *ConnectRequest) Size() int {
+	n := len(r.Username) + len(r.Password)
+	if r.Message != nil {
+		n += len(r.Message.Topic) + len(r.Message.Message)
+	}
+	return n
 }
 
 type PublishMessage struct {
@@ -146,6 +187,14 @@ func (r *SubscribeRequest) Title() string {
 	return "Subscribe"
 }
 
+func (r *SubscribeRequest) Size() int {
+	n := 0
+	for _, t := range r.Topics {
+		n += len(t.Name)
+	}
+	return n
+}
+
 type SubscribeTopic struct {
 	Name string `json:"name"`
 	QoS  byte   `json:"qos"`
@@ -163,6 +212,10 @@ type DisconnectRequest struct {
 
 func (r *DisconnectRequest) Title() string {
 	return "Disconnect"
+}
+
+func (r *DisconnectRequest) Size() int {
+	return len(r.Error)
 }
 
 func (s *Store) logRequest(req RequestLog, res any, ctx *mqtt.ClientContext) {

@@ -1553,6 +1553,8 @@ type failableEvent struct {
 
 func (e *failableEvent) Title() string { return e.Name }
 
+func (e *failableEvent) Size() int { return len(e.Name) }
+
 func (e *failableEvent) Failure() *events.Failure { return e.failure }
 
 func TestHandler_Events_Failure(t *testing.T) {

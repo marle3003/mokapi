@@ -98,6 +98,14 @@ func (l *Log) Title() string {
 	return fmt.Sprintf("%s", l.Subject)
 }
 
+// Size is the estimate of the bytes of the log: the data of the event, not the mail. The mail is
+// in the mailbox.
+func (l *Log) Size() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.From) + events.SizeOf(l.To) + len(l.MessageId) + len(l.Subject) + len(l.Error) + common.ActionsSize(l.GetActions())
+}
+
 func (l *Log) IndexFields() map[string]any {
 	l.mu.Lock()
 	defer l.mu.Unlock()

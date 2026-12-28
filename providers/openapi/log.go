@@ -123,6 +123,11 @@ func (e *HttpStreamEvent) Title() string {
 	return truncate(e.Data, 100)
 }
 
+// Size is the estimate of the bytes of the item. The item is final when it is stored.
+func (e *HttpStreamEvent) Size() int {
+	return len(e.Event) + len(e.Id) + len(e.Retry) + len(e.Data)
+}
+
 type HttpParameter struct {
 	Name  string  `json:"name"`
 	Type  string  `json:"type"`
@@ -321,6 +326,42 @@ func (l *HttpLog) Title() string {
 		return ""
 	}
 	return l.Request.Url
+}
+
+// Size is the estimate of the bytes of the log. It works on a snapshot, because a stream writes
+// to its log while it is open. The request and the actions are final once they are set.
+func (l *HttpLog) Size() int {
+	s := l.Snapshot()
+	n := len(s.Api) + len(s.Path) + len(s.ClientIP) + len(s.Script) + len(s.Error)
+	n += s.Request.size() + s.Response.size() + common.ActionsSize(s.Actions)
+	for _, step := range s.Trace {
+		n += step.size()
+	}
+	if s.Override != nil {
+		n += len(s.Override.Skipped)
+	}
+	return n
+}
+
+func (r *HttpRequestLog) size() int {
+	if r == nil {
+		return 0
+	}
+	n := len(r.Method) + len(r.Url) + len(r.ContentType) + len(r.Body)
+	for _, p := range r.Parameters {
+		n += len(p.Name) + len(p.Type) + len(p.Value)
+		if p.Raw != nil {
+			n += len(*p.Raw)
+		}
+	}
+	return n
+}
+
+func (r *HttpResponseLog) size() int {
+	if r == nil {
+		return 0
+	}
+	return events.SizeOf(r.Headers) + len(r.Body)
 }
 
 func (l *HttpLog) IndexFields() map[string]any {

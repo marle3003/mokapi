@@ -56,6 +56,10 @@ func (d *LogData) Title() string {
 	return fmt.Sprintf("%v: %v", d.Level, msg)
 }
 
+func (d *LogData) Size() int {
+	return len(d.Level) + len(d.Message)
+}
+
 // IndexFields adds the whole message to the search index, the title shows only its start.
 func (d *LogData) IndexFields() map[string]any {
 	return map[string]any{"message": events.IndexText(d.Message)}

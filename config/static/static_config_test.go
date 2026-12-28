@@ -222,6 +222,31 @@ func TestEvent_StoreSizes(t *testing.T) {
 	}
 }
 
+func TestEvent_SizeOrigin(t *testing.T) {
+	testcases := []struct {
+		name   string
+		store  map[string]static.Store
+		api    string
+		origin static.SizeOrigin
+	}{
+		{name: "no entries", store: nil, api: "Chat API", origin: static.SizeFromBuiltIn},
+		{name: "own entry", store: map[string]static.Store{"Chat API": {Size: 5}}, api: "Chat API", origin: static.SizeFromApi},
+		{name: "default entry", store: map[string]static.Store{"default": {Size: 5}}, api: "Chat API", origin: static.SizeFromDefault},
+		{name: "entry with only a stream size", store: map[string]static.Store{"Chat API": {StreamSize: 5}}, api: "Chat API", origin: static.SizeFromBuiltIn},
+		{name: "entry with a negative size", store: map[string]static.Store{"Chat API": {Size: -1}, "default": {Size: 5}}, api: "Chat API", origin: static.SizeFromDefault},
+		{name: "entry with size 0", store: map[string]static.Store{"Chat API": {Size: 0}}, api: "Chat API", origin: static.SizeFromBuiltIn},
+		{name: "default asked for itself", store: map[string]static.Store{"default": {Size: 5}}, api: "default", origin: static.SizeFromDefault},
+		{name: "default without entry", store: nil, api: "default", origin: static.SizeFromBuiltIn},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := static.Event{Store: tc.store}
+			require.Equal(t, tc.origin, e.SizeOriginOf(tc.api))
+		})
+	}
+}
+
 func TestNewConfig_EventStoreDefaults(t *testing.T) {
 	cfg := static.NewConfig()
 	require.Equal(t, static.Store{Size: 100, StreamSize: 1000}, cfg.Event.Store["default"])
