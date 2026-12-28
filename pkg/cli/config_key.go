@@ -29,7 +29,7 @@ func configKey(config any, flagName string) string {
 func joinKey(segments []string) string {
 	key := ""
 	for _, s := range segments {
-		if key != "" && s != listItem {
+		if key != "" && !strings.HasPrefix(s, "[") {
 			key += "."
 		}
 		key += s
@@ -88,11 +88,15 @@ func yamlName(f reflect.StructField) (name string, ok bool) {
 	case "-":
 		return "", false
 	case "":
-		runes := []rune(f.Name)
-		runes[0] = unicode.ToLower(runes[0])
-		return string(runes), true
+		return lowerFirst(f.Name), true
 	}
 	return tag, true
+}
+
+func lowerFirst(s string) string {
+	runes := []rune(s)
+	runes[0] = unicode.ToLower(runes[0])
+	return string(runes)
 }
 
 func isIndexSegment(path string) bool {

@@ -64,7 +64,7 @@ describe('PlaygroundStart', () => {
 
     describe('your scripts', () => {
         it('lists each script as a link to its address, with its status', async () => {
-            const view = await mountStart([running, { name: 'sensors.js', status: 'stopped', changed: false }])
+            const view = await mountStart([{ name: 'sensors.js', status: 'stopped', changed: false }, running])
 
             expect(rows(view).map(r => r.get('a').text())).toEqual(['orders.ts', 'sensors.js'])
             expect(rows(view)[0].get('a').attributes('href')).toBe('/playground/orders.ts')
@@ -72,7 +72,7 @@ describe('PlaygroundStart', () => {
         })
 
         it('says changed for a script that differs from the running version', async () => {
-            const view = await mountStart([{ ...running, changed: true }, { name: 'sensors.js', status: 'running', changed: false }])
+            const view = await mountStart([{ name: 'sensors.js', status: 'running', changed: false }, { ...running, changed: true }])
 
             expect(rows(view)[0].text()).toContain('changed')
             expect(rows(view)[1].text()).not.toContain('changed')
@@ -83,6 +83,40 @@ describe('PlaygroundStart', () => {
 
             expect(rows(view)[0].get('.script-reason').text()).toBe('Line 2: SyntaxError: Unexpected token =')
             expect(rows(view)[0].get('.script-status').text()).toBe('failed')
+        })
+
+        it('cuts a long list so the templates stay in sight, and opens and closes it', async () => {
+            const many = Array.from({ length: 22 }, (_, i): ScriptSummary => ({ name: `s${i + 1}.js`, status: 'running', changed: false }))
+            const view = await mountStart(many)
+            const toggle = view.get('button[aria-expanded]')
+
+            expect(rows(view)).toHaveLength(5)
+            expect(toggle.text()).toBe('Show all 22 scripts')
+            expect(toggle.attributes('aria-expanded')).toBe('false')
+
+            await toggle.trigger('click')
+            expect(rows(view)).toHaveLength(22)
+            expect(toggle.text()).toBe('Show less')
+            expect(toggle.attributes('aria-expanded')).toBe('true')
+
+            await toggle.trigger('click')
+            expect(rows(view)).toHaveLength(5)
+        })
+
+        it('is still open after the way back from a script', async () => {
+            const many = Array.from({ length: 7 }, (_, i): ScriptSummary => ({ name: `s${i + 1}.js`, status: 'running', changed: false }))
+            const view = await mountStart(many)
+            await view.get('button[aria-expanded]').trigger('click')
+            view.unmount()
+            mounted.length = 0
+
+            expect(rows(await mountStart(many))).toHaveLength(7)
+        })
+
+        it('has no button for a short list', async () => {
+            const view = await mountStart([running])
+
+            expect(view.find('button[aria-expanded]').exists()).toBe(false)
         })
 
         it('has no list without scripts, the templates stay', async () => {

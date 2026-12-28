@@ -31,6 +31,10 @@ func (f *fileFlag) IsSet() bool {
 	return f.isSet
 }
 
+func (f *fileFlag) Source() Source {
+	return f.source
+}
+
 func (f *fileFlag) String() string {
 	return fmt.Sprintf("%v", f.value)
 }

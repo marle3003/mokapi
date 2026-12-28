@@ -14,7 +14,24 @@ const (
 	SourceFile
 	SourceEnv
 	SourceCli
+	// SourceArg is a positional argument. No flag has it, so it never takes part in the precedence of flags.
+	SourceArg
 )
+
+func (s Source) String() string {
+	switch s {
+	case SourceFile:
+		return "file"
+	case SourceEnv:
+		return "env"
+	case SourceCli:
+		return "cli"
+	case SourceArg:
+		return "arg"
+	default:
+		return "default"
+	}
+}
 
 type SourceMap map[string]Source
 
@@ -41,6 +58,8 @@ type Flag struct {
 	Group string
 	// Order is the position of the flag in registration order, starting at 1.
 	Order int
+
+	assignments []assignment
 }
 
 type DynamicFlag struct {
@@ -66,6 +85,8 @@ type Value interface {
 	Value() any
 	String() string
 	IsSet() bool
+	// Source is the source of the value that is set
+	Source() Source
 }
 
 // Group sets the group of all flags registered afterwards.
@@ -103,7 +124,9 @@ func (fs *FlagSet) setFlag(f *Flag) {
 	fs.orderFlag++
 }
 
-func (fs *FlagSet) setValue(name string, value []string, source Source) error {
+// setValue sets the value of a flag. realName is how the user wrote it: the environment variable
+// or the flag with its dashes.
+func (fs *FlagSet) setValue(name, realName string, value []string, source Source) error {
 	// backwards compatibility
 	name = strings.ReplaceAll(name, ".", "-")
 	if fs.flags != nil {
@@ -113,6 +136,7 @@ func (fs *FlagSet) setValue(name string, value []string, source Source) error {
 			if err != nil {
 				return fmt.Errorf("failed to set flag %s: %w", name, err)
 			}
+			f.record(realName, value, source)
 			fs.orderedFlags[name] = fs.orderFlag
 			fs.orderFlag++
 			return nil
@@ -124,6 +148,7 @@ func (fs *FlagSet) setValue(name string, value []string, source Source) error {
 			if err != nil {
 				return fmt.Errorf("failed to set flag %s: %w", name, err)
 			}
+			fs.flags[name].record(realName, value, source)
 			fs.orderedFlags[name] = fs.orderFlag
 			fs.orderFlag++
 			return nil

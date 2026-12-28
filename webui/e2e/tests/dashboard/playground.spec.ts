@@ -137,6 +137,7 @@ test.describe('Playground with the option on', () => {
         await playground.open()
 
         await test.step('the script is listed as running, with its source', async () => {
+            await playground.region.getByRole('button', { name: /^Show all/ }).click()
             const orders = playground.scripts.getByRole('listitem').filter({ hasText: 'orders.ts' })
             await expect(orders).toContainText('running')
             await orders.getByRole('link', { name: 'orders.ts' }).click()

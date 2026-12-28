@@ -7,7 +7,6 @@ import (
 	"encoding/pem"
 	"fmt"
 	"mokapi/config/static"
-	"path"
 )
 
 type Store struct {
@@ -54,7 +53,7 @@ func NewStore(config *static.Config) (*Store, error) {
 	}
 
 	for i, ci := range config.Certificates.Static {
-		c, err := loadStaticCertificate(ci, path.Dir(config.ConfigFile))
+		c, err := loadStaticCertificate(ci, config.CertificateDir())
 		if err != nil {
 			return nil, fmt.Errorf("static certificate %d: %w", i, err)
 		}

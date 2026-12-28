@@ -43,6 +43,8 @@ type handler struct {
 	cors          corsPolicy
 	// rootFS is the file system the container memory is read from
 	rootFS fs.FS
+	// startup is how Mokapi was started, GET /api/system/config
+	startup StartupReport
 }
 
 type info struct {
@@ -90,7 +92,7 @@ type apiError struct {
 	Message string `json:"message"`
 }
 
-func New(app *runtime.App, config static.Api) Handler {
+func New(app *runtime.App, config static.Api, options ...Option) Handler {
 	h := &handler{
 		config: config,
 		path:   config.Path,
@@ -99,6 +101,9 @@ func New(app *runtime.App, config static.Api) Handler {
 		router: mux.NewRouter(),
 		cors:   newCorsPolicy(config.Cors),
 		rootFS: os.DirFS("/"),
+	}
+	for _, option := range options {
+		option(h)
 	}
 
 	if config.Dashboard {

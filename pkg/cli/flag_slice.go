@@ -10,6 +10,8 @@ type stringSliceFlag struct {
 	explode bool
 	isSet   bool
 	source  Source
+	// added tells that the last Set added to the list instead of replacing it
+	added bool
 }
 
 func (f *stringSliceFlag) Set(values []string, source Source) error {
@@ -18,9 +20,11 @@ func (f *stringSliceFlag) Set(values []string, source Source) error {
 	}
 
 	// a higher source replaces the list of a lower one; the same source accumulates
-	if !f.isSet || source > f.source {
+	keep := f.isSet && source == f.source
+	if !keep {
 		f.value = nil
 	}
+	f.added = false
 
 	if len(values) == 1 {
 		if !f.explode {
@@ -28,6 +32,7 @@ func (f *stringSliceFlag) Set(values []string, source Source) error {
 		}
 		if len(values) == 1 {
 			f.value = append(f.value, values[0])
+			f.added = keep
 		} else {
 			f.value = values
 		}
@@ -45,6 +50,14 @@ func (f *stringSliceFlag) Value() any {
 
 func (f *stringSliceFlag) IsSet() bool {
 	return f.isSet
+}
+
+func (f *stringSliceFlag) Source() Source {
+	return f.source
+}
+
+func (f *stringSliceFlag) Added() bool {
+	return f.added
 }
 
 func (f *stringSliceFlag) String() string {

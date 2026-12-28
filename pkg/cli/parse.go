@@ -15,7 +15,7 @@ func parseFlags(args []string, envNamePrefix string, flags *FlagSet) ([]string, 
 			if strings.HasPrefix(key, envNamePrefix) {
 				key = strings.Replace(key, envNamePrefix, "", 1)
 				name := strings.ReplaceAll(strings.ToLower(key), "_", "-")
-				if err := flags.setValue(name, []string{kv[1]}, SourceEnv); err != nil {
+				if err := flags.setValue(name, kv[0], []string{kv[1]}, SourceEnv); err != nil {
 					return nil, fmt.Errorf("unknown environment variable '%s' (value '%s')", kv[0], kv[1])
 				}
 			}
@@ -63,13 +63,14 @@ func parseFlags(args []string, envNamePrefix string, flags *FlagSet) ([]string, 
 			}
 		}
 
+		typed := s[:index] + name
 		param := strings.ToLower(name)
 		if hasValue {
 			if strings.HasPrefix(param, "no-") {
 				param, value = normalizeNoFlags(param, value)
 			}
 
-			if err := flags.setValue(param, []string{value}, SourceCli); err != nil {
+			if err := flags.setValue(param, typed, []string{value}, SourceCli); err != nil {
 				return nil, err
 			}
 			continue
@@ -88,7 +89,7 @@ func parseFlags(args []string, envNamePrefix string, flags *FlagSet) ([]string, 
 			values = []string{value}
 		}
 
-		if err := flags.setValue(param, values, SourceCli); err != nil {
+		if err := flags.setValue(param, typed, values, SourceCli); err != nil {
 			return nil, err
 		}
 	}

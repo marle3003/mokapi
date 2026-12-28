@@ -44,6 +44,10 @@ func (f *intFlag) IsSet() bool {
 	return f.isSet
 }
 
+func (f *intFlag) Source() Source {
+	return f.source
+}
+
 func (f *intFlag) String() string {
 	return fmt.Sprintf("%d", f.value)
 }

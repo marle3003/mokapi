@@ -35,6 +35,10 @@ func (f *stringFlag) String() string {
 
 func (f *stringFlag) IsSet() bool { return f.isSet }
 
+func (f *stringFlag) Source() Source {
+	return f.source
+}
+
 func (fs *FlagSet) String(name string, defaultValue string, doc FlagDoc) *FlagBuilder {
 	return fs.StringShort(name, "", defaultValue, doc)
 }

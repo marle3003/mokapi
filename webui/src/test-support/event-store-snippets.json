@@ -1,0 +1,85 @@
+[
+  {
+    "name": "petstore",
+    "size": 20,
+    "snippets": {
+      "file": "event:\n  store:\n    petstore:\n      size: 20",
+      "cli": "--event-store-petstore-size 20",
+      "env": "MOKAPI_EVENT_STORE_PETSTORE_SIZE=20"
+    }
+  },
+  {
+    "name": "Swagger Petstore",
+    "size": 20,
+    "snippets": {
+      "file": "event:\n  store:\n    Swagger Petstore:\n      size: 20",
+      "cli": "--event-store 'Swagger Petstore={\"size\": 20}'",
+      "env": "MOKAPI_EVENT_STORE='Swagger Petstore={\"size\": 20}'"
+    }
+  },
+  {
+    "name": "a=b",
+    "size": 20,
+    "snippets": {
+      "file": "event:\n  store:\n    \"a=b\":\n      size: 20"
+    },
+    "leftOut": {
+      "cli": "The shorthand --event-store splits at =.",
+      "env": "The shorthand MOKAPI_EVENT_STORE splits at =."
+    }
+  },
+  {
+    "name": "default",
+    "size": 20,
+    "snippets": {
+      "file": "event:\n  store:\n    default:\n      size: 20",
+      "cli": "--event-store-default-size 20",
+      "env": "MOKAPI_EVENT_STORE_DEFAULT_SIZE=20"
+    }
+  },
+  {
+    "name": "Joe's API",
+    "size": 20,
+    "snippets": {
+      "file": "event:\n  store:\n    \"Joe's API\":\n      size: 20",
+      "cli": "--event-store 'Joe'\\''s API={\"size\": 20}'",
+      "env": "MOKAPI_EVENT_STORE='Joe'\\''s API={\"size\": 20}'"
+    }
+  },
+  {
+    "name": "Orders: v2",
+    "size": 20,
+    "snippets": {
+      "file": "event:\n  store:\n    \"Orders: v2\":\n      size: 20",
+      "cli": "--event-store 'Orders: v2={\"size\": 20}'",
+      "env": "MOKAPI_EVENT_STORE='Orders: v2={\"size\": 20}'"
+    }
+  },
+  {
+    "name": "true",
+    "size": 20,
+    "snippets": {
+      "file": "event:\n  store:\n    \"true\":\n      size: 20",
+      "cli": "--event-store-true-size 20",
+      "env": "MOKAPI_EVENT_STORE_TRUE_SIZE=20"
+    }
+  },
+  {
+    "name": "123",
+    "size": 20,
+    "snippets": {
+      "file": "event:\n  store:\n    \"123\":\n      size: 20",
+      "cli": "--event-store '123={\"size\": 20}'",
+      "env": "MOKAPI_EVENT_STORE='123={\"size\": 20}'"
+    }
+  },
+  {
+    "name": "-orders",
+    "size": 20,
+    "snippets": {
+      "file": "event:\n  store:\n    \"-orders\":\n      size: 20",
+      "cli": "--event-store='-orders={\"size\": 20}'",
+      "env": "MOKAPI_EVENT_STORE='-orders={\"size\": 20}'"
+    }
+  }
+]

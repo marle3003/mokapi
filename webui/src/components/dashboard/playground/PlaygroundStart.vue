@@ -4,6 +4,7 @@ import { useDashboard } from '@/composables/dashboard'
 import { uniqueScriptName, type ScriptSummary } from '@/composables/playground-drafts'
 import { usePlaygroundLinks } from '@/composables/playground-links'
 import { disabledReason, templateGroups, useTemplateOptions, type PlaygroundTemplate } from '@/composables/playground-templates'
+import { allScriptsShown, cutScripts } from '@/composables/start-scripts'
 import ScriptNameDialog from './ScriptNameDialog.vue'
 import ScriptStatus from './ScriptStatus.vue'
 import TemplateDialog from './TemplateDialog.vue'
@@ -16,6 +17,7 @@ const { options, close } = useTemplateOptions(useDashboard().dashboard.value)
 onBeforeUnmount(close)
 
 const existing = computed(() => props.scripts.map(s => s.name))
+const cut = computed(() => cutScripts(props.scripts, allScriptsShown.value))
 
 // what the open dialog creates: an empty script, or a template
 const dialog = ref<{ template?: PlaygroundTemplate }>()
@@ -39,7 +41,8 @@ function create(name: string, source: string) {
         <template v-if="scripts.length > 0">
             <h3>Your scripts</h3>
             <ul class="playground-scripts" aria-label="Your scripts">
-                <li v-for="script in scripts" :key="script.name">
+                <li v-for="script in cut.shown" :key="script.name">
+                    <i class="bi bi-file-earmark-code" aria-hidden="true"></i>
                     <div class="playground-script-name">
                         <router-link :to="links.script(script.name)">{{ script.name }}</router-link>
                         <div v-if="script.reason" class="script-reason">{{ script.reason }}</div>
@@ -48,9 +51,12 @@ function create(name: string, source: string) {
                     <script-status :status="script.status" />
                 </li>
             </ul>
+            <button v-if="cut.expandable" type="button" class="playground-scripts-more" :aria-expanded="allScriptsShown" @click="allScriptsShown = !allScriptsShown">
+                {{ allScriptsShown ? 'Show less' : `Show all ${scripts.length} scripts` }}
+            </button>
         </template>
 
-        <h3>Start from a template</h3>
+        <h3 class="playground-templates-title">Start from a template</h3>
         <div class="playground-templates">
             <div v-for="group in templateGroups" :key="group.name" class="playground-template-group">
                 <h4>{{ group.name }}</h4>

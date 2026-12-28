@@ -26,6 +26,7 @@ The endpoints:
 | GET /api/configs/{id}             | One file                                                  |
 | GET /api/configs/{id}/data        | The content of a file                                     |
 | GET /api/system/memory            | Memory of Mokapi and the estimated size of the event stores, see [System memory](#system-memory) |
+| GET /api/system/config            | How Mokapi was started: config file, values with their source, secrets masked, see [Startup configuration](#startup-configuration) |
 | GET /api/search/query?q=...       | Full-text search, see [Search](#search). The dashboard uses it for its [Search tab](/docs/get-started/dashboard.md#search) |
 | GET /api/services/ldap/{service}/entry?dn=... | One entry of an LDAP directory, see [LDAP entry](#ldap-entry) |
 | POST /api/services/http/validate  | Validate an HTTP request and response, see below          |
@@ -316,7 +317,7 @@ Mokapi leaves out a value that it can't tell, so check for the field before you 
   The usage doesn't include the file cache that the kernel gives back, like `kubectl top`. It can still differ
   from the number that Docker shows.
 - `eventStores.groups[].streamSize` and `eventStores.default.streamSize` are only set where streams exist, in the default
-  and in HTTP groups. `sizeFrom.key` is missing if the size is the built-in value.
+  and in HTTP groups. `sizeFrom.key` is missing if the size is the built-in value, and `sizeFrom.source` if Mokapi doesn't know who set it.
 - `name` is missing for a group or store that has none, for example the group `log`.
 - `searchIndex.documents` and `bytes` are missing while the index is building and after it failed. `bytes` is also
   missing for an index in memory, which has no size on disk. `location` is missing for an index in memory.
@@ -329,7 +330,10 @@ its API and its `stores`.
 
 `sizeFrom` tells where the size comes from. `entry` is `api` (the entry of the API itself), `default` (the entry
 `default`) or `builtin`. `key` is the key in the configuration file, for example `event.store.default.size`, see
-[`--event-store-<name>-size`](/docs/configuration/static/cli-flags#event-store-name-size).
+[`--event-store-<name>-size`](/docs/configuration/static/cli-flags#event-store-name-size). `source` and `name` tell
+who set the value at that key, taken from [Startup configuration](#startup-configuration): `source` is `cli`, `env`,
+`file`, `arg` or `default`, and `name` is the flag or environment variable, for example `MOKAPI_EVENT_STORE_DEFAULT_SIZE`.
+They are missing if the size is the built-in value, and `name` is also missing for `file` and `default`.
 
 | Group `type`                      | Stores                                                                   |
 |-----------------------------------|--------------------------------------------------------------------------|
@@ -367,6 +371,92 @@ The mails of a mailbox aren't part of the estimate, only the events of the mail 
 | building | The index isn't ready yet. The request doesn't wait for it.                          |
 | ready    | The index answers queries                                                            |
 | failed   | The index couldn't start, `reason` has the error                                     |
+
+## Startup configuration
+
+`GET /api/system/config` shows how Mokapi was started: which configuration file it read and, for each value that was
+set, where it comes from. Use it to find out why Mokapi uses a value that you didn't expect, for example inside a pod where
+a flag, an environment variable and a file all set the same option. For the order of the sources see
+[Precedence](/docs/configuration/overview.md#precedence).
+
+```bash
+curl http://localhost:8080/api/system/config
+```
+
+```json
+{
+  "configFile": "/etc/mokapi/mokapi.yaml",
+  "values": [
+    {
+      "key": "log.level",
+      "value": "debug",
+      "source": "cli",
+      "name": "--log-level",
+      "replaces": [
+        { "source": "env", "name": "MOKAPI_LOG_LEVEL", "value": "warn" },
+        { "source": "file", "value": "info" }
+      ]
+    },
+    { "key": "providers.http.urls[0]", "value": "https://example.com/spec.yaml?token=••••••", "secret": true, "source": "arg" },
+    { "key": "rootCaKey", "value": "••••••", "secret": true, "source": "file" },
+    { "key": "api.dashboard", "value": "true", "source": "default" }
+  ]
+}
+```
+
+| Field      | Description                                                                          |
+|------------|--------------------------------------------------------------------------------------|
+| configFile | The absolute path of the configuration file that Mokapi read. Missing if it found none. |
+| searched   | The absolute paths where Mokapi looked for a file, see [Configuration File](/docs/configuration/overview.md#configuration-file). Only set if it found none. |
+| values     | The values that were set, ordered by key, then the defaults, ordered by key          |
+
+Mokapi lists every value with these fields:
+
+| Value field | Description                                                                          |
+|-------------|--------------------------------------------------------------------------------------|
+| key         | The key in the configuration file, for example `api.port`. An item of a list has its index, for example `providers.git.repositories[0].url`. |
+| value       | The value as text, also for numbers and booleans. Masked if it is secret.            |
+| secret      | `true` if Mokapi masked the value, fully or partly. Missing otherwise.               |
+| source      | `cli` (flag), `env` (environment variable), `file` (configuration file), `arg` (positional argument) or `default` |
+| name        | The flag, for example `--log-level`, or the environment variable, as written. Only for `cli` and `env`. |
+| replaces    | The values of other sources that this one replaced, the last one first, each with `source`, `name` and `value`. Missing if nothing was replaced. |
+
+A value that no source set has the source `default`, an empty default isn't listed. A value that you set to the default value, `0` or `false` is
+listed with its real source, not as `default`.
+
+A positional argument is listed under the key it sets: a file or directory under `providers.file.filenames`, an HTTP URL
+under `providers.http.urls`, a Git URL under `providers.git.urls` and an npm package under `providers.npm.packages`. Its
+source is `arg`.
+
+A list that a higher source replaces is listed at the first item of the new list, and the old items are in `replaces`.
+A flag that adds to a list, such as `--config`, replaces nothing.
+
+### Secrets
+
+The API has no authentication and answers every origin unless you restrict them, see [CORS](#cors). Any web page in a
+browser on your machine can read this endpoint, so Mokapi masks secrets before the API gets the values. The same
+masking applies to the values in `replaces`. A masked value is shown as `••••••`.
+
+| Kind of value | What Mokapi shows |
+|---------------|-------------------|
+| Keys and certificates: `rootCaKey`, `rootCaCert`, `certificates.static[].key` and `cert`, the `privateKey` of a GitHub app and the CA of the HTTP provider | The path if the file exists. Otherwise `••••••`, because Mokapi would use the value as content. A certificate is masked like a key, as the file can contain the private key. |
+| URLs: Git, HTTP, the proxy of the HTTP provider | The URL without user and password and without the fragment. The names of the query parameters stay, their values are `••••••`. |
+| File names, npm packages and module aliases | As they are. A URL in them is masked like the URLs above. |
+| Inline configs (`configs`) | Only the number and size, for example `1 inline config, 2.3 KB` |
+| Everything else, such as ports, paths, log level and flags | As it is |
+
+Mokapi masks the whole value instead of a part in these cases, because it can't tell where a secret starts or ends:
+
+- The value isn't a URL with a scheme, for example `user:pw@proxy:3128` as the proxy.
+- The value holds several URLs, for example a replaced list that was written as one text.
+- A `@` follows the host, which means the URL was cut at a `/`, `?` or `#` inside a password.
+- A query parameter has no `=` or an unusual name.
+
+A flag or environment variable can hand over a file with `file:`, for example `--root-ca-key file:/certs/ca.key`. The
+report works with the value as you wrote it, never with the content of the file: for a key you see the path if the file
+exists, otherwise `••••••`.
+
+A value that Mokapi can't assign to a known option is masked as well.
 
 ## Override an operation
 

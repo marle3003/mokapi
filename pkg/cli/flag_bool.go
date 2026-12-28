@@ -40,6 +40,10 @@ func (b *boolFlag) IsSet() bool {
 	return b.isSet
 }
 
+func (b *boolFlag) Source() Source {
+	return b.source
+}
+
 func (b *boolFlag) String() string {
 	return fmt.Sprintf("%v", b.value)
 }

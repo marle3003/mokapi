@@ -44,7 +44,7 @@ func NewCmdMokapi() *cli.Command {
 		Version: version.BuildVersion,
 		Run: func(cmd *cli.Command, args []string) error {
 			cfg := cmd.Config.(*static.Config)
-			if err := applyPositionalArgs(cfg, args); err != nil {
+			if err := applyPositionalArgs(cmd, cfg, args); err != nil {
 				return err
 			}
 			return runRoot(cmd, cfg)
@@ -91,7 +91,7 @@ func runRoot(cmd *cli.Command, cfg *static.Config) error {
 
 	fmt.Printf(logo, version.BuildVersion, strings.Repeat(" ", 17-len(versionString)))
 
-	s, err := createServer(cfg)
+	s, err := createServer(cfg, newStartupReport(cmd, cfg))
 	if err != nil {
 		log.WithField("error", err).Error("error creating server")
 	}
@@ -110,7 +110,7 @@ func runRoot(cmd *cli.Command, cfg *static.Config) error {
 	return nil
 }
 
-func createServer(cfg *static.Config) (*server.Server, error) {
+func createServer(cfg *static.Config, startup api.StartupReport) (*server.Server, error) {
 	pool := safe.NewPool(context.Background())
 
 	watcher := server.NewConfigWatcher(cfg)
@@ -126,7 +126,7 @@ func createServer(cfg *static.Config) (*server.Server, error) {
 	}
 	http := server.NewHttpManager(scriptEngine, certStore, app)
 
-	apiHandler := api.New(app, cfg.Api)
+	apiHandler := api.New(app, cfg.Api, api.WithStartupReport(startup))
 	if urls, err := api.BuildUrl(cfg.Api); err == nil {
 		for _, u := range urls {
 			err = http.AddInternalService("api", u, apiHandler)
@@ -247,11 +247,44 @@ func registerDynamicTypes() {
 	}, &mail2.Config{})
 }
 
-func applyPositionalArgs(cfg *static.Config, args []string) error {
+// argumentLists are the lists of the config that Parse adds positional arguments to
+var argumentLists = []struct {
+	key []string
+	// fields are the segments below an item, the list of an npm package holds structs
+	fields []string
+	items  func(cfg *static.Config) []string
+}{
+	{key: []string{"providers", "file", "filenames"}, items: func(cfg *static.Config) []string { return cfg.Providers.File.Filenames }},
+	{key: []string{"providers", "http", "urls"}, items: func(cfg *static.Config) []string { return cfg.Providers.Http.Urls }},
+	{key: []string{"providers", "git", "urls"}, items: func(cfg *static.Config) []string { return cfg.Providers.Git.Urls }},
+	{key: []string{"providers", "npm", "packages"}, fields: []string{"name"}, items: func(cfg *static.Config) []string {
+		var names []string
+		for _, p := range cfg.Providers.Npm.Packages {
+			names = append(names, p.Name)
+		}
+		return names
+	}},
+}
+
+// applyPositionalArgs adds the arguments to the config and notes the ones that were added in the startup of the command.
+func applyPositionalArgs(cmd *cli.Command, cfg *static.Config, args []string) error {
 	cfg.Args = args
+	added := make([]int, len(argumentLists))
+	for i, list := range argumentLists {
+		added[i] = len(list.items(cfg))
+	}
+
 	err := cfg.Parse()
 	if err != nil {
 		return fmt.Errorf("parse config failed: %w", err)
+	}
+
+	if startup := cmd.Startup(); startup != nil {
+		for i, list := range argumentLists {
+			for _, item := range list.items(cfg)[added[i]:] {
+				startup.AddArgument(list.key, item, list.fields...)
+			}
+		}
 	}
 	return nil
 }

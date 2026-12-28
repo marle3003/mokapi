@@ -119,9 +119,9 @@ func getSystemMemory(t *testing.T, h *handler) map[string]any {
 	return body
 }
 
-func newSystemHandler(cfg *static.Config) *handler {
+func newSystemHandler(cfg *static.Config, options ...Option) *handler {
 	app := runtime.New(cfg, &dynamictest.Reader{})
-	h := New(app, static.Api{}).(*handler)
+	h := New(app, static.Api{}, options...).(*handler)
 	h.rootFS = fstest.MapFS{}
 	return h
 }
@@ -220,3 +220,134 @@ type memoryTestEvent struct{}
 
 func (*memoryTestEvent) Title() string { return "" }
 func (*memoryTestEvent) Size() int     { return 5 }
+
+func getSystemConfig(t *testing.T, h *handler) []byte {
+	t.Helper()
+	var body []byte
+	try.Handler(t,
+		http.MethodGet,
+		"http://foo.api/api/system/config",
+		nil,
+		"",
+		h,
+		try.HasStatusCode(200),
+		try.HasHeader("Content-Type", "application/json"),
+		func(t *testing.T, tr *try.TestResponse) {
+			body = []byte(tr.GetBody())
+		},
+	)
+	return body
+}
+
+func TestHandler_SystemConfig(t *testing.T) {
+	t.Run("the report as Mokapi was started with", func(t *testing.T) {
+		h := newSystemHandler(&static.Config{}, WithStartupReport(StartupReport{
+			ConfigFile: "/etc/mokapi/mokapi.yaml",
+			Values: []StartupValue{
+				{Key: "log.level", Value: "debug", Source: "cli", Name: "--log-level", Replaces: []ReplacedValue{
+					{Source: "env", Name: "MOKAPI_LOG_LEVEL", Value: "warn"},
+					{Source: "file", Value: "info"},
+				}},
+				{Key: "rootCaKey", Value: "••••••", Secret: true, Source: "file"},
+				{Key: "api.path", Value: "/", Source: "default"},
+			},
+		}))
+
+		require.JSONEq(t, `{
+			"configFile": "/etc/mokapi/mokapi.yaml",
+			"values": [
+				{ "key": "log.level", "value": "debug", "source": "cli", "name": "--log-level",
+				  "replaces": [ { "source": "env", "name": "MOKAPI_LOG_LEVEL", "value": "warn" }, { "source": "file", "value": "info" } ] },
+				{ "key": "rootCaKey", "value": "••••••", "secret": true, "source": "file" },
+				{ "key": "api.path", "value": "/", "source": "default" }
+			]
+		}`, string(getSystemConfig(t, h)))
+	})
+
+	t.Run("no config file found", func(t *testing.T) {
+		h := newSystemHandler(&static.Config{}, WithStartupReport(StartupReport{
+			Searched: []string{"/app/mokapi.yaml", "/etc/mokapi/mokapi.yaml"},
+		}))
+
+		require.JSONEq(t, `{"searched": ["/app/mokapi.yaml", "/etc/mokapi/mokapi.yaml"], "values": []}`, string(getSystemConfig(t, h)))
+	})
+
+	// The tests and acceptance/ build the handler without the command, so nothing is known of how Mokapi was started.
+	// The endpoint still answers with an empty report instead of failing.
+	t.Run("no report", func(t *testing.T) {
+		h := newSystemHandler(&static.Config{})
+
+		require.JSONEq(t, `{"values": []}`, string(getSystemConfig(t, h)))
+	})
+}
+
+func TestHandler_SystemMemory_SizeFrom(t *testing.T) {
+	cfg := &static.Config{Event: static.Event{Store: map[string]static.Store{
+		"default": {Size: 7},
+		"my.api":  {Size: 5},
+	}}}
+	report := StartupReport{Values: []StartupValue{
+		{Key: "event.store.default.size", Value: "7", Source: "env", Name: "MOKAPI_EVENT_STORE_DEFAULT_SIZE"},
+		{Key: "event.store.my.api.size", Value: "5", Source: "file"},
+	}}
+
+	sizeFromOf := func(t *testing.T, h *handler, api string) map[string]any {
+		traits := events.NewTraits().WithNamespace("http").WithName(api).With("path", "/pets")
+		h.app.Events.SetStore(7, traits)
+		require.NoError(t, h.app.Events.Push(&memoryTestEvent{}, traits))
+		body := getSystemMemory(t, h)
+		for _, g := range body["eventStores"].(map[string]any)["groups"].([]any) {
+			if group := g.(map[string]any); group["name"] == api {
+				return group["sizeFrom"].(map[string]any)
+			}
+		}
+		require.Fail(t, "no group", api)
+		return nil
+	}
+
+	t.Run("default entry", func(t *testing.T) {
+		h := newSystemHandler(cfg, WithStartupReport(report))
+
+		body := getSystemMemory(t, h)
+
+		require.Equal(t, map[string]any{
+			"entry": "default", "key": "event.store.default.size",
+			"source": "env", "name": "MOKAPI_EVENT_STORE_DEFAULT_SIZE",
+		}, body["eventStores"].(map[string]any)["default"].(map[string]any)["sizeFrom"])
+	})
+
+	t.Run("entry of an API with a dot in its name", func(t *testing.T) {
+		h := newSystemHandler(cfg, WithStartupReport(report))
+
+		require.Equal(t, map[string]any{
+			"entry": "api", "key": "event.store.my.api.size", "source": "file",
+		}, sizeFromOf(t, h, "my.api"))
+	})
+
+	t.Run("default size of the config", func(t *testing.T) {
+		report := StartupReport{Values: []StartupValue{{Key: "event.store.default.size", Value: "7", Source: "default"}}}
+		h := newSystemHandler(cfg, WithStartupReport(report))
+
+		require.Equal(t, map[string]any{
+			"entry": "default", "key": "event.store.default.size", "source": "default",
+		}, sizeFromOf(t, h, "Shop"))
+	})
+
+	t.Run("built-in value has no key and no source", func(t *testing.T) {
+		h := newSystemHandler(&static.Config{}, WithStartupReport(report))
+
+		body := getSystemMemory(t, h)
+
+		require.Equal(t, map[string]any{"entry": "builtin"},
+			body["eventStores"].(map[string]any)["default"].(map[string]any)["sizeFrom"])
+	})
+
+	t.Run("key that the report doesn't have", func(t *testing.T) {
+		h := newSystemHandler(cfg)
+
+		body := getSystemMemory(t, h)
+
+		require.Equal(t, map[string]any{"entry": "default", "key": "event.store.default.size"},
+			body["eventStores"].(map[string]any)["default"].(map[string]any)["sizeFrom"])
+	})
+}

@@ -175,6 +175,7 @@ describe('PlaygroundView', () => {
     it('lists the scripts on the start page and opens one with a click', async () => {
       const view = await mountView(true)
       expect(editor(view).exists()).toBe(false)
+      await view.findAll('button').find(b => b.text().startsWith('Show all'))!.trigger('click')
       expect(scriptLinks(view).map(a => a.text())).toContain('orders.ts')
 
       await scriptLinks(view).find(a => a.text() === 'orders.ts')!.trigger('click')

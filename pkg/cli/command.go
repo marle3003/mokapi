@@ -27,6 +27,7 @@ type Command struct {
 	configFile        string
 	args              []string
 	flags             *FlagSet
+	startup           *Startup
 	output            io.Writer
 	ctx               context.Context
 }
@@ -74,16 +75,20 @@ func (c *Command) Execute() error {
 	}
 
 	if cmd.Config != nil {
-		err = c.readConfigFile()
+		startup, defaults := newStartup(cmd.Config, cmd.Flags())
+		rec := &recorder{}
+		err = c.readConfigFile(rec, startup)
 		if err != nil {
 			return err
 		}
 
-		b := flagConfigBinder{}
+		b := flagConfigBinder{rec: rec}
 		err = b.Decode(cmd.Flags(), cmd.Config)
 		if err != nil {
 			return fmt.Errorf("failed to bind flags to config: %w", err)
 		}
+		startup.finish(rec.ops, defaults)
+		cmd.startup = startup
 	}
 
 	if cmd.Run != nil {

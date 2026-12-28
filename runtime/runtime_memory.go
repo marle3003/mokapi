@@ -25,10 +25,13 @@ type EventStoreSize struct {
 }
 
 // SizeFrom is the origin of a size: the entry of the API, the default entry or the built-in value.
-// Key is the key in the config, the built-in value has none.
+// Key is the key in the config, the built-in value has none. Source and Name tell who set the value at that
+// key, they are filled in by the API from how Mokapi was started.
 type SizeFrom struct {
-	Entry string `json:"entry"`
-	Key   string `json:"key,omitempty"`
+	Entry  string `json:"entry"`
+	Key    string `json:"key,omitempty"`
+	Source string `json:"source,omitempty"`
+	Name   string `json:"name,omitempty"`
 }
 
 // EventStoreGroup holds the stores of one type and name. Two APIs of different protocols can have

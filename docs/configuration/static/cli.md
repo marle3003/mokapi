@@ -6,7 +6,8 @@ description: This page provides information on how to configure Mokapi using CLI
 
 This page explains how to write flag values on the command line: lists, booleans, JSON and the shorthand syntax.
 For the common commands see [Running Mokapi](/docs/configuration/running-mokapi.md), for where options come from
-and which source wins see the [Overview](/docs/configuration/overview.md). All flags are listed on the
+and which source wins see the [Overview](/docs/configuration/overview.md#precedence). To check which source set a value
+in a running Mokapi, call [`GET /api/system/config`](/docs/configuration/dashboard-api.md#startup-configuration). All flags are listed on the
 [CLI Flags](/docs/configuration/static/cli-flags) page.
 
 ## Command structure

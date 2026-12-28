@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"mokapi/config/tls"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 
@@ -15,23 +16,28 @@ import (
 
 type Config struct {
 	Log              MokApiLog         `json:"log" yaml:"log"`
-	ConfigFile       string            `json:"-" yaml:"-" flag:"config-file"`
+	ConfigFile       string            `json:"-" yaml:"-" flag:"config-file" expose:"plain"`
 	Providers        Providers         `json:"providers" yaml:"providers"`
 	Api              Api               `json:"api" yaml:"api"`
 	Health           Health            `json:"health" yaml:"health"`
 	Mcp              Mcp               `json:"mcp" yaml:"mcp"`
-	RootCaCert       tls.FileOrContent `json:"rootCaCert" yaml:"rootCaCert" name:"root-ca-cert"`
-	RootCaKey        tls.FileOrContent `json:"rootCaKey" yaml:"rootCaKey" name:"root-ca-key"`
-	Configs          Configs           `json:"configs" yaml:"configs" explode:"config"`
-	Help             bool              `json:"-" yaml:"-" aliases:"h"`
-	GenerateSkeleton any               `json:"-" yaml:"-" flag:"generate-cli-skeleton"`
-	Features         []string          `json:"-" yaml:"-" explode:"feature"`
-	Version          bool              `json:"-" yaml:"-" aliases:"v"`
+	RootCaCert       tls.FileOrContent `json:"rootCaCert" yaml:"rootCaCert" name:"root-ca-cert" expose:"material"`
+	RootCaKey        tls.FileOrContent `json:"rootCaKey" yaml:"rootCaKey" name:"root-ca-key" expose:"material"`
+	Configs          Configs           `json:"configs" yaml:"configs" explode:"config" expose:"count"`
+	Help             bool              `json:"-" yaml:"-" aliases:"h" expose:"plain"`
+	GenerateSkeleton any               `json:"-" yaml:"-" flag:"generate-cli-skeleton" expose:"plain"`
+	Features         []string          `json:"-" yaml:"-" explode:"feature" expose:"plain"`
+	Version          bool              `json:"-" yaml:"-" aliases:"v" expose:"plain"`
 	Event            Event             `json:"event" yaml:"event"`
 	Certificates     CertificateStore  `json:"certificates" yaml:"certificates"`
 	DataGen          DataGen           `json:"data-gen" yaml:"data-gen" name:"data-gen"`
 	JavaScript       JavaScript        `json:"javascript" yaml:"javascript"`
-	Args             []string          `json:"args" yaml:"-" aliases:"args"` // positional arguments
+	Args             []string          `json:"args" yaml:"-" aliases:"args" expose:"path"` // positional arguments
+}
+
+// CertificateDir is the directory that a path starting with ./ in a static certificate is relative to.
+func (c *Config) CertificateDir() string {
+	return path.Dir(c.ConfigFile)
 }
 
 func NewConfig() *Config {
@@ -63,8 +69,8 @@ func NewConfig() *Config {
 }
 
 type MokApiLog struct {
-	Level  string
-	Format string
+	Level  string `expose:"plain"`
+	Format string `expose:"plain"`
 }
 
 type Providers struct {
@@ -75,12 +81,12 @@ type Providers struct {
 }
 
 type Api struct {
-	Port      int
-	Path      string
-	Base      string
-	Dashboard bool
+	Port      int    `expose:"plain"`
+	Path      string `expose:"plain"`
+	Base      string `expose:"plain"`
+	Dashboard bool   `expose:"plain"`
 	// Playground enables running scripts from the dashboard. They run with the rights of the Mokapi process.
-	Playground bool
+	Playground bool `expose:"plain"`
 	Search     Search
 	Cors       Cors
 }
@@ -88,46 +94,47 @@ type Api struct {
 // Cors restricts which web pages may use the API server from a browser.
 type Cors struct {
 	// Origins lists the allowed origins as scheme://host[:port]. "*" allows all.
-	Origins []string
+	Origins []string `expose:"plain"`
 }
 
 type Search struct {
-	Enabled        bool
-	IndexPath      string `yaml:"indexPath" json:"indexPath" flag:"index-path"`
-	InMemory       bool   `yaml:"inMemory" json:"inMemory" flag:"in-memory"`
-	NumIndexWorker int    `yaml:"-" json:"-"`
+	Enabled        bool   `expose:"plain"`
+	IndexPath      string `yaml:"indexPath" json:"indexPath" flag:"index-path" expose:"plain"`
+	InMemory       bool   `yaml:"inMemory" json:"inMemory" flag:"in-memory" expose:"plain"`
+	NumIndexWorker int    `yaml:"-" json:"-" expose:"plain"`
 }
 
 type FileProvider struct {
-	Filenames   []string     `aliases:"filename" explode:"filename"`
-	Directories []FileConfig `aliases:"directory" explode:"directory"`
-	SkipPrefix  []string     `yaml:"skipPrefix" json:"skipPrefix" flag:"skip-prefix"`
-	Include     []string
-	Exclude     []string
+	// Filenames are the positional arguments that are not a URL, so a value that looks like one has to be masked
+	Filenames   []string     `aliases:"filename" explode:"filename" expose:"path"`
+	Directories []FileConfig `aliases:"directory" explode:"directory" expose:"plain"`
+	SkipPrefix  []string     `yaml:"skipPrefix" json:"skipPrefix" flag:"skip-prefix" expose:"plain"`
+	Include     []string     `expose:"plain"`
+	Exclude     []string     `expose:"plain"`
 }
 
 type FileConfig struct {
-	Path    string
-	Include []string
-	Exclude []string
+	Path    string   `expose:"plain"`
+	Include []string `expose:"plain"`
+	Exclude []string `expose:"plain"`
 }
 
 type GitProvider struct {
-	Urls         []string `explode:"url"`
-	PullInterval string   `yaml:"pullInterval" json:"pullInterval" name:"pull-interval"`
-	TempDir      string   `yaml:"tempDir" json:"tempDir" name:"temp-dir"`
+	Urls         []string `explode:"url" expose:"url"`
+	PullInterval string   `yaml:"pullInterval" json:"pullInterval" name:"pull-interval" expose:"plain"`
+	TempDir      string   `yaml:"tempDir" json:"tempDir" name:"temp-dir" expose:"plain"`
 
 	Repositories []GitRepo `explode:"repository"`
 }
 
 type GitRepo struct {
-	Url string
+	Url string `expose:"url"`
 	// Specifies an allow list of files to include in mokapi
-	Files []string `explode:"file"`
+	Files []string `explode:"file" expose:"plain"`
 	// Specifies an array of filenames pr pattern to include in mokapi
-	Include      []string
+	Include      []string `expose:"plain"`
 	Auth         *GitAuth
-	PullInterval string `yaml:"pullInterval" name:"pull-interval"`
+	PullInterval string `yaml:"pullInterval" name:"pull-interval" expose:"plain"`
 }
 
 type GitAuth struct {
@@ -135,31 +142,32 @@ type GitAuth struct {
 }
 
 type GitHubAuth struct {
-	AppId          int64             `yaml:"appId"`
-	InstallationId int64             `yaml:"installationId"`
-	PrivateKey     tls.FileOrContent `yaml:"privateKey"`
+	AppId          int64             `yaml:"appId" expose:"plain"`
+	InstallationId int64             `yaml:"installationId" expose:"plain"`
+	PrivateKey     tls.FileOrContent `yaml:"privateKey" expose:"material"`
 }
 
 type HttpProvider struct {
-	Urls          []string `explode:"url"`
-	PollInterval  string   `yaml:"pollInterval" name:"poll-interval"`
-	PollTimeout   string   `yaml:"pollTimeout" name:"poll-timeout"`
-	Proxy         string
-	TlsSkipVerify bool              `yaml:"tlsSkipVerify" flag:"tls-skip-verify"`
-	Ca            tls.FileOrContent `yaml:"ca"`
+	Urls          []string          `explode:"url" expose:"url"`
+	PollInterval  string            `yaml:"pollInterval" name:"poll-interval" expose:"plain"`
+	PollTimeout   string            `yaml:"pollTimeout" name:"poll-timeout" expose:"plain"`
+	Proxy         string            `expose:"url"`
+	TlsSkipVerify bool              `yaml:"tlsSkipVerify" flag:"tls-skip-verify" expose:"plain"`
+	Ca            tls.FileOrContent `yaml:"ca" expose:"material"`
 }
 
 type NpmProvider struct {
-	GlobalFolders []string     `yaml:"globalFolders" name:"global-folders" explode:"global-folder"`
+	GlobalFolders []string     `yaml:"globalFolders" name:"global-folders" explode:"global-folder" expose:"plain"`
 	Packages      []NpmPackage `explode:"package"`
 }
 
 type NpmPackage struct {
-	Name string
+	// Name is a package name, or the positional argument npm://...
+	Name string `expose:"path"`
 	// Specifies an allow list of files to include in mokapi
-	Files []string `explode:"file"`
+	Files []string `explode:"file" expose:"plain"`
 	// Specifies an array of filenames pr pattern to include in mokapi
-	Include []string
+	Include []string `expose:"plain"`
 }
 
 const (
@@ -173,9 +181,9 @@ type Event struct {
 
 type Store struct {
 	// Size is the maximum number of events per API and per path
-	Size int64
+	Size int64 `expose:"plain"`
 	// StreamSize is the maximum number of HTTP stream messages kept per path
-	StreamSize int64 `yaml:"streamSize" json:"streamSize" name:"stream-size"`
+	StreamSize int64 `yaml:"streamSize" json:"streamSize" name:"stream-size" expose:"plain"`
 }
 
 // SizeOrigin tells where the size of an event store comes from.
@@ -234,12 +242,12 @@ type CertificateStore struct {
 }
 
 type Certificate struct {
-	Cert tls.FileOrContent `yaml:"cert" json:"cert"`
-	Key  tls.FileOrContent `yaml:"key" json:"key"`
+	Cert tls.FileOrContent `yaml:"cert" json:"cert" expose:"material,config-dir"`
+	Key  tls.FileOrContent `yaml:"key" json:"key" expose:"material,config-dir"`
 }
 
 type DataGen struct {
-	OptionalProperties string `yaml:"optionalProperties" json:"optionalProperties" name:"optional-properties"`
+	OptionalProperties string `yaml:"optionalProperties" json:"optionalProperties" name:"optional-properties" expose:"plain"`
 }
 
 func (c *Configs) UnmarshalJSON(b []byte) error {
@@ -399,10 +407,10 @@ func (fc *FileConfig) Set(v any) error {
 }
 
 type Health struct {
-	Enabled bool   `yaml:"enabled" json:"enabled"`
-	Path    string `yaml:"path" json:"path"`
-	Port    int    `yaml:"port" json:"port"`
-	Log     bool   `yaml:"log" json:"log"`
+	Enabled bool   `yaml:"enabled" json:"enabled" expose:"plain"`
+	Path    string `yaml:"path" json:"path" expose:"plain"`
+	Port    int    `yaml:"port" json:"port" expose:"plain"`
+	Log     bool   `yaml:"log" json:"log" expose:"plain"`
 }
 
 type Mcp struct {
@@ -410,9 +418,9 @@ type Mcp struct {
 }
 
 type McpServer struct {
-	Enabled bool   `yaml:"enabled" json:"enabled"`
-	Path    string `yaml:"path" json:"path"`
-	Port    int    `yaml:"port" json:"port"`
+	Enabled bool   `yaml:"enabled" json:"enabled" expose:"plain"`
+	Path    string `yaml:"path" json:"path" expose:"plain"`
+	Port    int    `yaml:"port" json:"port" expose:"plain"`
 }
 
 type JavaScript struct {
@@ -420,5 +428,6 @@ type JavaScript struct {
 }
 
 type JavaScriptModules struct {
-	Aliases map[string]string `yaml:"aliases" json:"aliases"`
+	// Aliases map an import path to a module, which can be a URL
+	Aliases map[string]string `yaml:"aliases" json:"aliases" expose:"path"`
 }

@@ -65,6 +65,9 @@ A list option is replaced as a whole, not merged. If `mokapi.yaml` sets
 `--providers-file-filename b.yaml`, only `b.yaml` is used. Repeating a list
 flag on the command line collects all values.
 
+A running Mokapi tells which source set each value, see
+[Startup configuration](/docs/configuration/dashboard-api.md#startup-configuration).
+
 ### Configuration File
 
 Mokapi looks for a configuration file named `mokapi` in these locations and

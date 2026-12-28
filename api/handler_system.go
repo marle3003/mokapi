@@ -37,9 +37,16 @@ func (h *handler) serveSystem(w http.ResponseWriter, r *http.Request) {
 		writeJsonBody(w, memoryResponse{
 			Go:          monitor.ReadGoMemory(),
 			Container:   monitor.ReadContainerMemory(h.rootFS),
-			EventStores: h.app.EventStores(),
+			EventStores: h.eventStores(),
 			SearchIndex: h.app.SearchIndexStatus(),
 		})
+	} else if len(segments) == 4 && segments[3] == "config" {
+		w.Header().Set("Content-Type", "application/json")
+		report := h.startup
+		if report.Values == nil {
+			report.Values = []StartupValue{}
+		}
+		writeJsonBody(w, report)
 	} else {
 		w.WriteHeader(404)
 		return
