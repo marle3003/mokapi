@@ -119,7 +119,7 @@ type SchemaError struct {
 
 // FormatError turns an error of decoding JSON into a readable one.
 func FormatError(err error) error {
-	msg, ok := describeJsonError(err)
+	msg, ok := describeJsonError(err, "")
 	if !ok {
 		return err
 	}
@@ -127,13 +127,19 @@ func FormatError(err error) error {
 }
 
 // describeJsonError returns the text of an error of decoding JSON without position.
-func describeJsonError(err error) (msg string, ok bool) {
+// path is the one of the invalid value in the document, empty if unknown.
+func describeJsonError(err error, path string) (msg string, ok bool) {
 	var te *json.UnmarshalTypeError
 	if errors.As(err, &te) {
-		if te.Field == "" {
+		// te.Field is relative to a nested value below a custom UnmarshalJSON, has no array
+		// index and can be the name of the Go field
+		if path == "" {
+			path = te.Field
+		}
+		if path == "" {
 			return fmt.Sprintf("expected %s but received %s", ToTypeName(te.Type), te.Value), true
 		}
-		return fmt.Sprintf("field '%s' expected type %s, but got %s", te.Field, ToTypeName(te.Type), te.Value), true
+		return fmt.Sprintf("field '%s' expected type %s, but got %s", path, ToTypeName(te.Type), te.Value), true
 	}
 	var se *json.SyntaxError
 	if errors.As(err, &se) {

@@ -43,7 +43,10 @@ func TestDescribeError(t *testing.T) {
 		file    string
 		raw     string
 		message string
-		line    int
+		// jsonV2 is the message if encoding/json is backed by its v2 implementation (GOEXPERIMENT=jsonv2),
+		// empty if it is the same
+		jsonV2 string
+		line   int
 	}{
 		{
 			name:    "yaml scanner error",
@@ -142,7 +145,8 @@ func TestDescribeError(t *testing.T) {
 			name:    "JSON line break in a string",
 			file:    "api.json",
 			raw:     "{\n \"openapi\": \"3.0\n\"}",
-			message: "invalid character '\\n' in string",
+			message: "invalid character '\\n' in string literal",
+			jsonV2:  "invalid character '\\n' in string",
 			line:    2,
 		},
 		{
@@ -185,7 +189,7 @@ func TestDescribeError(t *testing.T) {
 			file: "api.json",
 			raw: "{\n \"openapi\": \"3.0.0\",\n \"paths\": {\n  \"/a\": {\n   \"get\": {\n    \"parameters\": [\n" +
 				"     {\n      \"name\": 12\n }]}}}}",
-			message: "field 'name' expected type string, but got number",
+			message: "field 'paths./a.get.parameters.0.name' expected type string, but got number",
 			line:    8,
 		},
 		{
@@ -201,6 +205,13 @@ func TestDescribeError(t *testing.T) {
 			raw:     "{\n \"ldap\": \"1\",\n \"files\": [\n  \"a\",\n  2\n ]\n}",
 			message: "field 'files.1' expected type string, but got number",
 			line:    5,
+		},
+		{
+			name:    "JSON array element behind nested values",
+			file:    "ldap.json",
+			raw:     "{\n \"ldap\": \"1\",\n \"x\": {\"a\": [1, {\"b\": 2}], \"c\": []},\n \"files\": [\n  \"a\",\n  \"b\",\n  {}\n ]\n}",
+			message: "field 'files.2' expected type string, but got object",
+			line:    7,
 		},
 		{
 			name:    "error of a custom JSON unmarshaler",
@@ -229,6 +240,9 @@ func TestDescribeError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			message, line := describe(t, newSpecFile("file:///mocks/"+tc.file, tc.raw), &dynamictest.Reader{})
 
+			if tc.jsonV2 != "" && message == tc.jsonV2 {
+				message = tc.message
+			}
 			require.Equal(t, tc.message, message)
 			require.Equal(t, tc.line, line)
 		})

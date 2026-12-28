@@ -6,16 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 // jsonError adds the position in input to an error of decoding it into target.
 func jsonError(input []byte, target any, err error) error {
-	msg, ok := describeJsonError(err)
-	if !ok {
-		msg = err.Error()
-	}
-	result := &SourceError{Message: msg}
+	result := &SourceError{}
+	path := ""
 
 	// offset is the one of the error in input, -1 if unknown
 	offset := -1
@@ -34,12 +34,19 @@ func jsonError(input []byte, target any, err error) error {
 			result.Column++
 		}
 	default:
-		if start, found := findJsonValue(input, target, err); found {
-			offset = start
+		if v, found := findJsonValue(input, target, err); found {
+			offset = v.start
+			path = v.path()
 			result.Line, result.Column = position(input, offset)
 			result.Column++
 		}
 	}
+
+	msg, ok := describeJsonError(err, path)
+	if !ok {
+		msg = err.Error()
+	}
+	result.Message = msg
 
 	if ok && offset >= 0 {
 		line, column := position(input, offset)
@@ -54,21 +61,51 @@ type jsonValue struct {
 	start, cut int
 	// open are the objects and arrays that have to be closed behind the cut
 	open *jsonContainer
+	// name is the key or the index in parent
+	name   string
+	parent *jsonContainer
 }
 
 type jsonContainer struct {
 	closing byte
+	name    string
 	parent  *jsonContainer
+	// size is the number of elements of an array read so far
+	size int
 }
 
-// findJsonValue returns the offset of the value in input that causes err when decoding input into
+// path returns the keys and indexes that lead to the value, e.g. files.1, empty for the root.
+func (v jsonValue) path() string {
+	var names []string
+	name := v.name
+	for c := v.parent; c != nil; c = c.parent {
+		names = append(names, name)
+		name = c.name
+	}
+	slices.Reverse(names)
+	return strings.Join(names, ".")
+}
+
+// nextName returns the name of the next value in c: key in an object, the index in an array.
+func (c *jsonContainer) nextName(key string) string {
+	if c == nil {
+		return ""
+	}
+	if c.closing == '}' {
+		return key
+	}
+	c.size++
+	return strconv.Itoa(c.size - 1)
+}
+
+// findJsonValue returns the value in input that causes err when decoding input into
 // target. The offsets of decoding errors can't be used for this: below a custom UnmarshalJSON they
 // are relative to a nested value. Instead input is cut off behind each value, and the first cut
 // that fails with the same error names the value.
-func findJsonValue(input []byte, target any, err error) (int, bool) {
+func findJsonValue(input []byte, target any, err error) (jsonValue, bool) {
 	t := reflect.TypeOf(target)
 	if t == nil || t.Kind() != reflect.Pointer {
-		return 0, false
+		return jsonValue{}, false
 	}
 	message := err.Error()
 	values := jsonValues(input)
@@ -85,9 +122,9 @@ func findJsonValue(input []byte, target any, err error) (int, bool) {
 
 	i := sort.Search(len(values), failsAt)
 	if i == len(values) || !failsAt(i) {
-		return 0, false
+		return jsonValue{}, false
 	}
-	return values[i].start, true
+	return values[i], true
 }
 
 func jsonValues(input []byte) []jsonValue {
@@ -95,6 +132,7 @@ func jsonValues(input []byte) []jsonValue {
 	var values []jsonValue
 	var open *jsonContainer
 	isKey := false
+	key := ""
 	for {
 		start := int(d.InputOffset())
 		token, err := d.Token()
@@ -109,15 +147,17 @@ func jsonValues(input []byte) []jsonValue {
 			if token == json.Delim('[') {
 				closing = ']'
 			}
-			open = &jsonContainer{closing: closing, parent: open}
-			values = append(values, jsonValue{start: start, cut: int(d.InputOffset()), open: open})
+			parent, name := open, open.nextName(key)
+			open = &jsonContainer{closing: closing, name: name, parent: parent}
+			values = append(values, jsonValue{start: start, cut: int(d.InputOffset()), open: open, name: name, parent: parent})
 		case token == json.Delim('}') || token == json.Delim(']'):
 			open = open.parent
 		case isKey:
+			key = token.(string)
 			isKey = false
 			continue
 		default:
-			values = append(values, jsonValue{start: start, cut: int(d.InputOffset()), open: open})
+			values = append(values, jsonValue{start: start, cut: int(d.InputOffset()), open: open, name: open.nextName(key), parent: open})
 		}
 
 		if open == nil {
