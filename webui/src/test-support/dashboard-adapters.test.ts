@@ -50,12 +50,29 @@ describe('kafka-dashboard-api', () => {
 })
 
 describe('playground-dashboard-api', () => {
-  it('lists the running script and gives the output after `since`', async () => {
+  it('lists the scripts and gives the output after `since`', async () => {
     const adapter = await loadPlaygroundDashboard()
 
-    expect(await (await api('/api/playground/scripts')).json()).toEqual([adapter.script])
+    expect(await (await api('/api/playground/scripts')).json()).toEqual(adapter.scripts)
     const output = await (await api('/api/playground/scripts/orders.ts/output?since=1')).json()
-    expect(output).toEqual({ lines: adapter.lines.slice(1), next: 4 })
+    expect(output).toEqual({ lines: adapter.lines.slice(1), next: expect.any(Number) })
+  })
+
+  it('has every state of a script, sorted by name like the real list', async () => {
+    const adapter = await loadPlaygroundDashboard()
+
+    const names = adapter.scripts.map(s => s.name)
+    expect(names).toEqual([...names].sort())
+    expect(adapter.scripts.filter(s => s.status === 'error').map(s => s.error?.line)).toEqual([2, undefined])
+    expect(adapter.scripts.find(s => !s.loaded)?.name).toBe('warmup.js')
+    expect(Math.max(...names.map(n => n.length))).toBeGreaterThan(60)
+    expect(adapter.scripts.length).toBeGreaterThan(20)
+  })
+
+  it('answers 404 for the output of a script that does not run', async () => {
+    await loadPlaygroundDashboard()
+
+    expect((await api('/api/playground/scripts/gone.ts/output')).status).toBe(404)
   })
 
   it('echoes the source of a PUT as a running script of the next run, answers a DELETE with 204 and records both', async () => {

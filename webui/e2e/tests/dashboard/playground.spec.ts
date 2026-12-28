@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
+import { enablePlayground } from '../helpers/playground'
 
 test.describe('Playground entry', () => {
     test('opens from the Activity Bar', async ({ page }) => {
@@ -19,19 +20,33 @@ function usePlayground(page: Page) {
     return {
         region,
         editor,
-        scripts: region.getByRole('list', { name: 'Scripts' }),
+        scripts: region.getByRole('list', { name: 'Your scripts' }),
+        output: region.getByRole('region', { name: 'Output' }),
+        border: region.getByRole('separator', { name: 'Width of the output' }),
         outputLines: region.getByTestId('output-line'),
-        run: region.getByRole('button', { name: 'Run', exact: true }),
-        async open() {
-            await page.goto('/dashboard/playground')
+        run: region.getByRole('button', { name: /^Run( again)?$/ }),
+        // the name of the open script, the button of the switcher
+        script: (name: string) => region.getByRole('button', { name, exact: true }),
+        // the start page, or the script of the address
+        async open(script?: string) {
+            await page.goto(script ? `/dashboard/playground/${script}` : '/dashboard/playground')
             await expect(region).toBeVisible()
         },
+        // from the start page: Empty script opens the new script
         async create(name: string) {
-            await region.getByRole('button', { name: 'New' }).click()
-            await region.getByRole('menuitem', { name: 'Empty' }).click()
-            await region.getByRole('textbox', { name: 'Name' }).fill(name)
-            await region.getByRole('button', { name: 'Create' }).click()
-            await expect(region.getByRole('heading', { name })).toBeVisible()
+            await region.getByRole('button', { name: 'Empty script' }).click()
+            const dialog = page.getByRole('dialog')
+            await dialog.getByRole('textbox', { name: 'Name' }).fill(name)
+            await dialog.getByRole('button', { name: 'Create' }).click()
+            await expect(region.getByRole('button', { name, exact: true })).toBeVisible()
+        },
+        async backToStart() {
+            await region.getByRole('link', { name: 'Playground' }).click()
+            await expect(page).toHaveURL(/\/dashboard\/playground$/)
+        },
+        async chooseFromMenu(item: string) {
+            await region.getByRole('button', { name: 'More actions' }).click()
+            await region.getByRole('menuitem', { name: item }).click()
         },
         async type(text: string) {
             await editor.locator('.monaco-editor').waitFor()
@@ -39,13 +54,6 @@ function usePlayground(page: Page) {
             await page.keyboard.insertText(text)
         },
     }
-}
-
-// The option --api-playground is on: the info of Mokapi says so
-async function enablePlayground(page: Page) {
-    await page.route('**/api/info', route => route.fulfill({
-        json: { version: '0.11.0', activeServices: ['http', 'kafka', 'ldap', 'mail', 'mqtt', 'websocket'], search: { enabled: true }, playground: { enabled: true } }
-    }))
 }
 
 test.describe('Playground with the option off', () => {
@@ -78,24 +86,39 @@ test.describe('Playground with the option off', () => {
         await expect(suggestions.getByLabel(/^every[,\s(]/).first()).toBeVisible()
     })
 
-    test('a new script can be renamed and deleted, and drafts survive a reload', async ({ page }) => {
+    test('a new script can be renamed and deleted with Undo, and drafts survive a reload', async ({ page }) => {
         const playground = usePlayground(page)
         await playground.open()
-        await playground.create('orders.ts')
-        await playground.create('sensors.js')
-        await expect(playground.scripts.getByRole('listitem')).toHaveText(['orders.ts', 'sensors.js'])
 
-        await playground.region.getByRole('button', { name: 'Rename' }).click()
-        await playground.region.getByRole('textbox', { name: 'Name' }).fill('devices.js')
-        await playground.region.getByRole('form', { name: 'Script name' }).getByRole('button', { name: 'Rename' }).click()
-        await expect(playground.scripts.getByRole('listitem')).toHaveText(['orders.ts', 'devices.js'])
+        await test.step('Empty script opens a new script under its own address', async () => {
+            await playground.create('orders.ts')
+            await playground.backToStart()
+            await playground.create('sensors.js')
+            await expect(page).toHaveURL(/\/dashboard\/playground\/sensors\.js$/)
+        })
 
-        await page.reload()
-        await expect(playground.scripts.getByRole('listitem')).toHaveText(['orders.ts', 'devices.js'])
+        await test.step('Rename puts the script under its new address, and it survives a reload', async () => {
+            await playground.chooseFromMenu('Rename')
+            const dialog = page.getByRole('dialog')
+            await dialog.getByRole('textbox', { name: 'Name' }).fill('devices.js')
+            await dialog.getByRole('button', { name: 'Rename' }).click()
+            await expect(page).toHaveURL(/\/dashboard\/playground\/devices\.js$/)
 
-        await playground.scripts.getByRole('button', { name: 'devices.js' }).click()
-        await playground.region.getByRole('button', { name: 'Delete' }).click()
-        await expect(playground.scripts.getByRole('listitem')).toHaveText(['orders.ts'])
+            await page.reload()
+            await expect(playground.script('devices.js')).toBeVisible()
+        })
+
+        await test.step('Delete leads to the start page, Undo brings the script back', async () => {
+            await playground.chooseFromMenu('Delete')
+            await expect(page).toHaveURL(/\/dashboard\/playground$/)
+            await expect(playground.scripts.getByRole('listitem')).toHaveText([/orders\.ts/])
+            await expect(playground.region.locator('.undo-region')).toContainText('devices.js deleted')
+
+            await page.getByRole('button', { name: 'Undo' }).click()
+
+            await expect(page).toHaveURL(/\/dashboard\/playground\/devices\.js$/)
+            await expect(playground.script('devices.js')).toBeVisible()
+        })
     })
 })
 
@@ -110,10 +133,11 @@ test.describe('Playground with the option on', () => {
 
         await test.step('the script is listed as running, with its source', async () => {
             const orders = playground.scripts.getByRole('listitem').filter({ hasText: 'orders.ts' })
-            await expect(orders.getByRole('img', { name: 'running' })).toBeVisible()
-            await expect(playground.region.getByLabel('Status')).toHaveText('running')
+            await expect(orders).toContainText('running')
+            await orders.getByRole('link', { name: 'orders.ts' }).click()
+            await expect(playground.region.locator('.script-header > .script-status')).toHaveText('running')
             await expect(playground.editor).toContainText('order requested')
-            await expect(playground.region.getByTestId('playground-hint')).toHaveCount(0)
+            await expect(playground.region.getByRole('note')).toHaveCount(0)
             await expect(playground.run).toBeEnabled()
         })
 
@@ -125,9 +149,102 @@ test.describe('Playground with the option on', () => {
         })
     })
 
+    test('Ctrl/Cmd+Enter runs the script once without a new line, and cursor and focus stay while the view updates', async ({ page }) => {
+        const playground = usePlayground(page)
+        const runs: string[] = []
+        page.on('request', r => r.method() === 'PUT' && r.url().endsWith('/api/playground/scripts/orders.ts') && runs.push(r.url()))
+        // what takes the keys of Monaco: an element for text input (EditContext) or a textarea
+        const inputArea = playground.editor.locator('.native-edit-context, textarea.inputarea')
+        await playground.open('orders.ts')
+        await playground.editor.locator('.monaco-editor').waitFor()
+        const lineCount = () => playground.editor.locator('.line-numbers').count()
+        const lines = await lineCount()
+
+        await test.step('in the editor it runs the script and does not insert a line', async () => {
+            await playground.editor.locator('.view-lines').click()
+            await page.keyboard.press('ControlOrMeta+Enter')
+
+            await expect.poll(() => runs.length).toBe(1)
+            await expect(playground.run).toBeEnabled()
+            expect(runs).toHaveLength(1)
+            expect(await lineCount()).toBe(lines)
+        })
+
+        await test.step('with the focus on a button of the header it runs it too', async () => {
+            await playground.region.getByRole('button', { name: 'Download' }).focus()
+            await page.keyboard.press('ControlOrMeta+Enter')
+
+            await expect.poll(() => runs.length).toBe(2)
+        })
+
+        await test.step('the cursor and the focus stay over several updates of the list', async () => {
+            await playground.editor.locator('.view-lines').click()
+            await page.keyboard.insertText('X')
+            for (let i = 0; i < 2; i++) await page.waitForResponse(r => r.url().endsWith('/api/playground/scripts'))
+
+            await expect(playground.editor.locator('.monaco-editor.focused')).toBeVisible()
+            await page.keyboard.insertText('Y')
+            await expect(playground.editor).toContainText('XY')
+        })
+
+        await test.step('the cursor is where it was after the script was left and opened again', async () => {
+            await playground.backToStart()
+            await page.goBack()
+            await playground.editor.locator('.monaco-editor').waitFor()
+            await inputArea.focus()
+            await page.keyboard.insertText('Z')
+
+            await expect(playground.editor).toContainText('XYZ')
+        })
+    })
+
+    test('the notices above the editor: a load error leads to its line, changes can be discarded, the option off says how to turn it on', async ({ page, context }) => {
+        const playground = usePlayground(page)
+        const notices = playground.region.locator('.script-notices')
+
+        await test.step('a script that failed to load shows the reason, Go to line puts the cursor on the marked line', async () => {
+            await playground.open('pricing.js')
+            const failed = notices.getByRole('alert')
+            await expect(failed).toContainText('Script failed')
+            await expect(failed).toContainText('Line 2: SyntaxError: Unexpected token =')
+
+            await failed.getByRole('button', { name: 'Go to line 2' }).click()
+
+            await expect(playground.editor.locator('.active-line-number')).toHaveText('2')
+        })
+
+        await test.step('a change shows which version runs, Discard changes brings it back', async () => {
+            await playground.open('orders.ts')
+            await playground.type('// my change')
+            const changed = notices.getByRole('status')
+            await expect(changed).toContainText(/You changed the script\. Mokapi still runs the version of \d\d:\d\d:\d\d\./)
+
+            await changed.getByRole('button', { name: 'Discard changes' }).click()
+
+            await expect(changed).toHaveCount(0)
+            await expect(playground.editor).not.toContainText('// my change')
+            await expect(playground.editor).toContainText('order requested')
+        })
+
+        await test.step('without the option the notice gives the command to copy and links the security note', async () => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+            // the later route wins, and the answer comes from Mokapi: the option is off
+            await page.route('**/api/info', route => route.continue())
+            await playground.open('orders.ts')
+            const off = notices.getByRole('note')
+            await expect(off).toContainText('Running scripts is turned off. Restart Mokapi with mokapi --api-playground')
+            await expect(playground.run).toBeDisabled()
+            await expect(off.getByRole('link', { name: 'Security note' })).toHaveAttribute('href', /\/docs\/configuration\/local-setup#script-playground$/)
+
+            await off.getByRole('button', { name: 'Copy' }).click()
+
+            expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('mokapi --api-playground')
+        })
+    })
+
     test('a line of a handler links to its event', async ({ page }) => {
         const playground = usePlayground(page)
-        await playground.open()
+        await playground.open('orders.ts')
 
         await test.step('the output shows the lines of the script', async () => {
             await expect(playground.outputLines).toHaveCount(3)
@@ -155,51 +272,219 @@ test.describe('Playground with the option on', () => {
         const playground = usePlayground(page)
         await playground.open()
 
-        await expect(playground.scripts.getByRole('img', { name: 'error' })).toBeVisible()
-        await expect(playground.region.getByLabel('Status')).toHaveText('error')
+        const broken = playground.scripts.getByRole('listitem').filter({ hasText: 'broken.js' })
+        await expect(broken).toContainText('failed')
+        await expect(broken).toContainText('Line 2: SyntaxError: Unexpected token =')
+        await broken.getByRole('link', { name: 'broken.js' }).click()
+        await expect(playground.region.locator('.script-header > .script-status')).toHaveText('failed')
         await expect(playground.editor.locator('.squiggly-error')).toBeVisible()
     })
 })
 
-test.describe('Playground New menu', () => {
-    test('opens right below the New button, aligned to its right edge and inside the viewport (375px)', async ({ page }) => {
+test.describe('Playground addresses', () => {
+    test.beforeEach(async ({ page }) => {
+        await enablePlayground(page)
+    })
+
+    test('a script has its own address that survives a reload, can be pinned and is part of the history', async ({ page }) => {
+        const playground = usePlayground(page)
+        const { tabs, sidebar } = layoutLocators(page)
+
+        await test.step('a direct link opens the script, also after a reload', async () => {
+            await page.goto('/dashboard/playground/orders.ts')
+            await expect(playground.editor).toContainText('order requested')
+            await expect(tabs).toHaveText(['orders.ts'])
+
+            await page.reload()
+
+            await expect(playground.editor).toContainText('order requested')
+            await expect(tabs).toHaveText(['orders.ts'])
+        })
+
+        await test.step('the pin leads back to the script', async () => {
+            await tabs.first().getByRole('button', { name: 'Pin orders.ts' }).click()
+
+            await expect(sidebar.getByRole('list', { name: 'Pinned' }).getByRole('link', { name: 'orders.ts' }))
+                .toHaveAttribute('href', /\/dashboard\/playground\/orders\.ts$/)
+        })
+
+        await test.step('Back and Forward go between the start page and the script', async () => {
+            await playground.backToStart()
+            await expect(playground.editor).toHaveCount(0)
+
+            await page.goBack()
+            await expect(page).toHaveURL(/\/dashboard\/playground\/orders\.ts$/)
+            await expect(playground.editor).toContainText('order requested')
+
+            await page.goForward()
+            await expect(page).toHaveURL(/\/dashboard\/playground$/)
+        })
+    })
+
+    test('an unknown name says that the script is not here and leads to the start page', async ({ page }) => {
+        const playground = usePlayground(page)
+        await page.goto('/dashboard/playground/gone.ts')
+
+        await expect(playground.region.getByRole('heading', { name: 'Script not found' })).toBeVisible()
+        await expect(playground.region).toContainText('saved in the browser they were written in')
+
+        await playground.region.getByRole('link', { name: 'All scripts and templates' }).click()
+
+        await expect(page).toHaveURL(/\/dashboard\/playground$/)
+        await expect(playground.region.getByRole('heading', { name: 'Script not found' })).toHaveCount(0)
+    })
+})
+
+// The room of the view is the window less the activity bar (56 px) and the sidebar (280 px), two sides need 760 px of it.
+const sidebarAndActivityBar = 56 + 280
+
+test.describe('Playground layout', () => {
+    test.beforeEach(async ({ page }) => {
+        await enablePlayground(page)
+    })
+
+    test('script and output reach the bottom of the window and the border between them moves with mouse and keys', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 800 })
+        const playground = usePlayground(page)
+        await playground.open('orders.ts')
+        await expect(playground.editor.locator('.monaco-editor')).toBeVisible()
+        const widthOf = async (side: Locator) => (await side.boundingBox())!.width
+
+        await test.step('both sides end at the bottom of the view, the page does not scroll', async () => {
+            const view = (await page.locator('.dashboard-view').boundingBox())!
+            for (const side of [playground.editor, playground.output]) {
+                const box = (await side.boundingBox())!
+                expect(Math.abs(box.y + box.height - (view.y + view.height))).toBeLessThanOrEqual(2)
+            }
+            expect(await page.locator('.dashboard-view').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+        })
+
+        await test.step('the mouse moves the border, the output gets what is right of it', async () => {
+            const sides = (await playground.region.locator('.split-pane-sides').boundingBox())!
+            const border = (await playground.border.boundingBox())!
+            await page.mouse.move(border.x + border.width / 2, border.y + 100)
+            await page.mouse.down()
+            await page.mouse.move(sides.x + sides.width * 0.5, border.y + 100, { steps: 5 })
+            await page.mouse.up()
+
+            await expect(playground.border).toHaveAttribute('aria-valuenow', /^(49|50|51)$/)
+            expect(Math.abs(await widthOf(playground.output) - sides.width * 0.5)).toBeLessThanOrEqual(12)
+        })
+
+        await test.step('the arrow keys move it by 3 %, up to 70 %', async () => {
+            await playground.border.focus()
+            const before = Number(await playground.border.getAttribute('aria-valuenow'))
+
+            await page.keyboard.press('ArrowLeft')
+            await expect(playground.border).toHaveAttribute('aria-valuenow', String(before + 3))
+            await page.keyboard.press('ArrowRight')
+            await page.keyboard.press('ArrowRight')
+            await expect(playground.border).toHaveAttribute('aria-valuenow', String(before - 3))
+
+            for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowLeft')
+            await expect(playground.border).toHaveAttribute('aria-valuenow', '70')
+            await expect(playground.border).toHaveAttribute('aria-valuemax', '70')
+            await expect(playground.border).toHaveAttribute('aria-valuemin', '25')
+        })
+
+        await test.step('the place is the same for another script and after a reload', async () => {
+            await page.goto('/dashboard/playground/payments.ts')
+            await expect(playground.border).toHaveAttribute('aria-valuenow', '70')
+            await page.reload()
+            await expect(playground.border).toHaveAttribute('aria-valuenow', '70')
+        })
+    })
+
+    test('with less than 760 px of room the switch shows either the script or its output', async ({ page }) => {
+        const playground = usePlayground(page)
+        const sides = page.getByRole('group', { name: 'Show' })
+        const shortcut = playground.run.locator('.script-shortcut')
+
+        await test.step('from 760 px both are shown with the shortcut in Run', async () => {
+            await page.setViewportSize({ width: 760 + sidebarAndActivityBar, height: 800 })
+            await playground.open('orders.ts')
+            await expect(playground.editor).toBeVisible()
+            await expect(playground.output).toBeVisible()
+            await expect(sides).toHaveCount(0)
+            await expect(shortcut).toBeVisible()
+        })
+
+        await test.step('below it the script is shown, the shortcut is gone', async () => {
+            await page.setViewportSize({ width: 759 + sidebarAndActivityBar, height: 800 })
+            await expect(playground.output).toBeHidden()
+            await expect(playground.editor).toBeVisible()
+            await expect(sides.getByRole('button', { name: 'Script' })).toHaveAttribute('aria-pressed', 'true')
+            await expect(shortcut).toBeHidden()
+        })
+
+        await test.step('Output replaces the script and shows how much it has', async () => {
+            await sides.getByRole('button', { name: /^Output/ }).click()
+            await expect(playground.output).toBeVisible()
+            await expect(playground.editor).toBeHidden()
+            await expect(sides.getByRole('button', { name: 'Output 3' })).toHaveAttribute('aria-pressed', 'true')
+        })
+
+        await test.step('Go to line leaves the output for the script and puts the cursor on the marked line', async () => {
+            await playground.open('pricing.js')
+            await sides.getByRole('button', { name: /^Output/ }).click()
+            await expect(playground.editor).toBeHidden()
+
+            await playground.region.getByRole('button', { name: 'Go to line 2' }).click()
+
+            await expect(sides.getByRole('button', { name: 'Script' })).toHaveAttribute('aria-pressed', 'true')
+            await expect(playground.editor.locator('.active-line-number')).toHaveText('2')
+        })
+    })
+})
+
+test.describe('Playground menus', () => {
+    test('the switcher and the menu of the actions open inside the window (375px)', async ({ page }) => {
+        await enablePlayground(page)
         const viewport = { width: 375, height: 667 }
         await page.setViewportSize(viewport)
         const playground = usePlayground(page)
-        await playground.open()
-        await playground.region.getByRole('button', { name: 'New' }).click()
+        await playground.open('orders.ts')
 
-        const button = (await playground.region.getByRole('button', { name: 'New' }).boundingBox())!
-        const menu = (await playground.region.getByRole('menu', { name: 'New' }).boundingBox())!
+        await test.step('the switcher lists the scripts', async () => {
+            await playground.script('orders.ts').click()
+            const menu = playground.region.getByRole('menu', { name: 'Scripts' })
+            await expect(menu.getByRole('menuitem', { name: /^orders\.ts/ })).toHaveAttribute('aria-current', 'true')
+            const box = (await menu.boundingBox())!
+            expect(box.x).toBeGreaterThanOrEqual(0)
+            expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
 
-        // Bootstrap leaves a gap of 2px between toggle and menu
-        expect(menu.y).toBeGreaterThanOrEqual(button.y + button.height)
-        expect(menu.y).toBeLessThanOrEqual(button.y + button.height + 4)
-        expect(Math.abs(menu.x + menu.width - (button.x + button.width))).toBeLessThanOrEqual(2)
-        expect(menu.x).toBeGreaterThanOrEqual(0)
-        expect(menu.x + menu.width).toBeLessThanOrEqual(viewport.width)
+            await page.keyboard.press('Escape')
+            await expect(menu).toBeHidden()
+            await expect(playground.script('orders.ts')).toBeFocused()
+        })
+
+        await test.step('the menu of the actions is right below its button, aligned to its right edge', async () => {
+            const button = playground.region.getByRole('button', { name: 'More actions' })
+            await button.click()
+            const menu = playground.region.getByRole('menu', { name: 'More actions' })
+            const [b, m] = [(await button.boundingBox())!, (await menu.boundingBox())!]
+
+            expect(m.y).toBeGreaterThanOrEqual(b.y + b.height)
+            expect(m.y).toBeLessThanOrEqual(b.y + b.height + 4)
+            expect(Math.abs(m.x + m.width - (b.x + b.width))).toBeLessThanOrEqual(2)
+            expect(m.x).toBeGreaterThanOrEqual(0)
+        })
     })
 })
 
 test.describe('Playground templates', () => {
-    async function openTemplates(page: Page) {
+    test('inserts a template filled with an operation of a loaded API', async ({ page }) => {
         const playground = usePlayground(page)
         await playground.open()
-        await playground.region.getByRole('button', { name: 'New' }).click()
-        await playground.region.getByRole('menuitem', { name: 'Template...' }).click()
-        const dialog = page.locator('#playground-template')
-        await expect(dialog.getByRole('heading', { name: 'New script from a template' })).toBeVisible()
-        return { playground, dialog }
-    }
-
-    test('inserts a template filled with an operation of a loaded API', async ({ page }) => {
-        const { playground, dialog } = await openTemplates(page)
+        await playground.region.getByRole('button', { name: /^Change the response/ }).click()
+        const dialog = page.getByRole('dialog')
+        await expect(dialog.getByRole('heading', { name: 'Change the response (status, data)' })).toBeVisible()
         await dialog.getByLabel('HTTP operation').selectOption('Swagger Petstore · POST /pet/{petId}')
         await expect(dialog.getByLabel('Name')).toHaveValue('change-response.ts')
         await dialog.getByRole('button', { name: 'Create' }).click()
 
-        await expect(playground.region.getByRole('heading', { name: 'change-response.ts' })).toBeVisible()
-        await expect(playground.scripts.getByRole('listitem')).toHaveText(['change-response.ts'])
+        await expect(playground.script('change-response.ts')).toBeVisible()
+        await expect(page).toHaveURL(/\/dashboard\/playground\/change-response\.ts$/)
         await expect(playground.editor).toContainText("app.api('Swagger Petstore').http()")
         await expect(playground.editor).toContainText("'/pet/{petId}'")
         await expect(dialog).toBeHidden()
@@ -271,7 +556,7 @@ test.describe('Playground editor tooltip', () => {
 
             test('the hover of an error marker is readable', async ({ page }) => {
                 const playground = usePlayground(page)
-                await playground.open()
+                await playground.open('broken.js')
                 // the squiggle lies in a layer below the text, so force skips the check that it receives
                 // the pointer; the mouse still moves to the middle of the marked character. TypeScript adds
                 // a marker of its own behind the one of Mokapi as soon as its worker is ready.

@@ -21,12 +21,15 @@ const { openSearch } = useTabs()
 const route = useRoute()
 const isSearchShown = computed(() => route.name === getRouteName('search').value)
 
+// The Playground has two routes, the start page and a script. router-link only knows the route it points to.
+const isPlaygroundShown = computed(() => [getRouteName('playground').value, getRouteName('playgroundScript').value].includes(route.name as string))
+
 const links = computed(() => [
     { label: 'Timeline', icon: 'bi-list-nested', isVisible: true, to: { name: getRouteName('timeline').value } },
     { label: 'Jobs', icon: 'bi-clock-history', isVisible: true, to: { name: getRouteName('jobs').value } },
     { label: 'Configs', icon: 'bi-file-earmark-code', isVisible: true, to: { name: getRouteName('configs').value } },
     { label: 'Faker', icon: 'bi-magic', isVisible: sections.value.faker, to: { name: getRouteName('faker').value } },
-    { label: 'Playground', icon: 'bi-terminal', isVisible: sections.value.playground, to: { name: getRouteName('playground').value } },
+    { label: 'Playground', icon: 'bi-terminal', isVisible: sections.value.playground, to: { name: getRouteName('playground').value }, isCurrent: isPlaygroundShown.value },
 ])
 </script>
 
@@ -43,8 +46,8 @@ const links = computed(() => [
             <i class="bi bi-search" aria-hidden="true"></i>
         </button>
         <template v-for="link in links" :key="link.label">
-            <router-link v-if="link.isVisible" class="activity-bar-item" :to="link.to"
-                :aria-label="link.label" :title="link.label">
+            <router-link v-if="link.isVisible" class="activity-bar-item" :class="{ active: link.isCurrent }" :to="link.to"
+                :aria-label="link.label" :title="link.label" :aria-current="link.isCurrent ? 'page' : undefined">
                 <i class="bi" :class="link.icon" aria-hidden="true"></i>
             </router-link>
         </template>

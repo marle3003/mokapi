@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { computed, defineComponent, ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import type { PlaygroundLine } from './playground-api'
-import type { PlaygroundScript } from './playground-drafts'
 import { formatLineTime, markersOf, usePlaygroundOutput } from './playground-output'
 
 const json = (body: unknown, status = 200) =>
@@ -10,7 +9,6 @@ const json = (body: unknown, status = 200) =>
 
 const line = (seq: number, message = `line ${seq}`, eventId?: string): PlaygroundLine => ({ seq, run: 1, time: '2024-12-01T10:00:00Z', level: 'info', message, eventId })
 const handled = (seq: number, eventId: string): PlaygroundLine => ({ ...line(seq, '', eventId), kind: 'handled' })
-const running = (name: string): PlaygroundScript => ({ name, source: '', status: 'running', run: 1 })
 const httpEvent = { id: 'e1', traits: { namespace: 'http' } }
 
 // What the server answers: the output per script and the events by id
@@ -20,9 +18,6 @@ let fetchStub: ReturnType<typeof vi.fn>
 
 function answer(url: string): Response {
   const path = new URL(url, 'http://localhost')
-  if (path.pathname === '/api/playground/scripts') {
-    return json(Object.keys(outputs).map(running))
-  }
   const output = /^\/api\/playground\/scripts\/([^/]+)\/output$/.exec(path.pathname)
   if (output) {
     const lines = outputs[output[1]]
@@ -41,13 +36,13 @@ const eventUrls = () => fetchStub.mock.calls.map(c => c[0] as string).filter(u =
 let host: VueWrapper
 let selected = ref<string | undefined>('orders.ts')
 let enabled = ref(true)
-let onScripts: Mock<(scripts: PlaygroundScript[]) => void>
+let loadScripts: Mock<() => Promise<void>>
 let output: ReturnType<typeof usePlaygroundOutput>
 
 function mountHost() {
   host = mount(defineComponent({
     setup() {
-      output = usePlaygroundOutput({ enabled: () => enabled.value, selected: () => selected.value, onScripts })
+      output = usePlaygroundOutput({ enabled: () => enabled.value, selected: () => selected.value, loadScripts })
       return () => null
     }
   }))
@@ -72,7 +67,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchStub)
   selected = ref('orders.ts')
   enabled = ref(true)
-  onScripts = vi.fn<(scripts: PlaygroundScript[]) => void>()
+  loadScripts = vi.fn<() => Promise<void>>(async () => {})
 })
 
 afterEach(() => {
@@ -86,7 +81,7 @@ describe('polling', () => {
     mountHost()
     await tick(0)
 
-    expect(onScripts).toHaveBeenCalledWith([running('orders.ts')])
+    expect(loadScripts).toHaveBeenCalledTimes(1)
     expect(output.lines.value.map(l => l.message)).toEqual(['line 1', 'line 2'])
   })
 
@@ -135,7 +130,7 @@ describe('polling', () => {
     mountHost()
     await tick(0)
 
-    expect(onScripts).toHaveBeenCalled()
+    expect(loadScripts).toHaveBeenCalled()
     expect(outputUrls()).toEqual([])
     expect(output.lines.value).toEqual([])
   })

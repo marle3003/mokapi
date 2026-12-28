@@ -43,6 +43,8 @@ export interface PlaygroundTemplate {
     id: string
     group: string
     title: string
+    // one sentence for the start page
+    description: string
     // proposal for the name of the new script, TypeScript
     fileName: string
     placeholders: Placeholder[]
@@ -62,13 +64,13 @@ const placeholderLabels: Record<PlaceholderKind, string> = {
 }
 
 const missingOptions: Record<PlaceholderKind, string> = {
-    httpOperation: 'no HTTP API loaded',
-    httpOperationWithSchema: 'no HTTP operation with a response schema loaded',
-    httpApi: 'no HTTP API loaded',
-    httpPathWithPostAndGet: 'no HTTP path with POST and GET loaded',
-    kafkaTopic: 'no Kafka API loaded',
-    mqttTopic: 'no MQTT API loaded',
-    websocketChannel: 'no WebSocket API loaded',
+    httpOperation: 'No HTTP API loaded',
+    httpOperationWithSchema: 'No HTTP operation with a response schema loaded',
+    httpApi: 'No HTTP API loaded',
+    httpPathWithPostAndGet: 'No HTTP path with POST and GET loaded',
+    kafkaTopic: 'No Kafka API loaded',
+    mqttTopic: 'No MQTT API loaded',
+    websocketChannel: 'No WebSocket API loaded',
 }
 
 export function scriptLanguage(fileName: string): Language {
@@ -278,14 +280,16 @@ function defineTemplate<P extends Record<string, PlaceholderKind>>(definition: {
     id: string
     group: string
     title: string
+    description: string
     placeholders: P
     render(targets: Targets<P>, language: Language): ScriptParts
 }): PlaygroundTemplate {
-    const { id, group, title, placeholders, render } = definition
+    const { id, group, title, description, placeholders, render } = definition
     return {
         id,
         group,
         title,
+        description,
         fileName: `${id}.ts`,
         placeholders: Object.entries(placeholders).map(([key, kind]) => ({ key, kind, label: placeholderLabels[kind] })),
         render: (targets, language) => {
@@ -299,6 +303,7 @@ const changeResponse = defineTemplate({
     id: 'change-response',
     group: 'HTTP',
     title: 'Change the response (status, data)',
+    description: 'Set status and data of one operation',
     placeholders: { operation: 'httpOperation' },
     render({ operation: { api, operation } }, language) {
         const response = highestResponse(operation)
@@ -322,6 +327,7 @@ const errorWithDelay = defineTemplate({
     id: 'error-with-delay',
     group: 'HTTP',
     title: 'Simulate an error with a delay',
+    description: 'Answer late and with an error of the spec',
     placeholders: { operation: 'httpOperation' },
     render({ operation: { api, operation } }, language) {
         const delay = 1000
@@ -340,6 +346,7 @@ const middleware = defineTemplate({
     id: 'middleware',
     group: 'HTTP',
     title: 'Middleware with use()',
+    description: 'Run code for every request of an API',
     placeholders: { api: 'httpApi' },
     render({ api: { api } }, language) {
         const handler = httpHandler(language, ['console.log(`${request.method} ${request.url.path}`)', "response.headers['X-Handled-By'] = 'Mokapi'"])
@@ -354,6 +361,7 @@ const kafkaOnRequest = defineTemplate({
     id: 'kafka-on-request',
     group: 'Async protocols',
     title: 'Kafka message on an HTTP request',
+    description: 'Produce to a topic when a request arrives',
     placeholders: { operation: 'httpOperation', topic: 'kafkaTopic' },
     render({ operation: { api, operation }, topic }, language) {
         return {
@@ -373,6 +381,7 @@ const mqttEvery = defineTemplate({
     id: 'mqtt-every',
     group: 'Async protocols',
     title: 'MQTT message every 10 s with every',
+    description: 'Publish on a schedule',
     placeholders: { topic: 'mqttTopic' },
     render({ topic }) {
         return {
@@ -392,6 +401,7 @@ const websocketAnswer = defineTemplate({
     id: 'websocket-answer',
     group: 'Async protocols',
     title: 'WebSocket answer',
+    description: 'Answer every message of a channel with the same message',
     placeholders: { channel: 'websocketChannel' },
     render({ channel }, language) {
         const params = language === 'ts' ? '(event: WebsocketEventMessage)' : '(event)'
@@ -412,6 +422,7 @@ const fakeSchema = defineTemplate({
     id: 'fake-schema',
     group: 'Data',
     title: 'fake() with a schema',
+    description: 'Generate response data from a schema',
     placeholders: { operation: 'httpOperationWithSchema' },
     render({ operation: { api, operation } }, language) {
         const { statusCode, schema } = responseWithSchema(operation) ?? {}
@@ -429,6 +440,7 @@ const sharedState = defineTemplate({
     id: 'shared-state',
     group: 'Data',
     title: 'Shared state between handlers',
+    description: 'POST stores, GET returns it',
     placeholders: { path: 'httpPathWithPostAndGet' },
     render({ path: { api, path } }, language) {
         const list = language === 'ts' ? 'const pets: unknown[] = []' : 'const pets = []'

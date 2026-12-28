@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPinTargetAvailable, isPinned, removePin, restorePinned, togglePin } from './pinned'
+import { isPinTargetAvailable, isPinned, removePin, replacePin, restorePinned, togglePin } from './pinned'
 
 type PinService = Parameters<typeof isPinTargetAvailable>[1][number]
 
@@ -100,6 +100,27 @@ describe('pinned entries', () => {
     })
   })
 
+  describe('replace', () => {
+    it('puts the new path in the place of the old one', () => {
+      expect(replacePin(['/dashboard/jobs', '/dashboard/playground/a.ts', '/dashboard/configs'], '/dashboard/playground/a.ts', '/dashboard/playground/b.ts'))
+        .toEqual(['/dashboard/jobs', '/dashboard/playground/b.ts', '/dashboard/configs'])
+    })
+
+    it('ignores the refresh interval of the paths', () => {
+      expect(replacePin(['/dashboard/playground/a.ts'], '/dashboard/playground/a.ts?refresh=20', '/dashboard/playground/b.ts?refresh=20'))
+        .toEqual(['/dashboard/playground/b.ts'])
+    })
+
+    it('leaves the list as it is when the path is not pinned', () => {
+      expect(replacePin(['/dashboard/jobs'], '/dashboard/playground/a.ts', '/dashboard/playground/b.ts')).toEqual(['/dashboard/jobs'])
+    })
+
+    it('keeps one entry when the new path is pinned already', () => {
+      expect(replacePin(['/dashboard/playground/a.ts', '/dashboard/playground/b.ts'], '/dashboard/playground/a.ts', '/dashboard/playground/b.ts'))
+        .toEqual(['/dashboard/playground/b.ts'])
+    })
+  })
+
   describe('restore', () => {
     it('restores saved paths in their order', () => {
       expect(restorePinned(['/dashboard/jobs', '/dashboard/configs'])).toEqual(['/dashboard/jobs', '/dashboard/configs'])
@@ -127,6 +148,9 @@ describe('pinned entries', () => {
       '/dashboard/timeline',
       '/dashboard/configs',
       '/dashboard/faker',
+      '/dashboard/playground',
+      '/dashboard/playground/orders.ts',
+      '/dashboard/playground/gone.ts',
       '/dashboard/tree',
       '/dashboard/http',
       '/dashboard/kafka',

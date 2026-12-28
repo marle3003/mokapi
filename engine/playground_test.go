@@ -241,7 +241,8 @@ func TestPlaygroundScript_Output(t *testing.T) {
 		r.Eventually(t, func() bool { return env.store.List()[0].Status == runtime.PlaygroundError }, 10*time.Second, 10*time.Millisecond)
 		script := env.store.List()[0]
 		r.Equal(t, 3, script.Error.Line)
-		r.Contains(t, env.messages("orders.ts")[0], "error: script error")
+		r.Equal(t, `unexpected "}"`, script.Error.Message)
+		r.Equal(t, []string{`error: unexpected "}"`}, env.messages("orders.ts"))
 	})
 
 	t.Run("error in top-level code", func(t *testing.T) {
@@ -250,8 +251,9 @@ func TestPlaygroundScript_Output(t *testing.T) {
 
 		r.Eventually(t, func() bool { return env.store.List()[0].Status == runtime.PlaygroundError }, 10*time.Second, 10*time.Millisecond)
 		script := env.store.List()[0]
-		r.Contains(t, script.Error.Message, "init failed")
+		r.Equal(t, "Error: init failed", script.Error.Message)
 		r.Equal(t, 2, script.Error.Line)
+		r.Equal(t, []string{"error: Error: init failed"}, env.messages("orders.js"))
 	})
 
 	t.Run("file script writes no output", func(t *testing.T) {

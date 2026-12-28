@@ -1,56 +1,48 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed } from 'vue'
 import { mount } from '@vue/test-utils'
-import { templateOptions, type TemplateSources } from '@/composables/playground-templates'
+import { playgroundTemplates, templateOptions, type TemplateSources } from '@/composables/playground-templates'
 import TemplateDialog from './TemplateDialog.vue'
 
 const operation = (method: string, path: string) => ({ method, path, responses: [{ statusCode: '200', contents: [] }] }) as unknown as HttpOperation
 const service = (name: string, items: string[]) => ({ name, items: items.map(item => ({ name: item })) }) as Service
 
-const loaded = vi.hoisted(() => ({ sources: undefined as unknown, closed: vi.fn() }))
-
-vi.mock('@/composables/dashboard', () => ({ useDashboard: () => ({ dashboard: { value: {} } }) }))
-vi.mock('@/composables/playground-templates', async importOriginal => ({
-    ...await importOriginal<typeof import('@/composables/playground-templates')>(),
-    useTemplateOptions: () => ({
-        options: computed(() => templateOptions(loaded.sources as TemplateSources)),
-        isLoading: computed(() => false),
-        close: loaded.closed,
-    }),
+// the modal needs a browser layout, hiding it tells the component as Bootstrap does
+vi.mock('bootstrap', () => ({
+    Modal: class {
+        constructor(private el: HTMLElement) {}
+        show() {}
+        hide() { this.el.dispatchEvent(new Event('hidden.bs.modal')) }
+        dispose() {}
+    },
 }))
-// the modal needs a browser layout
-vi.mock('bootstrap', () => ({ Modal: class { show() {} hide() {} dispose() {} } }))
 
 const petstore: TemplateSources = {
     http: [{ api: 'Petstore', operations: [operation('GET', '/pets'), operation('POST', '/pets'), operation('GET', '/pets/{id}')] }],
     kafka: [], mqtt: [service('Sensors', ['humidity'])], websocket: [],
 }
 
-function mountDialog(existing: string[] = []) {
-    return mount(TemplateDialog, { props: { existing }, attachTo: document.body })
-}
+const template = (id: string) => playgroundTemplates.find(t => t.id === id)!
 
-const radio = (dialog: ReturnType<typeof mountDialog>, title: string) =>
-    dialog.findAll('.form-check').find(c => c.text() === title)!
+function mountDialog(id = 'change-response', existing: string[] = [], sources: TemplateSources = petstore) {
+    const options = templateOptions(sources)
+    return mount(TemplateDialog, { props: { template: template(id), options, existing }, attachTo: document.body })
+}
 
 describe('TemplateDialog', () => {
     beforeEach(() => {
-        loaded.sources = petstore
-        loaded.closed.mockReset()
         document.body.innerHTML = ''
     })
 
-    it('lists the templates by group', () => {
-        const dialog = mountDialog()
-
-        expect(dialog.findAll('legend').map(l => l.text())).toEqual(['HTTP', 'Async protocols', 'Data'])
-        expect(dialog.findAll('input[type=radio]')).toHaveLength(8)
+    it('has the title of the template', () => {
+        expect(mountDialog().get('.modal-title').text()).toBe('Change the response (status, data)')
     })
 
-    it('shows one select per placeholder with the options of the loaded APIs', async () => {
-        loaded.sources = { ...petstore, kafka: [service('Events', ['pets'])] }
-        const dialog = mountDialog()
-        await radio(dialog, 'Kafka message on an HTTP request').get('input').setValue(true)
+    it('carries the class that gives its fields the accent focus ring', () => {
+        expect(mountDialog().get('.modal').classes()).toContain('playground-dialog')
+    })
+
+    it('shows one select per placeholder with the options of the loaded APIs', () => {
+        const dialog = mountDialog('kafka-on-request', [], { ...petstore, kafka: [service('Events', ['pets'])] })
 
         const selects = dialog.findAll('select')
         expect(selects).toHaveLength(2)
@@ -58,24 +50,18 @@ describe('TemplateDialog', () => {
         expect(selects[1].findAll('option').map(o => o.text())).toEqual(['Events · pets'])
     })
 
-    it('disables a template without an option and names the reason as tooltip', () => {
-        const dialog = mountDialog()
+    it('names the reason and can not create when the APIs it needs are gone', () => {
+        const dialog = mountDialog('kafka-on-request')
 
-        const kafka = radio(dialog, 'Kafka message on an HTTP request')
-        expect(kafka.get('input').attributes('disabled')).toBeDefined()
-        expect(kafka.attributes('title')).toBe('no Kafka API loaded')
-        expect(radio(dialog, 'WebSocket answer').attributes('title')).toBe('no WebSocket API loaded')
-        const mqtt = radio(dialog, 'MQTT message every 10 s with every')
-        expect(mqtt.get('input').attributes('disabled')).toBeUndefined()
-        expect(mqtt.attributes('title')).toBeUndefined()
+        expect(dialog.get('[data-testid="template-reason"]').text()).toBe('Not available: No Kafka API loaded')
+        expect(dialog.find('select').exists()).toBe(false)
+        expect(dialog.get('button[type=submit]').attributes('disabled')).toBeDefined()
     })
 
-    it('proposes the name of the template, made unique', async () => {
-        const dialog = mountDialog(['change-response.ts', 'change-response-2.ts'])
-        expect((dialog.get('#template-name').element as HTMLInputElement).value).toBe('change-response-3.ts')
+    it('proposes the name of the template, made unique', () => {
+        const dialog = mountDialog('change-response', ['change-response.ts', 'change-response-2.ts'])
 
-        await radio(dialog, 'Middleware with use()').get('input').setValue(true)
-        expect((dialog.get('#template-name').element as HTMLInputElement).value).toBe('middleware.ts')
+        expect((dialog.get('#template-name').element as HTMLInputElement).value).toBe('change-response-3.ts')
     })
 
     it('creates the script of the picked options', async () => {
@@ -105,11 +91,5 @@ describe('TemplateDialog', () => {
 
         expect(dialog.emitted('create')).toBeUndefined()
         expect(dialog.get('.invalid-feedback').text()).toContain('must end with .js or .ts')
-    })
-
-    it('closes the loaded APIs when it goes away', () => {
-        mountDialog().unmount()
-
-        expect(loaded.closed).toHaveBeenCalled()
     })
 })

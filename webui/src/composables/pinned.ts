@@ -11,6 +11,13 @@ export function togglePin(pinned: string[], fullPath: string): string[] {
     return isPinned(pinned, fullPath) ? removePin(pinned, fullPath) : [...pinned, tabIdentity(fullPath)]
 }
 
+// A renamed page keeps its place in the list. If the new path is pinned already, the two entries become one.
+export function replacePin(pinned: string[], fullPath: string, newFullPath: string): string[] {
+    const from = tabIdentity(fullPath)
+    const to = tabIdentity(newFullPath)
+    return pinned.map(p => p === from ? to : p).filter((p, i, all) => all.indexOf(p) === i)
+}
+
 export function removePin(pinned: string[], fullPath: string): string[] {
     const path = tabIdentity(fullPath)
     return pinned.filter(p => p !== path)
@@ -129,5 +136,6 @@ export function usePinned() {
         isPinned: (fullPath: string) => isPinned(pinned.value, fullPath),
         toggle: (fullPath: string) => { pinned.value = togglePin(pinned.value, fullPath) },
         remove: (fullPath: string) => { pinned.value = removePin(pinned.value, fullPath) },
+        replace: (fullPath: string, newFullPath: string) => { pinned.value = replacePin(pinned.value, fullPath, newFullPath) },
     }
 }

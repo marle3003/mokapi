@@ -468,6 +468,15 @@ function createDashboardRoute(mode: 'live' | 'demo'): RouteRecordRaw {
         meta: { title: 'Dashboard - Playground' }
       },
       {
+        path: 'playground/:name',
+        name: getRouteName('playgroundScript'),
+        component: dashboardView,
+        meta: {
+          title: ({ params }: MatcherLocation) => `Dashboard - Playground: ${params.name}`,
+          noindex: true
+        }
+      },
+      {
         // the former path of the Faker view, kept for pinned tabs and links
         path: 'tree',
         redirect: to => ({ name: getRouteName('faker'), query: to.query, hash: to.hash })

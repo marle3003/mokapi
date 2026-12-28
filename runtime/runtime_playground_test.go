@@ -168,12 +168,12 @@ func TestPlaygroundStore_Status(t *testing.T) {
 	current := run(t, store, ch, "orders.ts", "x")
 
 	t.Run("load error with line and column", func(t *testing.T) {
-		store.LoadFailed("orders.ts", current, &dynamic.SourceError{Line: 3, Column: 8, Err: errors.New("script error: unexpected \"}\": /orders.ts:3:7")})
+		store.LoadFailed("orders.ts", current, &dynamic.SourceError{Line: 3, Column: 8, Message: `unexpected "}"`, Err: errors.New("script error: unexpected \"}\": /orders.ts:3:7")})
 
 		script := store.List()[0]
 		require.Equal(t, runtime.PlaygroundError, script.Status)
 		require.NotNil(t, script.Error)
-		require.Equal(t, `script error: unexpected "}": /orders.ts:3:7`, script.Error.Message)
+		require.Equal(t, `unexpected "}"`, script.Error.Message)
 		require.Equal(t, 3, script.Error.Line)
 		require.Equal(t, 7, script.Error.Column)
 
@@ -187,9 +187,10 @@ func TestPlaygroundStore_Status(t *testing.T) {
 	})
 
 	t.Run("runtime error of goja", func(t *testing.T) {
-		err := &dynamic.SourceError{Line: 8, Column: 8, Err: errors.New("Error: boom at /orders.ts:8:7(3)")}
+		err := &dynamic.SourceError{Line: 8, Column: 8, Message: "Error: boom", Err: errors.New("Error: boom at /orders.ts:8:7(3)")}
 		store.LoadFailed("orders.ts", current, fmt.Errorf("run failed: %w", err))
 		script := store.List()[0]
+		require.Equal(t, "run failed: Error: boom", script.Error.Message)
 		require.Equal(t, 8, script.Error.Line)
 		require.Equal(t, 7, script.Error.Column)
 	})
@@ -198,20 +199,25 @@ func TestPlaygroundStore_Status(t *testing.T) {
 		store.LoadFailed("orders.ts", current, errors.New("no default export"))
 		script := store.List()[0]
 		require.Equal(t, runtime.PlaygroundError, script.Status)
+		require.Equal(t, "no default export", script.Error.Message)
 		require.Zero(t, script.Error.Line)
 		require.Zero(t, script.Error.Column)
 	})
 
-	t.Run("error in another file has no position", func(t *testing.T) {
-		store.LoadFailed("orders.ts", current, &dynamic.SourceError{Path: "file://data.yaml", Line: 3, Column: 8, Err: errors.New("TEST ERROR")})
+	t.Run("error in another file has no position and names the file", func(t *testing.T) {
+		store.LoadFailed("orders.ts", current, &dynamic.SourceError{Path: "file://data.yaml", Line: 3, Column: 8, Message: "bad value", Err: errors.New("TEST ERROR")})
 		script := store.List()[0]
+		require.Equal(t, "file://data.yaml: bad value", script.Error.Message)
+		lines, _, _ := store.Output("orders.ts", 0)
+		require.Equal(t, "file://data.yaml: bad value", lines[len(lines)-1].Message)
 		require.Zero(t, script.Error.Line)
 		require.Zero(t, script.Error.Column)
 	})
 
 	t.Run("line without column", func(t *testing.T) {
-		store.LoadFailed("orders.ts", current, &dynamic.SourceError{Line: 3, Err: errors.New("TEST ERROR")})
+		store.LoadFailed("orders.ts", current, &dynamic.SourceError{Line: 3, Message: "bad", Err: errors.New("TEST ERROR")})
 		script := store.List()[0]
+		require.Equal(t, "bad", script.Error.Message)
 		require.Equal(t, 3, script.Error.Line)
 		require.Zero(t, script.Error.Column)
 	})

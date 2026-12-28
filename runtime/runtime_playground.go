@@ -235,11 +235,11 @@ func (s *PlaygroundStore) LoadFailed(name string, run []byte, err error) {
 	if !ok {
 		return
 	}
-	line, column := scriptPosition(err)
+	message, line, column := describeLoadError(name, err)
 	script.Status = PlaygroundError
-	script.Error = &PlaygroundScriptError{Message: err.Error(), Line: line, Column: column}
+	script.Error = &PlaygroundScriptError{Message: message, Line: line, Column: column}
 	script.markLoaded()
-	s.addLine(script, script.Run, PlaygroundLine{Level: "error", Kind: PlaygroundLineFailed, Message: err.Error()})
+	s.addLine(script, script.Run, PlaygroundLine{Level: "error", Kind: PlaygroundLineFailed, Message: message})
 }
 
 // currentRun returns the script if its current run has the given checksum. The caller holds s.m.
@@ -332,12 +332,19 @@ func send(events chan<- dynamic.ConfigEvent, done <-chan struct{}, evt dynamic.C
 	}
 }
 
-// scriptPosition is the position of a load error in the script, zero if it is unknown or in another
-// file. The column counts from 0, as in the text of a JavaScript error.
-func scriptPosition(err error) (line, column int) {
+// describeLoadError is what the user reads about a failed load: the text of the configs view, without the position in
+// the script. Line and column are 0 if the position is unknown or in another file, the column counts from 0 as in the
+// text of a JavaScript error. An error in another file keeps the name of that file in its message.
+func describeLoadError(name string, err error) (message string, line, column int) {
+	info := dynamic.ConfigInfo{Provider: dynamic.PlaygroundProvider, Url: playgroundUrl(name)}
+	message, line = dynamic.DescribeError(err, info)
+
 	var se *dynamic.SourceError
-	if !errors.As(err, &se) || se.Path != "" {
-		return 0, 0
+	if !errors.As(err, &se) {
+		return message, 0, 0
 	}
-	return se.Line, max(se.Column-1, 0)
+	if se.Path != "" && se.Path != info.Path() {
+		return se.Path + ": " + message, 0, 0
+	}
+	return message, line, max(se.Column-1, 0)
 }

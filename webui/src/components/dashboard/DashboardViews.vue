@@ -162,7 +162,8 @@ function isServiceAvailable(service: string): boolean {
     <!-- one element for both routes, so that the list stays mounted -->
     <configs-view v-if="[getRouteName('configs').value, getRouteName('config').value].includes($route.name as string)" />
     <faker-explorer v-if="$route.name === getRouteName('faker').value" />
-    <playground-view v-if="$route.name === getRouteName('playground').value" :enabled="appInfo.playground.enabled" />
+    <!-- one element for both routes, the start page and a script -->
+    <playground-view v-if="[getRouteName('playground').value, getRouteName('playgroundScript').value].includes($route.name as string)" :enabled="appInfo.playground.enabled" />
 
     <search v-if="$route.name === getRouteName('search').value" />
 

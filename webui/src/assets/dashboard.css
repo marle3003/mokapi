@@ -3548,3 +3548,468 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   font-size: 0.8rem;
   color: var(--layout-text-subtle);
 }
+
+/* The Playground (playground/*.vue): the start page with the scripts and templates, and the line above a script. */
+.playground-start {
+  max-width: 1040px;
+}
+.playground-start-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+}
+.playground-start-header h2 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+.playground-start-lead {
+  max-width: 62ch;
+  margin: .25rem 0 0;
+  color: var(--layout-text-muted);
+  font-size: .9rem;
+}
+.playground-start h3 {
+  margin: 1.4rem 0 .25rem;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.playground-scripts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.playground-scripts li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: .35rem .5rem .35rem 0;
+  border-bottom: 1px solid var(--layout-row-separator);
+}
+.playground-scripts li:hover {
+  background-color: var(--layout-table-hover-background);
+}
+.playground-scripts li:has(a:focus-visible) {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.playground-script-name {
+  flex: 1;
+  min-width: 0;
+}
+/* the whole row opens the script */
+.playground-script-name a {
+  color: var(--layout-text);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.playground-script-name a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.playground-script-name a:focus-visible {
+  outline: 0;
+}
+.script-reason {
+  color: var(--layout-status-error);
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+.script-changed {
+  flex: none;
+  color: var(--layout-status-other);
+  font-size: .75rem;
+  font-weight: 600;
+}
+.script-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  color: var(--layout-text-subtle);
+  font-size: .75rem;
+  white-space: nowrap;
+}
+.script-status i {
+  width: .5rem;
+  height: .5rem;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.script-status.is-running i {
+  background-color: var(--badge-bg-green);
+  border-color: var(--badge-bg-green);
+}
+.script-status.is-error {
+  color: var(--layout-status-error);
+  font-weight: 600;
+}
+.script-status.is-error i {
+  background-color: currentColor;
+}
+.playground-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0 2rem;
+}
+.playground-template-group h4 {
+  margin: 0;
+  padding: .4rem 0 .25rem;
+  border-bottom: 1px solid var(--layout-border);
+  color: var(--layout-text-muted);
+  font-size: .7rem;
+  font-weight: 400;
+}
+.playground-template {
+  display: block;
+  width: 100%;
+  padding: .5rem .4rem .5rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--layout-row-separator);
+  background: transparent;
+  color: var(--layout-text);
+  font-size: .9rem;
+  text-align: left;
+}
+.playground-template small {
+  display: block;
+  color: var(--layout-text-muted);
+  font-size: .8rem;
+}
+.playground-template:hover:not(:disabled) {
+  background-color: var(--layout-table-hover-background);
+}
+.playground-template:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.playground-template:disabled {
+  color: var(--layout-text-subtle);
+}
+.playground-template:disabled small {
+  color: var(--layout-text-subtle);
+}
+
+.script-header {
+  /* the menu of the switcher is as wide as the header allows, wherever the button stands */
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.script-back {
+  color: var(--layout-text-muted);
+  font-size: .85rem;
+  text-decoration: none;
+}
+.script-back:hover {
+  color: var(--layout-text);
+}
+.script-back:focus-visible,
+.script-switcher-button:focus-visible,
+.popup-menu [role="menuitem"]:focus-visible {
+  outline: 2px solid var(--layout-accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.script-switcher {
+  min-width: 0;
+  max-width: 100%;
+}
+.script-switcher-button {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  max-width: 100%;
+  padding: .2rem .6rem;
+  border: 1px solid var(--layout-input-border);
+  border-radius: 8px;
+  background-color: var(--layout-input-background);
+  color: var(--layout-text);
+  font-size: .9rem;
+  font-weight: 600;
+}
+.script-switcher-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.script-actions {
+  position: relative;
+  display: flex;
+  gap: .5rem;
+  margin-left: auto;
+}
+.script-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  white-space: nowrap;
+}
+/* Bootstrap fills a disabled primary button, the one that looks pressable although it is not */
+.script-actions .script-run:disabled {
+  border-color: var(--layout-border);
+  background-color: transparent;
+  color: var(--layout-text-muted);
+}
+
+/* a menu that opens below its button, its entries are buttons or links with `role="menuitem"` */
+.popup-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  min-width: 11rem;
+  margin: 2px 0 0;
+  padding: .25rem;
+  border: 1px solid var(--layout-border);
+  border-radius: 6px;
+  background-color: var(--layout-popover-background);
+  box-shadow: var(--layout-popover-shadow);
+  list-style: none;
+}
+.popup-menu-end {
+  right: 0;
+  left: auto;
+}
+.script-switcher-menu {
+  width: min(20rem, 100%);
+  max-height: 60vh;
+  overflow: auto;
+}
+.popup-menu [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  padding: .3rem .6rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--layout-text);
+  font-size: .85rem;
+  text-align: left;
+  text-decoration: none;
+}
+.popup-menu [role="menuitem"]:hover:not(:disabled) {
+  background-color: var(--layout-hover-background);
+}
+.popup-menu [role="menuitem"]:disabled {
+  opacity: .5;
+}
+.popup-menu [role="menuitem"].is-danger {
+  color: var(--layout-status-error);
+}
+.popup-menu [role="menuitem"][aria-current="true"] {
+  background-color: var(--layout-selected-background);
+}
+.popup-menu-separator {
+  margin-top: .25rem;
+  padding-top: .25rem;
+  border-top: 1px solid var(--layout-border);
+}
+.script-switcher-menu .script-switcher-name {
+  flex: 1;
+}
+
+/* A script uses the full height of the view: the bar and the notices on top, then script and output side by side, each with its
+   own scroll. The start page scrolls with the view as before. */
+.dashboard-view:has(.playground-script) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.playground:has(.playground-script) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.playground-script {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.playground-script-bar {
+  flex: none;
+  padding: .625rem 1rem;
+  border-bottom: 1px solid var(--layout-border);
+}
+.script-notices {
+  flex: none;
+}
+.script-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .75rem;
+  padding: .5rem 1rem;
+  border-bottom: 1px solid var(--layout-border);
+  /* the stripe tells the kind, the text says it too */
+  box-shadow: inset 3px 0 0 var(--layout-status-other);
+  font-size: .85rem;
+}
+.script-notice.is-error {
+  box-shadow: inset 3px 0 0 var(--layout-status-error);
+}
+.script-notice-text {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.script-notice-title {
+  color: var(--layout-status-error);
+}
+.script-notice code {
+  padding: .1rem .35rem;
+  border-radius: 4px;
+  background-color: var(--layout-chip-background);
+  color: var(--layout-text);
+  font-size: .8rem;
+}
+.script-notice a {
+  color: var(--layout-accent);
+}
+.playground-script.is-single .script-shortcut {
+  display: none;
+}
+.script-shortcut {
+  font-size: .7rem;
+  font-weight: 400;
+  opacity: .75;
+}
+
+.split-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.split-pane-switch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .5rem 1rem;
+  border-bottom: 1px solid var(--layout-border);
+}
+.split-pane-count {
+  margin-left: .25rem;
+  font-variant-numeric: tabular-nums;
+}
+.split-pane-errors {
+  color: var(--layout-status-error);
+  font-size: .8rem;
+  font-weight: 600;
+}
+.split-pane-sides {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+.split-pane-side {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.split-pane-script {
+  flex: 1 1 0;
+}
+/* its width is set by the border, see SplitPane.vue */
+.split-pane-output {
+  flex: 0 0 auto;
+}
+.is-single .split-pane-output {
+  flex: 1 1 0;
+}
+/* a hairline you can hold: the wider area is the one that the mouse and the touch find */
+.split-pane-border {
+  flex: 0 0 7px;
+  border-left: 1px solid var(--layout-border);
+  cursor: col-resize;
+  touch-action: none;
+}
+.split-pane-border:hover,
+.split-pane-border:focus-visible {
+  background-color: var(--layout-accent);
+}
+.script-editor {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.playground-output {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.playground-output-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-height: 2.4rem;
+  padding: .3rem 1rem;
+}
+.playground-output-header h3 {
+  margin: 0;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.playground-output .output-lines {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 1rem .5rem;
+}
+.playground-output .is-error {
+  color: var(--layout-status-error);
+}
+.playground-output .is-warn {
+  color: var(--layout-status-other);
+}
+
+/* what a delete leaves behind: the way back, for a few seconds */
+.undo-region {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  z-index: 90;
+  /* left: 50% would leave half of the window for the text */
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  transform: translateX(-50%);
+}
+.undo-toast {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  padding: .5rem .5rem .5rem .9rem;
+  border: 1px solid var(--layout-input-border);
+  border-radius: 6px;
+  background-color: var(--layout-popover-background);
+  box-shadow: var(--layout-popover-shadow);
+  color: var(--layout-text);
+  font-size: .875rem;
+}
+/* the fields of the dialogs of the Playground focus with the accent, like their select (.form-select:focus in main.css) */
+.playground-dialog .form-control:focus {
+  border-color: var(--form-color-border-active);
+  box-shadow: 0 0 0 0.2rem rgba(234, 186, 171, 0.25);
+}
+.undo-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

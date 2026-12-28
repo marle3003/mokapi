@@ -1,5 +1,6 @@
 import { test, expect } from '../models/fixture-dashboard'
 import type { Locator, Page } from '@playwright/test'
+import { enablePlayground } from '../helpers/playground'
 import { badgeLineCount } from '../helpers/table'
 import { EntryListModel, ServiceSidesModel } from '../models/entry-list'
 
@@ -42,10 +43,11 @@ const scrollingSideways = (page: Page) => page.evaluate(() => {
 
 // `ready` is content that arrives with the data (a protocol tile, a table's first data row), so the
 // check doesn't pass on the empty page
-type View = { name: string, path: string, ready: (page: Page) => Locator }
+// `setup` prepares the page before it is opened (what the view needs from Mokapi that the mock doesn't answer by itself)
+type View = { name: string, path: string, ready: (page: Page) => Locator, setup?: (page: Page) => Promise<void> }
 const firstRow = (page: Page) => page.getByRole('main').getByRole('table').first().getByRole('row').nth(1)
 const regionOf = (name: string) => (page: Page) => page.getByRole('region', { name })
-const view = (name: string, path: string, ready: View['ready'] = firstRow): View => ({ name, path, ready })
+const view = (name: string, path: string, ready: View['ready'] = firstRow, setup?: View['setup']): View => ({ name, path, ready, setup })
 // the tabs of a service or a topic: one view for each, at `#tab-<id>`
 const tabs = (name: string, path: string, ids: string[], ready?: View['ready']) => ids.map(id => view(`${name} ${id} tab`, `${path}#tab-${id}`, ready))
 const tabPanel = (page: Page) => page.getByRole('tabpanel')
@@ -173,6 +175,13 @@ const search: View[] = [
     view('Search with a result', `/dashboard/search?q=findByStatus&selected=${searchResult}`, regionOf('Request details')),
 ]
 
+// The Playground (spec dashboard-playground): the start page, and a script with its editor and output side by side, or only one of them
+// below 760 px. pricing.js failed to load, so the notice above the editor is part of it.
+const playground: View[] = [
+    view('Playground', '/dashboard/playground', page => page.getByRole('heading', { name: 'Start from a template' })),
+    view('Playground with a script', '/dashboard/playground/pricing.js', page => page.getByRole('region', { name: 'Output' }), enablePlayground),
+]
+
 // The frame of the flat design (spec dashboard-base-design): hairlines and spacing separate header, tabs,
 // tables and logs. A card is only an independent tile of the metrics grid, so a `.card` anywhere else is a
 // card around something (header, tabs, tables, logs, facts) or inside another card. Dialogs aren't part of a
@@ -196,9 +205,10 @@ const cardViolations = (page: Page) => page.evaluate(() => {
 const widths = [1600, 1400, 1000, 768, 700, 390]
 
 test.describe('Dashboard views', () => {
-    for (const { name, path, ready } of [...pages, ...withSelection, ...timeline, ...jobs, ...configViews, ...search]) {
+    for (const { name, path, ready, setup } of [...pages, ...withSelection, ...timeline, ...jobs, ...configViews, ...search, ...playground]) {
         test(`${name} is flat and does not scroll horizontally`, async ({ page }) => {
             await page.setViewportSize({ width: widths[0]!, height: 800 })
+            await setup?.(page)
             await page.goto(path)
             await expect(ready(page).first()).toBeVisible()
 

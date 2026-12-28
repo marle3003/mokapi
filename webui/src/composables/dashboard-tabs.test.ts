@@ -837,6 +837,15 @@ describe('dashboard tabs', () => {
     })
   })
 
+  describe('the Playground', () => {
+    it('shows a renamed script in the tab that showed it, and keeps one tab per address', () => {
+      const state = showPath(withTabs('/dashboard/jobs', '/dashboard/playground/a.ts'), '/dashboard/playground/b.ts')
+
+      expect(tabPaths(state)).toEqual(['/dashboard/jobs', '/dashboard/playground/b.ts'])
+      expect(activePath(state)).toBe('/dashboard/playground/b.ts')
+    })
+  })
+
   describe('the Jobs page', () => {
     const job = '31646432-3431-6334-6364-336664316464-0'
     const jobs = (query: Record<string, string>, hash = '', name = 'jobs') =>

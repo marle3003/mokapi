@@ -1,8 +1,8 @@
 import dayjs from 'dayjs'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useConnection } from './connection'
-import { fetchOutput, listScripts, type PlaygroundLine } from './playground-api'
-import type { PlaygroundScript, PlaygroundScriptError } from './playground-drafts'
+import { fetchOutput, type PlaygroundLine } from './playground-api'
+import type { PlaygroundScriptError } from './playground-drafts'
 import { transformPath } from './site-base'
 import { fullViewOf } from './timeline'
 
@@ -17,7 +17,8 @@ interface PlaygroundOutputOptions {
     // the server rejects every call while the playground is off
     enabled: () => boolean
     selected: () => string | undefined
-    onScripts: (scripts: PlaygroundScript[]) => void
+    // asks for the list of the scripts and keeps it (`load` of the drafts)
+    loadScripts: () => Promise<void>
 }
 
 // What the editor marks: the line of the load error
@@ -46,7 +47,7 @@ export function formatLineTime(time: string): string {
     return dayjs(time).format('HH:mm:ss')
 }
 
-export function usePlaygroundOutput({ enabled, selected, onScripts }: PlaygroundOutputOptions) {
+export function usePlaygroundOutput({ enabled, selected, loadScripts }: PlaygroundOutputOptions) {
     const outputs = ref<Record<string, ScriptOutput>>({})
     const events = ref<Record<string, EventLink>>({})
     const requested = new Set<string>()
@@ -99,7 +100,7 @@ export function usePlaygroundOutput({ enabled, selected, onScripts }: Playground
         }
         polling = true
         try {
-            onScripts(await listScripts())
+            await loadScripts()
             const name = selected()
             if (name) {
                 await pollOutput(name)

@@ -82,6 +82,19 @@ describe('playgroundTemplates', () => {
         ])
     })
 
+    it('describes every template in one short sentence for the start page', () => {
+        expect(playgroundTemplates.map(t => t.description)).toEqual([
+            'Set status and data of one operation',
+            'Answer late and with an error of the spec',
+            'Run code for every request of an API',
+            'Produce to a topic when a request arrives',
+            'Publish on a schedule',
+            'Answer every message of a channel with the same message',
+            'Generate response data from a schema',
+            'POST stores, GET returns it',
+        ])
+    })
+
     it('has a golden file and fixture choices for every template', () => {
         expect(playgroundTemplates.map(t => t.id).sort()).toEqual(Object.keys(fixtureChoices).sort())
         expect(Object.keys(golden)).toHaveLength(playgroundTemplates.length)
@@ -153,13 +166,13 @@ describe('disabledReason', () => {
     const empty: TemplateOptions = templateOptions({ http: [], kafka: [], mqtt: [], websocket: [] })
 
     it.each([
-        ['change-response', 'no HTTP API loaded'],
-        ['middleware', 'no HTTP API loaded'],
-        ['kafka-on-request', 'no HTTP API loaded'],
-        ['mqtt-every', 'no MQTT API loaded'],
-        ['websocket-answer', 'no WebSocket API loaded'],
-        ['fake-schema', 'no HTTP operation with a response schema loaded'],
-        ['shared-state', 'no HTTP path with POST and GET loaded'],
+        ['change-response', 'No HTTP API loaded'],
+        ['middleware', 'No HTTP API loaded'],
+        ['kafka-on-request', 'No HTTP API loaded'],
+        ['mqtt-every', 'No MQTT API loaded'],
+        ['websocket-answer', 'No WebSocket API loaded'],
+        ['fake-schema', 'No HTTP operation with a response schema loaded'],
+        ['shared-state', 'No HTTP path with POST and GET loaded'],
     ])('names what %s misses', (id, reason) => {
         expect(disabledReason(template(id), empty)).toBe(reason)
     })
@@ -167,7 +180,7 @@ describe('disabledReason', () => {
     it('names the missing Kafka API of a template that has an HTTP API', () => {
         const withoutKafka = templateOptions({ ...sources, kafka: [] })
 
-        expect(disabledReason(template('kafka-on-request'), withoutKafka)).toBe('no Kafka API loaded')
+        expect(disabledReason(template('kafka-on-request'), withoutKafka)).toBe('No Kafka API loaded')
     })
 
     it('is empty for a template whose placeholders have options', () => {

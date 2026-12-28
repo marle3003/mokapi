@@ -27,6 +27,29 @@ self.MonacoEnvironment = {
 
 let typesRegistered: Promise<void> | undefined
 
+const languageOf = (name: string) => (name.endsWith('.ts') ? 'typescript' : 'javascript')
+
+// The model of a script outlives the editor that shows it: when the view is mounted again (every address and tab switch) the new
+// editor takes the model of the name, with the steps to undo. A model that doesn't exist yet is created from the source.
+export function openModel(name: string, source: string) {
+  const uri = monaco.Uri.parse('file:///' + name)
+  return monaco.editor.getModel(uri) ?? monaco.editor.createModel(source, languageOf(name), uri)
+}
+
+// What an editor shows besides the text, per script: cursor, selection and scroll position
+const viewStates = new Map<string, monaco.editor.ICodeEditorViewState | null>()
+
+export function rememberView(name: string, editor: monaco.editor.IStandaloneCodeEditor) {
+  viewStates.set(name, editor.saveViewState())
+}
+
+export function restoreView(name: string, editor: monaco.editor.IStandaloneCodeEditor) {
+  const state = viewStates.get(name)
+  if (state) {
+    editor.restoreViewState(state)
+  }
+}
+
 export function loadMonaco() {
   typesRegistered ??= registerMokapiTypes([typescriptDefaults, javascriptDefaults])
   return typesRegistered.then(() => monaco)

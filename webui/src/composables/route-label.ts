@@ -58,6 +58,7 @@ const nameParams: Record<string, string> = {
     websocketServer: 'server',
     websocketChannel: 'channel',
     websocketClient: 'id',
+    playgroundScript: 'name',
 }
 
 // The website demo dashboard has the same routes with a `-demo` suffix.

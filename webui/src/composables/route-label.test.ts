@@ -137,6 +137,7 @@ describe('routeLabel', () => {
     ['configs', 'Configs'],
     ['config', 'Config'],
     ['faker', 'Faker'],
+    ['playground', 'Playground'],
     ['timeline', 'Timeline'],
     ['httpRequest', 'HTTP Request'],
     ['kafkaMessage', 'Kafka Message'],
@@ -144,6 +145,11 @@ describe('routeLabel', () => {
     ['websocketEvent', 'Websocket Event'],
   ])('names the page %s "%s"', (name, expected) => {
     expect(routeLabel(name, { id: 'x' })).toBe(expected)
+  })
+
+  it('names a playground script after the script', () => {
+    expect(routeLabel('playgroundScript', { name: 'orders.ts' })).toBe('orders.ts')
+    expect(routeLabel('playgroundScript-demo', { name: 'orders.ts' })).toBe('orders.ts')
   })
 
   it('treats a demo route like the live route', () => {

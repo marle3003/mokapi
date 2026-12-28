@@ -1,14 +1,27 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { useRoute } from 'vue-router'
+import { useRouter } from '@/router'
+import { useConnection } from '@/composables/connection'
 import { useDashboard } from '@/composables/dashboard'
 import { downloadFile } from '@/composables/download-file'
-import { runScript, stopScript } from '@/composables/playground-api'
+import { listScripts, runScript, stopScript } from '@/composables/playground-api'
 import { downloadOf, usePlaygroundDrafts } from '@/composables/playground-drafts'
+import { usePlaygroundLinks } from '@/composables/playground-links'
 import { markersOf, usePlaygroundOutput } from '@/composables/playground-output'
+import { usePinned } from '@/composables/pinned'
+import { noticesOf } from '@/composables/playground-notices'
+import { isRunShortcut } from '@/composables/playground-shortcut'
+import { isSideBySide, useSidesRoom } from '@/composables/sides-room'
+import StateMessage from '../StateMessage.vue'
 import OutputPanel from './OutputPanel.vue'
+import PlaygroundStart from './PlaygroundStart.vue'
 import ScriptEditor from './ScriptEditor.vue'
-import ScriptList from './ScriptList.vue'
-import TemplateDialog from './TemplateDialog.vue'
+import ScriptHeader from './ScriptHeader.vue'
+import ScriptNameDialog from './ScriptNameDialog.vue'
+import ScriptNotices from './ScriptNotices.vue'
+import SplitPane from './SplitPane.vue'
+import UndoToast from './UndoToast.vue'
 
 const props = defineProps<{
     // the option --api-playground
@@ -17,20 +30,33 @@ const props = defineProps<{
 
 // the recorded demo has no Mokapi that runs scripts
 const isDemo = useDashboard().getMode() === 'demo'
-const runHint = isDemo ? 'Running scripts is not available in the demo' : 'Start Mokapi with --api-playground to run scripts'
-const canRun = computed(() => props.enabled && !isDemo)
+const { isConnected } = useConnection()
+const mode = computed(() => (isDemo ? 'demo' : props.enabled ? 'ready' : 'off'))
+const canRun = computed(() => props.enabled && !isDemo && isConnected.value)
 
-const store = usePlaygroundDrafts(stopScript)
-const selectedName = ref<string>()
-// the first script until the user picks one
-const current = computed(() => store.drafts.value.find(d => d.name === selectedName.value) ?? store.drafts.value[0])
+// Script and output are side by side from 760 px of room, below it the user switches between them
+const frame = useTemplateRef<HTMLElement>('frame')
+const { room } = useSidesRoom(frame)
+const single = computed(() => room.value !== undefined && !isSideBySide(room.value))
+const pane = ref<'script' | 'output'>('script')
+
+const route = useRoute()
+const router = useRouter()
+const links = usePlaygroundLinks()
+const pinned = usePinned()
+
+const store = usePlaygroundDrafts({ list: listScripts, run: runScript, stop: stopScript })
+// the address names the script: /playground is the start page, /playground/<name> a script
+const requestedName = computed(() => route.params.name?.toString())
+const current = computed(() => requestedName.value ? store.find(requestedName.value) : undefined)
 const name = computed(() => current.value?.name)
+// an unknown name is only "not found" once the first list is there, the script may run in Mokapi
+const loadingScripts = computed(() => props.enabled && !store.listed.value)
 
-const output = usePlaygroundOutput({ enabled: () => props.enabled, selected: () => name.value, onScripts: store.sync })
+const output = usePlaygroundOutput({ enabled: () => props.enabled, selected: () => name.value, loadScripts: store.load })
 
-const scripts = computed(() => store.drafts.value.map(d => ({ name: d.name, status: store.statusOf(d.name) })))
 const status = computed(() => (name.value ? store.statusOf(name.value) : 'stopped'))
-const isModified = computed(() => !!name.value && store.isModified(name.value))
+const isChanged = computed(() => !!name.value && store.isChanged(name.value))
 const markers = computed(() => markersOf(name.value ? store.errorOf(name.value) : undefined))
 
 const source = computed({
@@ -38,120 +64,120 @@ const source = computed({
     set: (value: string) => name.value && store.update(name.value, value),
 })
 
-const busy = ref(false)
-const failure = ref('')
+const errorCount = computed(() => output.lines.value.filter(l => l.level === 'error').length)
 
+const notices = computed(() => name.value
+    ? noticesOf({
+        mode: mode.value,
+        error: store.errorOf(name.value),
+        changed: isChanged.value,
+        loaded: store.loadedOf(name.value),
+        rejection: store.rejectionOf(name.value),
+    })
+    : [])
+
+const busy = ref(false)
+
+// What the user asked for with the script of this view. Every action ends the reason of the last one, a rejection is the next.
 async function act(action: () => Promise<void>) {
+    const script = name.value!
     busy.value = true
-    failure.value = ''
+    store.dismiss(script)
     try {
         await action()
         await output.refresh()
     } catch (err) {
-        failure.value = err instanceof Error ? err.message : String(err)
+        store.reject(script, err instanceof Error ? err.message : String(err))
     } finally {
         busy.value = false
     }
 }
 
-const run = () => act(() => runScript(name.value!, source.value))
-const stop = () => act(() => stopScript(name.value!))
-const remove = () => act(() => store.remove(name.value!))
+const run = () => act(() => store.run(name.value!))
+const stop = () => act(() => store.stop(name.value!))
+
+// The editor handles Ctrl/Cmd+Enter itself and tells the browser, so this listener on the view only sees the key where the editor isn't.
+// Both ask for a run only if the Run button could be pressed now.
+function runFromShortcut() {
+    if (name.value && canRun.value && !busy.value) {
+        run()
+    }
+}
+
+function onKeydown(e: KeyboardEvent) {
+    if (isRunShortcut(e) && !e.defaultPrevented) {
+        e.preventDefault()
+        runFromShortcut()
+    }
+}
+
+// Below 760 px the editor is hidden while the output is shown: it comes first
+const editor = useTemplateRef<{ goToError: () => void }>('editor')
+async function goToError() {
+    pane.value = 'script'
+    await nextTick()
+    editor.value?.goToError()
+}
+const remove = () => act(async () => {
+    await store.remove(name.value!)
+    await router.push(links.start())
+})
 
 function download() {
     const { filename, contentType, content } = downloadOf(current.value!)
     downloadFile(filename, contentType, content)
 }
 
-const newOpen = ref(false)
-const templateOpen = ref(false)
-
-function openTemplates() {
-    newOpen.value = false
-    templateOpen.value = true
+async function createScript(newName: string, newSource: string) {
+    store.create(newName, newSource)
+    await router.push(links.script(newName))
 }
 
-function createFromTemplate(name: string, source: string) {
-    store.create(name, source)
-    selectedName.value = name
-}
-
-// The menu closes when the focus leaves it.
-function onMenuFocusOut(e: FocusEvent) {
-    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) {
-        newOpen.value = false
+async function undoDelete() {
+    const restored = store.undo()
+    if (restored) {
+        await router.push(links.script(restored))
     }
 }
 
-// The name form serves New and Rename
-const naming = ref<{ renaming: boolean, text: string, error?: string }>()
+const renaming = ref(false)
 
-function startNaming(renaming: boolean) {
-    newOpen.value = false
-    naming.value = { renaming, text: renaming ? name.value! : '' }
-}
-
-async function applyName() {
-    const form = naming.value!
-    const error = form.renaming ? await store.rename(name.value!, form.text) : store.create(form.text)
-    if (error) {
-        form.error = error
-        return
-    }
-    selectedName.value = form.text
-    naming.value = undefined
-}
+const rename = (newName: string) => act(async () => {
+    const oldName = name.value!
+    await store.rename(oldName, newName)
+    // the same page under another address: the history entry, the tab and a pin follow
+    pinned.replace(router.resolve(links.script(oldName)).fullPath, router.resolve(links.script(newName)).fullPath)
+    await router.replace(links.script(newName))
+})
 </script>
 
 <template>
-    <section aria-label="Playground">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-            <h2 class="h4 mb-0">Playground</h2>
-            <div class="dropdown" @focusout="onMenuFocusOut">
-                <button type="button" class="btn btn-sm btn-primary dropdown-toggle" aria-haspopup="true" :aria-expanded="newOpen" @click="newOpen = !newOpen">New</button>
-                <div class="dropdown-menu dropdown-menu-end" data-bs-popper="static" :class="{ show: newOpen }" role="menu" aria-label="New">
-                    <button type="button" class="dropdown-item" role="menuitem" @click="startNaming(false)">Empty</button>
-                    <button type="button" class="dropdown-item" role="menuitem" @click="openTemplates">Template...</button>
-                </div>
+    <section ref="frame" class="playground" aria-label="Playground" @keydown="onKeydown">
+        <playground-start v-if="!requestedName" :scripts="store.summaries.value" @create="createScript" />
+        <p v-else-if="!current && loadingScripts" class="text-body-secondary" role="status">Loading scripts...</p>
+        <state-message v-else-if="!current" title="Script not found">
+            <p>Scripts are saved in the browser they were written in. This one is not in this browser.</p>
+            <router-link :to="links.start()">All scripts and templates</router-link>
+        </state-message>
+        <div v-else class="playground-script" :class="{ 'is-single': single }">
+            <div class="playground-script-bar">
+                <script-header :name="current.name" :status="status" :scripts="store.summaries.value" :can-run="canRun" :busy="busy"
+                    @run="run" @stop="stop" @download="download" @rename="renaming = true" @delete="remove" />
             </div>
+            <script-notices :notices="notices" @go-to-line="goToError" @discard="store.discard(name!)" @dismiss="store.dismiss(name!)" />
+            <split-pane v-model:pane="pane" :single="single" :output-count="output.lines.value.length" :output-errors="errorCount">
+                <template #script>
+                    <ScriptEditor ref="editor" :key="current.name" v-model="source" :file-name="current.name" :markers="markers" @run="runFromShortcut" />
+                </template>
+                <template #output>
+                    <OutputPanel :lines="output.lines.value" :event-of="output.eventOf" @clear="output.clear" />
+                </template>
+            </split-pane>
+            <script-name-dialog v-if="renaming" title="Rename script" action="Rename" :initial="current.name"
+                :existing="store.scripts.value.map(s => s.name).filter(n => n !== current!.name)"
+                :notice="status === 'stopped' ? undefined : 'The script runs under its old name. Renaming stops it, run it again afterwards.'"
+                @submit="newName => { renaming = false; rename(newName) }" @close="renaming = false" />
         </div>
-        <form v-if="naming" class="d-flex gap-2 align-items-start mb-2" aria-label="Script name" novalidate @submit.prevent="applyName">
-            <div>
-                <input type="text" class="form-control form-control-sm" :class="{ 'is-invalid': naming.error }" aria-label="Name"
-                    placeholder="orders.ts" autocomplete="off" spellcheck="false" v-model="naming.text">
-                <div class="invalid-feedback" v-if="naming.error">{{ naming.error }}</div>
-            </div>
-            <button type="submit" class="btn btn-sm btn-primary">{{ naming.renaming ? 'Rename' : 'Create' }}</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" @click="naming = undefined">Cancel</button>
-        </form>
-        <div class="row">
-            <div class="col-md-3 mb-2">
-                <ScriptList :scripts="scripts" :selected="name" @select="selectedName = $event" />
-            </div>
-            <div v-if="current" class="col-md-9">
-                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <h3 class="h5 mb-0">{{ current.name }}</h3>
-                        <span class="badge text-bg-secondary" aria-label="Status">{{ status }}</span>
-                        <span v-if="isModified" class="text-body-secondary small">modified</span>
-                    </div>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-sm btn-primary" :disabled="!canRun || busy" @click="run">Run</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="!canRun || busy || status === 'stopped'" @click="stop">Stop</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" @click="download">Download</button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="startNaming(true)">Rename</button>
-                        <button type="button" class="btn btn-sm btn-outline-danger" :disabled="busy" @click="remove">Delete</button>
-                    </div>
-                </div>
-                <p v-if="!canRun" class="text-body-secondary small" data-testid="playground-hint">{{ runHint }}</p>
-                <div v-if="failure" class="alert alert-danger py-2 px-3 small" role="alert">{{ failure }}</div>
-                <div class="mb-2" style="height: 400px;">
-                    <ScriptEditor :key="current.name" v-model="source" :file-name="current.name" :markers="markers" />
-                </div>
-                <OutputPanel :lines="output.lines.value" :event-of="output.eventOf" @clear="output.clear" />
-            </div>
-            <p v-else class="col-md-9 text-body-secondary">No script yet. Create one with New.</p>
-        </div>
-        <TemplateDialog v-if="templateOpen" :existing="store.drafts.value.map(d => d.name)" @create="createFromTemplate" @close="templateOpen = false" />
+        <undo-toast :name="store.undoable.value" @undo="undoDelete" />
     </section>
 </template>

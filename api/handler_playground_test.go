@@ -83,7 +83,7 @@ func TestHandler_Playground(t *testing.T) {
 		f := newPlaygroundFixture(t, playgroundApi())
 		f.run("orders.ts", "x")
 		run := (<-f.events).Config.Info.Checksum
-		f.app.Playground.LoadFailed("orders.ts", run, &dynamic.SourceError{Line: 3, Column: 8, Err: errTest("script error: unexpected: /orders.ts:3:7")})
+		f.app.Playground.LoadFailed("orders.ts", run, &dynamic.SourceError{Line: 3, Column: 8, Message: "unexpected", Err: errTest("script error: unexpected: /orders.ts:3:7")})
 
 		rr := f.do(http.MethodGet, "/api/playground/scripts", "")
 
@@ -94,7 +94,7 @@ func TestHandler_Playground(t *testing.T) {
 		delete(list[0], "loaded")
 		require.Equal(t, map[string]any{
 			"name": "orders.ts", "source": "x", "status": "error", "run": float64(1),
-			"error": map[string]any{"message": "script error: unexpected: /orders.ts:3:7", "line": float64(3), "column": float64(7)},
+			"error": map[string]any{"message": "unexpected", "line": float64(3), "column": float64(7)},
 		}, list[0])
 	})
 

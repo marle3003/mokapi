@@ -16,16 +16,16 @@ function eventLocation(line: PlaygroundLine) {
 
 const isEventGone = (line: PlaygroundLine) => !!line.eventId && props.eventOf(line.eventId)?.state === 'gone'
 
-const levelClass: Record<string, string> = { error: 'text-danger', warn: 'text-warning' }
+const levelClass: Record<string, string> = { error: 'is-error', warn: 'is-warn' }
 </script>
 
 <template>
-    <section class="card" aria-label="Output">
-        <div class="card-header d-flex justify-content-between align-items-center py-1">
-            <h3 class="h6 mb-0">Output</h3>
-            <button type="button" class="btn btn-sm btn-outline-secondary" @click="$emit('clear')">Clear</button>
+    <section class="playground-output" aria-label="Output">
+        <div class="playground-output-header">
+            <h3>Output</h3>
+            <button type="button" class="btn btn-outline-secondary btn-compact" @click="$emit('clear')">Clear</button>
         </div>
-        <ol class="list-unstyled font-monospace small mb-0 p-2 output-lines">
+        <ol class="list-unstyled font-monospace small mb-0 output-lines">
             <li v-for="(line, index) in lines" :key="index" class="d-flex gap-2" :class="levelClass[line.level]" data-testid="output-line">
                 <span class="text-body-secondary">{{ formatLineTime(line.time) }}</span>
                 <span>{{ line.level }}</span>
@@ -36,10 +36,3 @@ const levelClass: Record<string, string> = { error: 'text-danger', warn: 'text-w
         </ol>
     </section>
 </template>
-
-<style scoped>
-.output-lines {
-    height: 200px;
-    overflow-y: auto;
-}
-</style>

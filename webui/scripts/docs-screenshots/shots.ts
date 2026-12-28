@@ -702,10 +702,8 @@ const changingTheDemo: Shot[] = [
     url: `${dashboard}/playground`,
     steps: async (page) => {
       const playground = page.getByRole('region', { name: 'Playground' })
-      await playground.getByRole('button', { name: 'New' }).click()
-      await playground.getByRole('menuitem', { name: 'Template...' }).click()
-      const dialog = page.locator('#playground-template')
-      await dialog.getByLabel('Middleware with use()').check()
+      await playground.getByRole('button', { name: /Middleware with use\(\)/ }).click()
+      const dialog = page.getByRole('dialog')
       await dialog.getByLabel('HTTP API').selectOption('Swagger Petstore')
       await dialog.getByRole('button', { name: 'Create' }).click()
       await playground.getByLabel('Script editor').locator('.view-lines').waitFor()

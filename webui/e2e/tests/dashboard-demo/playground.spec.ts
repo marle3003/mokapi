@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
 import { test, expect } from '../models/fixture-website'
 import { layoutLocators } from '../models/layout'
 import { demoDashboardPath } from '../models/protocol-metrics'
@@ -16,42 +17,51 @@ test.describe('Playground in the demo dashboard', () => {
         dashboardPath = demoDashboardPath(baseURL)
     })
 
-    test('opens from the Activity Bar', async ({ page }) => {
+    const regionOf = (page: Page) => page.getByRole('region', { name: 'Playground' })
+
+    test('opens the start page with all templates from the Activity Bar', async ({ page }) => {
         await page.goto(dashboardPath)
         await layoutLocators(page).activityBar.getByRole('link', { name: 'Playground' }).click()
 
         await expect(page).toHaveURL(/\/playground$/)
-        await expect(page.getByRole('region', { name: 'Playground' })).toBeVisible()
+        const region = regionOf(page)
+        await expect(region.getByRole('heading', { name: 'Playground' })).toBeVisible()
+        await expect(region.getByRole('list', { name: 'Your scripts' })).toHaveCount(0)
+        // the recorded APIs cover every template, so none of them is disabled
+        await expect(region.getByRole('button', { name: /Change the response/ })).toBeEnabled()
+        await expect(region.getByRole('button', { name: /WebSocket answer/ })).toBeEnabled()
     })
 
-    test('Run is disabled and says it is not available in the demo', async ({ page }) => {
+    test('a new script opens under its own address, Run is disabled and the notice says why', async ({ page }) => {
         await page.goto(`${dashboardPath}/playground`)
-        const region = page.getByRole('region', { name: 'Playground' })
-        await region.getByRole('button', { name: 'New' }).click()
-        await region.getByRole('menuitem', { name: 'Empty' }).click()
-        await region.getByRole('textbox', { name: 'Name' }).fill('orders.ts')
-        await region.getByRole('button', { name: 'Create' }).click()
+        const region = regionOf(page)
+        await region.getByRole('button', { name: 'Empty script' }).click()
+        await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('orders.ts')
+        await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
 
+        await expect(page).toHaveURL(/\/playground\/orders\.ts$/)
         await expect(region.getByRole('button', { name: 'Run', exact: true })).toBeDisabled()
-        await expect(region.getByRole('button', { name: 'Stop', exact: true })).toBeDisabled()
-        await expect(region.getByTestId('playground-hint')).toContainText('not available in the demo')
+        await expect(region.getByRole('note')).toContainText("Scripts can't run in the demo")
+
+        // a direct link to the script finds the draft, an unknown name does not
+        await page.reload()
+        await expect(region.getByRole('button', { name: 'orders.ts', exact: true })).toBeVisible()
+        await page.goto(`${dashboardPath}/playground/unknown.ts`)
+        await expect(region.getByText('Script not found')).toBeVisible()
     })
 
     test('fills a template from a recorded API and downloads the script', async ({ page }) => {
         await page.goto(`${dashboardPath}/playground`)
-        const region = page.getByRole('region', { name: 'Playground' })
-        await region.getByRole('button', { name: 'New' }).click()
-        await region.getByRole('menuitem', { name: 'Template...' }).click()
+        const region = regionOf(page)
+        await region.getByRole('button', { name: /Kafka message on an HTTP request/ }).click()
 
-        const dialog = page.locator('#playground-template')
-        await dialog.getByLabel('Kafka message on an HTTP request').check()
+        const dialog = page.getByRole('dialog')
         await dialog.getByLabel('Kafka topic').selectOption('Kafka Order Service API · order-topic')
         await dialog.getByLabel('HTTP operation').selectOption('Swagger Petstore · POST /store/order')
         await dialog.getByRole('button', { name: 'Create' }).click()
 
-        const editor = region.getByLabel('Script editor')
-        await expect(region.getByRole('heading', { name: 'kafka-on-request.ts' })).toBeVisible()
-        await expect(editor).toContainText("app.api('Kafka Order Service API').kafka().produce('order-topic'")
+        await expect(page).toHaveURL(/\/playground\/kafka-on-request\.ts$/)
+        await expect(region.getByLabel('Script editor')).toContainText("app.api('Kafka Order Service API').kafka().produce('order-topic'")
 
         const download = page.waitForEvent('download')
         await region.getByRole('button', { name: 'Download' }).click()

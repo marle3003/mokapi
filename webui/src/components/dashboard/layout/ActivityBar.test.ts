@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, reactive } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
 
-const { openSearch, route } = vi.hoisted(() => ({ openSearch: vi.fn(), route: { name: 'dashboard' } as { name: string } }))
+const { openSearch, route, mode } = vi.hoisted(() => ({ openSearch: vi.fn(), route: { name: 'dashboard' } as { name: string }, mode: { demo: false } }))
 vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ openSearch }) }))
-vi.mock('@/composables/dashboard', () => ({ getRouteName: (name: string) => ({ value: name }) }))
+vi.mock('@/composables/dashboard', () => ({ getRouteName: (name: string) => ({ value: mode.demo ? name + '-demo' : name }) }))
 vi.mock('@/composables/dashboard-sections', () => ({
   useSectionVisibility: (appInfo: () => { search: { enabled: boolean } }) =>
     computed(() => ({ faker: true, playground: true, search: appInfo().search.enabled })),
@@ -32,6 +32,7 @@ describe('ActivityBar', () => {
     localStorage.clear()
     openSearch.mockReset()
     reactiveRoute.name = 'dashboard'
+    mode.demo = false
   })
 
   afterEach(() => {
@@ -75,6 +76,32 @@ describe('ActivityBar', () => {
 
       expect(search.attributes('aria-current')).toBe('page')
       expect(search.classes()).toContain('active')
+    })
+  })
+
+  describe('the Playground icon', () => {
+    const playground = () => wrapper.get('[aria-label="Playground"]')
+
+    it.each([['live', 'playground', false], ['live', 'playgroundScript', false], ['demo', 'playground-demo', true], ['demo', 'playgroundScript-demo', true]])(
+      'is the current page in the %s dashboard on the route %s', async (_mode, name, demo) => {
+        mode.demo = demo
+        await mountBar()
+        expect(playground().classes()).not.toContain('active')
+
+        reactiveRoute.name = name
+        await wrapper.vm.$nextTick()
+
+        expect(playground().attributes('aria-current')).toBe('page')
+        expect(playground().classes()).toContain('active')
+      })
+
+    it('is not the current page on another route', async () => {
+      await mountBar()
+      reactiveRoute.name = 'configs'
+      await wrapper.vm.$nextTick()
+
+      expect(playground().attributes('aria-current')).toBeUndefined()
+      expect(playground().classes()).not.toContain('active')
     })
   })
 
