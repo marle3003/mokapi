@@ -40,7 +40,7 @@ export function shortDuration(data: HttpEventData): string {
 }
 
 // The host is left to the tooltip and the panel
-function requestTarget(url: string): { path: string, query: string } {
+export function requestTarget(url: string): { path: string, query: string } {
     try {
         const { pathname, search } = new URL(url)
         return { path: pathname, query: search }

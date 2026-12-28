@@ -6,7 +6,8 @@ import { loadPlaygroundDashboard, resetDashboard } from '@/test-support/dashboar
 import { text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
-vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7) }) }))
+const openInNewTab = vi.hoisted(() => vi.fn())
+vi.mock('@/composables/use-tabs', () => ({ useTabs: () => ({ activeId: ref(7), openInNewTab }) }))
 // the modal needs a browser layout, hiding it tells the component as Bootstrap does
 vi.mock('bootstrap', () => ({
   Modal: class {
@@ -73,7 +74,8 @@ const menuItem = (view: View, name: string) => view.findAll('[role="menuitem"]')
 const editor = (view: View) => view.find('textarea[aria-label="Script editor"]')
 const scriptName = (view: View) => view.get('.script-switcher-button').text()
 const status = (view: View) => view.get('.script-header > .script-status').text()
-const outputLines = (view: View) => view.findAll('[data-testid="output-line"]')
+const outputEntries = (view: View) => view.findAll('[data-testid="output-entry"]')
+const switchButton = (view: View, name: string) => view.get('.split-pane-switch').findAll('button').find(b => b.text().startsWith(name))!
 const outputRequests = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes('/output')).length
 const scriptLinks = (view: View) => view.findAll('[aria-label="Your scripts"] a')
 const storedNames = () => (JSON.parse(localStorage.getItem('playground-drafts') ?? '[]') as { name: string }[]).map(d => d.name)
@@ -427,7 +429,7 @@ describe('PlaygroundView', () => {
       expect(view.get('[role="alert"]').text()).toContain('Line 2: SyntaxError: Unexpected token =')
       expect(view.find('.script-notices [role="status"]').exists()).toBe(false)
 
-      await view.get('.split-pane-switch').findAll('button').find(b => b.text().startsWith('Output'))!.trigger('click')
+      await switchButton(view, 'Output').trigger('click')
       await button(view, 'Go to line 2').trigger('click')
       await flushPromises()
 
@@ -517,31 +519,86 @@ describe('PlaygroundView', () => {
       expect(api.scriptRequests('DELETE')).toEqual([{ path: '/api/playground/scripts/orders.ts', body: undefined }])
     })
 
-    it('says so when the event of a line is gone, and links no event', async () => {
+    it('keeps the lines of an entry whose event is gone, says so and links no event', async () => {
       const gone = api.lines[2].eventId
       answerBefore(url => url.pathname === `/api/events/${gone}` ? new Response('not found', { status: 404 }) : undefined)
 
       const view = await mountView(true, orders)
 
-      const line = outputLines(view)[2]!
-      expect(text(line.element)).toContain('Event not found')
-      expect(line.find('a').exists()).toBe(false)
+      const entry = outputEntries(view)[1]!
+      expect(text(entry.element)).toContain('Event no longer available')
+      expect(text(entry.element)).toContain('order requested')
+      expect(entry.find('a').exists()).toBe(false)
+    })
+
+    it('shows an entry per load, request and silent request, the newest first, and counts them in the switch', async () => {
+      const view = await mountView(true, orders)
+
+      expect(outputEntries(view).map(e => e.get('.output-entry-title').text())).toEqual(['/requestWithParams', '/pet', 'Script loaded'])
+      expect(outputEntries(view)[0].text()).toContain('No output')
+      expect(switchButton(view, 'Output').text()).toBe('Output 3')
+    })
+
+    it('opens the event of an entry in a new dashboard tab and stays on the script', async () => {
+      openInNewTab.mockReset()
+      const view = await mountView(true, orders)
+
+      await outputEntries(view)[1].get('a').trigger('click')
+
+      expect(openInNewTab).toHaveBeenCalledExactlyOnceWith('/http/requests/9e058601-562a-4063-a3b2-066ba624893a')
+      expect(view.router.currentRoute.value.fullPath).toBe(orders)
+    })
+
+    it('counts a failed load once, in the header and in the switch', async () => {
+      const view = await mountView(true, '/playground/pricing.js')
+
+      expect(view.get('.playground-output-errors').text()).toBe('1 error')
+      expect(view.get('.split-pane-errors').text()).toBe('1 error')
+      expect(outputEntries(view)).toHaveLength(1)
+      expect(text(outputEntries(view)[0].element)).toContain('Script failed')
+      expect(text(outputEntries(view)[0].element)).toContain('Line 2: SyntaxError: Unexpected token =')
+    })
+
+    it('shows the load and asks for a request while a script runs and has handled nothing', async () => {
+      const view = await mountView(true, '/playground/sensors.js')
+
+      expect(outputEntries(view)).toHaveLength(1)
+      expect(view.get('.output-hint').text()).toContain('Send a request to one of your mocks')
+    })
+
+    it('asks to run a script that is not running', async () => {
+      const view = await mountView(true, '/playground')
+      await create(view, 'draft.ts')
+
+      expect(view.get('.playground-output .state-message h3').text()).toBe('Not running')
+      expect(view.find('.playground-output-clear').exists()).toBe(false)
+    })
+
+    it('hands the scroll position of the output to the next view of the script', async () => {
+      const view = await mountView(true, orders)
+      const panel = (v: View) => v.getComponent({ name: 'OutputPanel' })
+      panel(view).vm.$emit('update:scrollTop', 120)
+      view.unmount()
+
+      expect(panel(await mountView(true, orders)).props('scrollTop')).toBe(120)
     })
 
     it('clears the output, and the cleared lines stay away', async () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
       const view = await mountView(true, orders)
-      expect(outputLines(view)).toHaveLength(3)
+      expect(outputEntries(view)).toHaveLength(3)
 
       await view.findAll('button').find(b => b.text() === 'Clear')!.trigger('click')
-      expect(outputLines(view)).toHaveLength(0)
+      expect(outputEntries(view)).toHaveLength(0)
+      expect(view.get('.playground-output .state-message h3').text()).toBe('Waiting for a request')
+      expect(view.find('.playground-output-clear').exists()).toBe(false)
 
       // two more polls: nothing new arrives
       const polled = outputRequests()
       await vi.advanceTimersByTimeAsync(2000)
       await settle()
       expect(outputRequests()).toBe(polled + 2)
-      expect(outputLines(view)).toHaveLength(0)
+      expect(outputEntries(view)).toHaveLength(0)
     })
   })
 })

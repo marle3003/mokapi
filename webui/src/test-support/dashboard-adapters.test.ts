@@ -93,6 +93,63 @@ describe('playground-dashboard-api', () => {
     expect((await api(`/api/events/${adapter.lines[2].eventId}`)).status).toBe(200)
     expect((await api('/api/events/unknown')).status).toBe(404)
   })
+
+  describe('output of payments.ts', () => {
+    const output = async () => (await (await api('/api/playground/scripts/payments.ts/output?since=0')).json()).lines as typeof import('../../e2e/mocks/playground').lines
+
+    it('is written as Mokapi writes it: numbered across all scripts, a handled line without a message, loaded with the name', async () => {
+      await loadPlaygroundDashboard()
+      const lines = await output()
+
+      const seqs = lines.map(l => l.seq)
+      expect(seqs).toEqual([...seqs].sort((a, b) => a - b))
+      expect(new Set(seqs).size).toBe(seqs.length)
+      expect(lines.filter(l => l.kind === 'handled').map(l => [l.level, l.message])).toEqual([['log', ''], ['log', '']])
+      expect(lines.filter(l => l.kind === 'loaded').map(l => [l.level, l.message])).toEqual([['log', 'payments.ts loaded'], ['log', 'payments.ts loaded']])
+      expect(lines.filter(l => l.kind === 'failed').map(l => l.level)).toEqual(['error'])
+      expect(new Set(lines.map(l => l.run)).size).toBe(3)
+    })
+
+    it('has a request of 28 lines with the error as the 20th', async () => {
+      const adapter = await loadPlaygroundDashboard()
+
+      const request = (await output()).filter(l => l.eventId === adapter.eventIds.requestPost)
+
+      expect(request).toHaveLength(28)
+      expect(request.map(l => l.level).indexOf('error')).toBe(19)
+    })
+
+    it('links events that exist, except the one that is gone and the one that appears later', async () => {
+      const adapter = await loadPlaygroundDashboard()
+      const { gone, later, ...others } = adapter.eventIds
+
+      for (const id of Object.values(others)) {
+        expect((await api(`/api/events/${id}`)).status, id).toBe(200)
+      }
+      expect((await api(`/api/events/${gone}`)).status).toBe(404)
+      expect((await api(`/api/events/${later}`)).status).toBe(404)
+      const lines = await output()
+      const newest = lines[lines.length - 1]
+      expect(newest.eventId).toBe(later)
+      expect(Date.parse(newest.time) - Date.parse(lines.find(l => l.eventId === gone)!.time)).toBeGreaterThan(30_000)
+    })
+  })
+
+  it('has a load with seven lines and six requests in ticker.js, then adds one request with each poll, from the seq it is asked for', async () => {
+    await loadPlaygroundDashboard()
+
+    const first = await (await api('/api/playground/scripts/ticker.js/output?since=0')).json()
+    const second = await (await api(`/api/playground/scripts/ticker.js/output?since=${first.next}`)).json()
+    const again = await (await api(`/api/playground/scripts/ticker.js/output?since=${first.next}`)).json()
+
+    expect(first.lines.map((l: { kind?: string }) => l.kind)).toEqual(['loaded', ...Array(13).fill(undefined)])
+    expect(first.lines.filter((l: { eventId?: string }) => !l.eventId)).toHaveLength(8)
+    expect(second.lines).toHaveLength(1)
+    expect(second.lines[0].eventId).toBeTruthy()
+    expect(second.next).toBeGreaterThan(first.next)
+    expect(again).toEqual(second)
+    expect((await api(`/api/events/${second.lines[0].eventId}`)).status).toBe(200)
+  })
 })
 
 describe('Add filter in dom-queries', () => {

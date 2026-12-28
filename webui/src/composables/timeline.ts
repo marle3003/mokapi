@@ -1,5 +1,7 @@
 import dayjs from 'dayjs'
 import { configLabel } from '@/composables/breadcrumb'
+import { failedStatusTone, type Tone } from '@/composables/event-failure'
+import { requestTarget } from '@/composables/http-request-row'
 import { formatScriptName, isPlaygroundScript } from '@/composables/playground-script'
 import { jobStatus } from '@/composables/job'
 import { ldapHeadText } from '@/composables/ldap'
@@ -225,6 +227,28 @@ export function fullViewOf(event: ServiceEvent): { route: string, params: Record
             return mailStatus(data) === 'Rejected' ? undefined : { route: 'smtpMail', params: { id: data.messageId } }
         }
     }
+}
+
+// What the output of a script says about the event of an entry: the label of its protocol, title, status and the full view it links to
+// (none for a rejected mail). The status has the color the logs give it.
+export interface OutputEvent extends Pick<TimelineRow, 'label' | 'title' | 'method' | 'target' | 'status'> {
+    view?: ReturnType<typeof fullViewOf>
+    tone?: Tone
+    // of an HTTP request: the whole URL, which `target` shortens like the request log does
+    url?: string
+}
+
+// Like `describeEvent`, but a request of a mock shows path and query as they were sent and not the path of its operation: that is what
+// the user did and what the script saw. The timeline keeps the path, it groups requests by their operation.
+export function outputEventOf(event: ServiceEvent): OutputEvent {
+    const { label, title, method, target, status } = describeEvent(event)
+    const shown = { label, title, method, target, status, view: fullViewOf(event), tone: failedStatusTone(event.failure) }
+    if (event.traits.namespace !== 'http') {
+        return shown
+    }
+    const { request } = event.data as HttpEventData
+    const { path, query } = requestTarget(request.url)
+    return { ...shown, ...requestTitle(request.method, path + query), url: request.url }
 }
 
 // What a single event is about, without the place it has in a chain.

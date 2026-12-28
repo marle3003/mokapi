@@ -925,43 +925,63 @@ Running scripts is off by default. Start Mokapi with
 mokapi --api-playground
 ```
 
-Without the flag you can still open the page and edit scripts, but **Run** and **Stop** are disabled and a hint
-tells you how to enable them. A script runs with the rights of the Mokapi process, so read the
+Without the flag you can still open the page and edit scripts, but **Run** and **Stop** are disabled and a notice
+shows the command. A script runs with the rights of the Mokapi process, so read the
 [security note](/docs/configuration/local-setup.md#script-playground) before you enable it.
 
-<img src="/docs/get-started/dashboard-playground.png" width="700" alt="The Playground with the script list, the editor, the Run button and the output panel" />
+<img src="/docs/get-started/dashboard-playground.png" width="700" alt="The Playground with a script, its status, the Run button and the output with one entry per request" />
+
+#### Start page
+
+`/dashboard/playground` lists your scripts with their status and, below them, the templates. A script is
+`/dashboard/playground/<name>`, so you can bookmark or pin it. The address only works in the browser that
+holds the script, see [Saved scripts](#saved-scripts).
+
+**Empty script** asks for a name and creates a script without content. A name ends with `.js` or `.ts`. A template
+creates a script that runs without changes, see [Templates](#templates).
 
 #### Scripts
 
-The list on the left shows your scripts with a status icon. The status is also a badge next to the name of the
-selected script:
+A script page has the editor on the left, the output on the right and a bar above them with the name of the script,
+its status and the actions. The name opens a menu to switch to another script.
 
 | Status  | Description                                                              |
 |---------|--------------------------------------------------------------------------|
 | running | Mokapi runs the script. Its handlers and jobs are active.                |
 | stopped | The script isn't running. This is the status of a new script.            |
-| error   | The script failed. The editor marks the line of the error, if Mokapi knows it. |
+| failed  | The script failed while Mokapi loaded it. The editor marks the line of the error, if Mokapi knows it. |
 
-Next to the badge, **modified** means that you changed the script after you ran it. Click **Run** again to apply
-your changes. **Stop** removes the handlers and jobs of the script, **Rename** and **Delete** do what they say, and
-**Download** saves the script as a file with the name of the script.
+**Run** (`Ctrl+Enter`, `Cmd+Enter` on a Mac) runs the script. It works in the editor and on the rest of the page. A running
+script shows **Run again**, which replaces the running version, and **Stop**, which removes its handlers and jobs.
+**Download** saves the script as a file. **Rename** and **Delete** are in the menu **More actions**. Renaming or
+deleting a running script stops it first.
 
-**New** has two entries:
+**Delete** removes the script at once. For 8 seconds a message offers **Undo**, which brings it back at its place, stopped.
 
-- **Empty** asks for a name and creates an empty script. A name ends with `.js` or `.ts`.
-- **Template...** opens the dialog described in [Templates](#templates).
+Above the editor, notices tell you what you need to know about the script:
 
-Your scripts are drafts that the dashboard saves in the localStorage of your browser. A script that runs lives in
-the memory of Mokapi. If Mokapi restarts, the running scripts are gone, but your drafts stay in the browser and you
-can run them again. Use **Download** to keep a copy, because clearing the site data of your browser deletes the drafts.
+| Notice        | When                                                                                          |
+|---------------|-----------------------------------------------------------------------------------------------|
+| Script failed | The load failed. It shows the reason and **Go to line** if Mokapi knows the line.            |
+| Changed       | You edited the script after you ran it. Mokapi still runs the old version. **Run again** applies your changes, **Discard changes** brings back the running version. The script is marked `changed` in the lists. |
+| Rejected      | Mokapi refused to run, stop or delete the script. It shows the reason and **Dismiss**.        |
+| Turned off    | Running scripts is off. It shows the command with **Copy**, and the link to the security note. |
+| Demo          | In the [demo dashboard](/dashboard-demo) scripts can't run. You can edit and download them.    |
 
 A script can import only Mokapi modules, for example `mokapi`, `mokapi/http` or `mokapi/faker`. A relative import
 such as `./helper` fails.
 
+#### Saved scripts
+
+Mokapi doesn't write your scripts to the project. The dashboard saves them in the localStorage of your browser, so
+another browser or a cleared site doesn't have them. Use **Download** to keep a copy. A script that runs lives in the
+memory of Mokapi. If Mokapi restarts, the running scripts are gone, but your saved scripts stay in the browser and you
+can run them again.
+
 #### Templates
 
-**New > Template...** creates a script that runs without changes. Pick a template, choose the API, topic or
-operation it uses, edit the name and click **Create**. Mokapi fills the choices from the APIs it has loaded.
+Pick a template on the start page, choose the API, topic or operation it uses, edit the name and click **Create**.
+Mokapi fills the choices from the APIs it has loaded.
 
 | Group           | Templates                                                                                     |
 |-----------------|-----------------------------------------------------------------------------------------------|
@@ -971,13 +991,33 @@ operation it uses, edit the name and click **Create**. Mokapi fills the choices 
 
 A template is disabled if no API it needs is loaded, for example the Kafka template without a Kafka API. Two
 templates need a bit more: "fake() with a schema" needs an HTTP operation with a response schema, and "Shared state
-between handlers" needs a path with both a POST and a GET operation. Hover over a disabled template to see the reason.
+between handlers" needs a path with both a POST and a GET operation. The reason is shown in the template.
 
 #### Output
 
-The Output panel under the editor shows what the script logs, with time and level. Warnings and errors are colored.
-If a line belongs to an event, for example a request that your handler answered, **View event** opens it. Click
-**Clear** to empty the panel.
+The output shows what your script did, one entry for each of these, the newest first:
+
+- the load of the script, `Script loaded` or `Script failed`
+- a request, message or mail that one of your handlers was called for
+- a run of a job
+
+An entry shows the time and what the script logged for it, with the level `warn` or `error` marked. Every handler call
+has an entry, also if the script logged nothing. It then says `No output`. The header counts the errors, and **Clear**
+empties the output.
+
+An entry for an event has the title of the event, for example the method and the path of a request, and its status.
+Click the title to open the event in a new dashboard tab, so the script and its output stay as they are. A rejected
+mail has no page and no link. The title appears once Mokapi has the event, which for a request is after your handler
+has answered. If Mokapi no longer keeps the event, the entry says `Event no longer available` and keeps its lines.
+
+An entry with more than 6 lines shows the first 5 and every error. A line such as `14 lines hidden` marks what is
+left out before an error, and **Show 22 more** opens the whole entry.
+
+After the load the output asks you to send a request to one of your mocks. It stays at `Script loaded` until one of
+your handlers or jobs is called.
+
+Mokapi drops the output of a script when you stop it. The dashboard shows the output of a stopped script until you
+reload the page, then it's gone. The dashboard keeps at most 500 entries per script.
 
 #### Playground scripts in other views
 

@@ -53,7 +53,12 @@ const name = computed(() => current.value?.name)
 // an unknown name is only "not found" once the first list is there, the script may run in Mokapi
 const loadingScripts = computed(() => props.enabled && !store.listed.value)
 
-const output = usePlaygroundOutput({ enabled: () => props.enabled, selected: () => name.value, loadScripts: store.load })
+const output = usePlaygroundOutput({
+    enabled: () => props.enabled,
+    selected: () => name.value,
+    loadScripts: store.load,
+    scriptNames: () => store.scripts.value.map(s => s.name),
+})
 
 const status = computed(() => (name.value ? store.statusOf(name.value) : 'stopped'))
 const isChanged = computed(() => !!name.value && store.isChanged(name.value))
@@ -63,8 +68,6 @@ const source = computed({
     get: () => current.value?.source ?? '',
     set: (value: string) => name.value && store.update(name.value, value),
 })
-
-const errorCount = computed(() => output.lines.value.filter(l => l.level === 'error').length)
 
 const notices = computed(() => name.value
     ? noticesOf({
@@ -165,12 +168,13 @@ const rename = (newName: string) => act(async () => {
                     @run="run" @stop="stop" @download="download" @rename="renaming = true" @delete="remove" />
             </div>
             <script-notices :notices="notices" @go-to-line="goToError" @discard="store.discard(name!)" @dismiss="store.dismiss(name!)" />
-            <split-pane v-model:pane="pane" :single="single" :output-count="output.lines.value.length" :output-errors="errorCount">
+            <split-pane v-model:pane="pane" :single="single" :output-count="output.entries.value.length" :output-errors="output.errors.value">
                 <template #script>
                     <ScriptEditor ref="editor" :key="current.name" v-model="source" :file-name="current.name" :markers="markers" @run="runFromShortcut" />
                 </template>
                 <template #output>
-                    <OutputPanel :lines="output.lines.value" :event-of="output.eventOf" @clear="output.clear" />
+                    <OutputPanel v-model:scroll-top="output.scrollTop.value" :entries="output.entries.value" :errors="output.errors.value" :mode="mode" :status="status"
+                        :error="store.errorOf(current.name)" @clear="output.clear" @toggle="output.toggle" />
                 </template>
             </split-pane>
             <script-name-dialog v-if="renaming" title="Rename script" action="Rename" :initial="current.name"

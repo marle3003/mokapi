@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
     buildTimeline, chainDetail, chainFailure, chainOf, countFailedChains, defaultEvent, effectsByProtocol, eventProtocol, filterChains, firstFailed, formatOffset, formatTime,
-    fullViewOf, missingCauseNote, scriptLabel, pageOfChains, panelKind, timelineProtocols,
+    fullViewOf, missingCauseNote, outputEventOf, scriptLabel, pageOfChains, panelKind, timelineProtocols,
     type TimelineChain, type TimelineFilter,
 } from './timeline'
 
@@ -9,8 +9,8 @@ import {
 const base = Date.parse('2026-02-14T10:00:00.000Z')
 const t = (ms: number) => new Date(base + ms).toISOString()
 
-function event(id: string, ms: number, traits: Traits, data: unknown = {}, causedBy?: string): ServiceEvent {
-    return { id, time: t(ms), traits, data: data as ServiceEvent['data'], ...(causedBy ? { causedBy } : {}) }
+function event(id: string, ms: number, traits: Traits, data: unknown = {}, causedBy?: string, failure?: EventFailure): ServiceEvent {
+    return { id, time: t(ms), traits, data: data as ServiceEvent['data'], ...(causedBy ? { causedBy } : {}), ...(failure ? { failure } : {}) }
 }
 
 const http = (id: string, ms: number, causedBy?: string) =>
@@ -539,5 +539,93 @@ describe('chainDetail', () => {
 
     it('is none for a job without effects, which has no service', () => {
         expect(detail(event('j', 0, { namespace: 'job', name: 'every' }, { schedule: '1m', tags: { name: 'every' } }))).toBeUndefined()
+    })
+})
+
+describe('outputEventOf', () => {
+    it('shows an HTTP request with path and query as they were sent, not the path of its operation, and the whole URL besides', () => {
+        const request = event('a', 0, { namespace: 'http', type: 'request', name: 'Shop', method: 'GET', path: '/pet/{petId}' }, {
+            request: { method: 'GET', url: 'http://127.0.0.1:18080/pet/42?verbose=true' }, response: { statusCode: 200 },
+        })
+
+        expect(outputEventOf(request)).toEqual({
+            label: 'HTTP', title: 'GET /pet/42?verbose=true', method: 'GET', target: '/pet/42?verbose=true', url: 'http://127.0.0.1:18080/pet/42?verbose=true',
+            status: { text: '200' }, view: { route: 'httpRequest', params: { id: 'a' } },
+        })
+    })
+
+    it('colors the status of a request that failed like the logs do, and not one that did not', () => {
+        const request = (failure?: EventFailure) => event('a', 0, { namespace: 'http', type: 'request', name: 'Shop', method: 'GET', path: '/pet/{petId}' }, {
+            request: { method: 'GET', url: 'http://127.0.0.1/pet/x' }, response: { statusCode: failure ? 404 : 200 },
+        }, undefined, failure)
+
+        expect(outputEventOf(request({ status: '404 Not Found', reason: 'no such pet' })).tone).toBe('warning')
+        expect(outputEventOf(request({ status: '500 Internal Server Error', reason: 'boom' })).tone).toBe('error')
+        expect(outputEventOf(request()).tone).toBeUndefined()
+    })
+
+    it('does not change what the timeline shows for the same request', () => {
+        const request = event('a', 0, { namespace: 'http', type: 'request', name: 'Shop', method: 'GET', path: '/pet/{petId}' }, {
+            request: { method: 'GET', url: 'http://127.0.0.1:18080/pet/42' }, response: { statusCode: 200 },
+        })
+
+        expect(buildTimeline([request])[0].root).toMatchObject({ title: 'GET /pet/{petId}', target: '/pet/{petId}' })
+    })
+
+    it('shows a request without a response by its error', () => {
+        const request = event('a', 0, { namespace: 'http', type: 'request', name: 'Shop', method: 'GET', path: '/' }, { request: { method: 'GET', url: 'http://x/' }, error: 'timeout' })
+
+        expect(outputEventOf(request).status).toEqual({ text: 'Error' })
+    })
+
+    it('shows a Kafka message with its topic and key', () => {
+        expect(outputEventOf(kafka('k', 0))).toMatchObject({
+            label: 'Kafka', title: 'order.created key 4711', target: 'order.created', view: { route: 'kafkaMessage', params: { id: 'k' } },
+        })
+    })
+
+    it('shows a rejected Kafka message with its status and still links it', () => {
+        const rejected = event('k', 0, { namespace: 'kafka', type: 'message', name: 'Shop', topic: 't' }, { topic: 't', key: {}, error: 'unknown topic t' })
+
+        expect(outputEventOf(rejected)).toMatchObject({ status: { text: 'Rejected' }, view: { route: 'kafkaMessage', params: { id: 'k' } } })
+    })
+
+    it('shows an MQTT message by its topic', () => {
+        expect(outputEventOf(mqtt('m', 0))).toMatchObject({ label: 'MQTT', title: 'sensors/temp', view: { route: 'mqttMessage', params: { id: 'm' } } })
+    })
+
+    it('shows a WebSocket message with its direction and channel', () => {
+        const message = event('w', 0, { namespace: 'websocket', type: 'message', name: 'Chat' }, { channel: '/chat', direction: 'send' })
+
+        expect(outputEventOf(message)).toMatchObject({ label: 'WebSocket', title: 'send /chat', view: { route: 'websocketMessage', params: { id: 'w' } } })
+    })
+
+    it('shows an LDAP request with its operation and status', () => {
+        const search = event('l', 0, { namespace: 'ldap', name: 'Dir' }, { request: { operation: 'Search', filter: '(uid=alice)' }, response: { status: 'Success' } })
+
+        expect(outputEventOf(search)).toMatchObject({ label: 'LDAP', title: 'Search (uid=alice)', status: { text: 'Success' }, view: { route: 'ldapRequest', params: { id: 'l' } } })
+    })
+
+    it('shows a mail with its subject and a link to the mail', () => {
+        const mail = event('a', 0, { namespace: 'mail', name: 'Mailserver' }, { messageId: 'm1', from: 'a@b.c', subject: 'Welcome', error: '' })
+
+        expect(outputEventOf(mail)).toMatchObject({ label: 'Mail', title: 'Welcome', status: { text: 'Accepted' }, view: { route: 'smtpMail', params: { id: 'm1' } } })
+    })
+
+    it('shows a rejected mail with its title and without a link', () => {
+        const rejected = event('b', 0, { namespace: 'mail', name: 'Mailserver' }, { messageId: '', from: 'a@b.c', subject: '', error: 'no such user' })
+
+        const shown = outputEventOf(rejected)
+
+        expect(shown).toMatchObject({ label: 'Mail', title: 'a@b.c', status: { text: 'Rejected' } })
+        expect(shown.view).toBeUndefined()
+    })
+
+    it('shows a job run with its schedule', () => {
+        const run = event('j', 0, { namespace: 'job', name: 'tick' }, { schedule: '5s', tags: { name: 'tick' }, logs: null })
+        const cron = event('c', 0, { namespace: 'job', name: 'nightly' }, { schedule: '0 0 * * *', tags: { name: 'nightly' }, logs: null })
+
+        expect(outputEventOf(run)).toMatchObject({ label: 'Job', title: 'tick (every 5s)', view: { route: 'job', params: { id: 'j' } } })
+        expect(outputEventOf(cron).title).toBe('nightly (0 0 * * *)')
     })
 })

@@ -8,7 +8,7 @@ import { shareAfterKey, shareAtPointer, splitLimits, useSplitShare } from '@/com
 const pane = defineModel<'script' | 'output'>('pane', { default: 'script' })
 defineProps<{
     single: boolean
-    // what the output holds, shown beside its name in the switch
+    // the entries and the errors of the output, shown beside its name in the switch
     outputCount: number
     outputErrors: number
 }>()

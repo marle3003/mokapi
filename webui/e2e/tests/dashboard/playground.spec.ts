@@ -4,6 +4,9 @@ import { test, expect } from '../models/fixture-dashboard'
 import { layoutLocators } from '../models/layout'
 import { enablePlayground } from '../helpers/playground'
 
+// the room that the activity bar and the sidebar take from the window
+const sidebarAndActivityBar = 56 + 280
+
 test.describe('Playground entry', () => {
     test('opens from the Activity Bar', async ({ page }) => {
         await page.goto('/dashboard')
@@ -23,7 +26,9 @@ function usePlayground(page: Page) {
         scripts: region.getByRole('list', { name: 'Your scripts' }),
         output: region.getByRole('region', { name: 'Output' }),
         border: region.getByRole('separator', { name: 'Width of the output' }),
-        outputLines: region.getByTestId('output-line'),
+        // an entry of the output: a load, a request, a message or a job run
+        entries: region.getByTestId('output-entry'),
+        scroller: region.getByRole('group', { name: 'Output entries' }),
         run: region.getByRole('button', { name: /^Run( again)?$/ }),
         // the name of the open script, the button of the switcher
         script: (name: string) => region.getByRole('button', { name, exact: true }),
@@ -242,21 +247,43 @@ test.describe('Playground with the option on', () => {
         })
     })
 
-    test('a line of a handler links to its event', async ({ page }) => {
+    test('every load and request has an entry, also one that logged nothing, and its link opens a new dashboard tab', async ({ page }) => {
         const playground = usePlayground(page)
+        const { tabs, tab } = layoutLocators(page)
         await playground.open('orders.ts')
+        const request = playground.entries.nth(1)
 
-        await test.step('the output shows the lines of the script', async () => {
-            await expect(playground.outputLines).toHaveCount(3)
-            await expect(playground.outputLines.nth(0)).toContainText('script loaded')
-            await expect(playground.outputLines.nth(1)).toContainText('warn')
-            await expect(playground.outputLines.nth(1)).toContainText('no order id in the request')
+        await test.step('the newest entry is on top, a request that logged nothing says so', async () => {
+            await expect(playground.entries).toHaveCount(3)
+            await expect(playground.entries.nth(0)).toContainText('GET /requestWithParams')
+            await expect(playground.entries.nth(0)).toContainText('No output')
+            await expect(request).toContainText('POST /pet')
+            await expect(request).toContainText('order requested')
+            await expect(playground.entries.nth(2)).toContainText('Script loaded')
+            await expect(playground.entries.nth(2)).toContainText('warn no order id in the request')
         })
 
-        await test.step('the line of a handler leads to its event', async () => {
-            await playground.outputLines.nth(2).getByRole('link', { name: 'View event' }).click()
+        await test.step('a click on the request opens it in a new tab, the script stays open in its own', async () => {
+            const before = await tabs.count()
+            await request.getByRole('link').click()
 
-            await expect(page).toHaveURL(/\/dashboard\/http\/requests\/9e058601-562a-4063-a3b2-066ba624893a/)
+            await expect(page).toHaveURL(/\/dashboard\/http\/requests\/9e058601-562a-4063-a3b2-066ba624893a$/)
+            await expect(tabs).toHaveCount(before + 1)
+            await tab('orders.ts').click()
+            await expect(page).toHaveURL(/\/dashboard\/playground\/orders\.ts$/)
+            await expect(playground.editor).toBeVisible()
+            await expect(playground.entries).toHaveCount(3)
+        })
+
+        await test.step('Enter and Ctrl click open one tab each, not two', async () => {
+            const before = await tabs.count()
+            await request.getByRole('link').focus()
+            await page.keyboard.press('Enter')
+            await expect(tabs).toHaveCount(before + 1)
+
+            await tab('orders.ts').first().click()
+            await request.getByRole('link').click({ modifiers: ['ControlOrMeta'] })
+            await expect(tabs).toHaveCount(before + 2)
         })
     })
 
@@ -278,6 +305,120 @@ test.describe('Playground with the option on', () => {
         await broken.getByRole('link', { name: 'broken.js' }).click()
         await expect(playground.region.locator('.script-header > .script-status')).toHaveText('failed')
         await expect(playground.editor.locator('.squiggly-error')).toBeVisible()
+    })
+
+    test('a long output is cut and can be opened, an entry whose event is gone keeps its lines, a long URL wraps', async ({ page }) => {
+        const playground = usePlayground(page)
+        await playground.open('payments.ts')
+        const payment = playground.entries.filter({ hasText: 'payment declined' })
+        const lines = payment.getByTestId('output-line')
+
+        await test.step('the header counts the errors of the lines and the failed load, each once', async () => {
+            await expect(playground.output.getByRole('heading', { name: 'Output' })).toBeVisible()
+            await expect(playground.output.locator('.playground-output-errors')).toHaveText('3 errors')
+        })
+
+        await test.step('28 lines are cut after five, the error stays and says what is left out before it', async () => {
+            await expect(lines).toHaveText(['step 1 of the payment', 'step 2 of the payment', 'step 3 of the payment', 'step 4 of the payment',
+                'step 5 of the payment', 'error payment declined: card expired'])
+            await expect(payment.getByText('14 lines hidden')).toBeVisible()
+            await expect(payment.getByRole('button', { name: 'Show 22 more' })).toHaveAttribute('aria-expanded', 'false')
+        })
+
+        await test.step('Show 22 more opens all lines, Show less cuts them again', async () => {
+            await payment.getByRole('button', { name: 'Show 22 more' }).click()
+            await expect(lines).toHaveCount(28)
+            await expect(payment.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true')
+
+            await payment.getByRole('button', { name: 'Show less' }).click()
+            await expect(lines).toHaveCount(6)
+        })
+
+        await test.step('an event that Mokapi no longer has says so and has no link, its lines stay', async () => {
+            const gone = playground.entries.filter({ hasText: 'order archived' })
+            await expect(gone).toContainText('Event no longer available')
+            await expect(gone.getByRole('link')).toHaveCount(0)
+        })
+
+        await test.step('a URL without a break wraps at every width, nothing scrolls sideways', async () => {
+            const long = playground.entries.filter({ hasText: 'label printed' })
+            await expect(long.getByRole('link')).toContainText('/pet/' + 'x'.repeat(240) + '?verbose=true')
+            const overflow = () => page.evaluate(() => {
+                const out = document.querySelector('.output-scroll')!
+                return [out.scrollWidth - out.clientWidth, document.documentElement.scrollWidth - document.documentElement.clientWidth]
+            })
+            expect(await overflow()).toEqual([0, 0])
+
+            await page.setViewportSize({ width: 390, height: 800 })
+            await playground.region.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Output/ }).click()
+            await expect(long).toBeVisible()
+            expect(await overflow()).toEqual([0, 0])
+        })
+    })
+
+    test('a live update keeps what the user reads: the top stays on top, an opened entry, its focus and the scroll position stay', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 520 })
+        const playground = usePlayground(page)
+        await playground.open('ticker.js')
+        const scrollTop = () => playground.scroller.evaluate(el => el.scrollTop)
+        const load = playground.entries.filter({ hasText: 'Script loaded' })
+        const moreOrLess = load.getByRole('button', { name: /^Show/ })
+        // where the load is, relative to the list: what the user reads stays at this height
+        const loadOffset = async () => (await load.boundingBox())!.y - (await playground.scroller.boundingBox())!.y
+        const entryCount = () => playground.entries.count()
+
+        await test.step('the list is at its top and stays there while entries arrive, the newest is on top', async () => {
+            await expect.poll(entryCount).toBeGreaterThanOrEqual(7)
+            const first = await entryCount()
+
+            await expect.poll(entryCount).toBeGreaterThan(first)
+
+            expect(await scrollTop()).toBe(0)
+            await expect(playground.entries.first()).toContainText(/\/pet\/\d+/)
+        })
+
+        await test.step('scrolled to the load, an opened entry stays opened, in focus and at its place', async () => {
+            await playground.scroller.evaluate(el => { el.scrollTop = el.scrollHeight })
+            await moreOrLess.click()
+            await expect(moreOrLess).toHaveText('Show less')
+            const place = await loadOffset()
+            const scrolled = await scrollTop()
+            const count = await entryCount()
+
+            await expect.poll(entryCount).toBeGreaterThanOrEqual(count + 2)
+
+            await expect(moreOrLess).toBeFocused()
+            await expect(moreOrLess).toHaveAttribute('aria-expanded', 'true')
+            expect(Math.abs(await loadOffset() - place)).toBeLessThanOrEqual(1)
+            expect(await scrollTop()).toBeGreaterThan(scrolled)
+        })
+
+        await test.step('it is where it was after the output was hidden below 760 px and shown again', async () => {
+            const place = await loadOffset()
+            await page.setViewportSize({ width: 700 + sidebarAndActivityBar, height: 520 })
+            await expect(playground.output).toBeHidden()
+            const hiddenAt = await entryCount()
+            await expect.poll(entryCount, { message: 'entries arrive while the output is hidden' }).toBeGreaterThanOrEqual(hiddenAt + 2)
+
+            await playground.region.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Output/ }).click()
+
+            await expect(load).toBeVisible()
+            // the position is put back when the browser tells the size, before it paints but after the click
+            await expect.poll(async () => Math.abs(await loadOffset() - place)).toBeLessThanOrEqual(1)
+        })
+
+        await test.step('it is where it was after the script was left and opened again', async () => {
+            await page.setViewportSize({ width: 1400, height: 520 })
+            await expect(playground.output).toBeVisible()
+            const place = await loadOffset()
+
+            await playground.backToStart()
+            await page.goBack()
+
+            await expect(load).toBeVisible()
+            // the position is put back when the browser tells the size, before it paints but after the click
+            await expect.poll(async () => Math.abs(await loadOffset() - place)).toBeLessThanOrEqual(1)
+        })
     })
 })
 
@@ -336,7 +477,6 @@ test.describe('Playground addresses', () => {
 })
 
 // The room of the view is the window less the activity bar (56 px) and the sidebar (280 px), two sides need 760 px of it.
-const sidebarAndActivityBar = 56 + 280
 
 test.describe('Playground layout', () => {
     test.beforeEach(async ({ page }) => {

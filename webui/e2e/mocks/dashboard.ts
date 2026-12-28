@@ -10,6 +10,7 @@ import { sum, max } from './metrics'
 import { describeConfig, getInfo } from './helpers'
 import { configFiles } from './configs'
 import { jobList } from './jobs'
+import { events as playgroundEvents } from './playground'
 import { events, configs } from './dashboard-data'
 import { logEntries } from './logs'
 import { tree as fakerTree, explain, fakeOfNode } from './faker'
@@ -54,7 +55,7 @@ export default async function() {
             res.data = { items, page, size, total }
         })
         .operation('event', (req, res) => {
-            const event = [...events, ...httpEventsById, ...logEntries].find(x => x.id === req.path['id'])
+            const event = [...events, ...httpEventsById, ...playgroundEvents, ...logEntries].find(x => x.id === req.path['id'])
             if (!event){
                 res.rebuild(404)
                 return

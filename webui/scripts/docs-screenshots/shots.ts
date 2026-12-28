@@ -710,13 +710,17 @@ const changingTheDemo: Shot[] = [
 
       await playground.getByRole('button', { name: 'Run', exact: true }).click()
       await playground.getByRole('button', { name: 'Stop', exact: true }).waitFor()
-      // the script registers its handler a moment after the start, so request until it logged
-      const output = playground.getByRole('region', { name: 'Output' }).getByTestId('output-line').filter({ hasText: 'GET /v2/pet/' })
-      for (let i = 0; i < 20 && (await output.count()) === 0; i++) {
-        await fetch('http://localhost/v2/pet/10', { headers: { Accept: 'application/json', api_key: 'demo' } })
-        await page.waitForTimeout(500)
-      }
-      await output.first().waitFor()
+      const output = playground.getByRole('region', { name: 'Output', exact: true })
+      const request = (path: string, init?: RequestInit) =>
+        fetch(`http://localhost/v2${path}`, { ...init, headers: { Accept: 'application/json', 'Content-Type': 'application/json', api_key: 'demo' } })
+      // the script registers its handlers a moment before it is loaded
+      await output.getByText('Script loaded').waitFor()
+      await request('/pet/10')
+      await request('/pet/findByStatus?status=available,pending')
+      await request('/pet', { method: 'POST', body: JSON.stringify({ name: 'Bella', photoUrls: ['https://petstore.demo/bella.png'] }) })
+      // the titles arrive with the events, a moment after the lines
+      await output.getByRole('link', { name: 'POST /v2/pet' }).waitFor()
+      await output.getByRole('link', { name: 'GET /v2/pet/10' }).waitFor()
     },
   },
 ]
