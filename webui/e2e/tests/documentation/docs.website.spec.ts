@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { expect, test } from '../models/fixture-website'
 
 test.describe('docs on the website', () => {
@@ -9,8 +10,8 @@ test.describe('docs on the website', () => {
                 const images = page.locator('.content img')
                 await expect(images.first()).toBeVisible()
                 for (const image of await images.all()) {
-                    // images are lazy: they load when they come near the viewport. Scrolling inside the
-                    // poll retries when hydration replaces the content nodes.
+                    // images are lazy: they load when they come near the viewport, so scroll to each one
+                    // inside the poll until it has loaded.
                     await expect.poll(() => image.evaluate((img: HTMLImageElement) => {
                         img.scrollIntoView({ block: 'center' })
                         return img.naturalWidth
@@ -36,6 +37,52 @@ test.describe('docs on the website', () => {
                 await expect(slides.nth(i + 1)).toHaveClass(/\bactive\b/)
             }
         }
+    })
+
+    // Bootstrap listens as soon as the entry script is loaded, the app starts only after the Markdown
+    // chunk of the page is loaded. Hold the chunk to click in between: the app must keep the state.
+    // The chunk is named after the file of the page. The entry script asks for it after it has loaded
+    // Bootstrap, so a click after that request is handled by Bootstrap (an earlier one does nothing).
+    async function clickBeforeTheAppHasStarted(page: Page, path: string, markdownChunk: string, click: () => Promise<void>, expectKept: () => Promise<void>) {
+        let loadMarkdown!: () => void
+        let markdownRequested!: () => void
+        const markdownHeld = new Promise<void>(resolve => (loadMarkdown = resolve))
+        const bootstrapListens = new Promise<void>(resolve => (markdownRequested = resolve))
+        await page.route(new RegExp(`/assets/${markdownChunk}-[\\w-]+\\.js$`), async route => {
+            markdownRequested()
+            await markdownHeld
+            await route.continue()
+        })
+        await page.goto(path, { waitUntil: 'commit' })
+        await bootstrapListens
+        await click()
+        await expectKept()
+
+        loadMarkdown()
+        // Vue sets __vue_app__ once the hydration is done
+        await page.waitForFunction(() => '__vue_app__' in document.getElementById('app')!)
+        await expectKept()
+    }
+
+    test('a click on the carousel before the app has started is kept', async ({ page }) => {
+        const slides = page.locator('.carousel-item')
+        await clickBeforeTheAppHasStarted(page, '/docs/mail/client', 'client',
+            async () => {
+                await expect(slides).toHaveCount(4)
+                await page.locator('.carousel-control-next').click()
+            },
+            () => expect(slides.nth(1)).toHaveClass(/\bactive\b/))
+    })
+
+    test('a tab selected before the app has started is kept', async ({ page }) => {
+        // docs/configuration/patching.md has a chunk with the same name, this page only loads its own
+        const result = page.getByRole('tab', { name: 'Result' }).first()
+        await clickBeforeTheAppHasStarted(page, '/docs/http/patching', 'patching',
+            () => result.click(),
+            async () => {
+                await expect(result).toHaveAttribute('aria-selected', 'true')
+                await expect(page.getByRole('tabpanel', { name: 'Result' }).first()).toBeVisible()
+            })
     })
 
     test('links to pages of the website stay internal', async ({ page }) => {

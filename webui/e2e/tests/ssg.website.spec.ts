@@ -345,11 +345,11 @@ test.describe('hydration', () => {
 
     // Vue 3 production builds don't warn about mismatches. When the client doesn't adopt the
     // pre-rendered DOM it renders it again and the nodes are replaced, which this test catches.
-    // Vue always sets the HTML of a v-html element again (the Markdown of a docs page), so for docs
-    // pages the element around it is checked.
+    // The Markdown of a docs page is rendered by RenderedHtml, which keeps the nodes of the HTML
+    // (v-html would set it again), so for docs pages the first node of the content is checked.
     for (const { path, selector } of [
         { path: '/http', selector: 'h1' },
-        { path: '/docs/http/overview', selector: 'main .content' },
+        { path: '/docs/http/overview', selector: 'main .content > :first-child' },
     ]) {
         test(`${path} keeps the pre-rendered DOM instead of rendering it again`, async ({ page }) => {
             const releaseScripts = await holdScripts(page)

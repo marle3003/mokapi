@@ -13,6 +13,7 @@ import { useFileResolver } from '@/composables/file-resolver';
 import DocNav from '@/components/docs/DocNav.vue';
 import DocToc from '@/components/docs/DocToc.vue';
 import RelatedLinks from '@/components/docs/RelatedLinks.vue'
+import RenderedHtml from '@/components/docs/RenderedHtml'
 import { relatedCardsOf } from '@/composables/related-links'
 import { copyCode, selectCode } from '@/composables/code-block'
 
@@ -182,7 +183,7 @@ function isLast(breadcrumb: DocEntry[], index: number) {
         </ol>
       </nav>
       <div :style="showNavigation ? 'max-width:50em;' : ''">
-        <div v-if="data?.content" v-html="data.content" class="content" @click="onContentClick" @dblclick="selectCode"></div>
+        <RenderedHtml v-if="data?.content" :html="data.content" class="content" @click="onContentClick" @dblclick="selectCode" />
         <div v-else-if="component" class="content"><component :is="component" /></div>
         <page-not-found v-else-if="!loading" />
         <RelatedLinks v-if="relatedCards.length" :cards="relatedCards" />

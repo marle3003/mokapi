@@ -8,8 +8,8 @@ async function useLightTheme(page: Page) {
 }
 
 // Computed values are resolved by the browser, so the checks work on the minified preview build too.
-// Hydration replaces the children of .content shortly after load, so a value read once can come from a
-// detached element (empty string or NaN). Read these helpers inside expect.poll, or use toHaveCSS.
+// Hydration keeps the content nodes, but the stored theme is applied when the app starts, which changes
+// colors after the first paint. Read these helpers inside expect.poll, or use toHaveCSS.
 const style = (page: Page, selector: string, property: string) =>
     page.locator(selector).first().evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property)
 const pixels = async (page: Page, selector: string, property: string) =>

@@ -38,7 +38,8 @@ function scheduleUpdate() {
   frame ??= requestAnimationFrame(updateActive)
 }
 
-// The headings are part of v-html, so they are new elements after every navigation and hydration.
+// The headings are part of the page content (RenderedHtml), so they are new elements after every
+// navigation. Hydration keeps them.
 function findHeadings() {
   elements = props.headings
     .map((heading) => document.getElementById(heading.id))
