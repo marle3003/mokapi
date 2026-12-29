@@ -19,7 +19,7 @@ Options -Indexes
 
   # redirect http to https
   RewriteCond %{SERVER_PORT} !^443$
-  RewriteRule (.+) https://%{HTTP_HOST}/$1 [L,R=301]
+  RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [L,R=301]
 
   # Redirect exactly /docs/examples to /resources
   RewriteRule ^docs/examples/?$ /resources [R=301,L]

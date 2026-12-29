@@ -81,6 +81,10 @@ export const urls = [
   { path: '/docs/http/overview', host: 'www.mokapi.io', status: 301, location: 'https://mokapi.io/docs/http/overview' },
   { path: '/docs/http/overview', vhost: 'http', status: 301, location: 'https://mokapi.io/docs/http/overview' },
   { path: '/docs/http/overview', vhost: 'http', host: 'www.mokapi.io', status: 301, location: 'https://mokapi.io/docs/http/overview' },
+  { path: '/', vhost: 'http', status: 301, location: 'https://mokapi.io/' },
+  { path: '/?utm=1', vhost: 'http', status: 301, location: 'https://mokapi.io/?utm=1' },
+  { path: '/', host: 'www.mokapi.io', status: 301, location: 'https://mokapi.io/' },
+  { path: '/', vhost: 'http', host: 'www.mokapi.io', status: 301, location: 'https://mokapi.io/' },
 ]
 
 // Every unconditional redirect of .htaccess needs a URL in the table that it redirects, so a new
