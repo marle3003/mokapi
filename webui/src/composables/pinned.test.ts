@@ -316,13 +316,18 @@ describe('pinned entries', () => {
           [`${base}/removed/post`, false],
           [`${base}/newPet/delete`, false],
           [`${base}/petUpdated/get`, false],
-          [`${base}/newPet`, false],
+          [`${base}/newPet`, true],
           [`${base}`, false],
           [`${base}/newPet/post/extra`, false],
           [`${base}/a%2Fb/post`, true],
           [`${base}/a%2Fc/post`, false],
         ])('%s', (path, expected) => {
           expect(available(path)).toBe(expected)
+        })
+
+        it('keeps a webhook without a method, the list of services does not name webhooks without operations', () => {
+          expect(available(`${base}/petSold`)).toBe(true)
+          expect(available('/dashboard/http/services/Gone/webhooks/petSold')).toBe(false)
         })
 
         it('counts every webhook of a service without webhooks as missing', () => {

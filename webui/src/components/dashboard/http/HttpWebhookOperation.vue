@@ -14,7 +14,8 @@ import { useOperationLoad } from '@/composables/http-operation-load'
 const props = defineProps({
     service: { type: Object as PropType<HttpService>, required: true },
     webhook: { type: String, required: true },
-    method: { type: String, required: true },
+    // none for a webhook without operations
+    method: String,
 })
 
 const { dashboard } = useDashboard()
@@ -37,8 +38,9 @@ const operations = computed(() => {
             <h1 class="path-title" data-testid="webhook">{{ webhook }}</h1>
         </div>
         <method-buttons v-if="operations.length > 0" :operations="operations" :selected="method" :to="m => httpWebhookRoute(service.name, webhook, m)" />
+        <p v-else class="path-empty">This webhook has no operations.</p>
 
-        <operation-load-notice :state="state" :has-data="hasData" :missing="missing" :subject="`the webhook &quot;${webhook}&quot;`"
+        <operation-load-notice v-if="method" :state="state" :has-data="hasData" :missing="missing" :subject="`the webhook &quot;${webhook}&quot;`"
             :operation-name="`${method.toUpperCase()} ${webhook}`" @retry="retry" />
         <!-- a webhook has no path, so there are no example path parameters. The view belongs to its method like the one of a path. -->
         <http-operation-view v-if="operation" :key="method" :operation="operation" path="">

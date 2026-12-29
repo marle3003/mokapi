@@ -1,7 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
-import { answerBefore } from '@/test-support/dashboard-api'
+import { answerBefore, refreshAll } from '@/test-support/dashboard-api'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { click, region, tabNames, text } from '@/test-support/dom-queries'
 
@@ -190,6 +190,95 @@ describe('HttpService', () => {
       expect(wrapper.find('.entry-list .badge, .entry-list table').exists()).toBe(false)
       expect(entry('newPet').closest('li')!.title).toBe('A new pet is in the store')
       expect(entry('petUpdated').closest('li')!.title).toBe('A pet changed in the store')
+    })
+
+    // `petSold: { summary: ... }` in the specification: the API leaves the list of operations out of the JSON
+    // The test can change `webhooks` like a reload of the file does.
+    async function serveWebhookWithoutOperations() {
+      const service = await (await fetch('/api/services/http/Swagger%20Petstore')).json()
+      service.webhooks.push({ name: 'petSold', summary: 'Planned, not described yet' })
+      answerBefore(url => url.pathname === '/api/services/http/Swagger%20Petstore'
+        ? new Response(JSON.stringify(service), { headers: { 'content-type': 'application/json' } })
+        : undefined)
+      return (name: string) => service.webhooks.find((w: HttpWebhook) => w.name === name) as HttpWebhook
+    }
+
+    it('lists a webhook without operations beside the others', async () => {
+      await serveWebhookWithoutOperations()
+      const { wrapper, router, entry, clickTab } = await mountService(petstore)
+
+      await clickTab('Webhooks')
+
+      expect([...wrapper.element.querySelectorAll('.entry-list .entry-name')].map(name => text(name)))
+        .toEqual(['inventoryLow', 'newPet', 'petSold', 'petUpdated'])
+
+      await click(entry('newPet'))
+      expect(router.currentRoute.value.path).toBe(`${petstore}/webhooks/newPet/post`)
+    })
+
+    it('opens a webhook without operations from the list and says that it has none', async () => {
+      await serveWebhookWithoutOperations()
+      const { wrapper, router, entry, webhook, methodButtons } = await mountService(`${petstore}/webhooks/newPet/post`)
+
+      await click(entry('petSold'))
+
+      expect(router.currentRoute.value.path).toBe(`${petstore}/webhooks/petSold`)
+      expect(text(webhook().element)).toBe('petSold')
+      expect(text(wrapper.get('.path-empty').element)).toBe('This webhook has no operations.')
+      expect(methodButtons()).toHaveLength(0)
+      expect(entry('petSold').getAttribute('aria-current')).toBe('page')
+      expect(wrapper.find('.detail-side [role="alert"], .detail-side [role="status"]').exists()).toBe(false)
+    })
+
+    it('says nothing else while the request for the operations of such a webhook fails', async () => {
+      await serveWebhookWithoutOperations()
+      answerBefore(url => url.pathname.endsWith('/webhooks') ? new Response('broken', { status: 500 }) : undefined)
+      const { wrapper } = await mountService(`${petstore}/webhooks/petSold`)
+
+      expect(text(wrapper.get('.path-empty').element)).toBe('This webhook has no operations.')
+      expect(wrapper.find('.detail-side [role="alert"]').exists()).toBe(false)
+    })
+
+    it('follows the specification when a webhook gets its first operation while its view is open', async () => {
+      const webhookOf = await serveWebhookWithoutOperations()
+      const { wrapper, methodButtons } = await mountService(`${petstore}/webhooks/petSold?refresh=1`)
+      expect(wrapper.find('.path-empty').exists()).toBe(true)
+
+      webhookOf('petSold').operations = [{ method: 'post', deprecated: false }]
+      await refreshAll()
+
+      expect(wrapper.find('.path-empty').exists()).toBe(false)
+      expect(methodButtons().map(button => text(button)?.toUpperCase())).toEqual(['POST'])
+    })
+
+    it('says so when a webhook loses its last operation while its view is open, the list still works', async () => {
+      const webhookOf = await serveWebhookWithoutOperations()
+      const { wrapper, router, entry, entries, operationId } = await mountService(`${petstore}/webhooks/newPet/post?refresh=1`)
+      expect(operationId()).toBeTruthy()
+
+      delete webhookOf('newPet').operations
+      await refreshAll()
+
+      expect(text(wrapper.get('.detail-side h3').element)).toBe("Webhook 'POST newPet' not found")
+      expect(entries()).toHaveLength(4)
+      await click(entry('newPet'))
+      expect(router.currentRoute.value.path).toBe(`${petstore}/webhooks/newPet`)
+      expect(text(wrapper.get('.path-empty').element)).toBe('This webhook has no operations.')
+    })
+
+    it('shows the first method for the address of a webhook without a method', async () => {
+      const { operationId, methodButtons } = await mountService(`${petstore}/webhooks/newPet`)
+      const { operationId: withMethod } = await mountService(`${petstore}/webhooks/newPet/post`)
+
+      expect(operationId()).toBe(withMethod())
+      expect(methodButtons().length).toBeGreaterThanOrEqual(1)
+    })
+
+    it('says that a method is not there for a webhook that has no operations any more', async () => {
+      await serveWebhookWithoutOperations()
+      const { wrapper } = await mountService(`${petstore}/webhooks/petSold/post`)
+
+      expect(text(wrapper.get('.detail-side h3').element)).toBe("Webhook 'POST petSold' not found")
     })
 
     it('shows the latest webhook calls of the API on the right while no webhook is selected', async () => {

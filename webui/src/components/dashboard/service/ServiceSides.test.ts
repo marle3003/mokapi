@@ -140,7 +140,7 @@ async function mountFrame(location: string, props: Record<string, unknown> = {},
     routes: viewlessRoutes([
       { path: '/http/services/:service', name: 'httpService' },
       { path: '/http/services/:service/paths/:endpoint(.*)*', name: 'httpEndpoint' },
-      { path: '/http/services/:service/webhooks/:webhook/:method', name: 'httpWebhook' },
+      { path: '/http/services/:service/webhooks/:webhook/:method?', name: 'httpWebhook' },
     ]),
   })
   await router.push(options.before ?? location)

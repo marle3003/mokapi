@@ -61,10 +61,11 @@ export function httpPathRoute(serviceName: string, path: string): RouteLocationR
   }
 }
 
-export function httpWebhookRoute(serviceName: string, webhook: string, method: string): RouteLocationRaw {
+// A webhook without operations has no method.
+export function httpWebhookRoute(serviceName: string, webhook: string, method?: string): RouteLocationRaw {
   return {
     name: getRouteName('httpWebhook').value,
-    params: { service: serviceName, webhook, method: method.toLowerCase() },
+    params: { service: serviceName, webhook, ...(method ? { method: method.toLowerCase() } : {}) },
   }
 }
 

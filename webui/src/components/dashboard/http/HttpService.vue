@@ -56,7 +56,7 @@ const webhookList = useEntryList(() => service.value && webhookEntries(service.v
 // a click on a webhook shows its first method, like a click on a path
 function webhookTo(entry: ListEntry) {
     const operations = service.value?.webhooks?.find(w => w.name === entry.name)?.operations
-    return httpWebhookRoute(serviceName.value!, entry.name, orderedMethods(operations)[0]!)
+    return httpWebhookRoute(serviceName.value!, entry.name, orderedMethods(operations)[0])
 }
 
 const webhook = computed(() => {
@@ -68,7 +68,11 @@ const webhook = computed(() => {
     if (!found) {
         return { notFound: `Webhook '${name}'` }
     }
-    if (!found.operations.some(o => o.method === method)) {
+    const methods = orderedMethods(found.operations)
+    if (!method) {
+        return { name: found.name, method: methods[0] }
+    }
+    if (!methods.includes(String(method))) {
         return { notFound: `Webhook '${String(method).toUpperCase()} ${name}'` }
     }
     return { name: found.name, method: String(method) }
@@ -171,7 +175,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() =>
 
         <template #entry>
             <http-path v-if="service && endpointPath" :service="service" :path="endpointPath" :methods="methods" :selected="selectedMethod" />
-            <http-webhook-operation v-if="service && webhook && !webhook.notFound" :service="service" :webhook="webhook.name!" :method="webhook.method!" />
+            <http-webhook-operation v-if="service && webhook && !webhook.notFound" :service="service" :webhook="webhook.name!" :method="webhook.method" />
             <detail-not-found v-if="endpoint && 'notFound' in endpoint" :subject="endpoint.notFound" />
             <detail-not-found v-if="webhook?.notFound" :subject="webhook.notFound" />
         </template>

@@ -147,7 +147,7 @@ export function stubDashboardFetch(data: MockEvent[] = events as MockEvent[]) {
 const routes = viewlessRoutes([
   { path: '/http/services/:service', name: 'httpService' },
   { path: '/http/services/:service/paths/:endpoint(.*)*', name: 'httpEndpoint' },
-  { path: '/http/services/:service/webhooks/:webhook/:method', name: 'httpWebhook' },
+  { path: '/http/services/:service/webhooks/:webhook/:method?', name: 'httpWebhook' },
   { path: '/http/requests/:id', name: 'httpRequest' },
   { path: '/http/log/:service', name: 'httpServiceLog' },
   { path: '/http/log/:service/streams', name: 'httpServiceStreams' },

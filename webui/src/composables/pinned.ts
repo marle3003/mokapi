@@ -102,6 +102,10 @@ function isHttpPageAvailable(service: PinService, rest: string[]): boolean {
 }
 
 function isHttpWebhookAvailable(service: PinService, [name, method, ...extra]: string[]): boolean {
+    // The list of services names only webhooks with operations, so it can't tell if one without is gone.
+    if (name && !method) {
+        return true
+    }
     return extra.length === 0 && (service.webhooks ?? []).some(w => w.name === name && w.method === method)
 }
 

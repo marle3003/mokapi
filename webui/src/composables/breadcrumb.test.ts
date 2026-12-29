@@ -107,6 +107,11 @@ describe('route builders', () => {
       .toEqual({ name: 'httpWebhook', params: { service: 'Petstore', webhook: 'newPet', method: 'post' } })
   })
 
+  it('builds the webhook route without a method for a webhook that has no operations', () => {
+    expect(httpWebhookRoute('Petstore', 'petSold'))
+      .toEqual({ name: 'httpWebhook', params: { service: 'Petstore', webhook: 'petSold' } })
+  })
+
   it('links the webhooks of a service to the Webhooks tab', () => {
     expect(httpWebhooksRoute('Petstore'))
       .toEqual({ name: 'httpService', params: { service: 'Petstore' }, hash: '#tab-webhooks' })

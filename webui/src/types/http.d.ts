@@ -18,7 +18,8 @@ declare interface HttpWebhook {
     name: string
     summary?: string
     description?: string
-    operations: HttpWebhookOperationInfo[]
+    // missing when the specification defines none
+    operations?: HttpWebhookOperationInfo[]
 }
 
 declare interface HttpWebhookOperationInfo {

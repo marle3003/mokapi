@@ -30,7 +30,7 @@ const routes = viewlessRoutes([
   { path: '/http', name: 'http' },
   { path: '/http/services/:service', name: 'httpService' },
   { path: '/http/services/:service/paths/:endpoint(.*)*', name: 'httpEndpoint' },
-  { path: '/http/services/:service/webhooks/:webhook/:method', name: 'httpWebhook' },
+  { path: '/http/services/:service/webhooks/:webhook/:method?', name: 'httpWebhook' },
   { path: '/http/requests/:id', name: 'httpRequest' },
   { path: '/kafka', name: 'kafka' },
   { path: '/kafka/service/:service', name: 'kafkaService' },

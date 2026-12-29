@@ -113,10 +113,11 @@ function createDashboardRoute(mode: 'live' | 'demo'): RouteRecordRaw {
             meta: { service: 'http', title: ({ params }: MatcherLocation) => `Dashboard - HTTP Endpoint – ${params.service}/${params.endpoint}` }
           },
           {
-            path: 'services/:service/webhooks/:webhook/:method',
+            // without a method: the first one of the webhook, or a webhook that has no operations
+            path: 'services/:service/webhooks/:webhook/:method?',
             name: getRouteName('httpWebhook'),
             component: dashboardView,
-            meta: { service: 'http', title: ({ params }: MatcherLocation) => `Dashboard - HTTP Webhook – ${params.service}/${params.webhook} ${params.method}` }
+            meta: { service: 'http', title: ({ params }: MatcherLocation) => `Dashboard - HTTP Webhook – ${[`${params.service}/${params.webhook}`, params.method].filter(Boolean).join(' ')}` }
           },
           {
             // links from before paths moved below /paths (Storybook addon, docs, bookmarks, pins);
