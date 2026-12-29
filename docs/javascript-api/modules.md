@@ -100,14 +100,14 @@ Use aliases to:
 
 Aliases are defined in the [static configuration](/docs/configuration/static/cli-flags#javascript-modules):
 
-```yaml tab=File (YAML)
+```yaml tab="File (YAML)"
 javascript:
   modules:
     aliases:
       msw: mokapi-msw-adapter
       "msw/*": mokapi-msw-adapter/*
 ```
-```json tab=File (JSON)
+```json tab="File (JSON)"
 {
   "javascript": {
     "modules": {

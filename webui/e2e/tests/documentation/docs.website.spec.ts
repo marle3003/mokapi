@@ -85,6 +85,34 @@ test.describe('docs on the website', () => {
             })
     })
 
+    test('a click on a tab whose name has a blank shows only its panel', async ({ page }) => {
+        await page.goto('/docs/http/patching')
+        await page.waitForFunction(() => '__vue_app__' in document.getElementById('app')!)
+
+        const group = page.locator('.content .code').first()
+        for (const name of ['Patch Config', 'Result', 'Base Config']) {
+            await test.step(name, async () => {
+                await group.getByRole('tab', { name }).click()
+                await expect(group.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+                await expect(group.getByRole('tabpanel', { name })).toBeVisible()
+                await expect(group.locator('.tab-pane')).toHaveCount(3)
+                await expect(group.locator('.tab-pane:visible')).toHaveCount(1)
+            })
+        }
+    })
+
+    test('a click on the C# tab shows its panel without an error', async ({ page }) => {
+        const errors: string[] = []
+        page.on('pageerror', error => errors.push(error.message))
+        await page.goto('/resources/tutorials/get-started-with-kafka')
+        await page.waitForFunction(() => '__vue_app__' in document.getElementById('app')!)
+
+        const tab = page.getByRole('tab', { name: 'C#' }).first()
+        await tab.click()
+        await expect(page.getByRole('tabpanel', { name: 'C#' }).first()).toBeVisible()
+        expect(errors).toEqual([])
+    })
+
     test('links to pages of the website stay internal', async ({ page }) => {
         await page.goto('/docs/ldap/overview')
         await expect(page.locator('.content').getByRole('link', { name: /Mock LDAP Authentication in Node.js/ }))

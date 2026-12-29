@@ -1796,14 +1796,14 @@ Config file only. Defines module aliases. Before Mokapi resolves an import, it r
 A key may contain one `*` wildcard; the matched text replaces the `*` in the target.
 See [Module Aliases](/docs/javascript-api/modules.md#module-aliases) for details.
 
-```yaml tab=File (YAML)
+```yaml tab="File (YAML)"
 javascript:
   modules:
     aliases:
       msw: mokapi-msw-adapter
       "msw/*": mokapi-msw-adapter/*
 ```
-```json tab=File (JSON)
+```json tab="File (JSON)"
 {
   "javascript": {
     "modules": {
@@ -1823,13 +1823,13 @@ Each entry has a `cert` and a `key`, given either as a file path or as the PEM c
 A certificate is used for its common name and its DNS names. Other host names still get a generated certificate.
 The `key` may be omitted if the `cert` file also contains the private key.
 
-```yaml tab=File (YAML)
+```yaml tab="File (YAML)"
 certificates:
   static:
     - cert: /path/to/cert.pem
       key: /path/to/key.pem
 ```
-```json tab=File (JSON)
+```json tab="File (JSON)"
 {
   "certificates": {
     "static": [

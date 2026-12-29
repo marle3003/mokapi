@@ -55,6 +55,14 @@ export function MarkdownItTabs(md: MarkdownIt) {
         return 'default'
     }
 
+    // Bootstrap uses the id of the panel as a CSS selector, so special characters of the name are replaced. The position
+    // keeps equal names in a group apart, the name keeps most texts apart that are rendered one by one and shown
+    // on one page (the dashboard). Two of them with the same name at the same position still share an id.
+    function getIds(position: number, tabName: string) {
+        const id = `${counter}-${position}-${tabName.replace(/[^\w-]/g, '-')}`
+        return { tabId: `tab-${id}`, tabPanelId: `tabPanel-${id}` }
+    }
+
     function fenceGroup(tokens: Token[], idx: number, options: Required<MarkdownItOptions>, env: Env | undefined, slf: Renderer): string {
         const token = tokens[idx]
         if (!token || token.hidden) return ''
@@ -66,8 +74,7 @@ export function MarkdownItTabs(md: MarkdownIt) {
 
             const lang = getLanguage(token)
             const tabName = lang || 'code'
-            const tabId = `tab-${counter}-${tabName}`.replace(' ', '-')
-            const tabPanelId = `tabPanel-${counter}-${tabName}`.replace(' ', '-')
+            const { tabId, tabPanelId } = getIds(0, tabName)
 
             const style = getStyle(token)
 
@@ -125,9 +132,7 @@ export function MarkdownItTabs(md: MarkdownIt) {
             t.info = t.info.replace(quote, '').replace(simple, '')
             t.hidden = true
 
-            const safeName = tabName.replace('.', '-')
-            const tabId = `tab-${counter}-${safeName}`
-            const tabPanelId = `tabPanel-${counter}-${safeName}`
+            const { tabId, tabPanelId } = getIds(i - idx, tabName)
             const active = i === idx
 
             tabs += `
