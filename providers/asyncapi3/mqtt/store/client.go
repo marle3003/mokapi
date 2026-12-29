@@ -55,54 +55,56 @@ const (
 	awaitingComplete
 )
 
-// InflightMessage is a delivery that the subscriber has not acknowledged completely. QoS is the
-// QoS of the PUBLISH as it was sent, which is the lower one of message and subscription.
+// InflightMessage is a delivery that the subscriber has not acknowledged completely. QoS and Retain
+// are those of the PUBLISH as it was sent: QoS is the lower one of message and subscription, Retain is
+// only set for a retained message that was sent because of a new subscription.
 type InflightMessage struct {
 	MessageId uint16
 	Message   *Message
 	QoS       byte
+	Retain    bool
 	State     inflightState
 	Retries   int
 	SendAt    time.Time
 }
 
-// publish delivers a message to the client right away. Expiry does not apply: the
-// message has not been held, so the original interval is sent (MQTT 5, 3.3.2.3.3).
+// publish delivers a new message to all matching subscriptions right away. Expiry does not
+// apply: the message has not been held, so the original interval is sent (MQTT 5, 3.3.2.3.3).
+// The retain flag is not set, also if the message was published with it (3.3.1.3).
 func (c *Client) publish(msg *Message) {
-	c.deliver(msg, msg.Properties)
-}
-
-// publishRetained delivers a retained message on subscribe. A retained message
-// that has expired in the meantime is not delivered.
-func (c *Client) publishRetained(msg *Message) {
-	props, ok := msg.propertiesAt(c.now())
-	if !ok {
-		return
-	}
-	c.deliver(msg, props)
-}
-
-func (c *Client) deliver(msg *Message, props mqtt.PublishProperties) {
-	ctx := c.context()
 	for _, sub := range c.subscriptions() {
 		if topicMatches(sub.Name, msg.Topic) {
-			effectiveQoS := min(msg.QoS, sub.QoS)
-
-			id := uint16(0)
-			if effectiveQoS > 0 {
-				var ok bool
-				id, ok = c.addInflight(msg, effectiveQoS)
-				if !ok {
-					log.Errorf("mqtt: all packet identifiers of client '%s' are in use, message for topic %s dropped", c.Id, msg.Topic)
-					continue
-				}
-			}
-
-			err := ctx.Send(newPublishPacket(msg, id, effectiveQoS, false, false, props))
-			if err != nil {
-				log.Errorf("mqtt: failed to publish msg %d: %v", id, err)
-			}
+			c.deliver(msg, sub, false, msg.Properties)
 		}
+	}
+}
+
+// publishRetained delivers a retained message for a new subscription, with the retain flag
+// (3.3.1.3). It is not delivered if it has expired or the client has unsubscribed in the meantime.
+func (c *Client) publishRetained(msg *Message, sub Subscription) {
+	props, ok := msg.propertiesAt(c.now())
+	if !ok || !c.isSubscribed(sub.Name) {
+		return
+	}
+	c.deliver(msg, sub, true, props)
+}
+
+func (c *Client) deliver(msg *Message, sub Subscription, retain bool, props mqtt.PublishProperties) {
+	effectiveQoS := min(msg.QoS, sub.QoS)
+
+	id := uint16(0)
+	if effectiveQoS > 0 {
+		var ok bool
+		id, ok = c.addInflight(msg, effectiveQoS, retain)
+		if !ok {
+			log.Errorf("mqtt: all packet identifiers of client '%s' are in use, message for topic %s dropped", c.Id, msg.Topic)
+			return
+		}
+	}
+
+	err := c.context().Send(newPublishPacket(msg, id, effectiveQoS, false, retain, props))
+	if err != nil {
+		log.Errorf("mqtt: failed to publish msg %d: %v", id, err)
 	}
 }
 
@@ -125,7 +127,7 @@ func newPublishPacket(msg *Message, id uint16, qos byte, dup, retain bool, props
 	}
 }
 
-func (c *Client) Subscribe(topic string, qos byte) {
+func (c *Client) Subscribe(topic string, qos byte) Subscription {
 	c.m.Lock()
 	defer c.m.Unlock()
 
@@ -133,10 +135,9 @@ func (c *Client) Subscribe(topic string, qos byte) {
 		c.subscription = map[string]Subscription{}
 	}
 
-	c.subscription[topic] = Subscription{
-		Name: topic,
-		QoS:  qos,
-	}
+	sub := Subscription{Name: topic, QoS: qos}
+	c.subscription[topic] = sub
+	return sub
 }
 
 // Unsubscribe reports whether the client was subscribed to topic.
@@ -146,6 +147,14 @@ func (c *Client) Unsubscribe(topic string) bool {
 
 	_, ok := c.subscription[topic]
 	delete(c.subscription, topic)
+	return ok
+}
+
+func (c *Client) isSubscribed(topic string) bool {
+	c.m.Lock()
+	defer c.m.Unlock()
+
+	_, ok := c.subscription[topic]
 	return ok
 }
 
@@ -238,7 +247,7 @@ func (c *Client) ResendInflight(duration time.Duration) {
 		if inflight.State == awaitingComplete {
 			packets = append(packets, acknowledgement(mqtt.PUBREL, inflight.MessageId, mqtt.PublishSuccess, nil))
 		} else {
-			packets = append(packets, newPublishPacket(inflight.Message, inflight.MessageId, inflight.QoS, true, false, props))
+			packets = append(packets, newPublishPacket(inflight.Message, inflight.MessageId, inflight.QoS, true, inflight.Retain, props))
 		}
 	}
 	c.inflight = pending
@@ -252,7 +261,7 @@ func (c *Client) ResendInflight(duration time.Duration) {
 
 // addInflight registers a delivery with a packet identifier that no delivery of the client uses
 // (MQTT 3.1.1 2.3.1), 0 is not valid. It reports false if all identifiers are in use.
-func (c *Client) addInflight(msg *Message, qos byte) (uint16, bool) {
+func (c *Client) addInflight(msg *Message, qos byte, retain bool) (uint16, bool) {
 	c.m.Lock()
 	defer c.m.Unlock()
 
@@ -269,6 +278,7 @@ func (c *Client) addInflight(msg *Message, qos byte) (uint16, bool) {
 			MessageId: c.messageId,
 			Message:   msg,
 			QoS:       qos,
+			Retain:    retain,
 			SendAt:    c.now(),
 		})
 		return c.messageId, true

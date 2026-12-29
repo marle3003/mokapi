@@ -362,9 +362,10 @@ export default function() {
 }
 ```
 
-An MQTT 5 subscriber on `home/temperature` receives the reading with QoS 1, the retain flag, the content
-type `application/json`, the response topic `home/temperature/ack`, a UUID as correlation data and a message
-expiry interval of 60 seconds. In the dashboard, the message log shows the QoS and the properties, see
+An MQTT 5 subscriber on `home/temperature` receives the reading with QoS 1, the content type
+`application/json`, the response topic `home/temperature/ack`, a UUID as correlation data and a message
+expiry interval of 60 seconds. A client that subscribes later gets the retained reading with the retain flag
+and the rest of the 60 seconds. In the dashboard, the message log shows the QoS and the properties, see
 [Message details](/docs/mqtt/dashboard.md#message-details).
 
 ## Dashboard and export

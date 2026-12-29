@@ -5,6 +5,12 @@ import (
 	"strings"
 )
 
+// retainedDelivery is a retained message and the new subscription it is sent for.
+type retainedDelivery struct {
+	msg *Message
+	sub Subscription
+}
+
 func (s *Store) subscribe(rw mqtt.MessageWriter, subscribe *mqtt.SubscribeRequest, ctx *mqtt.ClientContext) {
 	client, ok := s.clients[ctx.ClientId]
 	if !ok {
@@ -15,12 +21,14 @@ func (s *Store) subscribe(rw mqtt.MessageWriter, subscribe *mqtt.SubscribeReques
 		MessageId: subscribe.MessageId,
 	}
 
-	var retained []*Message
+	var deliveries []retainedDelivery
 	for _, topic := range subscribe.Topics {
-		client.Subscribe(topic.Name, topic.QoS)
+		sub := client.Subscribe(topic.Name, topic.QoS)
 		res.ReasonCodes = append(res.ReasonCodes, mqtt.SubscriptionReason(topic.QoS))
 
-		retained = append(retained, s.getRetainedMessages(topic.Name)...)
+		for _, msg := range s.getRetainedMessages(topic.Name) {
+			deliveries = append(deliveries, retainedDelivery{msg: msg, sub: sub})
+		}
 	}
 
 	rw.Write(&mqtt.Message{
@@ -33,8 +41,8 @@ func (s *Store) subscribe(rw mqtt.MessageWriter, subscribe *mqtt.SubscribeReques
 	// The SUBACK has to reach the client first: clients expect it as the answer to their
 	// SUBSCRIBE. The goroutine keeps deliver away from s.m, which the caller holds.
 	go func() {
-		for _, msg := range retained {
-			client.publishRetained(msg)
+		for _, d := range deliveries {
+			client.publishRetained(d.msg, d.sub)
 		}
 	}()
 

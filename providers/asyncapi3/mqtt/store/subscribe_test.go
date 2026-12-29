@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"fmt"
 	"mokapi/engine/enginetest"
 	"mokapi/mqtt"
 	"mokapi/mqtt/mqtttest"
@@ -212,4 +213,135 @@ func (w *publishDetectingWriter) Write(msg *mqtt.Message) error {
 	early := &mqtt.Message{}
 	w.publishedBeforeSuback = early.Read(w.conn, w.clientCtx) == nil
 	return nil
+}
+
+// MQTT 3.1.1 3.3.1.3: a retained message that is sent because of a new subscription has the
+// retain flag, so the client can tell it from a new message.
+func TestSubscribe_RetainedMessageHasRetainFlag(t *testing.T) {
+	for _, version := range []byte{4, 5} {
+		for _, qos := range []byte{0, 1, 2} {
+			t.Run(fmt.Sprintf("version %d QoS %d", version, qos), func(t *testing.T) {
+				s := newQosStore(t, time.Hour)
+				_, err := s.Publish(&mqtt.PublishRequest{Topic: "/foo/bar", Data: []byte("hello")}, store.PublishArgs{QoS: qos, Retain: true})
+				require.NoError(t, err)
+				consumer := newClient("consumer", s)
+				defer consumer.close()
+				consumer.clientCtx.ProtocolVersion = version
+				consumer.connect()
+
+				consumer.subscribe("/foo/bar", qos)
+
+				msg := consumer.receiveMessage(t)
+				require.Equal(t, "hello", string(msg.Payload.(*mqtt.PublishRequest).Data))
+				require.Equal(t, qos, msg.Header.QoS)
+				require.True(t, msg.Header.Retain)
+			})
+		}
+	}
+}
+
+func TestInflight_ResendOfRetainedMessageKeepsRetainFlag(t *testing.T) {
+	s := newQosStore(t, 200*time.Millisecond)
+	_, err := s.Publish(&mqtt.PublishRequest{Topic: "/foo/bar", Data: []byte("hello")}, store.PublishArgs{QoS: 1, Retain: true})
+	require.NoError(t, err)
+	consumer := newClient("consumer", s)
+	defer consumer.close()
+	consumer.connect()
+
+	consumer.subscribe("/foo/bar", 1)
+
+	consumer.receiveMessage(t)
+	resent := consumer.receiveMessage(t)
+	require.True(t, resent.Header.Dup)
+	require.True(t, resent.Header.Retain)
+}
+
+// A retained message belongs to the subscription it is sent for, other subscriptions of the client
+// that match the topic don't get it again and don't change its QoS.
+func TestSubscribe_RetainedMessageIsSentOncePerNewSubscription(t *testing.T) {
+	newConsumer := func(t *testing.T) *client {
+		s := newQosStore(t, time.Hour)
+		_, err := s.Publish(&mqtt.PublishRequest{Topic: "/foo/bar", Data: []byte("hello")}, store.PublishArgs{QoS: 1, Retain: true})
+		require.NoError(t, err)
+		consumer := newClient("consumer", s)
+		t.Cleanup(consumer.close)
+		consumer.connect()
+		return consumer
+	}
+
+	t.Run("client has another matching subscription", func(t *testing.T) {
+		consumer := newConsumer(t)
+		consumer.subscribe("/foo/bar", 1)
+		require.Equal(t, byte(1), consumer.receiveMessage(t).Header.QoS)
+
+		consumer.subscribe("/foo/+", 0)
+
+		require.Equal(t, byte(0), consumer.receiveMessage(t).Header.QoS)
+		consumer.requireNothingReceivedFor(t, 300*time.Millisecond)
+	})
+
+	t.Run("client subscribes to the same filter again", func(t *testing.T) {
+		consumer := newConsumer(t)
+		consumer.subscribe("/foo/bar", 1)
+		require.Equal(t, byte(1), consumer.receiveMessage(t).Header.QoS)
+
+		consumer.subscribe("/foo/bar", 0)
+
+		msg := consumer.receiveMessage(t)
+		require.Equal(t, byte(0), msg.Header.QoS)
+		require.True(t, msg.Header.Retain)
+		consumer.requireNothingReceivedFor(t, 300*time.Millisecond)
+	})
+
+	t.Run("two matching filters in one SUBSCRIBE", func(t *testing.T) {
+		consumer := newConsumer(t)
+
+		consumer.send(&mqtt.Message{
+			Payload: &mqtt.SubscribeRequest{
+				MessageId: 1,
+				Topics:    []mqtt.SubscribeTopic{{Name: "/foo/bar", QoS: 1}, {Name: "/foo/+", QoS: 0}},
+			},
+			Context: consumer.ctx,
+		})
+
+		require.Equal(t, byte(1), consumer.receiveMessage(t).Header.QoS)
+		require.Equal(t, byte(0), consumer.receiveMessage(t).Header.QoS)
+		consumer.requireNothingReceivedFor(t, 300*time.Millisecond)
+	})
+}
+
+// MQTT 3.1.1 3.10.4: after an UNSUBSCRIBE the server doesn't start to send further messages for the
+// filter. The connection is a pipe, so one message may already wait for the client to read it.
+func TestUnsubscribe_StopsPendingRetainedMessages(t *testing.T) {
+	topics := []string{"foo/1", "foo/2", "foo/3", "foo/4"}
+	var opts []asyncapi3test.ConfigOptions
+	for _, topic := range topics {
+		opts = append(opts, asyncapi3test.WithChannel(topic))
+	}
+	s := store.New(asyncapi3test.NewConfig(opts...), enginetest.NewEngine(), &eventstest.Handler{}, monitor.NewMqtt())
+	defer s.Close()
+	for _, topic := range topics {
+		_, err := s.Publish(&mqtt.PublishRequest{Topic: topic, Data: []byte("hello")}, store.PublishArgs{Retain: true})
+		require.NoError(t, err)
+	}
+	consumer := newClient("consumer", s)
+	defer consumer.close()
+	consumer.connect()
+
+	consumer.subscribe("foo/+", 0)
+	consumer.receiveMessage(t)
+	consumer.send(&mqtt.Message{
+		Payload: &mqtt.UnsubscribeRequest{MessageId: 2, Topics: []string{"foo/+"}},
+		Context: consumer.ctx,
+	})
+
+	received := 1
+	for {
+		_ = consumer.conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		if err := (&mqtt.Message{}).Read(consumer.conn, consumer.clientCtx); err != nil {
+			break
+		}
+		received++
+	}
+	require.LessOrEqual(t, received, 2)
 }
