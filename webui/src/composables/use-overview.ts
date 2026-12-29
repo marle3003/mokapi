@@ -66,25 +66,21 @@ export function useOverview(activeServices: () => string[], table: Ref<HTMLEleme
 
     const olderErrorTotal = computed(() => olderErrorCount(serviceList.value, websocketData.value))
 
-    // what the overview can't be shown without
-    const requirements = computed(() => [
-        { name: 'problems', arrived: hasData.value, isLoading: isLoading.value },
-        {
-            name: 'services',
-            arrived: activeServices().length === 0 || serviceList.value.length > 0,
-            isLoading: !!services.value?.isLoading.value,
-        },
-        { name: 'metrics', arrived: !!appData.value, isLoading: !!appMetrics.value?.isLoading },
-        {
-            name: 'metrics',
-            arrived: !hasWebsocket.value || !!websocketData.value,
-            isLoading: !!websocketMetrics.value?.isLoading,
-        },
-    ])
-    const loaded = computed(() => requirements.value.every(r => r.arrived))
+    // what the overview is complete with
+    const requirements = [
+        requirement('problems', () => hasData.value, () => isLoading.value),
+        requirement('services', () => activeServices().length === 0 || serviceList.value.length > 0,
+            () => services.value?.isLoading.value),
+        requirement('metrics', () => !!appData.value, () => appMetrics.value?.isLoading),
+        requirement('metrics', () => !hasWebsocket.value || !!websocketData.value, () => websocketMetrics.value?.isLoading),
+    ]
+    const loaded = computed(() => requirements.every(r => r.arrived.value))
+    // names what a request ended without, until a reload brings it
+    const loadFailure = computed(() => requirements.find(r => r.failed.value)?.name)
 
     const state = computed(() => overviewState({
         loaded: loaded.value,
+        loadFailed: loadFailure.value !== undefined,
         activeServices: activeServices(),
         problems: problems.value.length,
         requests: tiles.value.filter(t => t.type !== 'jobs').reduce((count, t) => count + t.count, 0),
@@ -147,15 +143,29 @@ export function useOverview(activeServices: () => string[], table: Ref<HTMLEleme
 
     return {
         ...selection,
-        state,
-        // names what a request ended without, the next reload that succeeds clears it
-        loadFailure: computed(() => requirements.value.find(r => !r.arrived && !r.isLoading)?.name),
+        state, loaded, loadFailure,
         heading: computed(() => problemHeading(state.value, problems.value.length)),
         problems, rows, expanded, toggleExpanded, tiles, runtime, now,
         olderErrors: computed(() => state.value === 'none' && olderErrorTotal.value > 0),
         serviceCount: computed(() => serviceList.value.length),
         selectedEvent, selectedProblem,
     }
+}
+
+// A part of the data. It failed when a request ended without it, and a running reload doesn't change that: only the data does.
+// `isLoading` is undefined before the request has started.
+function requirement(name: string, hasArrived: () => boolean, isLoading: () => boolean | undefined) {
+    const arrived = computed(hasArrived)
+    // recorded by a watcher: a computed would only notice a failure if it was read before the reload starts
+    const failed = ref(false)
+    watch([arrived, isLoading], ([arrived, isLoading]) => {
+        if (arrived) {
+            failed.value = false
+        } else if (isLoading === false) {
+            failed.value = true
+        }
+    }, { immediate: true })
+    return { name, arrived, failed }
 }
 
 // A failed reload leaves a source without data: the overview keeps what it already shows.

@@ -65,9 +65,12 @@ export function groupOf(problems: Problem[], eventId: string | undefined): Probl
 export type OverviewState = 'loading' | 'no-service' | 'waiting' | 'none' | 'problems'
 
 // What the overview says. Nothing is claimed before the data is there, and failed events count as
-// traffic although requests without an endpoint are in no counter.
+// traffic although requests without an endpoint are in no counter. The problems need only the events, so
+// they are not held back when another part could not be loaded.
 export function overviewState(input: {
     loaded: boolean
+    // a part of it could not be loaded
+    loadFailed: boolean
     activeServices: string[]
     // number of rows
     problems: number
@@ -76,12 +79,12 @@ export function overviewState(input: {
     olderErrors: number
     jobRuns: number
 }): OverviewState {
-    const { loaded, activeServices, problems, requests, olderErrors, jobRuns } = input
+    const { loaded, loadFailed, activeServices, problems, requests, olderErrors, jobRuns } = input
+    if (problems > 0 && (loaded || loadFailed)) {
+        return 'problems'
+    }
     if (!loaded) {
         return 'loading'
-    }
-    if (problems > 0) {
-        return 'problems'
     }
     if (activeServices.length === 0 && jobRuns === 0) {
         return 'no-service'

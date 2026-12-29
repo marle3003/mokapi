@@ -101,10 +101,13 @@ describe('groupProblems', () => {
 })
 
 describe('overview state', () => {
-    const loaded = { loaded: true, activeServices: ['http'], problems: 0, requests: 3, olderErrors: 0, jobRuns: 0 }
+    const loaded = { loaded: true, loadFailed: false, activeServices: ['http'], problems: 0, requests: 3, olderErrors: 0, jobRuns: 0 }
 
     it.each([
         ['claims nothing before the data is there', { loaded: false, requests: 0 }, 'loading'],
+        ['holds problems back while the rest is loading', { loaded: false, problems: 2 }, 'loading'],
+        ['lists problems when the rest could not be loaded', { loaded: false, loadFailed: true, problems: 2 }, 'problems'],
+        ['claims nothing without problems when the rest could not be loaded', { loaded: false, loadFailed: true }, 'loading'],
         ['lists problems', { problems: 2 }, 'problems'],
         ['has no problems when there was traffic', {}, 'none'],
         ['waits while all counters are 0', { requests: 0 }, 'waiting'],

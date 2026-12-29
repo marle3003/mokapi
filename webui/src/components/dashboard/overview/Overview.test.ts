@@ -319,6 +319,46 @@ describe('Overview', () => {
       expect(heading()).toBeUndefined()
     })
 
+    // the counters are missing, but what failed is known: it must not be hidden
+    it.each([
+      ['services', '/api/services', httpOnly],
+      ['metrics', '/api/metrics/app', httpOnly],
+      ['metrics', '/api/metrics/websocket', ['http', 'websocket']],
+    ])('shows the problems when the %s could not be loaded (%s)', async (name, path, activeServices) => {
+      api.stubDashboardFetch(petstore())
+      answerBefore(url => url.pathname === path ? new Response('broken', { status: 500 }) : undefined)
+      const { wrapper, heading, rows, clickRow, panel, tiles } = await mountOverview(activeServices)
+
+      expect(text(wrapper.element.querySelector('[role="alert"]'))).toBe(`The ${name} could not be loaded. Reload the page to try again.`)
+      expect(heading()).toBe('2 problems')
+      expect(rows()).toHaveLength(2)
+      // without the counters a tile would claim 0 requests
+      expect(tiles()).toHaveLength(0)
+
+      await clickRow(0)
+      expect(panel()).not.toBeNull()
+    })
+
+    it('opens the problem of a link when the metrics could not be loaded, and has the tiles after the next reload', async () => {
+      api.stubDashboardFetch(petstore())
+      let broken = true
+      answerBefore(url => broken && url.pathname === '/api/metrics/app' ? new Response('broken', { status: 500 }) : undefined)
+      const { wrapper, panel, table, tiles } = await mountOverview(httpOnly, `/dashboard?refresh=1&event=${eventId(2)}`)
+      const alert = () => wrapper.element.querySelector('[role="alert"]')
+      expect(text(panel()!)).toContain('invalid request body')
+      expect(wrapper.element.querySelector('.overview-runtime')).toBeNull()
+
+      await refreshAll()
+      expect(alert()).not.toBeNull()
+      expect(table()).not.toBeNull()
+
+      broken = false
+      await refreshAll()
+      expect(alert()).toBeNull()
+      expect(tiles()).not.toHaveLength(0)
+      expect(text(panel()!)).toContain('invalid request body')
+    })
+
     it('says when the metrics could not be loaded and recovers with the next reload', async () => {
       api.stubDashboardFetch([])
       stubServices({ requests: 3 })

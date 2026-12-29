@@ -17,7 +17,7 @@ const table = useTemplateRef('table')
 const tableElement = computed<HTMLElement | null>(() => table.value?.$el ?? null)
 
 const {
-    state, loadFailure, heading, problems, rows, expanded, toggleExpanded, tiles, runtime, now, olderErrors,
+    state, loaded, loadFailure, heading, problems, rows, expanded, toggleExpanded, tiles, runtime, now, olderErrors,
     serviceCount, selectedEvent, selectedProblem, selectedId, select, onRowClick, onLinkClick,
 } = useOverview(() => props.appInfo.activeServices ?? [], tableElement)
 
@@ -30,8 +30,6 @@ watch(selectedId, id => {
 })
 
 useCoveringPanel(useTemplateRef<HTMLElement>('page'), selectedId)
-
-const loaded = computed(() => state.value !== 'loading')
 </script>
 
 <template>
@@ -44,11 +42,12 @@ const loaded = computed(() => state.value !== 'loading')
         </div>
         <template v-else>
             <overview-heading :state="state" :heading="heading" :runtime="runtime" />
-            <!-- above everything whose height depends on the problems, so the tiles stay in place -->
+            <!-- above everything whose height depends on the problems, so the tiles stay in place. Without all counters
+                 they would claim that nothing arrived. -->
             <overview-tiles v-if="loaded" :tiles="tiles" :now="now" />
 
             <p v-if="loadFailure" class="overview-note" role="alert">The {{ loadFailure }} could not be loaded. Reload the page to try again.</p>
-            <loading v-else-if="!loaded" />
+            <loading v-else-if="state === 'loading'" />
             <p v-else-if="state === 'waiting'" class="overview-note">
                 {{ serviceCount === 1 ? '1 service is' : `${serviceCount} services are` }} ready. Requests, messages and jobs show up here as soon as they arrive.
             </p>
@@ -57,7 +56,7 @@ const loaded = computed(() => state.value !== 'loading')
                 <template v-if="olderErrors">Older errors are no longer kept.</template>
             </p>
 
-            <div v-if="loaded && (state === 'problems' || selectedId)" class="card-group">
+            <div v-if="state === 'problems' || (loaded && selectedId)" class="card-group">
                 <div class="log-layout overview-layout">
                     <problems-table v-if="problems.length > 0" ref="table" :rows="rows" :total="problems.length" :expanded="expanded"
                         :selected-id="selectedId" :now="now"

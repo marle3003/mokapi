@@ -110,10 +110,7 @@ describe('useOverview', () => {
     await mountOverview()
 
     expect(overview.loadFailure.value).toBe('problems')
-
-    eventsLoading.value = true
-    await nextTick()
-    expect(overview.loadFailure.value).toBeUndefined()
+    expect(overview.state.value).toBe('loading')
   })
 
   it.each([
@@ -132,11 +129,76 @@ describe('useOverview', () => {
     expect(overview.loadFailure.value).toBe(name)
     expect(overview.state.value).toBe('loading')
 
+    // a running reload doesn't end the failure
+    loading.value = true
+    await nextTick()
+    expect(overview.loadFailure.value).toBe(name)
+
     services.value = loadedServices
     appMetrics.data = loadedMetrics
     await nextTick()
     expect(overview.loadFailure.value).toBeUndefined()
     expect(overview.state.value).toBe('none')
+  })
+
+  it('holds the problems back while the metrics are loading, but not when they failed', async () => {
+    items(seven())
+    appMetrics.data = null
+    appMetrics.isLoading = true
+    await mountOverview()
+    expect(overview.state.value).toBe('loading')
+
+    appMetrics.isLoading = false
+    await nextTick()
+    expect(overview.state.value).toBe('problems')
+    expect(overview.loaded.value).toBe(false)
+
+    // the table must not come and go with every automatic reload
+    appMetrics.isLoading = true
+    await nextTick()
+    expect(overview.state.value).toBe('problems')
+  })
+
+  it('keeps the problems when two requests failed and a reload brings only one of them', async () => {
+    items(seven())
+    const loadedServices = services.value
+    services.value = []
+    appMetrics.data = null
+    await mountOverview()
+    expect(overview.loadFailure.value).toBe('services')
+    expect(overview.state.value).toBe('problems')
+
+    servicesLoading.value = true
+    appMetrics.isLoading = true
+    await nextTick()
+    services.value = loadedServices
+    servicesLoading.value = false
+    await nextTick()
+
+    expect(overview.loadFailure.value).toBe('metrics')
+    expect(overview.state.value).toBe('problems')
+  })
+
+  it('shows the problems when one request failed and another one is still running', async () => {
+    items(seven())
+    services.value = []
+    appMetrics.data = null
+    appMetrics.isLoading = true
+    await mountOverview()
+
+    expect(overview.loadFailure.value).toBe('services')
+    expect(overview.state.value).toBe('problems')
+  })
+
+  it('reports no failure when a WebSocket API is added and its metrics are requested for the first time', async () => {
+    await mountOverview()
+    websocketMetrics.data = null
+    websocketMetrics.isLoading = true
+
+    activeServices.value = ['http', 'websocket']
+    expect(overview.loadFailure.value).toBeUndefined()
+    await nextTick()
+    expect(overview.loadFailure.value).toBeUndefined()
   })
 
   it('keeps metrics and job runs over a reload that failed', async () => {
