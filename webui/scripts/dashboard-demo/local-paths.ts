@@ -46,8 +46,8 @@ export function withoutLocalPaths(answer: unknown, name: string, local: LocalPat
   ].filter(([from, to]) => from !== to))
   // the longest first: the folder of the demo configs is in the home. One pass, so a public path is not replaced again.
   const roots = [...publicPath.keys()].sort((a, b) => b.length - a.length)
-  // a root only counts at the start of a path: `/data` is not in `/api/configs/12/data`
-  const startOfPath = new RegExp(`(?<![\\w.-])(${roots.map(escapeRegExp).join('|')})(?![\\w.-])`, 'g')
+  // a root only counts at the start of a path: `/data` is not in `/api/configs/12/data` or `sensors/{sensorId}/data`
+  const startOfPath = new RegExp(`(?<![\\w.}-])(${roots.map(escapeRegExp).join('|')})(?![\\w.-])`, 'g')
 
   const json = JSON.stringify(answer).replace(startOfPath, (root) => publicPath.get(root)!)
 

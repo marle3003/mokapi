@@ -39,6 +39,12 @@ describe('withoutLocalPaths', () => {
     expect(withoutLocalPaths(answer, 'system_memory', local)).toEqual(answer)
   })
 
+  it('leaves an address with a parameter before the name of the mount as it is', () => {
+    const answer = { stores: [{ kind: 'topic', name: 'sensors/{sensorId}/data' }, { kind: 'path', name: '/pet/{petId}/data/raw' }] }
+
+    expect(withoutLocalPaths(answer, 'system_memory', local)).toEqual(answer)
+  })
+
   it('fails and names the answer and the path if one is left, here because the public path contains the home of the machine', () => {
     const answer = { configFile: '/etc/jane/demo-configs/mokapi.yaml' }
     const homeInEtc = { ...local, configDirs: ['/etc/jane/demo-configs'], homes: ['/etc'] }
