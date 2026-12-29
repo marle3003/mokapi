@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
@@ -15,6 +16,7 @@ import (
 	"mokapi/safe"
 	"mokapi/smtp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +29,26 @@ type playgroundEnv struct {
 	engine *engine.Engine
 	store  *runtime.PlaygroundStore
 	events <-chan dynamic.ConfigEvent
+	// errors are the lines the engine writes to Mokapi's log as errors
+	errors *lines
+}
+
+// lines is a list of text that more than one goroutine writes and reads.
+type lines struct {
+	m     sync.Mutex
+	items []string
+}
+
+func (l *lines) add(args ...any) {
+	l.m.Lock()
+	defer l.m.Unlock()
+	l.items = append(l.items, fmt.Sprint(args...))
+}
+
+func (l *lines) get() []string {
+	l.m.Lock()
+	defer l.m.Unlock()
+	return append([]string(nil), l.items...)
 }
 
 func newPlaygroundEnv(t *testing.T) *playgroundEnv {
@@ -40,11 +62,12 @@ func newPlaygroundEnv(t *testing.T) *playgroundEnv {
 	r.NoError(t, app.Playground.Start(events, pool))
 
 	// the default level is info: console.debug is not part of the regular log
-	logger := &enginetest.Logger{IsLevelEnabledFunc: func(level string) bool { return level != "debug" }}
+	errors := &lines{}
+	logger := &enginetest.Logger{ErrorFunc: errors.add, IsLevelEnabledFunc: func(level string) bool { return level != "debug" }}
 	e := enginetest.NewEngine(engine.WithScheduler(engine.NewDefaultScheduler()), engine.WithApp(app), engine.WithLogger(logger))
 	e.Start()
 	t.Cleanup(e.Close)
-	return &playgroundEnv{engine: e, store: app.Playground, events: events}
+	return &playgroundEnv{engine: e, store: app.Playground, events: events, errors: errors}
 }
 
 // run does what the dashboard does: the store gets the script and the engine the config event.

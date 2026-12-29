@@ -152,6 +152,12 @@ func (loop *EventLoop) runSync(fn func(vm *goja.Runtime) (goja.Value, error), ab
 	result := make(chan outcome, 1)
 	call := callchain.Current()
 	j := job{call: call, run: func() {
+		// the caller waits for the result, so a panic is handed over as error
+		defer func() {
+			if r := recover(); r != nil {
+				result <- outcome{err: panicAsError(r)}
+			}
+		}()
 		v, err := fn(loop.vm)
 		result <- outcome{value: v, err: err}
 	}}
@@ -241,11 +247,7 @@ func (loop *EventLoop) newJob(fn JobFunc, result chan<- outcome, onPending func(
 	return func() {
 		defer func() {
 			if r := recover(); r != nil {
-				err, ok := r.(error)
-				if !ok {
-					err = fmt.Errorf("%v", r)
-				}
-				result <- outcome{err: err}
+				result <- outcome{err: panicAsError(r)}
 			}
 		}()
 
@@ -256,6 +258,13 @@ func (loop *EventLoop) newJob(fn JobFunc, result chan<- outcome, onPending func(
 		}
 		loop.deliver(v, result, onPending)
 	}
+}
+
+func panicAsError(recovered any) error {
+	if err, ok := recovered.(error); ok {
+		return err
+	}
+	return fmt.Errorf("%v", recovered)
 }
 
 func (loop *EventLoop) deliver(v goja.Value, result chan<- outcome, onPending func()) {
@@ -319,6 +328,10 @@ func (loop *EventLoop) StartLoop() {
 		for {
 			select {
 			case j := <-loop.queueChan:
+				if loop.stopRequested() {
+					// the callers of the dropped job learn about it when stopped is closed
+					break LOOP
+				}
 				loop.execute(j)
 			case <-loop.stopChan:
 				break LOOP
@@ -333,6 +346,17 @@ func (loop *EventLoop) Stop() {
 		case loop.stopChan <- struct{}{}:
 		default:
 		}
+	}
+}
+
+// stopRequested tells that Stop was called. The loop picks randomly between a queued job and
+// the stop signal, so it asks before it starts a job.
+func (loop *EventLoop) stopRequested() bool {
+	select {
+	case <-loop.stopChan:
+		return true
+	default:
+		return false
 	}
 }
 
@@ -359,8 +383,8 @@ func (loop *EventLoop) Continuation() func(fn func()) {
 }
 
 func (loop *EventLoop) setTimeout(call goja.FunctionCall) goja.Value {
-	loop.jobCount.Add(1)
 	delay, run := loop.getScheduledFunc(call)
+	loop.jobCount.Add(1)
 	queue := loop.Continuation()
 	t := &timeout{}
 	t.timer = time.AfterFunc(time.Duration(delay)*time.Millisecond, func() {
@@ -377,8 +401,8 @@ func (loop *EventLoop) clearTimeout(t *timeout) {
 }
 
 func (loop *EventLoop) setInterval(call goja.FunctionCall) goja.Value {
-	loop.jobCount.Add(1)
 	v, run := loop.getScheduledFunc(call)
+	loop.jobCount.Add(1)
 	milliseconds := time.Duration(v) * time.Millisecond
 	// https://nodejs.org/api/timers.html#timers_setinterval_callback_delay_args
 	if milliseconds <= 0 {
@@ -401,22 +425,35 @@ func (loop *EventLoop) clearInterval(i *interval) {
 	close(i.stop)
 }
 
+// getScheduledFunc returns the delay and the function that runs the callback of setTimeout or
+// setInterval on the loop. Like in Node, the script gets a TypeError if there is no callback.
 func (loop *EventLoop) getScheduledFunc(call goja.FunctionCall) (int64, func()) {
-	if fn, ok := goja.AssertFunction(call.Argument(0)); ok {
-		delay := call.Argument(1).ToInteger()
-		var args []goja.Value
-		if len(call.Arguments) > 2 {
-			args = append(args, call.Arguments[2:]...)
-		}
-		f := func() {
-			_, err := fn(nil, args...)
-			if err != nil {
-				panic(loop.vm.ToValue(err.Error()))
-			}
-		}
-		return delay, f
+	fn, ok := goja.AssertFunction(call.Argument(0))
+	if !ok {
+		panic(loop.vm.NewTypeError(`The "callback" argument must be of type function. Received %s`, call.Argument(0)))
 	}
-	return 0, nil
+
+	delay := call.Argument(1).ToInteger()
+	var args []goja.Value
+	if len(call.Arguments) > 2 {
+		args = append(args, call.Arguments[2:]...)
+	}
+	return delay, func() {
+		if _, err := fn(nil, args...); err != nil {
+			loop.reportCallbackError(err)
+		}
+	}
+}
+
+// reportCallbackError logs the error of a callback that nobody waits for, like console.error does.
+// A closed script stays silent: Script.Close interrupts the runtime, and that is the only
+// source of an *InterruptedError.
+func (loop *EventLoop) reportCallbackError(err error) {
+	var interrupted *goja.InterruptedError
+	if errors.As(err, &interrupted) {
+		return
+	}
+	loop.host.Error(err.Error())
 }
 
 func (i *interval) start(loop *EventLoop) {

@@ -2,10 +2,13 @@ package eventloop
 
 import (
 	"context"
+	"fmt"
 	"mokapi/engine/callchain"
+	"runtime/debug"
 	"sync"
 
 	"github.com/dop251/goja"
+	log "github.com/sirupsen/logrus"
 )
 
 // loopsByGoroutine finds the loop that runs on a goroutine.
@@ -182,7 +185,22 @@ func (loop *EventLoop) execute(j job) {
 		leave()
 		loop.cause = outer
 	}()
+	defer loop.recoverPanic()
 	j.run()
+}
+
+// recoverPanic is the last resort of a job that didn't catch its panic: it ends the job, not the
+// loop and not Mokapi. The error goes to the log of the job, so call it before that is restored.
+// Call it only with defer.
+//
+// The jobs of RunSync and RunAsync hand a panic to their caller. An exception that a Go function
+// throws with goja's own values is caught by goja inside the running script and never gets here.
+func (loop *EventLoop) recoverPanic() {
+	if r := recover(); r != nil {
+		// for Mokapi's own log only, the stack doesn't help in the log lines of the run
+		log.Debugf("js: recovered from panic: %v", string(debug.Stack()))
+		loop.host.Error(fmt.Sprintf("recovered from panic: %v", r))
+	}
 }
 
 // useEventLogger makes the logger the one of the host and returns the function that gives the host
