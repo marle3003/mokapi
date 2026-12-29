@@ -106,3 +106,28 @@ test.describe('Dashboard shell stays mounted', () => {
         await expect.poll(() => requests, { timeout: 10000 }).toBeGreaterThanOrEqual(3)
     })
 })
+
+// The dashboard fills the window exactly, only its parts scroll. If something sticks out of them, the window scrolls
+// too: tabs and title slide under the header and the bottom of the window stays empty.
+test.describe('The window itself does not scroll', () => {
+    const config = { url: '/dashboard/config/cf000000-0000-4000-8000-000000000006', scroller: '.detail-scroll', loaded: 'Last change not applied' }
+    const configs = { url: '/dashboard/configs', scroller: '.entry-scroll', loaded: 'asyncapi.yaml' }
+    const startup = { url: '/dashboard/system/startup', scroller: '.dashboard-view', loaded: 'Show defaults' }
+    const views = [
+        { name: 'a config', width: 1400, ...config },
+        { name: 'the startup values', width: 1400, ...startup },
+        { name: 'the list of configs in a narrow window', width: 500, ...configs },
+        { name: 'the startup values in a narrow window', width: 500, ...startup },
+    ]
+    for (const view of views) {
+        test(view.name, async ({ page }) => {
+            await page.setViewportSize({ width: view.width, height: 500 })
+            await page.goto(view.url)
+            const scroller = page.locator(view.scroller)
+            await expect(scroller.getByText(view.loaded).first()).toBeVisible()
+            await expect.poll(() => scroller.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+
+            expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0)
+        })
+    }
+})

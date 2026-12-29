@@ -254,7 +254,12 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
   display: flex;
   flex-direction: column;
 }
+/* Every area that scrolls is positioned (`.dashboard-view`, `.entry-scroll`, `.detail-scroll`). An absolutely
+   positioned element, like the `visually-hidden` text of a row, is only cut off by the scrolling area that is its
+   containing block. Without it the text of rows below the visible part adds to the height of the window, which then
+   scrolls, and `scrollIntoView` moves the whole dashboard. */
 .dashboard-view {
+  position: relative;
   flex: 1;
   min-width: 0;
   overflow-y: auto;
@@ -2363,6 +2368,7 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
   margin-bottom: .5rem;
 }
 .entry-list .entry-scroll {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -2675,6 +2681,7 @@ body:has(main.connection-lost) .modal.spec-details :is(.source-view .source, .ca
 /* At most 1.5rem of padding: at a window of 1550 px the path view then has the 700 px that request body and
    response need beside each other. */
 .detail-scroll {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
