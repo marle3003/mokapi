@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
@@ -293,6 +293,65 @@ test.describe('Mail log: detail panel', () => {
         await expect(body.getByText('Mail message from Alice')).toBeVisible()
         await expect(body.getByRole('img')).toHaveAttribute('src', /\/attachments\/icon.png$/)
         await expect.poll(() => body.getByRole('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    })
+
+    test.describe('Body wider than the panel', () => {
+        // the panel is about 440 px wide, many HTML mails have a fixed width of 600 px or more
+        async function openMail(page: Page, contentType: string, body: string) {
+            const { log } = useMailLog(page)
+            await page.route('**/api/services/mail/messages/*', async route => {
+                const response = await route.fetch()
+                const mail = await response.json()
+                await route.fulfill({ response, json: { ...mail, data: { ...mail.data, contentType, body } } })
+            })
+            await page.goto(serviceLog)
+            await log.time(log.row(testMail.messageId)).click()
+            return { panel: log.panel.element, body: log.panel.element.getByRole('region', { name: 'Mail Body' }) }
+        }
+        const overflow = (element: Locator) => element.evaluate(el => el.scrollWidth - el.clientWidth)
+
+        test('an HTML mail scrolls inside of its frame, the panel does not, and the switch of the theme is not covered', async ({ page }) => {
+            const { panel, body } = await openMail(page, 'text/html',
+                '<table style="width: 700px; background: white"><tr><td>Book</td><td style="text-align: right"><b>EUR 24.90</b></td></tr></table>')
+            const price = body.getByText('EUR 24.90')
+            await expect(price).toBeVisible()
+
+            expect(await overflow(panel)).toBe(0)
+            await expect(price).not.toBeInViewport()
+
+            // with the keyboard: Tab goes from the last tab of the panel to the mail
+            await panel.getByRole('tab', { name: 'Details' }).focus()
+            await page.keyboard.press('Tab')
+            for (let i = 0; i < 15; i++) {
+                await page.keyboard.press('ArrowRight')
+            }
+            await expect(price).toBeInViewport()
+            expect(await panel.evaluate(el => el.scrollLeft)).toBe(0)
+
+            await body.locator('.tools .bi').click()
+            await expect(body).toHaveAttribute('data-theme', 'light')
+        })
+
+        test('content of a mail with an absolute position stays in the frame too', async ({ page }) => {
+            const { panel, body } = await openMail(page, 'text/html',
+                '<div style="position: absolute; top: 0; left: 0; width: 900px; height: 40px; background: gray">Banner</div><p style="margin-top: 60px">Hello</p>')
+            await expect(body.getByText('Hello')).toBeVisible()
+
+            expect(await overflow(panel)).toBe(0)
+            const frame = (await body.boundingBox())!
+            expect((await body.getByText('Banner').boundingBox())!.y).toBeGreaterThanOrEqual(frame.y)
+            await body.locator('.tools .bi').click()
+            await expect(body).toHaveAttribute('data-theme', 'light')
+        })
+
+        test('a plain text mail keeps its line breaks and wraps a long link', async ({ page }) => {
+            const { panel, body } = await openMail(page, 'text/plain', `Hello Bob,\n\nplease confirm:\nhttps://shop.example.com/${'x'.repeat(120)}`)
+            const text = body.getByText('Hello Bob,')
+            await expect(text).toBeVisible()
+
+            expect(await overflow(panel)).toBe(0)
+            expect(await text.evaluate((el: HTMLElement) => el.innerText.split('\n').slice(0, 3))).toEqual(['Hello Bob,', '', 'please confirm:'])
+        })
     })
 
     test.describe('Body theme', () => {

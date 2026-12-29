@@ -87,9 +87,21 @@ function switchTheme() {
   .mail-body[data-theme="light"] {
     background-color: white;
   }
+  /* Many mails have a fixed width: they scroll in here, beside the tools, and not the panel or view around them.
+     Positioned, so that content of the mail with an absolute position stays in here too. */
+  .mail-body .col {
+    position: relative;
+    overflow-x: auto;
+  }
+  /* a plain text mail as it was written, a long link wraps */
   .mail-body p {
     padding: 0;
     margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .tools {
+    margin-left: 0.5rem;
   }
   .tools span.bi {
     cursor: pointer;
