@@ -140,21 +140,24 @@ type fakeScripts struct {
 type fakeScript struct {
 	host   common.Host
 	source string
-	// load blocks the loader until it is closed, run blocks Run until it gets the result
+	// Run announces the script in runs and then blocks until it gets the result from run. The loader must not
+	// announce it: a script that is closed while loading never runs, and nobody would receive the result.
+	runs   chan<- *fakeScript
 	run    chan error
 	closed atomic.Bool
 }
 
-func (s *fakeScript) Run() error     { return <-s.run }
+func (s *fakeScript) Run() error {
+	s.runs <- s
+	return <-s.run
+}
 func (s *fakeScript) Close()         { s.closed.Store(true) }
 func (s *fakeScript) CanClose() bool { return true }
 
 func newFakeEngine(opts ...engine.Options) (*engine.Engine, *fakeScripts) {
 	f := &fakeScripts{runs: make(chan *fakeScript, 10)}
 	loader := engine.ScriptLoaderFunc(func(file *dynamic.Config, host common.Host) (common.Script, error) {
-		s := &fakeScript{host: host, source: file.Data().(string), run: make(chan error)}
-		f.runs <- s
-		return s, nil
+		return &fakeScript{host: host, source: file.Data().(string), runs: f.runs, run: make(chan error)}, nil
 	})
 	return enginetest.NewEngine(append(opts, engine.WithScriptLoader(loader))...), f
 }
