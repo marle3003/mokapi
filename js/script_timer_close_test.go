@@ -101,8 +101,11 @@ func TestScript_CloseWithQueuedTimerCallback(t *testing.T) {
 		}))
 
 		<-blocked
-		// the timer has fired and its callback waits in the queue behind the running job
-		r.Eventually(t, s.CanClose, 2*time.Second, time.Millisecond)
+		// The timer fires and its callback waits in the queue behind the running job. The script is
+		// not closable meanwhile, the callback is still open work. There is nothing to wait for,
+		// a late timer only makes the test weaker.
+		time.Sleep(100 * time.Millisecond)
+		r.False(t, s.CanClose())
 		s.Close()
 		close(release)
 

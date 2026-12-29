@@ -13,15 +13,18 @@ import (
 	"github.com/dop251/goja"
 )
 
-type timeout struct {
-	timer *time.Timer
-}
-
-type interval struct {
-	run    func()
-	queue  func(fn func())
-	ticker *time.Ticker
-	stop   chan struct{}
+// timer is the id that setTimeout and setInterval hand to the script. It owns one share of
+// EventLoop.jobCount from its start until release, which gives the share back exactly once.
+//
+// release and the callbacks of a timer run on the loop goroutine, like the script that calls
+// clearTimeout or clearInterval. Only the Go timer or ticker behind it runs on other goroutines,
+// and it only queues the callback.
+type timer struct {
+	loop     *EventLoop
+	released atomic.Bool
+	// stopSource ends the Go timer or the goroutine of the interval. Set by setTimeout and
+	// setInterval before the callback can run.
+	stopSource func()
 }
 
 // job is a function the loop runs, together with the event that caused it, the log of its run and
@@ -110,9 +113,9 @@ func New(vm *goja.Runtime, host common.Host) *EventLoop {
 	r.exports = vm.NewObject()
 	_ = vm.Set("exports", r.exports)
 	_ = vm.Set("setTimeout", r.setTimeout)
-	_ = vm.Set("clearTimeout", r.clearTimeout)
+	_ = vm.Set("clearTimeout", r.clearTimer)
 	_ = vm.Set("setInterval", r.setInterval)
-	_ = vm.Set("clearInterval", r.clearInterval)
+	_ = vm.Set("clearInterval", r.clearTimer)
 
 	return r
 }
@@ -382,47 +385,67 @@ func (loop *EventLoop) Continuation() func(fn func()) {
 	return func(fn func()) { loop.enqueue(job{run: fn, cause: cause, call: call, eventLogger: eventLogger}) }
 }
 
+func (loop *EventLoop) newTimer() *timer {
+	loop.jobCount.Add(1)
+	return &timer{loop: loop}
+}
+
+// release gives back the share of the job count and stops the source of the timer.
+// Calling it again, e.g. clearTimeout after the callback has run, does nothing.
+func (t *timer) release() {
+	if t.released.CompareAndSwap(false, true) {
+		t.stopSource()
+		t.loop.jobCount.Add(-1)
+	}
+}
+
+// call runs the callback unless the timer was cleared after the callback was queued.
+func (t *timer) call(run func()) {
+	if !t.released.Load() {
+		run()
+	}
+}
+
 func (loop *EventLoop) setTimeout(call goja.FunctionCall) goja.Value {
 	delay, run := loop.getScheduledFunc(call)
-	loop.jobCount.Add(1)
+	t := loop.newTimer()
 	queue := loop.Continuation()
-	t := &timeout{}
-	t.timer = time.AfterFunc(time.Duration(delay)*time.Millisecond, func() {
-		loop.jobCount.Add(-1)
-		queue(run)
+	source := time.AfterFunc(time.Duration(delay)*time.Millisecond, func() {
+		// The share is given back after the callback, so HasJobs stays true until then, and
+		// also if the callback fails or starts new timers.
+		queue(func() {
+			defer t.release()
+			t.call(run)
+		})
 	})
+	t.stopSource = func() { source.Stop() }
 
 	return loop.vm.ToValue(t)
 }
 
-func (loop *EventLoop) clearTimeout(t *timeout) {
-	t.timer.Stop()
-	loop.jobCount.Add(-1)
+// clearTimer is clearTimeout and clearInterval. Like in Node, both accept both kinds of timers
+// and ignore everything else.
+func (loop *EventLoop) clearTimer(call goja.FunctionCall) goja.Value {
+	if t, ok := call.Argument(0).Export().(*timer); ok {
+		t.release()
+	}
+	return goja.Undefined()
 }
 
 func (loop *EventLoop) setInterval(call goja.FunctionCall) goja.Value {
 	v, run := loop.getScheduledFunc(call)
-	loop.jobCount.Add(1)
+	t := loop.newTimer()
 	milliseconds := time.Duration(v) * time.Millisecond
 	// https://nodejs.org/api/timers.html#timers_setinterval_callback_delay_args
 	if milliseconds <= 0 {
 		milliseconds = time.Millisecond
 	}
 
-	i := &interval{
-		run:   run,
-		queue: loop.Continuation(),
-		stop:  make(chan struct{}),
-	}
-	i.ticker = time.NewTicker(milliseconds)
-	go i.start(loop)
+	stop := make(chan struct{})
+	t.stopSource = func() { close(stop) }
+	go t.tick(milliseconds, loop.Continuation(), run, stop)
 
-	return loop.vm.ToValue(i)
-}
-
-func (loop *EventLoop) clearInterval(i *interval) {
-	loop.jobCount.Add(-1)
-	close(i.stop)
+	return loop.vm.ToValue(t)
 }
 
 // getScheduledFunc returns the delay and the function that runs the callback of setTimeout or
@@ -456,18 +479,18 @@ func (loop *EventLoop) reportCallbackError(err error) {
 	loop.host.Error(err.Error())
 }
 
-func (i *interval) start(loop *EventLoop) {
-Stop:
+// tick queues the callback of an interval until the interval is cleared or the loop has stopped.
+func (t *timer) tick(every time.Duration, queue func(fn func()), run func(), stop <-chan struct{}) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
 	for {
 		select {
-		case <-i.stop:
-			i.ticker.Stop()
-			break Stop
-		case <-loop.stopped:
-			i.ticker.Stop()
-			break Stop
-		case <-i.ticker.C:
-			i.queue(i.run)
+		case <-stop:
+			return
+		case <-t.loop.stopped:
+			return
+		case <-ticker.C:
+			queue(func() { t.call(run) })
 		}
 	}
 }
