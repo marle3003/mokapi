@@ -29,6 +29,8 @@ function usePlayground(page: Page) {
         // an entry of the output: a load, a request, a message or a job run
         entries: region.getByTestId('output-entry'),
         scroller: region.getByRole('group', { name: 'Output entries' }),
+        // Script / Output, shown below 760 px
+        sides: region.getByRole('group', { name: 'Show' }),
         run: region.getByRole('button', { name: /^Run( again)?$/ }),
         // the name of the open script, the button of the switcher
         script: (name: string) => region.getByRole('button', { name, exact: true }),
@@ -45,6 +47,12 @@ function usePlayground(page: Page) {
             await dialog.getByRole('button', { name: 'Create' }).click()
             await expect(region.getByRole('button', { name, exact: true })).toBeVisible()
         },
+        // where the entry with the text is, relative to the list. Both are read in one call: the layout must not change between them.
+        offsetOf: (text: string) => page.evaluate(text => {
+            const scroller = document.querySelector('.output-scroll')!
+            const entry = [...document.querySelectorAll('[data-testid=output-entry]')].find(e => e.textContent!.includes(text))!
+            return entry.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+        }, text),
         async backToStart() {
             await region.getByRole('link', { name: 'Playground' }).click()
             await expect(page).toHaveURL(/\/dashboard\/playground$/)
@@ -351,7 +359,7 @@ test.describe('Playground with the option on', () => {
             expect(await overflow()).toEqual([0, 0])
 
             await page.setViewportSize({ width: 390, height: 800 })
-            await playground.region.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Output/ }).click()
+            await playground.sides.getByRole('button', { name: /^Output/ }).click()
             await expect(long).toBeVisible()
             expect(await overflow()).toEqual([0, 0])
         })
@@ -365,7 +373,7 @@ test.describe('Playground with the option on', () => {
         const load = playground.entries.filter({ hasText: 'Script loaded' })
         const moreOrLess = load.getByRole('button', { name: /^Show/ })
         // where the load is, relative to the list: what the user reads stays at this height
-        const loadOffset = async () => (await load.boundingBox())!.y - (await playground.scroller.boundingBox())!.y
+        const loadOffset = () => playground.offsetOf('Script loaded')
         const entryCount = () => playground.entries.count()
 
         await test.step('the list is at its top and stays there while entries arrive, the newest is on top', async () => {
@@ -401,7 +409,7 @@ test.describe('Playground with the option on', () => {
             const hiddenAt = await entryCount()
             await expect.poll(entryCount, { message: 'entries arrive while the output is hidden' }).toBeGreaterThanOrEqual(hiddenAt + 2)
 
-            await playground.region.getByRole('group', { name: 'Show' }).getByRole('button', { name: /^Output/ }).click()
+            await playground.sides.getByRole('button', { name: /^Output/ }).click()
 
             await expect(load).toBeVisible()
             // the position is put back when the browser tells the size, before it paints but after the click
@@ -410,6 +418,8 @@ test.describe('Playground with the option on', () => {
 
         await test.step('it is where it was after the script was left and opened again', async () => {
             await page.setViewportSize({ width: 1400, height: 520 })
+            // the switch is taken away with the width: measured before, the place would be about 40 px too far down
+            await expect(playground.sides).toBeHidden()
             await expect(playground.output).toBeVisible()
             const place = await loadOffset()
 
@@ -420,6 +430,40 @@ test.describe('Playground with the option on', () => {
             // the position is put back when the browser tells the size, before it paints but after the click
             await expect.poll(async () => Math.abs(await loadOffset() - place)).toBeLessThanOrEqual(1)
         })
+    })
+
+    test('an answer that arrives while the script is left does not move what the user reads', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 520 })
+        const playground = usePlayground(page)
+        await playground.open('ticker.js')
+        const load = playground.entries.filter({ hasText: 'Script loaded' })
+        const loadOffset = () => playground.offsetOf('Script loaded')
+        await expect.poll(() => playground.entries.count()).toBeGreaterThanOrEqual(7)
+        // an entry gets its title (about 2.4 px higher) a moment after it appeared, below what is read it would move the load
+        await expect(playground.entries.filter({ hasNot: page.getByRole('link') })).toHaveCount(1)
+        await playground.scroller.evaluate(el => { el.scrollTop = el.scrollHeight })
+        const place = await loadOffset()
+
+        // the next poll is on its way when the user leaves, its answer comes while the start page is shown
+        let onItsWay!: () => void
+        const poll = new Promise<void>(resolve => { onItsWay = resolve })
+        let answer!: () => void
+        const answered = new Promise<void>(resolve => { answer = resolve })
+        await page.route(/\/output\?since=/, async route => {
+            onItsWay()
+            await answered
+            await route.continue()
+        }, { times: 1 })
+        await poll
+        await playground.backToStart()
+        const entryRequested = page.waitForResponse(/\/api\/events\//)
+        answer()
+        await entryRequested
+        await page.goBack()
+
+        await expect(load).toBeVisible()
+        // the position is put back when the browser tells the size, before it paints but after the click
+        await expect.poll(async () => Math.abs(await loadOffset() - place)).toBeLessThanOrEqual(1)
     })
 })
 

@@ -578,10 +578,23 @@ describe('PlaygroundView', () => {
     it('hands the scroll position of the output to the next view of the script', async () => {
       const view = await mountView(true, orders)
       const panel = (v: View) => v.getComponent({ name: 'OutputPanel' })
-      panel(view).vm.$emit('update:scrollTop', 120)
+      panel(view).vm.$emit('update:place', { top: 120, anchor: { key: 'k', offset: 10 } })
       view.unmount()
 
-      expect(panel(await mountView(true, orders)).props('scrollTop')).toBe(120)
+      expect(panel(await mountView(true, orders)).props('place')).toEqual({ top: 120, anchor: { key: 'k', offset: 10 } })
+    })
+
+    // the panel reads its place only when it is built
+    it('builds the output again for another script, each has a place of its own', async () => {
+      const view = await mountView(true, orders)
+      const panel = () => view.getComponent({ name: 'OutputPanel' })
+      const first = panel().element
+
+      await view.router.push('/playground/sensors.js')
+      await settle()
+
+      expect(scriptName(view)).toBe('sensors.js')
+      expect(panel().element).not.toBe(first)
     })
 
     it('clears the output, and the cleared lines stay away', async () => {

@@ -200,7 +200,7 @@ describe('state of the script', () => {
     const first = mountHost()
     await tick(0)
     first.output.toggle(first.output.entries.value[0].key)
-    first.output.scrollTop.value = 120
+    first.output.place.value = { top: 120, anchor: { key: 'k', offset: 10 } }
     first.leave()
     fetchStub.mockClear()
 
@@ -208,7 +208,7 @@ describe('state of the script', () => {
 
     expect(messages(again.output)).toEqual([['line 2']])
     expect(again.output.entries.value[0].opened).toBe(true)
-    expect(again.output.scrollTop.value).toBe(120)
+    expect(again.output.place.value).toEqual({ top: 120, anchor: { key: 'k', offset: 10 } })
     await tick(0)
     expect(outputUrls()).toEqual(['/api/playground/scripts/orders.ts/output?since=2'])
     expect(messages(again.output)).toEqual([['line 2']])
@@ -219,12 +219,12 @@ describe('state of the script', () => {
     const { output } = mountHost()
     await tick(0)
     output.toggle(output.entries.value[0].key)
-    output.scrollTop.value = 50
+    output.place.value = { top: 50 }
     selected.value = 'payments.ts'
     await tick(0)
 
     expect(output.entries.value[0].opened).toBe(false)
-    expect(output.scrollTop.value).toBe(0)
+    expect(output.place.value).toEqual({ top: 0 })
   })
 
   it('opens and closes an entry', async () => {

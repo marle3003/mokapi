@@ -7,6 +7,7 @@ import type { OutputEvent } from '@/composables/timeline'
 import type { OutputLine } from '@/composables/playground-entries'
 import type { PlaygroundScriptError } from '@/composables/playground-drafts'
 import type { DraftStatus } from '@/composables/playground-drafts'
+import type { ReadingPlace } from '@/composables/use-kept-scroll'
 import type { ShownEntry } from '@/composables/playground-output'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
@@ -54,7 +55,7 @@ interface Props {
   mode?: 'ready' | 'off' | 'demo'
   status?: DraftStatus
   error?: PlaygroundScriptError
-  scrollTop?: number
+  place?: ReadingPlace
 }
 
 async function mountPanel(props: Props) {
@@ -377,12 +378,12 @@ describe('OutputPanel', () => {
       position = 200
       await view.get('.output-scroll').trigger('scroll')
 
-      expect(view.emitted('update:scrollTop')?.slice(-1)).toEqual([[200]])
+      expect(view.emitted('update:place')?.slice(-1)).toEqual([[{ top: 200 }]])
     })
 
     it('is put back when the output is shown again', async () => {
       position = 0
-      await mountPanel({ entries: shown([loaded()]), scrollTop: 120 })
+      await mountPanel({ entries: shown([loaded()]), place: { top: 120 } })
 
       expect(position).toBe(120)
     })

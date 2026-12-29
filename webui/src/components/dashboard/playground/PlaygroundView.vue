@@ -173,7 +173,7 @@ const rename = (newName: string) => act(async () => {
                     <ScriptEditor ref="editor" :key="current.name" v-model="source" :file-name="current.name" :markers="markers" @run="runFromShortcut" />
                 </template>
                 <template #output>
-                    <OutputPanel v-model:scroll-top="output.scrollTop.value" :entries="output.entries.value" :errors="output.errors.value" :mode="mode" :status="status"
+                    <OutputPanel :key="current.name" v-model:place="output.place.value" :entries="output.entries.value" :errors="output.errors.value" :mode="mode" :status="status"
                         :error="store.errorOf(current.name)" @clear="output.clear" @toggle="output.toggle" />
                 </template>
             </split-pane>

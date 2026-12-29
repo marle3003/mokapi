@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref, useTemplateRef } from 'vue'
+import { customRef, defineComponent, h, nextTick, ref, useTemplateRef } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { useKeptScroll } from './use-kept-scroll'
+import { useKeptScroll, type ReadingPlace } from './use-kept-scroll'
 
 // jsdom has no layout. The list is laid out from the heights of its entries: each one starts where the ones before it end, the
 // container shows a window of `viewport` pixels from `scrollTop` on. A container that is `hidden` has no height and no scroll position,
@@ -25,14 +25,14 @@ let observedElements: Element[]
 const keys = ref<string[]>([])
 // the heights that the next render brings: an entry gets higher when the DOM is patched, not before
 let heightsAfterRender: Record<string, number> | undefined
-const saved = ref(0)
+const saved = ref<ReadingPlace>({ top: 0 })
 const mounted: VueWrapper[] = []
 
-function mountList() {
+function mountList(place = saved) {
     const list = defineComponent({
         setup() {
             const container = useTemplateRef<HTMLElement>('container')
-            const { onScroll } = useKeptScroll(container, saved)
+            const { onScroll } = useKeptScroll(container, place)
             return () => {
                 Object.assign(heights, heightsAfterRender)
                 heightsAfterRender = undefined
@@ -66,7 +66,7 @@ beforeEach(() => {
     scrollTop = 0
     hidden = false
     keys.value = ['a', 'b', 'c', 'd', 'e']
-    saved.value = 0
+    saved.value = { top: 0 }
     observed = undefined
     observedElements = []
     vi.stubGlobal('ResizeObserver', class {
@@ -107,6 +107,24 @@ describe('keeping the scroll position of a list that grows at the top', () => {
         await nextTick()
 
         expect(scrollTop).toBe(200)
+    })
+
+    // A v-model only has its new value once the parent has rendered. The user has scrolled and the browser hasn't told it yet when an
+    // entry arrives: the update itself has to notice, and must not go back to the place before.
+    it('keeps what the user has just scrolled to when the saved place follows later', async () => {
+        const model = customRef<ReadingPlace>(() => {
+            let value: ReadingPlace = { top: 0 }
+            return { get: () => value, set: (v) => { setTimeout(() => { value = v }) } }
+        })
+        const wrapper = mountList(model)
+        scrollTo(wrapper, 150)
+        await new Promise(resolve => setTimeout(resolve))
+        scrollTop = 250
+
+        keys.value = ['new', ...keys.value]
+        await nextTick()
+
+        expect(scrollTop).toBe(300)
     })
 
     it('moves by the height of every entry of one update', async () => {
@@ -170,7 +188,7 @@ describe('the position that is kept for the next time', () => {
 
         scrollTo(wrapper, 150)
 
-        expect(saved.value).toBe(150)
+        expect(saved.value.top).toBe(150)
     })
 
     it('follows the entries that arrive', async () => {
@@ -180,11 +198,23 @@ describe('the position that is kept for the next time', () => {
         keys.value = ['new', ...keys.value]
         await nextTick()
 
-        expect(saved.value).toBe(200)
+        expect(saved.value.top).toBe(200)
+    })
+
+    it('is not replaced when nothing changed, whoever shows it would update the list again', async () => {
+        const wrapper = mountList()
+        scrollTo(wrapper, 150)
+        const kept = saved.value
+
+        keys.value = [...keys.value]
+        await nextTick()
+        scrollTo(wrapper, 150)
+
+        expect(saved.value).toBe(kept)
     })
 
     it('is where the list starts when it is shown again', () => {
-        saved.value = 120
+        saved.value = { top: 120 }
 
         mountList()
 
@@ -198,7 +228,7 @@ describe('the position that is kept for the next time', () => {
         hidden = true
         container(wrapper).dispatchEvent(new Event('scroll'))
 
-        expect(saved.value).toBe(150)
+        expect(saved.value.top).toBe(150)
     })
 })
 
@@ -211,7 +241,7 @@ describe('a list that is hidden and shown again', () => {
         show(true)
 
         expect(scrollTop).toBe(150)
-        expect(saved.value).toBe(150)
+        expect(saved.value.top).toBe(150)
     })
 
     it('keeps what was read in place when entries arrived while it was hidden', async () => {
@@ -221,7 +251,7 @@ describe('a list that is hidden and shown again', () => {
 
         keys.value = ['new', ...keys.value]
         await nextTick()
-        expect(saved.value).toBe(150)
+        expect(saved.value.top).toBe(150)
         show(true)
 
         expect(scrollTop).toBe(200)
@@ -261,7 +291,7 @@ describe('a list that is hidden and shown again', () => {
 
     it('is restored when it was hidden from the start', () => {
         hidden = true
-        saved.value = 120
+        saved.value = { top: 120 }
         mountList()
         expect(scrollTop).toBe(0)
 
@@ -276,6 +306,73 @@ describe('a list that is hidden and shown again', () => {
 
         keys.value = ['new', ...keys.value]
         await nextTick()
+
+        expect(scrollTop).toBe(0)
+    })
+})
+
+// The list is built again when the user leaves the output and comes back. Entries that arrived in between (an answer that was on
+// its way) are above what was read: the new list starts at the entry, not at the pixels.
+describe('a list that is built again', () => {
+    it('shows what was read where it was when an entry arrived in between', () => {
+        const wrapper = mountList()
+        scrollTo(wrapper, 150)
+        wrapper.unmount()
+
+        keys.value = ['new', ...keys.value]
+        scrollTop = 0
+        mountList()
+
+        expect(scrollTop).toBe(200)
+    })
+
+    it('stays at the top when an entry arrived in between', () => {
+        const wrapper = mountList()
+        wrapper.unmount()
+
+        keys.value = ['new', ...keys.value]
+        mountList()
+
+        expect(scrollTop).toBe(0)
+    })
+
+    it('falls back to the pixels when the entry that was read is gone', () => {
+        const wrapper = mountList()
+        scrollTo(wrapper, 150)
+        wrapper.unmount()
+
+        keys.value = ['a', 'c', 'd', 'e']
+        scrollTop = 0
+        mountList()
+
+        expect(scrollTop).toBe(150)
+    })
+
+    it('shows what was read where it was when the list was hidden at the moment it was left', () => {
+        const wrapper = mountList()
+        scrollTo(wrapper, 150)
+        show(false)
+        wrapper.unmount()
+
+        keys.value = ['new', ...keys.value]
+        hidden = false
+        scrollTop = 0
+        mountList()
+
+        expect(scrollTop).toBe(200)
+    })
+
+    it('does not keep the entry of a list that was cleared', async () => {
+        const wrapper = mountList()
+        scrollTo(wrapper, 150)
+
+        keys.value = []
+        await nextTick()
+        // the browser cuts the position of the empty list and tells it
+        scrollTo(wrapper, 0)
+        wrapper.unmount()
+        keys.value = ['new', ...keys.value]
+        mountList()
 
         expect(scrollTop).toBe(0)
     })

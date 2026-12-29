@@ -5,6 +5,7 @@ import { fetchOutput, type PlaygroundLine } from './playground-api'
 import { cutLines, dropOldestEntries, entriesOf, type CutLines, type OutputEntry, type OutputLine } from './playground-entries'
 import type { PlaygroundScriptError } from './playground-drafts'
 import { transformPath } from './site-base'
+import type { ReadingPlace } from './use-kept-scroll'
 import { outputEventOf, type OutputEvent } from './timeline'
 
 // The live part of the playground: the output of the selected script, polled while the view is open, and the events that its
@@ -47,7 +48,7 @@ interface ScriptOutput {
     // counts every clear, an answer that was asked for before it must not bring back what was cleared
     cleared: number
     opened: Set<string>
-    scrollTop: number
+    place: ReadingPlace
 }
 
 type EventState =
@@ -83,7 +84,7 @@ export function formatLineTime(time: string): string {
 }
 
 function outputOf(name: string): ScriptOutput {
-    outputs[name] ??= { lines: [], next: 0, restart: 0, cleared: 0, opened: new Set(), scrollTop: 0 }
+    outputs[name] ??= { lines: [], next: 0, restart: 0, cleared: 0, opened: new Set(), place: { top: 0 } }
     return outputs[name]
 }
 
@@ -223,9 +224,9 @@ export function usePlaygroundOutput({ enabled, selected, loadScripts, scriptName
         }
     }
 
-    const scrollTop: WritableComputedRef<number> = computed({
-        get: () => output.value?.scrollTop ?? 0,
-        set: (value) => { if (output.value) output.value.scrollTop = value },
+    const place: WritableComputedRef<ReadingPlace> = computed({
+        get: () => output.value?.place ?? { top: 0 },
+        set: (value) => { if (output.value) output.value.place = value },
     })
 
     const timer = setInterval(poll, pollIntervalMs)
@@ -236,7 +237,7 @@ export function usePlaygroundOutput({ enabled, selected, loadScripts, scriptName
     return {
         entries,
         errors: computed(() => entries.value.reduce((sum, e) => sum + e.errors, 0)),
-        scrollTop,
+        place,
         toggle,
         clear,
         refresh: poll,

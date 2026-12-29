@@ -3,7 +3,7 @@ import { computed, useTemplateRef } from 'vue'
 import { emptyOutputOf, waitsForRequest } from '@/composables/playground-entries'
 import type { DraftStatus, PlaygroundScriptError } from '@/composables/playground-drafts'
 import type { ShownEntry } from '@/composables/playground-output'
-import { useKeptScroll } from '@/composables/use-kept-scroll'
+import { useKeptScroll, type ReadingPlace } from '@/composables/use-kept-scroll'
 import StateMessage from '../StateMessage.vue'
 import OutputEntry from './OutputEntry.vue'
 
@@ -22,9 +22,9 @@ const props = defineProps<{
 defineEmits<{ clear: [], toggle: [key: string] }>()
 
 // where the user reads, kept for the next time the output is shown (another script, another dashboard tab)
-const scrollTop = defineModel<number>('scrollTop', { default: 0 })
+const place = defineModel<ReadingPlace>('place', { default: () => ({ top: 0 }) })
 const scroller = useTemplateRef<HTMLElement>('scroller')
-const { onScroll } = useKeptScroll(scroller, scrollTop)
+const { onScroll } = useKeptScroll(scroller, place)
 
 const empty = computed(() => emptyOutputOf(props.mode, props.status))
 const waiting = computed(() => waitsForRequest(props.status, props.entries[0]?.kind))
