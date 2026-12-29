@@ -246,6 +246,10 @@ will retain is not allowed by lastWill of server broker
 Without `lastWill` in the binding, Mokapi doesn't check the will, except that a will topic must exist
 in the specification.
 
+Mokapi checks the will again when it publishes it, because the specification can change in between.
+A will whose topic or payload no longer matches is not delivered, and Mokapi logs an error. See
+[Last will](/docs/mqtt/overview.md#last-will) for when Mokapi publishes the will.
+
 ### Maximum packet size
 
 `maximumPacketSize` in the server binding limits the size of a packet that a client may send. Mokapi

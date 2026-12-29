@@ -6,7 +6,9 @@ import (
 	"mokapi/mqtt/mqtttest"
 	"mokapi/server/service"
 	"mokapi/try"
+	"net"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -67,4 +69,55 @@ func TestMqttBroker_Start_ReturnsErrorWhenPortIsInUse(t *testing.T) {
 
 func TestMqttBroker_Stop_FreesPort(t *testing.T) {
 	requireStopFreesPort(t, newMqttBroker)
+}
+
+type connectionRecorder struct {
+	closed chan error
+}
+
+func (r *connectionRecorder) ServeMessage(mqtt.MessageWriter, *mqtt.Message) {}
+
+func (r *connectionRecorder) ConnectionClosed(_ *mqtt.ClientContext, reason error) {
+	r.closed <- reason
+}
+
+func TestMqttBroker_EndOfConnections(t *testing.T) {
+	testcases := []struct {
+		name   string
+		end    func(b *service.MqttBroker)
+		reason error
+	}{
+		{name: "Stop", end: (*service.MqttBroker).Stop, reason: mqtt.ErrServerClosed},
+		{name: "Remove", end: (*service.MqttBroker).Remove, reason: mqtt.ErrServerRemoved},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			port := try.GetFreePort()
+			recorder := &connectionRecorder{closed: make(chan error, 1)}
+			b := service.NewMqttBroker(fmt.Sprintf("%v", port), recorder)
+			require.NoError(t, b.Start())
+			defer b.Stop()
+
+			conn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%v", port))
+			require.NoError(t, err)
+			defer conn.Close()
+			// the server learns about the connection only with a packet
+			_, err = conn.Write([]byte{0xC0, 0x00})
+			require.NoError(t, err)
+			time.Sleep(100 * time.Millisecond)
+
+			tc.end(b)
+
+			select {
+			case reason := <-recorder.closed:
+				require.ErrorIs(t, reason, tc.reason)
+			case <-time.After(2 * time.Second):
+				t.Fatal("handler was not told about the end of the connection")
+			}
+			ln, err := net.Listen("tcp", fmt.Sprintf(":%v", port))
+			require.NoError(t, err, "the port is free again")
+			_ = ln.Close()
+		})
+	}
 }

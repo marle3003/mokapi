@@ -32,7 +32,10 @@ type MqttInfo struct {
 	updateEventAndMetrics func(k *MqttInfo)
 }
 
-var _ mqtt.PacketSizeLimiter = (*MqttHandler)(nil)
+var (
+	_ mqtt.PacketSizeLimiter  = (*MqttHandler)(nil)
+	_ mqtt.ConnectionObserver = (*MqttHandler)(nil)
+)
 
 type MqttHandler struct {
 	Mqtt *monitor.Mqtt
@@ -193,6 +196,13 @@ func (h *MqttHandler) MaxPacketSize(ctx *mqtt.ClientContext) int {
 func (h *MqttHandler) PacketTooLarge(ctx *mqtt.ClientContext, size, limit int) {
 	if l, ok := h.next.(mqtt.PacketSizeLimiter); ok {
 		l.PacketTooLarge(ctx, size, limit)
+	}
+}
+
+// ConnectionClosed forwards the end of a connection to the store, otherwise the server doesn't see it.
+func (h *MqttHandler) ConnectionClosed(ctx *mqtt.ClientContext, reason error) {
+	if o, ok := h.next.(mqtt.ConnectionObserver); ok {
+		o.ConnectionClosed(ctx, reason)
 	}
 }
 

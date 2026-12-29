@@ -3,9 +3,12 @@ package mqtt
 type DisconnectReason uint8
 
 const (
-	DisconnectNormal          DisconnectReason = iota
-	DisconnectWithWillMessage DisconnectReason = 4
-	DisconnectPacketTooLarge  DisconnectReason = 0x95
+	DisconnectNormal           DisconnectReason = iota
+	DisconnectWithWillMessage  DisconnectReason = 4
+	DisconnectProtocolError    DisconnectReason = 0x82
+	DisconnectKeepAliveTimeout DisconnectReason = 0x8D
+	DisconnectSessionTakenOver DisconnectReason = 0x8E
+	DisconnectPacketTooLarge   DisconnectReason = 0x95
 )
 
 type DisconnectRequest struct {

@@ -577,14 +577,14 @@ func (suite *MqttBindingsSuite) TestClientPropertiesAreForwardedForRetainedMessa
 // persistent session missed is delivered with its properties after the client reconnects.
 func (suite *MqttBindingsSuite) TestClientPropertiesAreForwardedOnRedelivery() {
 	topic := "sensors/redelivery"
-	subscriber := suite.dial(5, "redelivery-subscriber", false)
+	subscriber := dialMqttKeepingSession(suite.T(), suite.mqttPort, "redelivery-subscriber")
 	subscriber.subscribe(topic, 1)
 	subscriber.close()
 
 	publisher := suite.dial(5, "redelivery-publisher", true)
 	publisher.publish(topic, "request", wirePublishOptions{QoS: 1, Properties: requestProperties()})
 
-	reconnected := suite.dial(5, "redelivery-subscriber", false)
+	reconnected := dialMqttKeepingSession(suite.T(), suite.mqttPort, "redelivery-subscriber")
 	msg := reconnected.mustReceive()
 	require.Equal(suite.T(), "request", msg.Payload)
 	suite.requireRequestProperties(msg.Properties)
@@ -629,7 +629,7 @@ func (suite *MqttBindingsSuite) TestMessageWithIntervalZeroIsOnlyDeliveredToConn
 // is dropped when its interval has passed before the client reconnects.
 func (suite *MqttBindingsSuite) TestQueuedMessageExpiresForOfflineSession() {
 	topic := "sensors/offline"
-	subscriber := suite.dial(5, "offline-subscriber", false)
+	subscriber := dialMqttKeepingSession(suite.T(), suite.mqttPort, "offline-subscriber")
 	subscriber.subscribe(topic, 1)
 	subscriber.close()
 
@@ -640,7 +640,7 @@ func (suite *MqttBindingsSuite) TestQueuedMessageExpiresForOfflineSession() {
 		Properties: mqttProperties{MessageExpiryInterval: uint32Ptr(60)}})
 	time.Sleep(1500 * time.Millisecond)
 
-	reconnected := suite.dial(5, "offline-subscriber", false)
+	reconnected := dialMqttKeepingSession(suite.T(), suite.mqttPort, "offline-subscriber")
 	msg := reconnected.mustReceive()
 	require.Equal(suite.T(), "long-lived", msg.Payload, "the expired message is dropped")
 	reconnected.mustReceiveNothing()

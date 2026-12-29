@@ -29,7 +29,9 @@ request lists every handler that was called, whether Mokapi recorded it or not.
 `on('mqtt', handler)` runs for every message that is published to a topic of an MQTT API, whether a client
 sent it or a script published it with [`publish()`](/docs/javascript-api/mokapi-mqtt/publish.md) or
 [`app.mqtt().publish()`](/docs/javascript-api/mokapi/app/mqtt-router.md#publish). The handler runs before Mokapi
-retains the message and delivers it to the subscribers. The message has these fields:
+retains the message and delivers it to the subscribers. The handler also runs when Mokapi publishes the
+[last will](/docs/mqtt/overview.md#last-will) of a client. Such a message has the QoS and retain flag of the will, and the handler can
+publish messages itself. The message has these fields:
 
 | Name                  | Type           | Description                                                                                                  |
 |-----------------------|----------------|--------------------------------------------------------------------------------------------------------------|

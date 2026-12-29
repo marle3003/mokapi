@@ -12,9 +12,9 @@ type retainedDelivery struct {
 }
 
 func (s *Store) subscribe(rw mqtt.MessageWriter, subscribe *mqtt.SubscribeRequest, ctx *mqtt.ClientContext) {
-	client, ok := s.clients[ctx.ClientId]
-	if !ok {
-		panic("client not found")
+	client := s.clientOf(ctx)
+	if client == nil {
+		return
 	}
 
 	res := &mqtt.SubscribeResponse{
@@ -61,9 +61,9 @@ func (s *Store) subscribe(rw mqtt.MessageWriter, subscribe *mqtt.SubscribeReques
 }
 
 func (s *Store) unsubscribe(rw mqtt.MessageWriter, req *mqtt.UnsubscribeRequest, ctx *mqtt.ClientContext) {
-	client, ok := s.clients[ctx.ClientId]
-	if !ok {
-		panic("client not found")
+	client := s.clientOf(ctx)
+	if client == nil {
+		return
 	}
 
 	res := &mqtt.UnsubscribeResponse{

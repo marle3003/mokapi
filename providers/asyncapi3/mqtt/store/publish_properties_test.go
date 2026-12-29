@@ -205,13 +205,14 @@ func TestSubscribe_RetainedMessageToMqtt3SubscriberHasNoProperties(t *testing.T)
 	require.Equal(t, "hello", string(pub.Data))
 }
 
-// offlineSubscriber subscribes with QoS 1, goes away and receives the message on reconnect.
-func publishWhileConsumerIsOffline(t *testing.T, s *store.Store, clock *fakeClock, expiry uint32, offline time.Duration) *client {
+// publishWhileConsumerIsOffline subscribes with QoS 1, goes away and reconnects. The channel is closed
+// when the store has handled the CONNECT and sent the queued messages, see connectAsync.
+func publishWhileConsumerIsOffline(t *testing.T, s *store.Store, clock *fakeClock, expiry uint32, offline time.Duration) (*client, <-chan struct{}) {
 	publisher := newV5Client("publisher", s)
 	t.Cleanup(publisher.close)
 	consumer := newV5Client("consumer", s)
 	publisher.connect()
-	consumer.connect()
+	consumer.connectKeepingSession()
 	consumer.subscribeQoS1("/foo/bar")
 	consumer.close()
 
@@ -220,16 +221,16 @@ func publishWhileConsumerIsOffline(t *testing.T, s *store.Store, clock *fakeCloc
 
 	consumer = newV5Client("consumer", s)
 	t.Cleanup(consumer.close)
-	consumer.connect()
-	return consumer
+	return consumer, consumer.connectAsync()
 }
 
 func TestResendInflight_SendsRemainingInterval(t *testing.T) {
 	s, clock, _ := newPropertiesStore(t)
 
-	consumer := publishWhileConsumerIsOffline(t, s, clock, 10, 4*time.Second)
+	consumer, connected := publishWhileConsumerIsOffline(t, s, clock, 10, 4*time.Second)
 
 	pub := consumer.receive(t)
+	<-connected
 	require.Equal(t, uint32(6), *pub.Properties.MessageExpiryInterval)
 	require.Equal(t, []byte{0xff, 0x00, 0x01}, pub.Properties.CorrelationData)
 }
@@ -237,8 +238,9 @@ func TestResendInflight_SendsRemainingInterval(t *testing.T) {
 func TestResendInflight_SkipsExpiredMessage(t *testing.T) {
 	s, clock, _ := newPropertiesStore(t)
 
-	consumer := publishWhileConsumerIsOffline(t, s, clock, 10, 10*time.Second)
+	consumer, connected := publishWhileConsumerIsOffline(t, s, clock, 10, 10*time.Second)
 
+	<-connected
 	consumer.requireNothingReceived(t)
 }
 

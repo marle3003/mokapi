@@ -99,13 +99,42 @@ func dialMqtt(t *testing.T, port int, version byte, clientId string, cleanSessio
 func dialMqttWithWill(t *testing.T, port int, version byte, clientId string, cleanSession bool, will *wireWill) *mqttWire {
 	t.Helper()
 	w, ack := connectMqtt(t, port, version, clientId, cleanSession, will)
+	requireAccepted(t, ack)
+	return w
+}
+
+func requireAccepted(t *testing.T, ack wireConnack) {
+	t.Helper()
 	require.False(t, ack.Closed, "connection closed without CONNACK")
 	require.Equal(t, byte(0), ack.ReasonCode, "connection refused: %s", ack.ReasonString)
-	return w
 }
 
 // connectMqtt sends a CONNECT and returns the answer of the broker, whatever it is.
 func connectMqtt(t *testing.T, port int, version byte, clientId string, cleanSession bool, will *wireWill) (*mqttWire, wireConnack) {
+	t.Helper()
+	return connectMqttWith(t, port, version, clientId, cleanSession, will, wireConnectOptions{KeepAlive: 60})
+}
+
+// wireConnectOptions are the settings of a CONNECT that most tests leave alone.
+type wireConnectOptions struct {
+	// KeepAlive in seconds. The client never sends a PINGREQ by itself.
+	KeepAlive uint16
+	// SessionExpiryInterval in seconds, sent to an MQTT 5 broker only if it isn't 0. Without it the
+	// session ends with the connection.
+	SessionExpiryInterval uint32
+}
+
+// dialMqttKeepingSession connects an MQTT 5 client with a persistent session that outlives its
+// connection, so the broker queues what is published while the client is offline.
+func dialMqttKeepingSession(t *testing.T, port int, clientId string) *mqttWire {
+	t.Helper()
+	w, ack := connectMqttWith(t, port, 5, clientId, false, nil, wireConnectOptions{KeepAlive: 60, SessionExpiryInterval: 300})
+	requireAccepted(t, ack)
+	return w
+}
+
+// connectMqttWith sends a CONNECT with the options and returns the answer of the broker, whatever it is.
+func connectMqttWith(t *testing.T, port int, version byte, clientId string, cleanSession bool, will *wireWill, opts wireConnectOptions) (*mqttWire, wireConnack) {
 	t.Helper()
 	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 5*time.Second)
 	require.NoError(t, err)
@@ -127,9 +156,15 @@ func connectMqtt(t *testing.T, port int, version byte, clientId string, cleanSes
 	writeWireString(&body, "MQTT")
 	body.WriteByte(version)
 	body.WriteByte(flags)
-	_ = binary.Write(&body, binary.BigEndian, uint16(60))
+	_ = binary.Write(&body, binary.BigEndian, opts.KeepAlive)
 	if version == 5 {
-		body.WriteByte(0) // no properties
+		if opts.SessionExpiryInterval == 0 {
+			body.WriteByte(0) // no properties
+		} else {
+			body.WriteByte(5)
+			body.WriteByte(propSessionExpiryInterval)
+			_ = binary.Write(&body, binary.BigEndian, opts.SessionExpiryInterval)
+		}
 	}
 	writeWireString(&body, clientId)
 	if will != nil {

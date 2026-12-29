@@ -9,6 +9,7 @@ import (
 	"mokapi/mqtt/mqtttest"
 	"mokapi/try"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -366,4 +367,456 @@ func TestClientContext_Close(t *testing.T) {
 	_ = client.SetReadDeadline(time.Now().Add(time.Second))
 	_, err := client.Read(make([]byte, 1))
 	require.ErrorIs(t, err, io.EOF)
+}
+
+// observingHandler records what the server reports about the end of a connection.
+type observingHandler struct {
+	serve  func(rw mqtt.MessageWriter, m *mqtt.Message)
+	served chan *mqtt.Message
+	closed chan error
+	onEnd  func()
+}
+
+func newObservingHandler() *observingHandler {
+	return &observingHandler{served: make(chan *mqtt.Message, 10), closed: make(chan error, 10)}
+}
+
+func (h *observingHandler) ServeMessage(rw mqtt.MessageWriter, m *mqtt.Message) {
+	h.served <- m
+	if h.serve != nil {
+		h.serve(rw, m)
+	}
+}
+
+func (h *observingHandler) ConnectionClosed(_ *mqtt.ClientContext, reason error) {
+	h.closed <- reason
+	if h.onEnd != nil {
+		h.onEnd()
+	}
+}
+
+// requireClosedOnce waits for the hook and checks that it is not called a second time.
+func requireClosedOnce(t *testing.T, h *observingHandler) error {
+	t.Helper()
+	var reason error
+	select {
+	case reason = <-h.closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("ConnectionClosed was not called")
+	}
+	time.Sleep(50 * time.Millisecond)
+	require.Empty(t, h.closed, "ConnectionClosed must be called once")
+	return reason
+}
+
+func startServerOf(t *testing.T, h mqtt.Handler) (*mqtt.Server, string) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	s := &mqtt.Server{Handler: h}
+	go func() { _ = s.Serve(l) }()
+	t.Cleanup(s.Close)
+	return s, l.Addr().String()
+}
+
+func connectPacketWithKeepAlive(version byte, keepAlive uint16) []byte {
+	p := []byte{
+		0x10, 0x10,
+		0x00, 0x04, 'M', 'Q', 'T', 'T', version, 0x02, byte(keepAlive >> 8), byte(keepAlive),
+		0x00, 0x04, 'm', 'q', 't', 't',
+	}
+	if version == 5 {
+		p[1] = 0x11
+		p = append(p[:12], append([]byte{0x00}, p[12:]...)...)
+	}
+	return p
+}
+
+var (
+	pingReq    = []byte{0xC0, 0x00}
+	disconnect = []byte{0xE0, 0x00}
+)
+
+func TestServer_ConnectionClosed(t *testing.T) {
+	t.Run("client closes the connection", func(t *testing.T) {
+		h := newObservingHandler()
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_ = conn.Close()
+
+		require.NoError(t, requireClosedOnce(t, h))
+	})
+
+	t.Run("DISCONNECT ends the connection from the server side", func(t *testing.T) {
+		h := newObservingHandler()
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_, err = conn.Write(disconnect)
+		require.NoError(t, err)
+
+		require.Equal(t, mqtt.DISCONNECT, requireMessage(t, h.served).Header.Type)
+		require.Empty(t, readAll(t, conn), "the server closes the connection")
+		require.NoError(t, requireClosedOnce(t, h))
+	})
+
+	t.Run("panic of the handler", func(t *testing.T) {
+		h := newObservingHandler()
+		h.serve = func(mqtt.MessageWriter, *mqtt.Message) { panic("boom") }
+		conn := dial(t, startServer(t, h))
+
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+
+		require.Empty(t, readAll(t, conn))
+		require.NoError(t, requireClosedOnce(t, h))
+	})
+
+	t.Run("packet too large", func(t *testing.T) {
+		h := &observingLimiter{observingHandler: newObservingHandler(), limit: 100}
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_, err = conn.Write(oversizedPublish(2000))
+		require.NoError(t, err)
+
+		require.Empty(t, readAll(t, conn))
+		require.NoError(t, requireClosedOnce(t, h.observingHandler))
+	})
+
+	t.Run("server closed", func(t *testing.T) {
+		h := newObservingHandler()
+		s, addr := startServerOf(t, h)
+		conn := dial(t, addr)
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		s.Close()
+
+		require.ErrorIs(t, requireClosedOnce(t, h), mqtt.ErrServerClosed)
+	})
+
+	t.Run("server removed", func(t *testing.T) {
+		h := newObservingHandler()
+		s, addr := startServerOf(t, h)
+		conn := dial(t, addr)
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		s.Remove()
+
+		require.ErrorIs(t, requireClosedOnce(t, h), mqtt.ErrServerRemoved)
+	})
+
+	t.Run("hook is called after the server released its lock", func(t *testing.T) {
+		h := newObservingHandler()
+		s, addr := startServerOf(t, h)
+		done := make(chan struct{})
+		h.onEnd = func() {
+			// Close takes the lock of the server, it would block if the hook ran under it
+			go func() { s.Close(); close(done) }()
+		}
+		conn := dial(t, addr)
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_ = conn.Close()
+		requireClosedOnce(t, h)
+
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("server lock is held while the hook runs")
+		}
+	})
+
+	t.Run("panic in the hook does not end the process", func(t *testing.T) {
+		h := newObservingHandler()
+		h.onEnd = func() { panic("boom in hook") }
+		_, addr := startServerOf(t, h)
+
+		conn := dial(t, addr)
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+		_ = conn.Close()
+		requireClosedOnce(t, h)
+
+		// the server still serves
+		conn2 := dial(t, addr)
+		_, err = conn2.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+	})
+
+	t.Run("handler without the interface works", func(t *testing.T) {
+		served := make(chan *mqtt.Message, 1)
+		s, addr := startServerOf(t, mqtt.HandlerFunc(func(_ mqtt.MessageWriter, m *mqtt.Message) { served <- m }))
+		conn := dial(t, addr)
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, served)
+
+		_ = conn.Close()
+		s.Close()
+	})
+}
+
+// observingLimiter limits packets and observes the end of the connection.
+type observingLimiter struct {
+	*observingHandler
+	limit int
+}
+
+func (h *observingLimiter) MaxPacketSize(*mqtt.ClientContext) int { return h.limit }
+
+func (h *observingLimiter) PacketTooLarge(*mqtt.ClientContext, int, int) {}
+
+func TestServer_KeepAlive(t *testing.T) {
+	t.Parallel()
+
+	t.Run("silent MQTT 5 client gets DISCONNECT keep alive timeout", func(t *testing.T) {
+		t.Parallel()
+		h := newObservingHandler()
+		conn := dial(t, startServer(t, h))
+		start := time.Now()
+		_, err := conn.Write(connectPacketWithKeepAlive(5, 1))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_ = conn.SetReadDeadline(time.Now().Add(4 * time.Second))
+		b, err := io.ReadAll(conn)
+		require.NoError(t, err)
+
+		require.Equal(t, []byte{0xE0, 0x01, 0x8D}, b)
+		require.GreaterOrEqual(t, time.Since(start), 1400*time.Millisecond, "the timeout is 1.5 times the keep alive")
+		require.ErrorIs(t, requireClosedOnce(t, h), mqtt.ErrKeepAliveTimeout)
+	})
+
+	t.Run("silent MQTT 3.1.1 client is closed without a packet", func(t *testing.T) {
+		t.Parallel()
+		h := newObservingHandler()
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacketWithKeepAlive(4, 1))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_ = conn.SetReadDeadline(time.Now().Add(4 * time.Second))
+		b, err := io.ReadAll(conn)
+		require.NoError(t, err)
+
+		require.Empty(t, b)
+		require.ErrorIs(t, requireClosedOnce(t, h), mqtt.ErrKeepAliveTimeout)
+	})
+
+	t.Run("PINGREQ in time keeps the connection", func(t *testing.T) {
+		t.Parallel()
+		h := newObservingHandler()
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacketWithKeepAlive(4, 1))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		// 3 x 0.8 s is longer than the 1.5 s timeout
+		for i := 0; i < 3; i++ {
+			time.Sleep(800 * time.Millisecond)
+			_, err = conn.Write(pingReq)
+			require.NoError(t, err)
+			require.Equal(t, mqtt.PINGREQ, requireMessage(t, h.served).Header.Type)
+		}
+		require.Empty(t, h.closed)
+	})
+
+	t.Run("time of the handler does not count", func(t *testing.T) {
+		t.Parallel()
+		h := newObservingHandler()
+		h.serve = func(_ mqtt.MessageWriter, m *mqtt.Message) {
+			if m.Header.Type == mqtt.PINGREQ {
+				time.Sleep(1200 * time.Millisecond)
+			}
+		}
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacketWithKeepAlive(4, 1))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_, err = conn.Write(pingReq)
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+		time.Sleep(1300 * time.Millisecond) // handler 1.2 s plus 1.3 s is more than 1.5 s
+		_, err = conn.Write(pingReq)
+		require.NoError(t, err)
+
+		require.Equal(t, mqtt.PINGREQ, requireMessage(t, h.served).Header.Type)
+		require.Empty(t, h.closed)
+	})
+
+	t.Run("keep alive 0 means no timeout", func(t *testing.T) {
+		t.Parallel()
+		h := newObservingHandler()
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacketWithKeepAlive(4, 0))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		time.Sleep(1700 * time.Millisecond)
+		_, err = conn.Write(pingReq)
+		require.NoError(t, err)
+
+		require.Equal(t, mqtt.PINGREQ, requireMessage(t, h.served).Header.Type)
+		require.Empty(t, h.closed)
+	})
+
+	t.Run("keep alive above 32767 is not negative", func(t *testing.T) {
+		t.Parallel()
+		h := newObservingHandler()
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacketWithKeepAlive(4, 65535))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		time.Sleep(200 * time.Millisecond)
+		require.Empty(t, h.closed, "a negative keep alive would end the connection at once")
+	})
+
+	t.Run("rejected CONNECT: the handler closes, the connection ends once", func(t *testing.T) {
+		t.Parallel()
+		h := newObservingHandler()
+		h.serve = func(_ mqtt.MessageWriter, m *mqtt.Message) {
+			mqtt.ClientFromContext(m.Context).Close()
+		}
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacketWithKeepAlive(4, 1))
+		require.NoError(t, err)
+
+		require.Empty(t, readAll(t, conn))
+		require.NoError(t, requireClosedOnce(t, h), "no keep alive timeout for a connection the handler closed")
+	})
+}
+
+func TestServer_SecondConnect(t *testing.T) {
+	t.Run("MQTT 5 client gets DISCONNECT protocol error", func(t *testing.T) {
+		h := newObservingHandler()
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(v5ConnectPacket())
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_, err = conn.Write(v5ConnectPacket())
+		require.NoError(t, err)
+
+		require.Equal(t, []byte{0xE0, 0x01, 0x82}, readAll(t, conn))
+		require.Empty(t, h.served, "the second CONNECT must not reach the handler")
+		require.NoError(t, requireClosedOnce(t, h))
+	})
+
+	t.Run("the version stays the one of the first CONNECT", func(t *testing.T) {
+		h := newObservingHandler()
+		var ctx *mqtt.ClientContext
+		h.serve = func(_ mqtt.MessageWriter, m *mqtt.Message) { ctx = mqtt.ClientFromContext(m.Context) }
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(v5ConnectPacket())
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_, err = conn.Write(connectPacket(4))
+		require.NoError(t, err)
+
+		// a DISCONNECT in the format of MQTT 3.1.1 would be empty
+		require.Equal(t, []byte{0xE0, 0x01, 0x82}, readAll(t, conn))
+		require.NoError(t, requireClosedOnce(t, h))
+		require.Equal(t, byte(5), ctx.ProtocolVersion)
+	})
+
+	t.Run("MQTT 3.1.1 connection is closed without a packet", func(t *testing.T) {
+		h := newObservingHandler()
+		conn := dial(t, startServer(t, h))
+		_, err := conn.Write(connectPacket(4))
+		require.NoError(t, err)
+		requireMessage(t, h.served)
+
+		_, err = conn.Write(connectPacket(4))
+		require.NoError(t, err)
+
+		require.Empty(t, readAll(t, conn))
+		require.Empty(t, h.served)
+		require.NoError(t, requireClosedOnce(t, h))
+	})
+}
+
+func TestClientContext_Disconnect(t *testing.T) {
+	newContext := func(version byte) (*mqtt.ClientContext, net.Conn) {
+		client, server := net.Pipe()
+		t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
+		ctx := mqtt.ClientFromContext(mqtt.NewClientContext(context.Background(), server))
+		ctx.ProtocolVersion = version
+		return ctx, client
+	}
+
+	t.Run("MQTT 5 sends the DISCONNECT, then closes", func(t *testing.T) {
+		ctx, client := newContext(5)
+
+		go ctx.Disconnect(mqtt.DisconnectSessionTakenOver)
+
+		_ = client.SetReadDeadline(time.Now().Add(time.Second))
+		b, err := io.ReadAll(client)
+		require.NoError(t, err)
+		require.Equal(t, []byte{0xE0, 0x01, 0x8E}, b)
+	})
+
+	t.Run("MQTT 3.1.1 only closes", func(t *testing.T) {
+		ctx, client := newContext(4)
+
+		go ctx.Disconnect(mqtt.DisconnectSessionTakenOver)
+
+		_ = client.SetReadDeadline(time.Now().Add(time.Second))
+		b, err := io.ReadAll(client)
+		require.NoError(t, err)
+		require.Empty(t, b)
+	})
+
+	t.Run("a client that does not read can't block it", func(t *testing.T) {
+		ctx, client := newContext(5)
+
+		done := make(chan struct{})
+		go func() { ctx.Disconnect(mqtt.DisconnectSessionTakenOver); close(done) }()
+
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("Disconnect blocks on a client that does not read")
+		}
+		_ = client.SetReadDeadline(time.Now().Add(time.Second))
+		_, err := client.Read(make([]byte, 1))
+		require.Error(t, err, "the connection is closed")
+	})
+
+	t.Run("safe with concurrent writes and concurrent calls", func(t *testing.T) {
+		ctx, client := newContext(5)
+		go func() { _, _ = io.Copy(io.Discard, client) }()
+
+		var wg sync.WaitGroup
+		for i := 0; i < 4; i++ {
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				_ = ctx.Send(&mqtt.Message{Header: &mqtt.Header{Type: mqtt.PINGRESP}, Payload: &mqtt.PingResponse{}})
+			}()
+			go func() {
+				defer wg.Done()
+				ctx.Disconnect(mqtt.DisconnectSessionTakenOver)
+			}()
+		}
+		wg.Wait()
+	})
 }

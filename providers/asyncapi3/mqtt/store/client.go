@@ -10,28 +10,25 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-type ClientState uint8
-
-const (
-	ClientConnected ClientState = iota
-	ClientDisconnected
-)
-
 type Client struct {
 	Id                    string
 	Clean                 bool
 	SessionExpiryInterval int32
-	KeepAlive             int16
 
 	// m guards everything below, publish requests reach a client from many connections
 	m            sync.Mutex
 	subscription map[string]Subscription
-	willMessage  *Message
-	lastSeen     time.Time
-	state        ClientState
-	ctx          *mqtt.ClientContext
-	messageId    uint16
-	inflight     []*InflightMessage
+	// willMessage belongs to ctx: it is set by every CONNECT and taken when the association with
+	// the connection ends.
+	willMessage *Message
+	// ctx is the connection of the client, the last one if it has none (connected is false).
+	ctx       *mqtt.ClientContext
+	connected bool
+	// resuming is set by attach until resume has sent the pending deliveries, the retry timer leaves
+	// them to it. Otherwise a queued message is sent by the timer, and again with DUP by resume.
+	resuming  bool
+	messageId uint16
+	inflight  []*InflightMessage
 	// receivedQoS2 holds the packet identifiers of QoS 2 messages the client sent that are
 	// handled and wait for the PUBREL. Part of the session, separate from the identifiers of
 	// the deliveries to the client.
@@ -66,6 +63,9 @@ type InflightMessage struct {
 	State     inflightState
 	Retries   int
 	SendAt    time.Time
+	// Sent tells whether the PUBLISH was sent at least once. A delivery for a session without a
+	// connection is queued and has never been sent, its first PUBLISH has no DUP flag (MQTT 3.1.1 3.3.1.1).
+	Sent bool
 }
 
 // publish delivers a new message to all matching subscriptions right away. Expiry does not
@@ -89,20 +89,26 @@ func (c *Client) publishRetained(msg *Message, sub Subscription) {
 	c.deliver(msg, sub, true, props)
 }
 
+// deliver sends the message to the connection of the client. A session without a connection keeps
+// a QoS 1 or 2 message for its next connection, a QoS 0 message is dropped (MQTT 3.1.1 3.1.2.4).
 func (c *Client) deliver(msg *Message, sub Subscription, retain bool, props mqtt.PublishProperties) {
 	effectiveQoS := min(msg.QoS, sub.QoS)
 
+	ctx := c.connection()
 	id := uint16(0)
 	if effectiveQoS > 0 {
 		var ok bool
-		id, ok = c.addInflight(msg, effectiveQoS, retain)
+		id, ctx, ok = c.addInflight(msg, effectiveQoS, retain)
 		if !ok {
 			log.Errorf("mqtt: all packet identifiers of client '%s' are in use, message for topic %s dropped", c.Id, msg.Topic)
 			return
 		}
 	}
+	if ctx == nil {
+		return
+	}
 
-	err := c.context().Send(newPublishPacket(msg, id, effectiveQoS, false, retain, props))
+	err := ctx.Send(newPublishPacket(msg, id, effectiveQoS, false, retain, props))
 	if err != nil {
 		log.Errorf("mqtt: failed to publish msg %d: %v", id, err)
 	}
@@ -169,14 +175,6 @@ func (c *Client) subscriptions() []Subscription {
 	return subs
 }
 
-// Will returns the will message set on connect.
-func (c *Client) Will() *Message {
-	c.m.Lock()
-	defer c.m.Unlock()
-
-	return c.willMessage
-}
-
 func (c *Client) SetWill(msg *Message) {
 	c.m.Lock()
 	defer c.m.Unlock()
@@ -184,14 +182,48 @@ func (c *Client) SetWill(msg *Message) {
 	c.willMessage = msg
 }
 
-// attach binds the client to the connection it (re)connected with.
-func (c *Client) attach(ctx *mqtt.ClientContext, keepAlive int16) {
+// attach binds the client to the connection it (re)connected with. It returns the deliveries that
+// were pending before, the session resumes with them. A delivery that is added from now on is sent by
+// the connection itself.
+func (c *Client) attach(ctx *mqtt.ClientContext) (pending []*InflightMessage) {
 	c.m.Lock()
 	defer c.m.Unlock()
 
 	c.ctx = ctx
-	c.KeepAlive = keepAlive
-	c.lastSeen = time.Now()
+	c.connected = true
+	c.resuming = true
+	return slices.Clone(c.inflight)
+}
+
+// connection returns the connection the client is attached to, nil if it has none.
+func (c *Client) connection() *mqtt.ClientContext {
+	c.m.Lock()
+	defer c.m.Unlock()
+
+	return c.connectionLocked()
+}
+
+// connectionLocked is connection for a caller that holds c.m.
+func (c *Client) connectionLocked() *mqtt.ClientContext {
+	if !c.connected {
+		return nil
+	}
+	return c.ctx
+}
+
+// release ends the association with the connection and takes its will. It does nothing and
+// reports false if the client isn't connected through ctx (anymore), so it can be called for the
+// same connection more than once.
+func (c *Client) release(ctx *mqtt.ClientContext) (will *Message, ok bool) {
+	c.m.Lock()
+	defer c.m.Unlock()
+
+	if c.ctx != ctx || !c.connected {
+		return nil, false
+	}
+	c.connected = false
+	will, c.willMessage = c.willMessage, nil
+	return will, true
 }
 
 // endsWithConnection reports whether the session ends with the network connection: with
@@ -204,15 +236,6 @@ func (c *Client) endsWithConnection() bool {
 	return c.Clean
 }
 
-func (c *Client) checkSession(now time.Time) {
-	c.m.Lock()
-	defer c.m.Unlock()
-
-	if now.After(c.lastSeen.Add(time.Duration(c.KeepAlive) * time.Second)) {
-		c.state = ClientConnected
-	}
-}
-
 func (c *Client) context() *mqtt.ClientContext {
 	c.m.Lock()
 	defer c.m.Unlock()
@@ -223,13 +246,37 @@ func (c *Client) context() *mqtt.ClientContext {
 // ResendInflight sends the deliveries again that are not acknowledged: the PUBLISH with the DUP
 // flag, or the PUBREL if the subscriber answered with PUBREC (MQTT 3.1.1 4.4). With a duration it
 // is the retry timer, which only MQTT 3.1.1 clients get: an MQTT 5 client gets a resend only when it
-// resumes its session, duration 0 (MQTT 5 4.4). Messages that expired are dropped for both.
+// resumes its session, duration 0 (MQTT 5 4.4). Messages that expired are dropped for both. A
+// delivery that was only queued has no DUP flag, this is its first send. A session without a
+// connection sends nothing.
 func (c *Client) ResendInflight(duration time.Duration) {
+	c.resend(duration, nil)
+}
+
+// resume sends the deliveries that were pending when the connection was attached and that are
+// still not acknowledged (MQTT 3.1.1 4.4). What was delivered since then was sent once already.
+func (c *Client) resume(pending []*InflightMessage) {
+	isPending := make(map[*InflightMessage]bool, len(pending))
+	for _, m := range pending {
+		isPending[m] = true
+	}
+	c.resend(0, func(m *InflightMessage) bool { return isPending[m] })
+}
+
+// resend sends the deliveries again that pass the filter, all if it is nil, see ResendInflight.
+func (c *Client) resend(duration time.Duration, filter func(*InflightMessage) bool) {
 	c.m.Lock()
+	if !c.connected {
+		c.m.Unlock()
+		return
+	}
 	ctx := c.ctx
 	now := c.now()
 	retryTimer := duration > 0
-	skipResend := retryTimer && ctx.ProtocolVersion >= 5
+	skipResend := retryTimer && (ctx.ProtocolVersion >= 5 || c.resuming)
+	if !retryTimer {
+		c.resuming = false
+	}
 	pending := c.inflight[:0]
 	var packets []*mqtt.Message
 	for _, inflight := range c.inflight {
@@ -240,14 +287,18 @@ func (c *Client) ResendInflight(duration time.Duration) {
 		}
 		pending = append(pending, inflight)
 
-		if skipResend || (retryTimer && inflight.SendAt.Add(duration).After(now)) {
+		if skipResend || (filter != nil && !filter(inflight)) || (retryTimer && inflight.SendAt.Add(duration).After(now)) {
 			continue
 		}
 
 		if inflight.State == awaitingComplete {
 			packets = append(packets, acknowledgement(mqtt.PUBREL, inflight.MessageId, mqtt.PublishSuccess, nil))
 		} else {
-			packets = append(packets, newPublishPacket(inflight.Message, inflight.MessageId, inflight.QoS, true, inflight.Retain, props))
+			packets = append(packets, newPublishPacket(inflight.Message, inflight.MessageId, inflight.QoS, inflight.Sent, inflight.Retain, props))
+			if !inflight.Sent {
+				inflight.Sent = true
+				inflight.SendAt = now
+			}
 		}
 	}
 	c.inflight = pending
@@ -260,14 +311,18 @@ func (c *Client) ResendInflight(duration time.Duration) {
 }
 
 // addInflight registers a delivery with a packet identifier that no delivery of the client uses
-// (MQTT 3.1.1 2.3.1), 0 is not valid. It reports false if all identifiers are in use.
-func (c *Client) addInflight(msg *Message, qos byte, retain bool) (uint16, bool) {
+// (MQTT 3.1.1 2.3.1), 0 is not valid. It reports false if all identifiers are in use. It returns the
+// connection to send the PUBLISH on, nil if the delivery is only queued. The connection is read together
+// with the registration: a delivery registered as queued is part of what attach returns, one registered
+// as sent is not, so exactly one of them sends it.
+func (c *Client) addInflight(msg *Message, qos byte, retain bool) (id uint16, ctx *mqtt.ClientContext, ok bool) {
 	c.m.Lock()
 	defer c.m.Unlock()
 
+	ctx = c.connectionLocked()
 	// every in-flight delivery has its own identifier, so there is none left
 	if len(c.inflight) == math.MaxUint16 {
-		return 0, false
+		return 0, nil, false
 	}
 	for {
 		c.messageId++
@@ -280,8 +335,9 @@ func (c *Client) addInflight(msg *Message, qos byte, retain bool) (uint16, bool)
 			QoS:       qos,
 			Retain:    retain,
 			SendAt:    c.now(),
+			Sent:      ctx != nil,
 		})
-		return c.messageId, true
+		return c.messageId, ctx, true
 	}
 }
 
@@ -310,11 +366,4 @@ func (c *Client) ServerAddress() string {
 
 func (c *Client) ProtocolVersion() byte {
 	return c.context().ProtocolVersion
-}
-
-func (c *Client) Alive() {
-	c.m.Lock()
-	defer c.m.Unlock()
-
-	c.lastSeen = time.Now()
 }

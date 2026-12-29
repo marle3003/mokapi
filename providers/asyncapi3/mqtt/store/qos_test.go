@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"fmt"
 	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
 	"mokapi/mqtt"
@@ -14,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -542,7 +545,7 @@ func consumerWithDelivery(t *testing.T, version byte, retry time.Duration) (*sto
 	t.Cleanup(consumer.close)
 	consumer.clientCtx.ProtocolVersion = version
 	publisher.connect()
-	consumer.connect()
+	consumer.connectKeepingSession()
 	consumer.subscribe("/foo/bar", 1)
 	publisher.publishQoS(1, 11, false)
 	return s, consumer, consumer.receiveMessage(t)
@@ -578,9 +581,10 @@ func TestResend_Mqtt5ResendsOnReconnectWithKeptSession(t *testing.T) {
 	again := newClient("consumer", s)
 	defer again.close()
 	again.clientCtx.ProtocolVersion = 5
-	again.connect()
+	connected := again.connectAsync()
 
 	resent := again.receiveMessage(t)
+	<-connected
 	require.Equal(t, mqtt.PUBLISH, resent.Header.Type)
 	require.True(t, resent.Header.Dup)
 	require.Equal(t, first.Payload.(*mqtt.PublishRequest).MessageId, resent.Payload.(*mqtt.PublishRequest).MessageId)
@@ -698,4 +702,123 @@ func TestResend_PubrelIsResentAfterTheMessageExpired(t *testing.T) {
 	resent := consumer.receiveMessage(t)
 	require.Equal(t, mqtt.PUBREL, resent.Header.Type)
 	require.Equal(t, id, resent.Payload.(*mqtt.PublishResponse).MessageId)
+}
+
+// loseConnection ends the connection of a client without a DISCONNECT, as the server does when the
+// network is gone. The test side of the pipe is closed after the store learned about it, so a send
+// attempt of the store would fail.
+func loseConnection(s *store.Store, c *client) {
+	s.ConnectionClosed(c.clientCtx, nil)
+	c.close()
+}
+
+// loggedErrors returns the errors Mokapi logs while the test runs.
+func loggedErrors(t *testing.T) func() []string {
+	hook := logtest.NewGlobal()
+	t.Cleanup(func() { log.StandardLogger().ReplaceHooks(make(log.LevelHooks)) })
+	return func() []string {
+		var errs []string
+		for _, e := range hook.AllEntries() {
+			if e.Level <= log.ErrorLevel {
+				errs = append(errs, e.Message)
+			}
+		}
+		return errs
+	}
+}
+
+// A session without a connection keeps QoS 1 and 2 messages for its next connection, they have never been sent
+// (MQTT 3.1.1 3.1.2.4, 4.3.2 [MQTT-4.3.2-2], 4.3.3 [MQTT-4.3.3-2]).
+func TestOfflineSession_QueuedMessages(t *testing.T) {
+	for _, qos := range []byte{1, 2} {
+		t.Run(fmt.Sprintf("QoS %d is sent after the reconnect without DUP", qos), func(t *testing.T) {
+			s := newQosStore(t, 50*time.Millisecond)
+			errs := loggedErrors(t)
+			publisher := newClient("publisher", s)
+			defer publisher.close()
+			publisher.connect()
+			consumer := newClient("consumer", s)
+			consumer.connect()
+			consumer.subscribe("/foo/bar", qos)
+			loseConnection(s, consumer)
+
+			publisher.publishAt("/foo/bar", qos, 11, false)
+			// the retry timer runs meanwhile, it must not touch a session without a connection
+			time.Sleep(300 * time.Millisecond)
+
+			again := newClient("consumer", s)
+			defer again.close()
+			connected := again.connectAsync()
+			msg := again.receiveMessage(t)
+			<-connected
+			require.Equal(t, mqtt.PUBLISH, msg.Header.Type)
+			require.Equal(t, qos, msg.Header.QoS)
+			require.False(t, msg.Header.Dup, "the message was never sent")
+			require.Empty(t, errs())
+		})
+
+		t.Run(fmt.Sprintf("QoS %d a second resend has DUP", qos), func(t *testing.T) {
+			s := newQosStore(t, time.Hour)
+			publisher := newClient("publisher", s)
+			defer publisher.close()
+			publisher.connect()
+			consumer := newClient("consumer", s)
+			consumer.connect()
+			consumer.subscribe("/foo/bar", qos)
+			loseConnection(s, consumer)
+			publisher.publishAt("/foo/bar", qos, 11, false)
+			time.Sleep(100 * time.Millisecond)
+			again := newClient("consumer", s)
+			defer again.close()
+			connected := again.connectAsync()
+			require.False(t, again.receiveMessage(t).Header.Dup)
+			<-connected
+
+			go resendInflight(s, "consumer", 0)
+
+			require.True(t, again.receiveMessage(t).Header.Dup)
+		})
+
+		t.Run(fmt.Sprintf("QoS %d sent before the connection loss comes with DUP", qos), func(t *testing.T) {
+			s := newQosStore(t, time.Hour)
+			publisher := newClient("publisher", s)
+			defer publisher.close()
+			publisher.connect()
+			consumer := newClient("consumer", s)
+			consumer.connect()
+			consumer.subscribe("/foo/bar", qos)
+			publisher.publishAt("/foo/bar", qos, 11, false)
+			require.False(t, consumer.receiveMessage(t).Header.Dup)
+			loseConnection(s, consumer)
+
+			again := newClient("consumer", s)
+			defer again.close()
+			connected := again.connectAsync()
+			resent := again.receiveMessage(t)
+			<-connected
+
+			require.True(t, resent.Header.Dup)
+		})
+	}
+
+	t.Run("QoS 0 is dropped", func(t *testing.T) {
+		s := newQosStore(t, time.Hour)
+		errs := loggedErrors(t)
+		publisher := newClient("publisher", s)
+		defer publisher.close()
+		publisher.connect()
+		consumer := newClient("consumer", s)
+		consumer.connect()
+		consumer.subscribe("/foo/bar", 0)
+		loseConnection(s, consumer)
+
+		publisher.publishAt("/foo/bar", 0, 0, false)
+		time.Sleep(100 * time.Millisecond)
+
+		again := newClient("consumer", s)
+		defer again.close()
+		again.connect()
+		again.requireNothingReceived(t)
+		require.Empty(t, errs())
+	})
 }

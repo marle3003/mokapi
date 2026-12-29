@@ -29,6 +29,13 @@ type PublishArgs struct {
 // bindings are checked by the caller (see checkPublish). A handler may publish again
 // (mqtt.publish), so s.m is never held while the emitter runs.
 func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.PublishReason, error) {
+	reason, _, err := s.publishWithDelivery(publish, args)
+	return reason, err
+}
+
+// publishWithDelivery is Publish, it also returns a channel that is closed when the message is
+// delivered to all clients. It is nil if the message is not delivered.
+func (s *Store) publishWithDelivery(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.PublishReason, <-chan struct{}, error) {
 	// the id is reserved before the handlers run, so what they start points to this message
 	origin := events.Begin(args.CausedBy)
 	msg := newMessage(publish, args)
@@ -41,7 +48,7 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 	if !ok {
 		err := fmt.Errorf("topic %s not found", msg.Topic)
 		s.logUnknownTopic(origin, apiName, msg, args, err)
-		return mqtt.TopicNameInvalid, err
+		return mqtt.TopicNameInvalid, nil, err
 	}
 
 	evt := &engine.MqttMessageEvent{
@@ -70,7 +77,7 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 	if err != nil && !args.SkipValidation {
 		err = schemaError(err)
 		s.logRejectedMessage(origin, apiName, "", topic, msg, actions, args, err)
-		return mqtt.PayloadFormatInvalid, err
+		return mqtt.PayloadFormatInvalid, nil, err
 	}
 
 	s.m.Lock()
@@ -83,14 +90,16 @@ func (s *Store) Publish(publish *mqtt.PublishRequest, args PublishArgs) (mqtt.Pu
 	clients := s.clientList()
 	s.m.Unlock()
 
+	delivered := make(chan struct{})
 	go func() {
+		defer close(delivered)
 		for _, client := range clients {
 			client.publish(msg)
 		}
 	}()
 
 	s.logMessage(origin, apiName, messageId, topic, msg, actions, args)
-	return mqtt.PublishSuccess, nil
+	return mqtt.PublishSuccess, delivered, nil
 }
 
 func newMessage(publish *mqtt.PublishRequest, args PublishArgs) *Message {
@@ -136,12 +145,11 @@ func retainedMessage(msg *Message) *Message {
 
 func (s *Store) publish(rw mqtt.MessageWriter, publish *mqtt.PublishRequest, qos byte, retain bool, ctx *mqtt.ClientContext) {
 	s.m.RLock()
-	client, ok := s.clients[ctx.ClientId]
+	client := s.clientOf(ctx)
 	s.m.RUnlock()
-	if !ok {
-		panic("unknown client")
+	if client == nil {
+		return
 	}
-	client.Alive()
 
 	args := PublishArgs{
 		QoS:      qos,

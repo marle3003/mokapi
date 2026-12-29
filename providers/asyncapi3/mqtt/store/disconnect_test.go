@@ -12,7 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestDisconnect_Session verifies which sessions the store keeps after the client sent DISCONNECT.
+// TestDisconnect_Session verifies which sessions the store keeps after the client sent DISCONNECT or
+// the connection was lost.
 // MQTT 3.1.1 3.1.2.4: with CleanSession=1 the session lasts as long as the network connection.
 // MQTT 5 3.1.2.11.2: a Session Expiry Interval of 0 (the default) ends the session when the
 // connection closes, whatever Clean Start says.
@@ -50,26 +51,39 @@ func TestDisconnect_Session(t *testing.T) {
 		},
 	}
 
+	endings := []struct {
+		name string
+		end  func(s *store.Store, c *client)
+	}{
+		{name: "DISCONNECT", end: func(_ *store.Store, c *client) { disconnect(c, mqtt.DisconnectNormal) }},
+		{name: "connection lost", end: func(s *store.Store, c *client) { s.ConnectionClosed(c.clientCtx, nil) }},
+		{name: "keep alive timeout", end: func(s *store.Store, c *client) { s.ConnectionClosed(c.clientCtx, mqtt.ErrKeepAliveTimeout) }},
+		{name: "Mokapi stops", end: func(s *store.Store, c *client) { s.ConnectionClosed(c.clientCtx, mqtt.ErrServerClosed) }},
+		{name: "server removed", end: func(s *store.Store, c *client) { s.ConnectionClosed(c.clientCtx, mqtt.ErrServerRemoved) }},
+	}
+
 	for _, tc := range testcases {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newQosStore(t, time.Second)
-			c := newClient("device", s)
-			defer c.close()
-			tc.connect.ClientId = "device"
-			// the server sets the version of the connection when it reads the CONNECT
-			c.clientCtx.ProtocolVersion = tc.connect.Version
-			c.send(&mqtt.Message{Payload: tc.connect, Context: c.ctx})
-			c.subscribe("/foo/bar", 1)
-			require.Len(t, s.Clients(), 1)
-
-			c.send(&mqtt.Message{Payload: &mqtt.DisconnectRequest{}, Context: c.ctx})
-
-			if tc.wantSession {
+		for _, ending := range endings {
+			t.Run(tc.name+", "+ending.name, func(t *testing.T) {
+				s := newQosStore(t, time.Second)
+				c := newClient("device", s)
+				defer c.close()
+				tc.connect.ClientId = "device"
+				// the server sets the version of the connection when it reads the CONNECT
+				c.clientCtx.ProtocolVersion = tc.connect.Version
+				c.send(&mqtt.Message{Payload: tc.connect, Context: c.ctx})
+				c.subscribe("/foo/bar", 1)
 				require.Len(t, s.Clients(), 1)
-			} else {
-				require.Empty(t, s.Clients())
-			}
-		})
+
+				ending.end(s, c)
+
+				if tc.wantSession {
+					require.Len(t, s.Clients(), 1)
+				} else {
+					require.Empty(t, s.Clients())
+				}
+			})
+		}
 	}
 }
 

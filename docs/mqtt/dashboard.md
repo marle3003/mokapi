@@ -31,7 +31,7 @@ too narrow for all of them, the row scrolls sideways.
 | Topics   | The list of all topics with their number of messages. A click shows the topic on the right. This is the default. |
 | Messages | The log of the messages for this cluster on the left and the selected message on the right, see [Message log](#message-log) |
 | Servers  | The servers from the specification, with host, description, tags and `mqtt` bindings |
-| Clients  | The clients that connected, with client id, address and protocol version             |
+| Clients  | The connected clients and kept sessions, with client id, address and protocol version |
 | Configs  | The files Mokapi loaded for this cluster, for example the specification and patches  |
 
 Click the **MQTT** heading in the sidebar to open the MQTT page. It shows the [metrics](#metrics),
@@ -267,6 +267,19 @@ get no CONNACK. A `Disconnect` with the reason code 149 (Packet too large) and t
 `packet size 2048 exceeds maximumPacketSize 1200 of server broker` shows that Mokapi closed the
 connection because of `maximumPacketSize`, see
 [Maximum packet size](/docs/mqtt/bindings.md#maximum-packet-size).
+
+Two more `Disconnect` rows show why Mokapi ended a connection, see
+[Connections and Sessions](/docs/mqtt/overview.md#connections-and-sessions):
+
+| Reason code               | Error                                                   | Cause                                                    |
+|---------------------------|---------------------------------------------------------|----------------------------------------------------------|
+| 141 (Keep Alive timeout)  | `mqtt: keep alive timeout`                              | the client sent nothing within 1.5 times its keep alive  |
+| 142 (Session taken over)  | `session of client 'sensor-1' taken over by a new connection` | a second client connected with the same client id  |
+
+A connection that is simply lost has no row. A `Disconnect` that the client sent shows the reason code of
+its packet. A clean session ends with its connection, so the client is no longer listed and its view
+shows "MQTT client `<id>` not found". A client with a kept session stays listed after it disconnected.
+The request log of the new session shows the row for 142.
 
 A rejected CONNECT creates no session. Unless Mokapi already has a session with that client id, the
 client view shows "MQTT client `<id>` not found". The

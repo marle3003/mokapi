@@ -84,6 +84,74 @@ trigger with real devices:
 - Simulate a sensor that publishes a reading every few seconds with `every()`, see [Publish messages periodically](/docs/mqtt/scripting.md#publish-messages-periodically)
 - Send messages that violate the schema, see [Publish invalid messages](/docs/mqtt/scripting.md#publish-invalid-messages)
 
+## Connections and Sessions
+
+Mokapi follows the MQTT rules for how a connection and a session end, so a client under test sees
+what it would see on a real broker.
+
+### Keep alive
+
+After the CONNECT, Mokapi closes the connection of a client that sends no packet within 1.5 times
+its keep alive. Every packet counts, not only PINGREQ. An MQTT 5 client gets a DISCONNECT with the
+reason code 141 (Keep Alive timeout) first, an MQTT 3.1.1 client sees the connection close. A keep alive of
+0 turns this off. Then Mokapi notices a lost connection only when the operating system reports it.
+
+The `keepAlive` of the [server binding](/docs/mqtt/bindings.md#server-bindings) is informational,
+Mokapi uses the value the client sends.
+
+### Same client id
+
+A client id belongs to one connection. If a second client connects with an id that is already
+connected, Mokapi closes the first connection and the new client takes over its session. An MQTT 5
+client gets a DISCONNECT with the reason code 142 (Session taken over). Two test clients that share
+an id by mistake therefore disconnect each other, as they would on a real broker. Mokapi logs the
+client id.
+
+The same id on two servers of one API counts as the same client, because their servers share the sessions.
+
+### Protocol errors
+
+A client may send only one CONNECT per connection. On a second one Mokapi closes the connection, an
+MQTT 5 client gets a DISCONNECT with the reason code 130 (Protocol Error) first. Mokapi also closes a
+connection that publishes, subscribes, or sends a PINGREQ or an acknowledgement without an accepted CONNECT.
+
+### When a session ends
+
+| Client                                        | Session after the connection ends                            |
+|-----------------------------------------------|--------------------------------------------------------------|
+| MQTT 3.1.1 with `cleanSession` true           | deleted, the dashboard no longer lists the client            |
+| MQTT 3.1.1 with `cleanSession` false          | kept with its subscriptions, QoS 1 and 2 messages are queued |
+| MQTT 5 without Session Expiry Interval, or 0  | deleted                                                      |
+| MQTT 5 with a Session Expiry Interval         | kept, the interval itself isn't applied                      |
+
+Mokapi doesn't expire a kept session. It lives until Mokapi stops. Messages with QoS 0 are not queued
+for a session without a connection.
+
+### Last will
+
+A will is published when the connection ends without a DISCONNECT, for example when the client
+crashes, loses its network or runs into the keep alive timeout. It is also published when a new
+connection takes over the client id. The will belongs to the connection that sent it: a client that
+reconnects without a will has none.
+
+- A DISCONNECT with reason code 0 discards the will. An MQTT 3.1.1 DISCONNECT has no reason, so it
+  always discards it.
+- An MQTT 5 DISCONNECT with another reason code, for example 4 (Disconnect with Will Message) or
+  128, publishes the will.
+- When Mokapi stops or you remove the whole API, no will is published.
+- When a reload removes one server of an API and the API goes on, Mokapi publishes the wills of the
+  clients of that server.
+- Mokapi doesn't support the Will Delay Interval of MQTT 5. It publishes the will right away.
+
+Mokapi publishes the will like any other message with the QoS and retain flag of the will. It is
+checked against the schema of its topic, `on('mqtt')` handlers see it
+(see [Event mqtt](/docs/javascript-api/mokapi/on.md#event-mqtt)) and it appears in the message log.
+For MQTT 5, content type, response topic, correlation data and message expiry interval of the will
+are passed on. If the topic or the payload no longer matches the specification when the will is published, for
+example after a reload, Mokapi logs an error and delivers nothing.
+
+Mokapi publishes a will at most once.
+
 ## Next Steps
 
 - [Quick Start Guide](/docs/mqtt/quick-start.md): Run Mokapi and load your first AsyncAPI file.

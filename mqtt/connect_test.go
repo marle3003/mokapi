@@ -47,7 +47,7 @@ func TestConnect_ReadRequest(t *testing.T) {
 				require.Equal(t, byte(0), msg.WillQoS)
 				require.False(t, msg.WillFlag)
 				require.True(t, msg.CleanSession)
-				require.Equal(t, int16(60), msg.KeepAlive)
+				require.Equal(t, uint16(60), msg.KeepAlive)
 				require.Equal(t, "mqtt", msg.ClientId)
 			},
 		},
@@ -85,7 +85,7 @@ func TestConnect_ReadRequest(t *testing.T) {
 				require.Equal(t, byte(1), msg.WillQoS)
 				require.True(t, msg.WillFlag)
 				require.True(t, msg.CleanSession)
-				require.Equal(t, int16(60), msg.KeepAlive)
+				require.Equal(t, uint16(60), msg.KeepAlive)
 				require.Equal(t, "mqtt", msg.ClientId)
 				require.Equal(t, "foo", msg.Topic)
 				require.Equal(t, []byte("bar"), msg.Message)
@@ -124,7 +124,7 @@ func TestConnect_ReadRequest(t *testing.T) {
 				require.Equal(t, byte(0), msg.WillQoS)
 				require.False(t, msg.WillFlag)
 				require.True(t, msg.CleanSession)
-				require.Equal(t, int16(60), msg.KeepAlive)
+				require.Equal(t, uint16(60), msg.KeepAlive)
 				require.Contains(t, msg.Properties, mqtt.SessionExpiryInterval)
 				require.Equal(t, int32(0), msg.Properties[mqtt.SessionExpiryInterval])
 				require.Equal(t, "mokapi", msg.ClientId)
@@ -456,4 +456,18 @@ func TestConnectResponse_Properties(t *testing.T) {
 		require.Equal(t, byte(0x95), byte(mqtt.DisconnectPacketTooLarge))
 		require.Equal(t, byte(0x83), byte(mqtt.ImplementationSpecificError))
 	})
+}
+
+func TestConnect_KeepAliveAbove32767(t *testing.T) {
+	in := &mqtt.Message{
+		Header:  &mqtt.Header{Type: mqtt.CONNECT},
+		Payload: &mqtt.ConnectRequest{Protocol: "MQTT", Version: 4, KeepAlive: 65535, ClientId: "mqtt"},
+	}
+	var b bytes.Buffer
+	require.NoError(t, in.Write(&b, &mqtt.ClientContext{}))
+	require.Equal(t, []byte{0xff, 0xff}, b.Bytes()[10:12], "keep alive is written unsigned")
+
+	out := &mqtt.Message{}
+	require.NoError(t, out.Read(&b, &mqtt.ClientContext{}))
+	require.Equal(t, uint16(65535), out.Payload.(*mqtt.ConnectRequest).KeepAlive)
 }

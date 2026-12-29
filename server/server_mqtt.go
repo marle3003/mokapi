@@ -20,7 +20,7 @@ type MqttManager struct {
 }
 
 type mqttCluster struct {
-	brokers map[string]Broker
+	brokers map[string]*service.MqttBroker
 }
 
 func NewMqttManager(emitter common.EventEmitter, app *runtime.App) *MqttManager {
@@ -95,7 +95,7 @@ func (m *MqttManager) addOrUpdateCluster(name string, info *runtime.MqttInfo) {
 func (m *MqttManager) getOrCreateCluster(name string) *mqttCluster {
 	c, ok := m.clusters[name]
 	if !ok {
-		c = &mqttCluster{brokers: make(map[string]Broker)}
+		c = &mqttCluster{brokers: make(map[string]*service.MqttBroker)}
 		m.clusters[name] = c
 	}
 	return c
@@ -122,7 +122,7 @@ func (c *mqttCluster) updateBrokers(info *runtime.MqttInfo, monitor *monitor.Mqt
 		return
 	}
 	brokers := c.brokers
-	c.brokers = make(map[string]Broker)
+	c.brokers = make(map[string]*service.MqttBroker)
 	for it := cfg.Servers.Iter(); it.Next(); {
 		name := it.Key()
 		server := it.Value()
@@ -148,7 +148,7 @@ func (c *mqttCluster) updateBrokers(info *runtime.MqttInfo, monitor *monitor.Mqt
 
 	for name, broker := range brokers {
 		log.Infof("removing MQTT broker '%v' on port %v from '%v'", name, broker.Addr(), cfg.Info.Name)
-		broker.Stop()
+		broker.Remove()
 	}
 }
 

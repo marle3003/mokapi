@@ -9,7 +9,7 @@ type ConnectRequest struct {
 	WillQoS      byte
 	WillFlag     bool
 	CleanSession bool
-	KeepAlive    int16
+	KeepAlive    uint16
 	ClientId     string
 	Topic        string
 	Message      []byte
@@ -32,7 +32,7 @@ func (r *ConnectRequest) Read(d *Decoder, _ *Header) {
 	r.WillQoS = (b >> 3) & 0x3
 	r.WillFlag = (b>>2)&0x1 > 0
 	r.CleanSession = (b>>1)&0x1 > 0
-	r.KeepAlive = d.ReadInt16()
+	r.KeepAlive = d.ReadUInt16()
 
 	if r.Version == 5 {
 		r.Properties = Properties{}
@@ -78,7 +78,7 @@ func (r *ConnectRequest) Write(e *Encoder, _ *Header) {
 		b |= 0x1 << 1
 	}
 	e.writeByte(b)
-	e.writeInt16(r.KeepAlive)
+	e.writeUInt16(r.KeepAlive)
 
 	if r.Version == 5 {
 		r.Properties.Write(e)

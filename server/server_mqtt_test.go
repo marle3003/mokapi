@@ -6,6 +6,7 @@ import (
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
+	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
 	"mokapi/mqtt"
 	"mokapi/mqtt/mqtttest"
@@ -20,6 +21,8 @@ import (
 	"mokapi/server"
 	"mokapi/try"
 	"net"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -273,4 +276,113 @@ func TestMqttManager_DeleteOfInfoWithoutConfigSnapshot(t *testing.T) {
 	require.NotPanics(t, func() { m.UpdateConfig(e) })
 
 	require.Nil(t, app.Mqtt.Get("foo"))
+}
+
+// willRecorder is the event emitter of a service: it sees every message that is published, also the
+// will of a client.
+type willRecorder struct {
+	common.EventEmitter
+	m      sync.Mutex
+	values []string
+}
+
+func (r *willRecorder) EmitMqtt(_ string, evt *common.MqttMessageEvent) []*common.Action {
+	r.m.Lock()
+	defer r.m.Unlock()
+	r.values = append(r.values, evt.Value)
+	return nil
+}
+
+func (r *willRecorder) published() []string {
+	r.m.Lock()
+	defer r.m.Unlock()
+	return slices.Clone(r.values)
+}
+
+// mqttConfigEventOn is a service "foo" with one MQTT server per address.
+func mqttConfigEventOn(addrs ...string) dynamic.ConfigEvent {
+	opts := []asyncapi3test.ConfigOptions{asyncapi3test.WithTitle("foo"), asyncapi3test.WithChannel("foo")}
+	for i, addr := range addrs {
+		opts = append(opts, asyncapi3test.WithServer(fmt.Sprintf("mqtt%d", i), "mqtt", addr))
+	}
+	cfg := asyncapi3test.NewConfig(opts...)
+	return dynamic.ConfigEvent{Config: dynamictest.NewConfig(cfg, dynamictest.WithInfo(dynamic.ConfigInfo{Url: try.MustUrl("foo.yml")}))}
+}
+
+// connectWithWill connects a MQTT 3.1.1 client that has a will for the topic "foo".
+func connectWithWill(t *testing.T, addr, clientId string) *mqtttest.Client {
+	client := mqtttest.NewClient(addr)
+	t.Cleanup(client.Close)
+	_, err := client.Send(&mqtt.Message{
+		Header: &mqtt.Header{Type: mqtt.CONNECT},
+		Payload: &mqtt.ConnectRequest{Protocol: "MQTT", Version: 4, ClientId: clientId, CleanSession: true,
+			WillFlag: true, Topic: "foo", Message: []byte("gone")},
+	})
+	require.NoError(t, err)
+	return client
+}
+
+func subscribeToFoo(t *testing.T, addr string) *mqtttest.Client {
+	client := mqtttest.NewClient(addr)
+	t.Cleanup(client.Close)
+	_, err := client.Send(&mqtt.Message{
+		Header:  &mqtt.Header{Type: mqtt.CONNECT},
+		Payload: &mqtt.ConnectRequest{Protocol: "MQTT", Version: 4, ClientId: "subscriber", CleanSession: true},
+	})
+	require.NoError(t, err)
+	_, err = client.Send(&mqtt.Message{
+		Header:  &mqtt.Header{Type: mqtt.SUBSCRIBE, QoS: 1},
+		Payload: &mqtt.SubscribeRequest{MessageId: 1, Topics: []mqtt.SubscribeTopic{{Name: "foo"}}},
+	})
+	require.NoError(t, err)
+	return client
+}
+
+func TestMqttManager_ReloadThatRemovesAServerPublishesWillOfItsClients(t *testing.T) {
+	recorder := &willRecorder{}
+	m := server.NewMqttManager(recorder, runtime.New(&static.Config{}, &dynamictest.Reader{}))
+	defer m.Stop()
+	removed := fmt.Sprintf("127.0.0.1:%d", try.GetFreePort())
+	kept := fmt.Sprintf("127.0.0.1:%d", try.GetFreePort())
+	m.UpdateConfig(mqttConfigEventOn(removed, kept))
+	connectWithWill(t, removed, "device")
+	subscriber := subscribeToFoo(t, kept)
+
+	m.UpdateConfig(mqttConfigEventOn(kept))
+
+	msg, err := subscriber.Recv()
+	require.NoError(t, err, "the subscriber on the other server gets the will")
+	require.Equal(t, []byte("gone"), msg.Payload.(*mqtt.PublishRequest).Data)
+}
+
+func TestMqttManager_NoWillWhenMokapiStopsOrServiceIsRemoved(t *testing.T) {
+	testcases := []struct {
+		name string
+		end  func(m *server.MqttManager, e dynamic.ConfigEvent)
+	}{
+		{name: "service is removed", end: func(m *server.MqttManager, e dynamic.ConfigEvent) {
+			e.Event = dynamic.Delete
+			m.UpdateConfig(e)
+		}},
+		{name: "Mokapi stops", end: func(m *server.MqttManager, _ dynamic.ConfigEvent) { m.Stop() }},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := &willRecorder{}
+			m := server.NewMqttManager(recorder, runtime.New(&static.Config{}, &dynamictest.Reader{}))
+			defer m.Stop()
+			addr := fmt.Sprintf("127.0.0.1:%d", try.GetFreePort())
+			e := mqttConfigEventOn(addr)
+			m.UpdateConfig(e)
+			device := connectWithWill(t, addr, "device")
+
+			tc.end(m, e)
+
+			// the connection is closed by the broker, the end of the connection is handled in the background
+			_, err := device.Recv()
+			require.Error(t, err)
+			time.Sleep(300 * time.Millisecond)
+			require.Empty(t, recorder.published())
+		})
+	}
 }

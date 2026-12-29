@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"fmt"
+	"io"
 	"mokapi/engine/enginetest"
 	"mokapi/mqtt"
 	"mokapi/mqtt/mqtttest"
@@ -34,6 +35,7 @@ func TestSubscribe(t *testing.T) {
 					Payload: &mqtt.ConnectRequest{
 						ClientId: client.ClientId,
 					},
+					Context: ctx,
 				})
 
 				s.ServeMessage(rr, &mqtt.Message{
@@ -60,21 +62,22 @@ func TestSubscribe(t *testing.T) {
 				client := mqtt.ClientFromContext(ctx)
 				client.ClientId = "foo"
 
-				defer func() {
-					r := recover()
-					require.NotNil(t, r, "Test passed, panic was caught")
-				}()
-
-				s.ServeMessage(rr, &mqtt.Message{
-					Payload: &mqtt.SubscribeRequest{
-						MessageId: 11,
-						Topics: []mqtt.SubscribeTopic{
-							{Name: "foo"},
+				require.NotPanics(t, func() {
+					s.ServeMessage(rr, &mqtt.Message{
+						Payload: &mqtt.SubscribeRequest{
+							MessageId: 11,
+							Topics: []mqtt.SubscribeTopic{
+								{Name: "foo"},
+							},
 						},
-					},
-					Context: ctx,
+						Context: ctx,
+					})
 				})
-				t.Error("Test failed, panic was expected")
+
+				require.Nil(t, rr.Message, "no SUBACK for a client that never connected")
+				_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+				_, err := conn.Read(make([]byte, 1))
+				require.ErrorIs(t, err, io.EOF, "the connection is closed")
 			},
 		},
 		{
@@ -90,6 +93,7 @@ func TestSubscribe(t *testing.T) {
 					Payload: &mqtt.ConnectRequest{
 						ClientId: client.ClientId,
 					},
+					Context: ctx,
 				})
 
 				s.ServeMessage(rr, &mqtt.Message{
@@ -129,6 +133,7 @@ func TestSubscribe(t *testing.T) {
 					Payload: &mqtt.ConnectRequest{
 						ClientId: client.ClientId,
 					},
+					Context: ctx,
 				})
 
 				s.ServeMessage(rr, &mqtt.Message{

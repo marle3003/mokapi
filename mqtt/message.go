@@ -121,9 +121,10 @@ func (m *Message) Read(reader io.Reader, ctx *ClientContext) error {
 		return fmt.Errorf("mqtt: remaining length %d is not zero", d.leftSize)
 	}
 
-	if m.Header.Type == CONNECT {
-		c := m.Payload.(*ConnectRequest)
-		ctx.ProtocolVersion = c.Version
+	// The version belongs to the connection and other goroutines read it, so a second CONNECT
+	// (a protocol violation) doesn't change it.
+	if m.Header.Type == CONNECT && ctx.ProtocolVersion == 0 {
+		ctx.ProtocolVersion = m.Payload.(*ConnectRequest).Version
 	}
 
 	return nil

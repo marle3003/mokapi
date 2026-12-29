@@ -41,8 +41,20 @@ func (b *MqttBroker) Start() error {
 	return nil
 }
 
+// Stop closes the broker because Mokapi stops or the whole service is removed.
 func (b *MqttBroker) Stop() {
 	b.server.Close()
+	b.freePort()
+}
+
+// Remove closes the broker because a reload removed its server while the service goes on. The
+// handler is told, see mqtt.ErrServerRemoved.
+func (b *MqttBroker) Remove() {
+	b.server.Remove()
+	b.freePort()
+}
+
+func (b *MqttBroker) freePort() {
 	// Serve only learns about the listener once its goroutine runs, so Close alone can leave the port open.
 	if b.ln != nil {
 		_ = b.ln.Close()

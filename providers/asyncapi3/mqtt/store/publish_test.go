@@ -429,7 +429,7 @@ func TestPublish(t *testing.T) {
 
 				consumer = newClient("consumer", s)
 				defer consumer.close()
-				consumer.connect()
+				connected := consumer.connectAsync()
 
 				consumer.conn.SetReadDeadline(time.Now().Add(1 * time.Second))
 				res := &mqtt.Message{}
@@ -440,6 +440,7 @@ func TestPublish(t *testing.T) {
 				require.Equal(t, uint16(1), pub.MessageId)
 				require.Equal(t, "/foo/bar", pub.Topic)
 				require.Equal(t, []byte("hello world"), pub.Data)
+				<-connected
 
 				// broker should send the message again because no ACK was sent
 				consumer.conn.SetReadDeadline(time.Now().Add(1 * time.Second))
@@ -680,6 +681,30 @@ func (c *client) connect() *mqtttest.MessageRecorder {
 		Context: c.ctx,
 	})
 	return rr
+}
+
+// connectKeepingSession sets a Session Expiry Interval, without one the session of an MQTT 5 client
+// ends with its connection (MQTT 5 3.1.2.11.2).
+func (c *client) connectKeepingSession() *mqtttest.MessageRecorder {
+	return c.send(&mqtt.Message{
+		Payload: &mqtt.ConnectRequest{
+			ClientId:   c.clientCtx.ClientId,
+			Properties: mqtt.Properties{mqtt.SessionExpiryInterval: int32(60)},
+		},
+		Context: c.ctx,
+	})
+}
+
+// connectAsync handles the CONNECT on its own goroutine. The store sends the queued messages of a
+// resumed session before it returns, and a pipe blocks the sender until the test reads them. The
+// channel is closed when the CONNECT is handled.
+func (c *client) connectAsync() <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.connect()
+	}()
+	return done
 }
 
 func publishRetained(c *client, topic string, data []byte) {

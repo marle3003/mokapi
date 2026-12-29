@@ -10,12 +10,11 @@ import (
 // holds s.m only to resolve the client, see ServeMessage.
 func (s *Store) acknowledge(rw mqtt.MessageWriter, typ mqtt.Type, res *mqtt.PublishResponse, ctx *mqtt.ClientContext) {
 	s.m.RLock()
-	client, ok := s.clients[ctx.ClientId]
+	client := s.clientOf(ctx)
 	s.m.RUnlock()
-	if !ok {
-		panic("unknown client")
+	if client == nil {
+		return
 	}
-	client.Alive()
 
 	switch typ {
 	case mqtt.PUBACK:

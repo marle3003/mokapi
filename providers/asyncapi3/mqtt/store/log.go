@@ -147,7 +147,7 @@ type RequestLog interface {
 type ConnectRequest struct {
 	Version      byte            `json:"version"`
 	CleanSession bool            `json:"cleanSession"`
-	KeepAlive    int16           `json:"keepAlive"`
+	KeepAlive    uint16          `json:"keepAlive"`
 	Message      *PublishMessage `json:"message,omitempty"`
 	Username     string          `json:"username,omitempty"`
 	Password     string          `json:"password,omitempty"`
