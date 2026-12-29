@@ -38,24 +38,24 @@ function scheduleUpdate() {
   frame ??= requestAnimationFrame(updateActive)
 }
 
-// The headings are part of the page content (RenderedHtml), so they are new elements after every
-// navigation. Hydration keeps them.
+// The headings are part of the page content (RenderedHtml), so another page has new elements.
+// Hydration and a new hash keep them.
 function findHeadings() {
   elements = props.headings
     .map((heading) => document.getElementById(heading.id))
     .filter((element): element is HTMLElement => element !== null)
   lockToHash()
-  updateActive()
 }
 
 // The last sections can't scroll up to the offset, so the heading of the URL hash (a click on an
-// entry, a link, back) stays active until the reader scrolls on their own. A website page is
-// mounted again for every URL, so the hash is the only state that survives a click.
+// entry, a link, back) stays active until the reader scrolls on their own.
 function lockToHash() {
   const id = decodeURIComponent(route.hash.slice(1))
   lockedId = props.headings.some((heading) => heading.id === id) ? id : undefined
   if (lockedId) {
     activeId.value = lockedId
+  } else {
+    updateActive()
   }
 }
 

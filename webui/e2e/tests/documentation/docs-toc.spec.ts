@@ -138,6 +138,36 @@ test.describe('On this page', () => {
             await expect(entry('Partial responses')).toHaveAttribute('aria-current', 'location')
         })
 
+        test('a click on an entry keeps the page: the selected tab stays and the content is not mounted again', async ({ page }) => {
+            await page.goto('/docs/http/patching')
+            await page.waitForFunction(() => '__vue_app__' in document.getElementById('app')!)
+            const { entry } = useToc(page)
+            const group = page.locator('.content .code').first()
+            await group.getByRole('tab', { name: 'Result' }).click()
+            await expect(group.getByRole('tabpanel', { name: 'Result' })).toBeVisible()
+            await page.locator('.content').evaluate((el) => { (el as HTMLElement & { sameNode?: boolean }).sameNode = true })
+
+            await entry('Parameters').click()
+
+            await expect(page).toHaveURL(/\/docs\/http\/patching#parameters$/)
+            await expect(entry('Parameters')).toHaveAttribute('aria-current', 'location')
+            await expect(group.getByRole('tab', { name: 'Result' })).toHaveAttribute('aria-selected', 'true')
+            await expect(group.getByRole('tabpanel', { name: 'Result' })).toBeVisible()
+            expect(await page.locator('.content').evaluate((el) => (el as HTMLElement & { sameNode?: boolean }).sameNode)).toBe(true)
+        })
+
+        test('after Enter on an entry the next Tab goes to the next entry', async ({ page }) => {
+            await page.goto('/docs/http/patching')
+            await page.waitForFunction(() => '__vue_app__' in document.getElementById('app')!)
+            const { entry } = useToc(page)
+            await entry('Parameters').press('Enter')
+            await expect(page).toHaveURL(/\/docs\/http\/patching#parameters$/)
+            await expect(entry('Parameters')).toHaveAttribute('aria-current', 'location')
+
+            await page.keyboard.press('Tab')
+            await expect(entry('Security')).toBeFocused()
+        })
+
         test('the entry of the last section is marked after a click although it cannot reach the top', async ({ page }) => {
             await page.goto(dashboardApi)
             const { entry, current } = useToc(page)

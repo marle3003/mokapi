@@ -5,9 +5,10 @@ import Shortcuts from '@/components/Shortcuts.vue'
 
 const isDashboard = import.meta.env.VITE_DASHBOARD === 'true'
 
-// A website page is built again on every URL. The dashboard keeps its shell (sidebar, tab bar) and
+// A website page is built again for another path or query, not for a hash: the reader stays on the page
+// and keeps the selected tab, the text selection and the focus. The dashboard keeps its shell (sidebar, tab bar) and
 // only mounts the view again, see DashboardViews.
-const viewKey = (route: RouteLocationNormalizedLoaded) => (route.meta.mode as string | undefined) ?? route.fullPath
+const viewKey = (route: RouteLocationNormalizedLoaded) => (route.meta.mode as string | undefined) ?? route.fullPath.replace(/#.*/, '')
 </script>
 
 <template>
