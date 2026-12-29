@@ -3,6 +3,7 @@ package asyncapi3_test
 import (
 	"encoding/json"
 	"mokapi/config/dynamic"
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/providers/asyncapi3"
 	"mokapi/providers/asyncapi3/asyncapi3test"
 	"mokapi/schema/json/schema/schematest"
@@ -59,6 +60,43 @@ func TestExport(t *testing.T) {
 			test: func(t *testing.T, jsonString, yamlString string, err error) {
 				require.NoError(t, err)
 				require.Equal(t, `{"asyncapi":"3.0.0","info":{"title":"test","version":"1.0"},"defaultContentType":"application/json","servers":{"foo":{"host":"localhost"}}}`, jsonString)
+			},
+		},
+		{
+			name: "server with variables, only the fields that are set",
+			cfg: asyncapi3test.NewConfig(
+				asyncapi3test.UseServer("foo", &asyncapi3.ServerRef{
+					Value: &asyncapi3.Server{
+						Host: "localhost:{port}",
+						Variables: map[string]*asyncapi3.ServerVariableRef{
+							"port": {Value: &asyncapi3.ServerVariable{Default: "9092", Enum: []string{"9092", "9093"}}},
+						},
+					},
+				}),
+			),
+			test: func(t *testing.T, jsonString, yamlString string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `{"asyncapi":"3.0.0","info":{"title":"test","version":"1.0"},"defaultContentType":"application/json","servers":{"foo":{"host":"localhost:{port}","variables":{"port":{"enum":["9092","9093"],"default":"9092"}}}}}`, jsonString)
+			},
+		},
+		{
+			name: "server with variable ref",
+			cfg: asyncapi3test.NewConfig(
+				asyncapi3test.UseServer("foo", &asyncapi3.ServerRef{
+					Value: &asyncapi3.Server{
+						Host: "localhost:{port}",
+						Variables: map[string]*asyncapi3.ServerVariableRef{
+							"port": {
+								Reference: dynamic.Reference[*asyncapi3.ServerVariableRef]{Ref: "#/components/serverVariables/port"},
+								Value:     &asyncapi3.ServerVariable{Default: "9092"},
+							},
+						},
+					},
+				}),
+			),
+			test: func(t *testing.T, jsonString, yamlString string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `{"asyncapi":"3.0.0","info":{"title":"test","version":"1.0"},"defaultContentType":"application/json","servers":{"foo":{"host":"localhost:{port}","variables":{"port":{"$ref":"#/components/serverVariables/port"}}}},"components":{"serverVariables":{"port":{"default":"9092"}}}}`, jsonString)
 			},
 		},
 		{
@@ -286,6 +324,58 @@ func TestExport(t *testing.T) {
 			},
 		},
 		{
+			name: "message trait with the name of its message",
+			cfg: asyncapi3test.NewConfig(
+				asyncapi3test.UseChannel("foo", &asyncapi3.ChannelRef{
+					Value: &asyncapi3.Channel{
+						Messages: map[string]*asyncapi3.MessageRef{
+							"msg": {
+								Reference: dynamic.Reference[*asyncapi3.MessageRef]{Ref: "#/components/messages/order"},
+								Value: &asyncapi3.Message{
+									Traits: []*asyncapi3.MessageTraitRef{
+										{
+											Reference: dynamic.Reference[*asyncapi3.MessageTraitRef]{Ref: "#/components/messageTraits/order"},
+											Value:     &asyncapi3.MessageTrait{Description: "desc"},
+										},
+									},
+								},
+							},
+						},
+					},
+				}),
+			),
+			test: func(t *testing.T, jsonString, yamlString string, err error) {
+				require.NoError(t, err)
+				require.Contains(t, jsonString, `"traits":[{"$ref":"#/components/messageTraits/order"}]`)
+				require.Contains(t, jsonString, `"messageTraits":{"order":{"description":"desc"}}`)
+			},
+		},
+		{
+			name: "message trait with external docs",
+			cfg: asyncapi3test.NewConfig(
+				asyncapi3test.UseChannel("foo", &asyncapi3.ChannelRef{
+					Value: &asyncapi3.Channel{
+						Messages: map[string]*asyncapi3.MessageRef{
+							"msg": {
+								Value: &asyncapi3.Message{
+									Traits: []*asyncapi3.MessageTraitRef{
+										{Value: &asyncapi3.MessageTrait{
+											ExternalDocs: []*asyncapi3.ExternalDocRef{{Value: &asyncapi3.ExternalDoc{Url: "https://foo.bar"}}},
+										}},
+									},
+								},
+							},
+						},
+					},
+				}),
+			),
+			test: func(t *testing.T, jsonString, yamlString string, err error) {
+				require.NoError(t, err)
+				require.Contains(t, jsonString, `"traits":[{"externalDocs":[{`)
+				require.Contains(t, jsonString, `"url":"https://foo.bar"`)
+			},
+		},
+		{
 			name: "channel with external docs",
 			cfg: asyncapi3test.NewConfig(
 				asyncapi3test.UseChannel("foo", &asyncapi3.ChannelRef{
@@ -484,6 +574,72 @@ components:
             type: string
             format: uuid
 `
+
+// A server with an inline variable and one from the components: reading the export again gives the same variables.
+func TestExport_ServerVariablesRoundTrip(t *testing.T) {
+	const spec = `
+asyncapi: 3.0.0
+info:
+  title: Orders
+  version: 1.0.0
+servers:
+  dev:
+    host: '{stage}.example.com:{port}'
+    protocol: kafka
+    variables:
+      port:
+        default: '9092'
+        enum: ['9092', '9093']
+        description: port of the broker
+        examples: ['9093']
+      stage:
+        $ref: '#/components/serverVariables/stage'
+components:
+  serverVariables:
+    stage:
+      default: dev
+`
+	read := func(t *testing.T, unmarshal func(*asyncapi3.Config) error) map[string]*asyncapi3.ServerVariable {
+		cfg := &asyncapi3.Config{}
+		require.NoError(t, unmarshal(cfg))
+		require.NoError(t, cfg.Parse(dynamictest.NewConfig(cfg), &dynamictest.Reader{}))
+		variables := map[string]*asyncapi3.ServerVariable{}
+		for name, v := range cfg.Servers.Lookup("dev").Value.Variables {
+			variables[name] = v.Value
+		}
+		return variables
+	}
+	want := map[string]*asyncapi3.ServerVariable{
+		"port":  {Default: "9092", Enum: []string{"9092", "9093"}, Description: "port of the broker", Examples: []string{"9093"}},
+		"stage": {Default: "dev"},
+	}
+
+	cfg := &asyncapi3.Config{}
+	require.NoError(t, yaml.Unmarshal([]byte(spec), cfg))
+	require.NoError(t, cfg.Parse(dynamictest.NewConfig(cfg), &dynamictest.Reader{}))
+
+	e := cfg.Export()
+
+	t.Run("json", func(t *testing.T) {
+		b, err := json.Marshal(e)
+		require.NoError(t, err)
+		require.Equal(t, want, read(t, func(c *asyncapi3.Config) error { return json.Unmarshal(b, c) }))
+	})
+
+	t.Run("yaml", func(t *testing.T) {
+		b, err := yaml.Marshal(e)
+		require.NoError(t, err)
+		require.Equal(t, want, read(t, func(c *asyncapi3.Config) error { return yaml.Unmarshal(b, c) }))
+	})
+
+	t.Run("the original is not changed", func(t *testing.T) {
+		variables := cfg.Servers.Lookup("dev").Value.Variables
+		require.Len(t, variables, 2)
+		require.Equal(t, want["port"], variables["port"].Value)
+		require.Equal(t, "#/components/serverVariables/stage", variables["stage"].Ref)
+		require.Equal(t, want["stage"], variables["stage"].Value)
+	})
+}
 
 func TestExport_MqttBindingsRoundTrip(t *testing.T) {
 	cfg := &asyncapi3.Config{}

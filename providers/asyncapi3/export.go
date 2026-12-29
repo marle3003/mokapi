@@ -170,7 +170,7 @@ func (e *export) buildServer(origin *ServerRef) *ServerRef {
 		result = &ServerRef{Value: &value}
 	}
 
-	value.Variables = nil
+	value.Variables = map[string]*ServerVariableRef{}
 	for k, v := range origin.Value.Variables {
 		if v.Value == nil {
 			continue
@@ -357,7 +357,7 @@ func (e *export) buildMessageTrait(origin *MessageTraitRef) *MessageTraitRef {
 			Reference: dynamic.Reference[*MessageTraitRef]{Ref: ref},
 		}
 
-		if _, ok := e.result.Components.Messages[name]; !ok {
+		if _, ok := e.result.Components.MessageTraits[name]; !ok {
 			value = *origin.Value
 			e.result.Components.MessageTraits[name] = &MessageTraitRef{Value: &value}
 		} else {
@@ -371,7 +371,7 @@ func (e *export) buildMessageTrait(origin *MessageTraitRef) *MessageTraitRef {
 	value.CorrelationId = e.buildCorrelationId(origin.Value.CorrelationId)
 
 	value.ExternalDocs = nil
-	for _, ed := range value.ExternalDocs {
+	for _, ed := range origin.Value.ExternalDocs {
 		if ed.Value == nil {
 			continue
 		}

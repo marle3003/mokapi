@@ -1038,6 +1038,64 @@ func TestHandler_KafkaAPI(t *testing.T) {
 			},
 		},
 		{
+			name: "export AsyncAPI of a server with variables",
+			app: func() *runtime.App {
+				return runtimetest.NewKafkaApp(
+					asyncapi3test.NewConfig(
+						asyncapi3test.WithInfo("foo", "", ""),
+						asyncapi3test.UseServer("dev", &asyncapi3.ServerRef{Value: &asyncapi3.Server{
+							Host:     "localhost:{port}",
+							Protocol: "kafka",
+							Variables: map[string]*asyncapi3.ServerVariableRef{
+								"port": {
+									Reference: dynamic.Reference[*asyncapi3.ServerVariableRef]{Ref: "#/components/serverVariables/port"},
+									Value:     &asyncapi3.ServerVariable{Default: "9092"},
+								},
+								"stage": {Value: &asyncapi3.ServerVariable{Default: "dev"}},
+							},
+						}}),
+					),
+				)
+			},
+			test: func(t *testing.T, app *runtime.App, h http.Handler) {
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/services/kafka/foo/asyncapi.json",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(http.StatusOK),
+					try.HasBody(`{"asyncapi":"3.0.0","info":{"title":"foo"},"defaultContentType":"application/json","servers":{"dev":{"host":"localhost:{port}","protocol":"kafka","variables":{"port":{"$ref":"#/components/serverVariables/port"},"stage":{"default":"dev"}}}},"components":{"serverVariables":{"port":{"default":"9092"}}}}`),
+				)
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/services/kafka/foo/asyncapi.yaml",
+					nil,
+					"",
+					h,
+					try.HasStatusCode(http.StatusOK),
+					try.HasBody(`asyncapi: 3.0.0
+info:
+  title: foo
+defaultContentType: application/json
+servers:
+  dev:
+    host: localhost:{port}
+    protocol: kafka
+    variables:
+      port:
+        $ref: '#/components/serverVariables/port'
+      stage:
+        default: dev
+components:
+  serverVariables:
+    port:
+      default: "9092"
+`),
+				)
+			},
+		},
+		{
 			name: "export AsyncAPI of unknown cluster",
 			app: func() *runtime.App {
 				return runtimetest.NewKafkaApp(

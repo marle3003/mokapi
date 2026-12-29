@@ -32,10 +32,10 @@ type ServerVariableRef struct {
 }
 
 type ServerVariable struct {
-	Description string   `yaml:"description" json:"description"`
-	Enum        []string `yaml:"enum" json:"enum"`
-	Default     string   `yaml:"default" json:"default"`
-	Examples    []string `yaml:"examples" json:"examples"`
+	Description string   `yaml:"description,omitempty" json:"description,omitempty"`
+	Enum        []string `yaml:"enum,omitempty" json:"enum,omitempty"`
+	Default     string   `yaml:"default,omitempty" json:"default,omitempty"`
+	Examples    []string `yaml:"examples,omitempty" json:"examples,omitempty"`
 }
 
 func (r *ServerRef) Parse(config *dynamic.Config, reader dynamic.Reader) error {
@@ -123,4 +123,18 @@ func (r *ServerVariableRef) UnmarshalYAML(node *yaml.Node) error {
 
 func (r *ServerVariableRef) UnmarshalJSON(b []byte) error {
 	return r.Reference.UnmarshalJson(b, &r.Value)
+}
+
+func (r *ServerVariableRef) MarshalJSON() ([]byte, error) {
+	if r.Value != nil {
+		return json.Marshal(r.Value)
+	}
+	return json.Marshal(r.Reference)
+}
+
+func (r *ServerVariableRef) MarshalYAML() (any, error) {
+	if r.Value != nil {
+		return r.Value, nil
+	}
+	return r.Reference, nil
 }
