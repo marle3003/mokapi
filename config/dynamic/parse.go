@@ -1,6 +1,7 @@
 package dynamic
 
 import (
+	"encoding/json"
 	"fmt"
 	"mokapi/version"
 	"net/url"
@@ -185,10 +186,7 @@ func parseYaml(b []byte, v any) (any, error) {
 }
 
 func (d *dynamicObject) UnmarshalJSON(b []byte) error {
-	data := make(map[string]string)
-	_ = UnmarshalJSON(b, &data)
-
-	if ct := getConfigType(data); ct != nil {
+	if ct := getConfigType(topLevelValues(b)); ct != nil {
 		d.data = reflect.New(ct.configType).Interface()
 		return UnmarshalJSON(b, d.data)
 	}
@@ -207,6 +205,25 @@ func (d *dynamicObject) UnmarshalJSON(b []byte) error {
 	}
 
 	return nil
+}
+
+// topLevelValues returns the members of the top-level object, whatever their type, so the header of
+// a specification is found at any position. Strings are unquoted, any other value is its JSON text.
+// The text of a number lets the config type report the wrong type of the header with its position.
+// The syntax of b has been checked by the caller, otherwise nothing is found.
+func topLevelValues(b []byte) map[string]string {
+	var members map[string]json.RawMessage
+	_ = json.Unmarshal(b, &members)
+
+	values := make(map[string]string, len(members))
+	for name, raw := range members {
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			s = string(raw)
+		}
+		values[name] = s
+	}
+	return values
 }
 
 func (d *dynamicObject) UnmarshalYAML(unmarshal func(any) error) error {

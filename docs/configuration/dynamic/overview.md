@@ -47,6 +47,9 @@ Parsed JSON and YAML files are then identified by a top-level key:
 The `smtp` format is converted on load and logs a deprecation warning. Use `mail` for new
 configuration, see [Mail](/docs/mail/overview.md).
 
+The position of the key doesn't matter. The value of `ldap`, `mail` and `smtp` must be the version
+`1.0`, so a data file with `"mail": "bob@example.com"` isn't taken for a mail configuration.
+
 A file without one of these keys is still loaded, but Mokapi doesn't mock anything from it.
 It's available as data, for example for a `$ref` or for [`open()`](/docs/javascript-api/open.md) in a script.
 

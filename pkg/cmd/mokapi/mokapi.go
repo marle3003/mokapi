@@ -236,15 +236,15 @@ func registerDynamicTypes() {
 	dynamic.Register("swagger", func(v version.Version) bool {
 		return true
 	}, &swagger.Config{})
-	dynamic.Register("ldap", func(v version.Version) bool {
-		return true
-	}, &directory.Config{})
-	dynamic.Register("smtp", func(v version.Version) bool {
-		return true
-	}, &mail.Config{})
-	dynamic.Register("mail", func(v version.Version) bool {
-		return true
-	}, &mail2.Config{})
+	dynamic.Register("ldap", isFormatVersion, &directory.Config{})
+	dynamic.Register("smtp", isFormatVersion, &mail.Config{})
+	dynamic.Register("mail", isFormatVersion, &mail2.Config{})
+}
+
+// isFormatVersion reports whether v is the version of Mokapi's own file formats. ldap, smtp and mail
+// are also common names in data files, e.g. for an email address, a host or a port.
+func isFormatVersion(v version.Version) bool {
+	return v.IsSupported(version.New("1.0"))
 }
 
 // argumentLists are the lists of the config that Parse adds positional arguments to
