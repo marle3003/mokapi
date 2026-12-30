@@ -6,9 +6,20 @@ import (
 )
 
 func (s *Schema) String() string {
+	return s.describe(map[*Schema]bool{})
+}
+
+// describe writes what s says. path holds the schemas being described, a schema that leads back to one of
+// them is a circle and not described again.
+func (s *Schema) describe(path map[*Schema]bool) string {
 	if s == nil {
 		return ""
 	}
+	if path[s] {
+		return "circular reference"
+	}
+	path[s] = true
+	defer delete(path, s)
 
 	var sb strings.Builder
 
@@ -21,17 +32,17 @@ func (s *Schema) String() string {
 
 	if len(s.AnyOf) > 0 {
 		sb.WriteString("any of ")
-		sb.WriteString(subSchemaString(s.AnyOf))
+		sb.WriteString(subSchemaString(s.AnyOf, path))
 		return sb.String()
 	}
 	if len(s.AllOf) > 0 {
 		sb.WriteString("all of ")
-		sb.WriteString(subSchemaString(s.AllOf))
+		sb.WriteString(subSchemaString(s.AllOf, path))
 		return sb.String()
 	}
 	if len(s.OneOf) > 0 {
 		sb.WriteString("one of ")
-		sb.WriteString(subSchemaString(s.OneOf))
+		sb.WriteString(subSchemaString(s.OneOf, path))
 		return sb.String()
 	}
 
@@ -108,11 +119,11 @@ func (s *Schema) String() string {
 	}
 
 	if s.IsArray() && s.Items != nil {
-		sb.WriteString(fmt.Sprintf(" items=(%v)", s.Items))
+		sb.WriteString(fmt.Sprintf(" items=(%v)", s.Items.describe(path)))
 	}
 
 	if s.Not != nil {
-		sb.WriteString(fmt.Sprintf(" not (%v)", s.Not))
+		sb.WriteString(fmt.Sprintf(" not (%v)", s.Not.describe(path)))
 	}
 
 	if len(s.Title) > 0 {
@@ -133,14 +144,14 @@ func (s *Schema) String() string {
 	return "schema " + str
 }
 
-func subSchemaString(subs []*Schema) string {
+func subSchemaString(subs []*Schema, path map[*Schema]bool) string {
 	var sb strings.Builder
 	sb.WriteString("(")
 	for i, sub := range subs {
 		if i > 0 {
 			sb.WriteString(", ")
 		}
-		sb.WriteString(sub.String())
+		sb.WriteString(sub.describe(path))
 	}
 	sb.WriteString(")")
 	return sb.String()

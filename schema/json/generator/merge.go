@@ -30,6 +30,8 @@ func intersectSchema(base, s *schema.Schema) (*schema.Schema, error) {
 	}
 
 	result := base.Clone()
+	// the clone is not base anymore
+	result.SetIdentity(mergeIdentity(base.Identity(), s.Identity()))
 	// additionalProperties only recognizes properties declared in the same subschema as itself,
 	// so we reset this
 	result.AdditionalProperties = nil
@@ -198,6 +200,35 @@ func intersectSchema(base, s *schema.Schema) (*schema.Schema, error) {
 		}
 	}
 	return result, nil
+}
+
+// mergedIdentity is the identity of a schema that is merged from others. It is made of theirs, so the same schemas
+// merged again further down are found as a circle.
+type mergedIdentity struct {
+	others any
+	last   any
+}
+
+// mergeIdentity must give the same for every level of a circle that merges on every level. Therefore it adds a schema
+// only once, and leaves out one that has only its pointer as identity (it has no keywords), copies change that.
+func mergeIdentity(a, b any) any {
+	if _, ok := b.(*schema.Schema); ok {
+		return a
+	}
+	if m, ok := b.(mergedIdentity); ok {
+		return mergeIdentity(mergeIdentity(a, m.others), m.last)
+	}
+	if includesIdentity(a, b) {
+		return a
+	}
+	return mergedIdentity{others: a, last: b}
+}
+
+func includesIdentity(a, id any) bool {
+	if m, ok := a.(mergedIdentity); ok {
+		return m.last == id || includesIdentity(m.others, id)
+	}
+	return a == id
 }
 
 func mergeMin(a, b *int) *int {

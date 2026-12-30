@@ -2,6 +2,7 @@ package schema_test
 
 import (
 	"github.com/stretchr/testify/require"
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
 	"testing"
@@ -176,6 +177,34 @@ func TestSchema_String(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			require.Equal(t, tc.exp, tc.s.String())
+		})
+	}
+}
+
+// A schema that is part of a circle has a description that ends. A stack overflow can't be recovered from, so each
+// case runs in a process of its own.
+func TestSchema_String_Circle(t *testing.T) {
+	testcases := []struct {
+		name string
+		link func(s *schema.Schema)
+		exp  string
+	}{
+		{"items", func(s *schema.Schema) { s.Type = schema.Types{"array"}; s.Items = s }, "schema type=array items=(circular reference)"},
+		{"not", func(s *schema.Schema) { s.Not = s }, "schema not (circular reference)"},
+		{"allOf", func(s *schema.Schema) { s.AllOf = []*schema.Schema{s} }, "all of (circular reference)"},
+		{"anyOf", func(s *schema.Schema) { s.AnyOf = []*schema.Schema{s} }, "any of (circular reference)"},
+		{"oneOf", func(s *schema.Schema) { s.OneOf = []*schema.Schema{s} }, "one of (circular reference)"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			if !dynamictest.RunInChildProcess(t) {
+				return
+			}
+			s := &schema.Schema{}
+			tc.link(s)
+
+			require.Equal(t, tc.exp, s.String())
 		})
 	}
 }

@@ -35,44 +35,48 @@ func (c *JsonSchemaConverter) Convert(s *Schema) *schema.Schema {
 	}
 
 	js := &schema.Schema{
-		Id:                    s.Id,
-		Anchor:                s.Anchor,
-		Boolean:               s.Boolean,
-		Type:                  s.Type,
-		Schema:                s.Schema,
-		Enum:                  s.Enum,
-		Const:                 s.Const,
-		Default:               s.Default,
-		MinLength:             s.MinLength,
-		MaxLength:             s.MaxLength,
-		Pattern:               s.Pattern,
-		Format:                s.Format,
-		MultipleOf:            s.MultipleOf,
-		Items:                 c.Convert(s.Items),
-		UnevaluatedItems:      c.Convert(s.UnevaluatedItems),
-		Contains:              c.Convert(s.Contains),
-		MaxContains:           s.MaxContains,
-		MinContains:           s.MinContains,
-		MinItems:              s.MinItems,
-		MaxItems:              s.MaxItems,
-		UniqueItems:           s.UniqueItems,
-		ShuffleItems:          isTrue(s.ShuffleItems),
-		MaxProperties:         s.MaxProperties,
-		MinProperties:         s.MinProperties,
-		Required:              s.Required,
-		DependentRequired:     s.DependentRequired,
-		UnevaluatedProperties: c.Convert(s.UnevaluatedProperties),
-		PropertyNames:         c.Convert(s.PropertyNames),
-		Not:                   c.Convert(s.Not),
-		ContentSchema:         c.Convert(s.ContentSchema),
-		If:                    c.Convert(s.If),
-		Then:                  c.Convert(s.Then),
-		Else:                  c.Convert(s.Else),
-		Title:                 s.Title,
-		Description:           s.Description,
-		Deprecated:            isTrue(s.Deprecated),
+		Id:                s.Id,
+		Anchor:            s.Anchor,
+		Boolean:           s.Boolean,
+		Type:              s.Type,
+		Schema:            s.Schema,
+		Enum:              s.Enum,
+		Const:             s.Const,
+		Default:           s.Default,
+		MinLength:         s.MinLength,
+		MaxLength:         s.MaxLength,
+		Pattern:           s.Pattern,
+		Format:            s.Format,
+		MultipleOf:        s.MultipleOf,
+		MaxContains:       s.MaxContains,
+		MinContains:       s.MinContains,
+		MinItems:          s.MinItems,
+		MaxItems:          s.MaxItems,
+		UniqueItems:       s.UniqueItems,
+		ShuffleItems:      isTrue(s.ShuffleItems),
+		MaxProperties:     s.MaxProperties,
+		MinProperties:     s.MinProperties,
+		Required:          s.Required,
+		DependentRequired: s.DependentRequired,
+		Title:             s.Title,
+		Description:       s.Description,
+		Deprecated:        isTrue(s.Deprecated),
 	}
+	// before everything below s, so a schema that is its own child is found
 	c.history[s] = js
+	js.SetIdentity(identity(s))
+
+	js.Items = c.Convert(s.Items)
+	js.UnevaluatedItems = c.Convert(s.UnevaluatedItems)
+	js.Contains = c.Convert(s.Contains)
+	js.UnevaluatedProperties = c.Convert(s.UnevaluatedProperties)
+	js.PropertyNames = c.Convert(s.PropertyNames)
+	js.Not = c.Convert(s.Not)
+	js.ContentSchema = c.Convert(s.ContentSchema)
+	js.If = c.Convert(s.If)
+	js.Then = c.Convert(s.Then)
+	js.Else = c.Convert(s.Else)
+
 	js.Ref = s.Ref
 	js.DynamicRef = s.DynamicRef
 
@@ -147,14 +151,14 @@ func (c *JsonSchemaConverter) Convert(s *Schema) *schema.Schema {
 	if s.Definitions != nil {
 		js.Definitions = map[string]*schema.Schema{}
 		for k, v := range s.Definitions {
-			js.Definitions[k] = ConvertToJsonSchema(v)
+			js.Definitions[k] = c.Convert(v)
 		}
 	}
 
 	if s.Defs != nil {
 		js.Defs = map[string]*schema.Schema{}
 		for k, v := range s.Defs {
-			js.Defs[k] = ConvertToJsonSchema(v)
+			js.Defs[k] = c.Convert(v)
 		}
 	}
 

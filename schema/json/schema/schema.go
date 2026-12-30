@@ -85,6 +85,8 @@ type Schema struct {
 
 	Sub *Schema `yaml:"-" json:"-"`
 	m   map[string]bool
+	// identity is set for a schema that is not read from a file, see SetIdentity
+	identity any
 }
 
 func (s *Schema) Validate() error {
