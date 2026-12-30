@@ -10,6 +10,12 @@ import (
 
 const SearchDateLayout = "2-Jan-2006"
 
+const charsetKey = "CHARSET"
+
+// searchCharsets are the charsets of SEARCH strings Mokapi accepts. Strings are
+// compared as UTF-8, US-ASCII is a subset of it.
+var searchCharsets = []string{"UTF-8", "US-ASCII"}
+
 type SearchRequest struct {
 	Criteria *SearchCriteria
 	IsUid    bool
@@ -52,6 +58,20 @@ func (c *conn) handleSearch(tag string, d *Decoder, isUid bool) error {
 	r := &SearchRequest{
 		Criteria: &SearchCriteria{},
 		IsUid:    isUid,
+	}
+
+	if startsWithKey(d, charsetKey) {
+		charset, err := readCharset(d)
+		if err != nil {
+			return c.writeBadSearch(tag, err)
+		}
+		if !isSearchCharset(charset) {
+			return c.writeResponse(tag, &response{
+				status: no,
+				code:   responseCode(fmt.Sprintf("BADCHARSET (%s)", strings.Join(searchCharsets, " "))),
+				text:   "Charset is not supported",
+			})
+		}
 	}
 
 	for {
@@ -97,6 +117,36 @@ func (c *conn) writeBadSearch(tag string, err error) error {
 	})
 }
 
+// startsWithKey reports whether the next word of d is key, in any case.
+func startsWithKey(d *Decoder, key string) bool {
+	if len(d.msg) < len(key) || !strings.EqualFold(d.msg[:len(key)], key) {
+		return false
+	}
+	return len(d.msg) == len(key) || d.msg[len(key)] == ' '
+}
+
+// readCharset reads "CHARSET <name>" and the space that must be followed by at least one search key.
+func readCharset(d *Decoder) (string, error) {
+	d.Atom()
+	name, err := d.SP().String()
+	if err != nil {
+		return "", err
+	}
+	if name == "" || d.ExpectSP() != nil || d.msg == "" {
+		return "", fmt.Errorf("%s needs a charset and a search key", charsetKey)
+	}
+	return name, nil
+}
+
+func isSearchCharset(name string) bool {
+	for _, c := range searchCharsets {
+		if strings.EqualFold(c, name) {
+			return true
+		}
+	}
+	return false
+}
+
 func readSearchKey(criteria *SearchCriteria, d *Decoder) error {
 	if d.IsList() {
 		return d.List(func() error {
@@ -126,14 +176,14 @@ func readAtomSearchKey(criteria *SearchCriteria, d *Decoder) error {
 	case "OLD":
 		criteria.NotFlag = append(criteria.NotFlag, toFlag("RECENT"))
 	case "KEYWORD", "UNKEYWORD":
-		flag, err := d.SP().ReadFlag()
+		flag, err := readKeyword(d.SP())
 		if err != nil {
 			return err
 		}
 		if key == "KEYWORD" {
-			criteria.Flag = append(criteria.Flag, toFlag(flag))
+			criteria.Flag = append(criteria.Flag, flag)
 		} else {
-			criteria.NotFlag = append(criteria.Flag, toFlag(flag))
+			criteria.NotFlag = append(criteria.NotFlag, flag)
 		}
 	case "BCC", "CC", "FROM", "TO", "SUBJECT":
 		value, err := d.SP().String()
@@ -163,7 +213,7 @@ func readAtomSearchKey(criteria *SearchCriteria, d *Decoder) error {
 			op.Since = date
 			op.Before = date.Add(24 * time.Hour)
 		case "SENTBEFORE":
-			op.SentSince = date
+			op.SentBefore = date
 		case "SENTON":
 			op.SentSince = date
 			op.SentBefore = date.Add(24 * time.Hour)
@@ -223,7 +273,7 @@ func readAtomSearchKey(criteria *SearchCriteria, d *Decoder) error {
 		if err != nil {
 			return err
 		}
-		criteria.Text = append(criteria.Text, value)
+		criteria.Text = append(criteria.Text, strings.ToLower(value))
 	case "UID":
 		set, err := d.SP().Sequence()
 		if err != nil {
@@ -241,17 +291,15 @@ func readAtomSearchKey(criteria *SearchCriteria, d *Decoder) error {
 }
 
 func (c *conn) writeSearchResponse(res *SearchResponse) error {
-	if res.All == nil {
-		return nil
+	var nums []uint32
+	if res.All != nil {
+		var enumerable bool
+		nums, enumerable = res.All.Nums()
+		if !enumerable {
+			return fmt.Errorf("failed to enumerate message numbers")
+		}
 	}
-
-	nums, b := res.All.Nums()
-	if !b {
-		return fmt.Errorf("failed to enumerate message numbers")
-	}
-	if len(nums) == 0 {
-		return nil
-	}
+	// RFC 3501 7.2.5: also an empty result is answered with "* SEARCH"
 	e := &Encoder{}
 	e.Atom(untagged).SP().Atom("SEARCH")
 	for _, n := range nums {
@@ -303,11 +351,32 @@ func larger(v1, v2 int64) int64 {
 	return v2
 }
 
+// smaller returns the lower limit, 0 means no limit.
 func smaller(v1, v2 int64) int64 {
-	if v1 > 0 && v1 < v2 {
+	switch {
+	case v1 == 0:
+		return v2
+	case v2 == 0:
 		return v1
+	default:
+		return min(v1, v2)
 	}
-	return v2
+}
+
+// readKeyword reads the flag of KEYWORD and UNKEYWORD. A keyword keeps its name as written
+// (STORE does the same), a system flag is normalized.
+func readKeyword(d *Decoder) (Flag, error) {
+	name, err := d.ReadFlag()
+	if err != nil {
+		return "", err
+	}
+	if name == "" || name == "\\" {
+		return "", fmt.Errorf("missing flag")
+	}
+	if system, isSystem := strings.CutPrefix(name, "\\"); isSystem {
+		return toFlag(system), nil
+	}
+	return Flag(name), nil
 }
 
 func toFlag(s string) Flag {

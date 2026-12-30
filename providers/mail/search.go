@@ -68,16 +68,10 @@ func match(msn uint32, m *Mail, criteria *imap.SearchCriteria, last lastNumbers)
 		}
 	}
 
-	if !criteria.Before.IsZero() && !m.Received.Before(criteria.Before) {
+	if !isWithinDays(m.Received, criteria.Since, criteria.Before) {
 		return false
 	}
-	if !criteria.Since.IsZero() && !m.Received.After(criteria.Since) {
-		return false
-	}
-	if !criteria.SentBefore.IsZero() && !m.Message.Date.Before(criteria.SentBefore) {
-		return false
-	}
-	if !criteria.SentSince.IsZero() && !m.Message.Date.Before(criteria.SentSince) {
+	if !isWithinDays(m.Message.Date, criteria.SentSince, criteria.SentBefore) {
 		return false
 	}
 
@@ -87,24 +81,19 @@ func match(msn uint32, m *Mail, criteria *imap.SearchCriteria, last lastNumbers)
 		}
 	}
 
-	for _, text := range criteria.Text {
-		found := false
-		for _, val := range m.Headers {
-			val = strings.ToLower(val)
-			if strings.Contains(strings.ToLower(m.Body), text) {
-				found = true
-				break
+	if len(criteria.Text) > 0 {
+		searchable := strings.ToLower(headersAndBody(m))
+		for _, text := range criteria.Text {
+			if !strings.Contains(searchable, text) {
+				return false
 			}
-		}
-		if !found {
-			return false
 		}
 	}
 
 	if criteria.Larger > 0 && int64(m.Size) <= criteria.Larger {
 		return false
 	}
-	if criteria.Smaller > 0 && int64(m.Size) >= criteria.Larger {
+	if criteria.Smaller > 0 && int64(m.Size) >= criteria.Smaller {
 		return false
 	}
 
@@ -123,50 +112,91 @@ func match(msn uint32, m *Mail, criteria *imap.SearchCriteria, last lastNumbers)
 	return true
 }
 
-// headerContains searches the header as it was received and the field of the mail
-// that belongs to it. A mail from a script's send() has only the fields, and a
-// script may have changed them for a received mail.
-func headerContains(m *Mail, name, value string) bool {
-	return strings.Contains(strings.ToLower(receivedHeader(m, name)), value) ||
-		strings.Contains(strings.ToLower(fieldOfHeader(m, name)), value)
+// isWithinDays compares calendar days, as RFC 3501 6.4.4 defines the date keys.
+// since and before are days (midnight UTC) and zero means no limit.
+func isWithinDays(t, since, before time.Time) bool {
+	day := calendarDayOf(t)
+	return (since.IsZero() || !day.Before(since)) && (before.IsZero() || day.Before(before))
 }
 
-func receivedHeader(m *Mail, name string) string {
-	for key, value := range m.Headers {
-		if strings.EqualFold(key, name) {
-			return value
+// calendarDayOf returns the day of t as written in its own time zone, as midnight UTC like
+// the dates of a SEARCH. The offset of a Date header such as "00:30 +0200" does not move the day.
+func calendarDayOf(t time.Time) time.Time {
+	year, month, day := t.Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+}
+
+// headersAndBody is the text of TEXT: the headers with their names as they were received, the
+// fields of the mail as HEADER sees them (a mail from a script's send() has only these) and the body.
+func headersAndBody(m *Mail) string {
+	var sb strings.Builder
+	for name, value := range m.Headers {
+		sb.WriteString(name + ": " + value + "\n")
+	}
+	for _, field := range mailFields {
+		if value := field.value(m); value != "" {
+			sb.WriteString(field.name + ": " + value + "\n")
 		}
 	}
-	return ""
+	sb.WriteString(m.Body)
+	return sb.String()
+}
+
+// headerContains searches the header as it was received and the field of the mail
+// that belongs to it. A mail from a script's send() has only the fields, and a
+// script may have changed them for a received mail. An empty value matches every
+// mail that has the header.
+func headerContains(m *Mail, name, value string) bool {
+	received, hasReceived := receivedHeader(m, name)
+	field := fieldOfHeader(m, name)
+	if value == "" {
+		return hasReceived || field != ""
+	}
+	return strings.Contains(strings.ToLower(received), value) ||
+		strings.Contains(strings.ToLower(field), value)
+}
+
+func receivedHeader(m *Mail, name string) (string, bool) {
+	for key, value := range m.Headers {
+		if strings.EqualFold(key, name) {
+			return value, true
+		}
+	}
+	return "", false
+}
+
+// mailFields are the fields of a mail that have a header of the same name.
+var mailFields = []struct {
+	name  string
+	value func(m *Mail) string
+}{
+	{"Subject", func(m *Mail) string { return m.Subject }},
+	{"From", func(m *Mail) string { return addressListToString(m.From) }},
+	{"Sender", func(m *Mail) string {
+		if m.Sender == nil {
+			return ""
+		}
+		return addressToString(*m.Sender)
+	}},
+	{"Reply-To", func(m *Mail) string { return addressListToString(m.ReplyTo) }},
+	{"To", func(m *Mail) string { return addressListToString(m.To) }},
+	{"Cc", func(m *Mail) string { return addressListToString(m.Cc) }},
+	{"Bcc", func(m *Mail) string { return addressListToString(m.Bcc) }},
+	{"Message-Id", func(m *Mail) string { return m.MessageId }},
+	{"In-Reply-To", func(m *Mail) string { return m.InReplyTo }},
+	{"Content-Type", func(m *Mail) string { return m.ContentType }},
+	{"Date", func(m *Mail) string {
+		if m.Date.IsZero() {
+			return ""
+		}
+		return m.Date.Format(time.RFC1123Z)
+	}},
 }
 
 func fieldOfHeader(m *Mail, name string) string {
-	switch strings.ToLower(name) {
-	case "subject":
-		return m.Subject
-	case "from":
-		return addressListToString(m.From)
-	case "sender":
-		if m.Sender != nil {
-			return addressToString(*m.Sender)
-		}
-	case "reply-to":
-		return addressListToString(m.ReplyTo)
-	case "to":
-		return addressListToString(m.To)
-	case "cc":
-		return addressListToString(m.Cc)
-	case "bcc":
-		return addressListToString(m.Bcc)
-	case "message-id":
-		return m.MessageId
-	case "in-reply-to":
-		return m.InReplyTo
-	case "content-type":
-		return m.ContentType
-	case "date":
-		if !m.Date.IsZero() {
-			return m.Date.Format(time.RFC1123Z)
+	for _, field := range mailFields {
+		if strings.EqualFold(field.name, name) {
+			return field.value(m)
 		}
 	}
 	return ""

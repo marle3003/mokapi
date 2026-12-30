@@ -231,9 +231,21 @@ func TestImapHandler_Search_HeaderValue(t *testing.T) {
 		expected []uint32
 	}{
 		{
-			name:     "empty value matches every mail",
+			name:     "empty value matches a mail with the header",
+			message:  &smtp.Message{Subject: "Hello"},
+			header:   imap.HeaderCriteria{Name: "Subject", Value: ""},
+			expected: []uint32{1},
+		},
+		{
+			name:     "empty value does not match a mail without the header",
 			message:  &smtp.Message{},
 			header:   imap.HeaderCriteria{Name: "Subject", Value: ""},
+			expected: nil,
+		},
+		{
+			name:     "empty value matches an empty received header",
+			message:  &smtp.Message{Headers: map[string]string{"x-empty": ""}},
+			header:   imap.HeaderCriteria{Name: "X-Empty", Value: ""},
 			expected: []uint32{1},
 		},
 		{

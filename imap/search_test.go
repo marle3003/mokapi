@@ -21,6 +21,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search all but nothing found",
 			request: "SEARCH",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -214,6 +215,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search addresses",
 			request: "SEARCH BCC alice CC bob FROM carol TO john@example.com",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -235,6 +237,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search before date",
 			request: "SEARCH BEFORE 26-Jul-2025",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -251,6 +254,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search body",
 			request: "SEARCH BODY foo BODY bar",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -267,6 +271,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search header",
 			request: "SEARCH HEADER From alice",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -283,6 +288,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search larger and smaller",
 			request: "SEARCH LARGER 1234 SMALLER 5678",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -300,6 +306,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search not",
 			request: "SEARCH NOT FROM alice",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -318,6 +325,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search or",
 			request: "SEARCH OR FROM alice FROM carol",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -339,6 +347,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search or with parentheses",
 			request: "SEARCH OR (FROM alice SINCE 26-Jul-2025) FROM carol",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -363,6 +372,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search subject",
 			request: "SEARCH SUBJECT foo",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -379,6 +389,7 @@ func TestSearch_Response(t *testing.T) {
 			name:    "search text",
 			request: "SEARCH TEXT foo",
 			response: []string{
+				"* SEARCH",
 				"A0002 OK SEARCH completed",
 			},
 			handler: func(t *testing.T) imap.Handler {
@@ -479,6 +490,270 @@ func TestSearch_NotParsable_IsBadAndKeepsConnection(t *testing.T) {
 			res, err = c.Send("NOOP")
 			require.NoError(t, err)
 			require.Contains(t, res[len(res)-1], "OK")
+		})
+	}
+}
+
+// The criteria the parser hands to the handler. The handler tests of the mail provider build
+// SearchCriteria by hand, so a key that lands in the wrong field is only seen here.
+func TestSearch_ParsedCriteria(t *testing.T) {
+	date := func(day int) time.Time { return time.Date(2025, time.July, day, 0, 0, 0, 0, time.UTC) }
+
+	testcases := []struct {
+		request string
+		check   func(t *testing.T, c *imap.SearchCriteria)
+	}{
+		{request: "SENTBEFORE 27-Jul-2025", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, date(27), c.SentBefore)
+			require.True(t, c.SentSince.IsZero(), "SentSince: %v", c.SentSince)
+		}},
+		{request: "SENTSINCE 27-Jul-2025", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, date(27), c.SentSince)
+			require.True(t, c.SentBefore.IsZero())
+		}},
+		{request: "SENTON 27-Jul-2025", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, date(27), c.SentSince)
+			require.Equal(t, date(28), c.SentBefore)
+		}},
+		{request: "SENTSINCE 26-Jul-2025 SENTBEFORE 28-Jul-2025", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, date(26), c.SentSince)
+			require.Equal(t, date(28), c.SentBefore)
+		}},
+		{request: "SMALLER 100", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, int64(100), c.Smaller)
+		}},
+		{request: "SMALLER 100 SINCE 1-Jan-2025", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, int64(100), c.Smaller)
+		}},
+		{request: "SMALLER 100 LARGER 10", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, int64(100), c.Smaller)
+			require.Equal(t, int64(10), c.Larger)
+		}},
+		{request: "KEYWORD foo", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, []imap.Flag{"foo"}, c.Flag)
+		}},
+		{request: "SEEN UNKEYWORD foo", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, []imap.Flag{imap.FlagSeen}, c.Flag)
+			require.Equal(t, []imap.Flag{"foo"}, c.NotFlag)
+		}},
+		{request: "UNSEEN UNKEYWORD foo", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Empty(t, c.Flag)
+			require.Equal(t, []imap.Flag{imap.FlagSeen, "foo"}, c.NotFlag)
+		}},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.request, func(t *testing.T) {
+			var got *imap.SearchCriteria
+			p := try.GetFreePort()
+			s := &imap.Server{
+				Addr: fmt.Sprintf(":%v", p),
+				Handler: &imaptest.Handler{
+					SearchFunc: func(r *imap.SearchRequest) (*imap.SearchResponse, error) {
+						got = r.Criteria
+						return &imap.SearchResponse{All: &imap.IdSet{}}, nil
+					},
+				},
+			}
+			defer s.Close()
+			go func() { _ = s.ListenAndServe() }()
+
+			c := imap.NewClient(fmt.Sprintf("localhost:%v", p))
+			defer func() { _ = c.Close() }()
+			_, err := c.Dial()
+			require.NoError(t, err)
+			require.NoError(t, c.PlainAuth("", "", ""))
+
+			res, err := c.Send("SEARCH " + tc.request)
+			require.NoError(t, err)
+			require.Equal(t, "A0002 OK SEARCH completed", res[len(res)-1])
+			tc.check(t, got)
+		})
+	}
+}
+
+// RFC 3501 7.2.5: an empty result is answered with "* SEARCH" without numbers.
+func TestSearch_EmptyResultHasSearchLine(t *testing.T) {
+	for _, request := range []string{"SEARCH", "UID SEARCH"} {
+		t.Run(request, func(t *testing.T) {
+			p := try.GetFreePort()
+			s := &imap.Server{
+				Addr: fmt.Sprintf(":%v", p),
+				Handler: &imaptest.Handler{
+					SearchFunc: func(*imap.SearchRequest) (*imap.SearchResponse, error) {
+						return &imap.SearchResponse{All: &imap.IdSet{}}, nil
+					},
+				},
+			}
+			defer s.Close()
+			go func() { _ = s.ListenAndServe() }()
+
+			c := imap.NewClient(fmt.Sprintf("localhost:%v", p))
+			defer func() { _ = c.Close() }()
+			_, err := c.Dial()
+			require.NoError(t, err)
+			require.NoError(t, c.PlainAuth("", "", ""))
+
+			res, err := c.Send(request)
+			require.NoError(t, err)
+			require.Equal(t, []string{"* SEARCH", "A0002 OK SEARCH completed"}, res)
+		})
+	}
+}
+
+func searchWithClient(t *testing.T, handler imap.Handler) *imap.Client {
+	t.Helper()
+	p := try.GetFreePort()
+	s := &imap.Server{Addr: fmt.Sprintf(":%v", p), Handler: handler}
+	t.Cleanup(func() { s.Close() })
+	go func() { _ = s.ListenAndServe() }()
+
+	c := imap.NewClient(fmt.Sprintf("localhost:%v", p))
+	t.Cleanup(func() { _ = c.Close() })
+	_, err := c.Dial()
+	require.NoError(t, err)
+	require.NoError(t, c.PlainAuth("", "", ""))
+	return c
+}
+
+// RFC 3501 6.4.4: CHARSET is the first argument and needs at least one search key.
+// Mokapi works with UTF-8 strings, US-ASCII is a subset of it.
+func TestSearch_Charset(t *testing.T) {
+	const noResult = "* SEARCH"
+	const badCharset = "A0002 NO [BADCHARSET (UTF-8 US-ASCII)] Charset is not supported"
+
+	testcases := []struct {
+		request  string
+		response []string // last line of the response
+		called   bool
+	}{
+		{request: "SEARCH CHARSET UTF-8 SEEN", response: []string{noResult, "A0002 OK SEARCH completed"}, called: true},
+		{request: "SEARCH CHARSET US-ASCII SEEN", response: []string{noResult, "A0002 OK SEARCH completed"}, called: true},
+		{request: "SEARCH charset utf-8 SEEN", response: []string{noResult, "A0002 OK SEARCH completed"}, called: true},
+		{request: `SEARCH CHARSET "UTF-8" SEEN`, response: []string{noResult, "A0002 OK SEARCH completed"}, called: true},
+		{request: "UID SEARCH CHARSET UTF-8 SEEN", response: []string{noResult, "A0002 OK SEARCH completed"}, called: true},
+		{request: "SEARCH CHARSET ISO-8859-1 SEEN", response: []string{badCharset}},
+		{request: `SEARCH CHARSET "ISO-8859-1" SEEN`, response: []string{badCharset}},
+		{request: "UID SEARCH CHARSET ISO-8859-1 SEEN", response: []string{badCharset}},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.request, func(t *testing.T) {
+			called := false
+			c := searchWithClient(t, &imaptest.Handler{
+				SearchFunc: func(*imap.SearchRequest) (*imap.SearchResponse, error) {
+					called = true
+					return &imap.SearchResponse{All: &imap.IdSet{}}, nil
+				},
+			})
+
+			res, err := c.Send(tc.request)
+			require.NoError(t, err)
+			require.Equal(t, tc.response, res)
+			require.Equal(t, tc.called, called)
+
+			// the connection is still usable
+			res, err = c.Send("NOOP")
+			require.NoError(t, err)
+			require.Contains(t, res[len(res)-1], "OK")
+		})
+	}
+}
+
+func TestSearch_CharsetIncompleteOrMisplaced_IsBad(t *testing.T) {
+	for _, request := range []string{
+		"SEARCH CHARSET",
+		"SEARCH CHARSET UTF-8",
+		"SEARCH CHARSET ISO-8859-1",
+		"UID SEARCH CHARSET",
+		"UID SEARCH CHARSET UTF-8",
+		"SEARCH SEEN CHARSET UTF-8 SEEN",
+		"SEARCH CHARSET  SEEN",
+		"SEARCH CHARSET UTF-8 ",
+		"SEARCH CHARSET UTF-8 CHARSET UTF-8 SEEN",
+		"SEARCH (CHARSET UTF-8 SEEN)",
+	} {
+		t.Run(request, func(t *testing.T) {
+			c := searchWithClient(t, &imaptest.Handler{
+				SearchFunc: func(*imap.SearchRequest) (*imap.SearchResponse, error) {
+					return &imap.SearchResponse{All: &imap.IdSet{}}, nil
+				},
+			})
+
+			res, err := c.Send(request)
+			require.NoError(t, err)
+			require.Contains(t, res[len(res)-1], "BAD")
+
+			res, err = c.Send("NOOP")
+			require.NoError(t, err)
+			require.Contains(t, res[len(res)-1], "OK")
+		})
+	}
+}
+
+func TestSearch_KeywordWithoutName_IsBad(t *testing.T) {
+	for _, request := range []string{"SEARCH KEYWORD", "SEARCH UNKEYWORD", "SEARCH SEEN KEYWORD", `SEARCH KEYWORD \`} {
+		t.Run(request, func(t *testing.T) {
+			c := searchWithClient(t, &imaptest.Handler{
+				SearchFunc: func(*imap.SearchRequest) (*imap.SearchResponse, error) {
+					return &imap.SearchResponse{All: &imap.IdSet{}}, nil
+				},
+			})
+
+			res, err := c.Send(request)
+			require.NoError(t, err)
+			require.Contains(t, res[len(res)-1], "BAD")
+		})
+	}
+}
+
+func TestSearch_ParsedCriteria_Normalized(t *testing.T) {
+	testcases := []struct {
+		request string
+		check   func(t *testing.T, c *imap.SearchCriteria)
+	}{
+		{request: "TEXT FooBar", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, []string{"foobar"}, c.Text)
+		}},
+		{request: "KEYWORD Foo", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, []imap.Flag{"Foo"}, c.Flag)
+		}},
+		{request: `KEYWORD \Seen`, check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, []imap.Flag{imap.FlagSeen}, c.Flag)
+		}},
+		{request: `UNKEYWORD \Seen`, check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, []imap.Flag{imap.FlagSeen}, c.NotFlag)
+		}},
+		{request: "SMALLER 0 LARGER 5", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, int64(0), c.Smaller)
+			require.Equal(t, int64(5), c.Larger)
+		}},
+		{request: "SMALLER 100 SMALLER 50 SMALLER 70", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, int64(50), c.Smaller)
+		}},
+		{request: "SINCE 1-Jan-2025 SINCE 5-Jan-2025 BEFORE 9-Jan-2025 BEFORE 7-Jan-2025", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, time.Date(2025, time.January, 5, 0, 0, 0, 0, time.UTC), c.Since)
+			require.Equal(t, time.Date(2025, time.January, 7, 0, 0, 0, 0, time.UTC), c.Before)
+		}},
+		{request: "CHARSET UTF-8 SMALLER 10", check: func(t *testing.T, c *imap.SearchCriteria) {
+			require.Equal(t, int64(10), c.Smaller)
+		}},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.request, func(t *testing.T) {
+			var got *imap.SearchCriteria
+			c := searchWithClient(t, &imaptest.Handler{
+				SearchFunc: func(r *imap.SearchRequest) (*imap.SearchResponse, error) {
+					got = r.Criteria
+					return &imap.SearchResponse{All: &imap.IdSet{}}, nil
+				},
+			})
+
+			res, err := c.Send("SEARCH " + tc.request)
+			require.NoError(t, err)
+			require.Equal(t, "A0002 OK SEARCH completed", res[len(res)-1])
+			tc.check(t, got)
 		})
 	}
 }
