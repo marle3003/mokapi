@@ -194,7 +194,11 @@ func position(input []byte, offset int) (line, column int) {
 	return line, column
 }
 
+// ToTypeName returns the JSON name of a Go type. The type of a nil value is nil, its name is null.
 func ToTypeName(v reflect.Type) string {
+	if v == nil {
+		return "null"
+	}
 	switch v.Kind() {
 	case reflect.Slice:
 		return "array"

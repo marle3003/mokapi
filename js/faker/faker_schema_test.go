@@ -69,6 +69,14 @@ func TestFaker_Schema(t *testing.T) {
 			},
 		},
 		{
+			name:   "enum with null",
+			schema: "{ enum: ['a', null] }",
+			test: func(t *testing.T, v goja.Value, err error) {
+				r.NoError(t, err)
+				r.Contains(t, []any{"a", nil}, v.Export())
+			},
+		},
+		{
 			name:   "invalid enum type",
 			schema: "{ enum: 123 }",
 			test: func(t *testing.T, v goja.Value, err error) {

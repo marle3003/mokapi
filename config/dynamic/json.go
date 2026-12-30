@@ -30,7 +30,7 @@ func UnmarshalJSON(b []byte, v any) error {
 		b: b,
 	}
 
-	err := unmarshalJSON(d, rv)
+	err := unmarshalJSON(d, rv.Elem())
 	// io.EOF: there is no value at all
 	if errors.Is(err, io.ErrUnexpectedEOF) || err == io.EOF {
 		return errUnexpectedEnd
@@ -54,13 +54,11 @@ func unmarshalJSON(d *decoder, v reflect.Value) error {
 		p := reflect.New(v.Type())
 		p.Elem().Set(v)
 		err := d.d.Decode(p.Interface())
-		if err != nil {
-			return err
-		}
+		// Set also after an error: the target keeps what the unmarshaler has set, as it does behind a pointer.
 		if v.CanSet() {
 			v.Set(p.Elem())
 		}
-		return nil
+		return err
 	}
 
 	token, err := d.d.Token()
@@ -120,8 +118,12 @@ func object(d *decoder, v reflect.Value) error {
 	_, v = indirect(v)
 	// check type
 	switch v.Kind() {
-	case reflect.Struct, reflect.Map:
-		break
+	case reflect.Struct:
+	case reflect.Map:
+		// like encoding/json: {} is an empty map, only null is nil
+		if v.IsNil() {
+			v.Set(reflect.MakeMap(v.Type()))
+		}
 	case reflect.Interface:
 		v.Set(reflect.ValueOf(map[string]any{}))
 		v = v.Elem()
@@ -165,7 +167,6 @@ func object(d *decoder, v reflect.Value) error {
 
 func array(d *decoder, v reflect.Value) error {
 	_, v = indirect(v)
-	isAny := false
 	// check type
 	switch v.Kind() {
 	case reflect.Array:
@@ -175,61 +176,26 @@ func array(d *decoder, v reflect.Value) error {
 			v.Set(reflect.MakeSlice(v.Type(), 0, 0))
 		}
 	case reflect.Interface:
-		v.Set(reflect.ValueOf([]any{}))
-		isAny = true
+		items := reflect.New(reflect.TypeFor[[]any]()).Elem()
+		err := array(d, items)
+		v.Set(items)
+		return err
 	default:
 		return fmt.Errorf("expected %s, got array", ToTypeName(v.Type()))
 	}
 
-	var err error
-	var token json.Token
-	// The first byte of the object '[' has been read already.
-	for {
-		if !d.d.More() {
-			token, err = d.d.Token()
-			if err != nil {
-				return err
-			}
-			if delim, ok := token.(json.Delim); ok && delim == ']' {
-				return nil
-			}
+	// The first byte of the array '[' has been read already.
+	for d.d.More() {
+		item := reflect.New(v.Type().Elem()).Elem()
+		if err := unmarshalJSON(d, item); err != nil {
+			return err
 		}
-
-		if isAny {
-			token, err = d.d.Token()
-			if err != nil {
-				return err
-			}
-			p := newValueForToken(token)
-			err = value(token, d, p)
-			if err != nil {
-				return err
-			}
-
-			v.Set(reflect.Append(v.Elem(), p.Elem()))
-		} else {
-			p := reflect.New(v.Type().Elem())
-			if u, _ := indirect(p); u != nil {
-				err = d.d.Decode(p.Interface())
-				if err != nil {
-					return err
-				}
-			} else {
-				token, err = d.d.Token()
-				if err != nil {
-					return err
-				}
-
-				err = value(token, d, p)
-				if err != nil {
-					return err
-				}
-			}
-
-			v.Set(reflect.Append(v, p.Elem()))
-		}
-
+		v.Set(reflect.Append(v, item))
 	}
+
+	// the closing ']'
+	_, err := d.d.Token()
+	return err
 }
 
 func number(f float64, v reflect.Value) error {
@@ -315,17 +281,10 @@ func indirect(v reflect.Value) (json.Unmarshaler, reflect.Value) {
 
 func getField(v reflect.Value, name string) reflect.Value {
 	if v.Kind() == reflect.Map {
-		if v.IsNil() {
-			v.Set(reflect.MakeMap(v.Type()))
-		}
-
-		key := reflect.ValueOf(name)
-		mv := v.MapIndex(key)
-		elemType := v.Type().Elem()
-		if !mv.IsValid() {
-			mv = reflect.New(elemType).Elem()
-			v.SetMapIndex(key, mv)
-		}
+		// A key that occurs twice gets a new value, the last one wins. The key is in the map
+		// before its value is decoded, so it is there if decoding fails.
+		mv := reflect.New(v.Type().Elem()).Elem()
+		v.SetMapIndex(reflect.ValueOf(name), mv)
 		return mv
 	}
 
@@ -412,21 +371,4 @@ func skip(d *json.Decoder) error {
 		}
 	}
 	return nil
-}
-
-func newValueForToken(token json.Token) reflect.Value {
-	switch t := token.(type) {
-	case json.Delim:
-		if t == '{' {
-			return reflect.New(reflect.TypeFor[map[string]any]())
-		} else {
-			return reflect.New(reflect.TypeFor[[]any]())
-		}
-	case string:
-		return reflect.New(reflect.TypeFor[string]())
-	case float64:
-		return reflect.New(reflect.TypeFor[float64]())
-	}
-
-	return reflect.Value{}
 }

@@ -214,6 +214,33 @@ func TestDescribeError(t *testing.T) {
 			line:    7,
 		},
 		{
+			name:    "JSON field after null and a boolean in arrays",
+			file:    "api.json",
+			raw:     "{\n \"openapi\": \"3.0.0\",\n \"components\": {\n  \"schemas\": {\n   \"A\": {\n    \"enum\": [\"a\", null],\n    \"example\": [true],\n    \"title\": 12\n }}}}",
+			message: "schema error at field 'components.schemas.A.title': expected type string, got number (12)",
+			line:    8,
+		},
+		{
+			name:    "JSON null in the type of a schema",
+			file:    "api.json",
+			raw:     "{\n \"openapi\": \"3.0.0\",\n \"components\": {\n  \"schemas\": {\n   \"A\": {\n    \"type\": [\"string\",\n     null]\n }}}}",
+			message: "schema error at field 'components.schemas.A.type[1]': expected type string, got null",
+			line:    7,
+		},
+		{
+			name:    "JSON null as the type of a schema",
+			file:    "api.json",
+			raw:     "{\n \"openapi\": \"3.0.0\",\n \"components\": {\n  \"schemas\": {\n   \"A\": {\n    \"type\": null\n }}}}",
+			message: "schema error at field 'components.schemas.A.type': expected type string or array, got null",
+			line:    6,
+		},
+		{
+			name:    "YAML null in the type of a schema",
+			file:    "api.yaml",
+			raw:     "openapi: 3.0.0\ncomponents:\n  schemas:\n    A:\n      type: [string, null]\n",
+			message: "expected type string, got null",
+		},
+		{
 			name:    "error of a custom JSON unmarshaler",
 			file:    "api.json",
 			raw:     "{\n \"openapi\": \"3.0.0\",\n \"paths\": {\n  \"/a\": {\n   \"get\": {\n    \"responses\": {\n     \"abc\": {}\n }}}}}",

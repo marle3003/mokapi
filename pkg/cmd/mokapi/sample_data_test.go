@@ -72,6 +72,20 @@ func TestMain_SampleData(t *testing.T) {
 			},
 		},
 		{
+			name: "generate from schema with nullable enum",
+			args: []string{"sample-data", `{"type":["string","null"],"enum":["a",null]}`},
+			test: func(t *testing.T, out string) {
+				require.Contains(t, []string{`"a"`, `null`}, out)
+			},
+		},
+		{
+			name: "empty patternProperties generates no random properties, like in YAML",
+			args: []string{"sample-data", `{"type":"object","patternProperties":{}}`},
+			test: func(t *testing.T, out string) {
+				require.Equal(t, `{}`, out)
+			},
+		},
+		{
 			name: "generate using avro",
 			args: []string{"sample-data", `{"type": "string"}`, "--input-type", "avro", "--output", "binary"},
 			test: func(t *testing.T, out string) {
