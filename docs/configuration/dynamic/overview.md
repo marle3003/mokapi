@@ -108,6 +108,9 @@ properties:
       $ref: './Pet.yaml'
 ```
 
+Mokapi validates requests and messages at every level, so a wrong `name` is also reported for the
+owner of a pet of an owner.
+
 A reference can be a relative path or a URL. Mokapi reads it with the provider for its scheme
 (`file`, `http`, `https`, `npm` or `git+https`). Any other scheme, such as `git://`, fails with
 `unsupported scheme`. See [GIT](/docs/configuration/dynamic/git.md#referencing-repository-files)

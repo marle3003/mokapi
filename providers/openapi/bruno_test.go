@@ -1,7 +1,9 @@
 package openapi_test
 
 import (
+	"encoding/json"
 	"io"
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/export/bruno"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
@@ -824,4 +826,29 @@ func TestConfig_ExportBruno(t *testing.T) {
 			tc.test(t, c, err)
 		})
 	}
+}
+
+// The body that is exported for an operation is generated from schemas that refer to each other in a circle.
+func TestConfig_ExportBruno_SchemasThatReferToEachOther(t *testing.T) {
+	cfg := openapitest.NewConfig("3.2.0",
+		openapitest.WithPath("/nodes",
+			openapitest.WithOperation(http.MethodPost,
+				openapitest.WithRequestBody("", true,
+					openapitest.WithRequestContent("application/json",
+						openapitest.WithSchema(schematest.NewRing(dynamictest.LinkProperty, 2)),
+					),
+				),
+			),
+		),
+	)
+
+	dynamictest.RequireEnds(t, func() {
+		c, err := cfg.ExportBruno(openapi.BrunoExportOptions{})
+
+		require.NoError(t, err)
+		require.Len(t, c.Items, 1)
+		// the properties are not required, so the generator decides which ones the body has
+		var body map[string]any
+		require.NoError(t, json.Unmarshal([]byte(c.Items[0].(bruno.HttpItem).Http.Body.Body.Data), &body))
+	})
 }

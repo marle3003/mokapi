@@ -2,7 +2,12 @@ package schematest
 
 import (
 	"mokapi/config/dynamic"
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/schema/json/schema"
+	"slices"
+	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 type SchemaOptions func(s *schema.Schema)
@@ -431,4 +436,98 @@ func WithTitle(title string) SchemaOptions {
 	return func(s *schema.Schema) {
 		s.Title = title
 	}
+}
+
+// NewRing returns the first of size object schemas that refer to each other in a circle, parsed like a file
+// is. Each one has the properties "id" and "next", which leads to the next schema by the link.
+func NewRing(link dynamictest.RingLink, size int) *schema.Schema {
+	var root *schema.Schema
+	if err := yaml.Unmarshal([]byte(dynamictest.RingInNot.Document(link, size)), &root); err != nil {
+		panic(err)
+	}
+	if err := root.Parse(dynamictest.NewConfig(root), &dynamictest.Reader{}); err != nil {
+		panic(err)
+	}
+	return root.Sub
+}
+
+// RingDepth is how many schemas of a ring a test follows. Each one has to be as complete as the first one.
+const RingDepth = 6
+
+// Follow returns the schema that the steps lead to, nil if there is none. A step is the name of a property,
+// "[]" for the items of an array, "allOf" for the first schema of allOf or "additionalProperties".
+func Follow(s *schema.Schema, steps ...string) *schema.Schema {
+	for _, step := range steps {
+		if s == nil {
+			return nil
+		}
+		switch step {
+		case "[]":
+			s = s.Items
+		case "allOf":
+			if len(s.AllOf) == 0 {
+				return nil
+			}
+			s = s.AllOf[0]
+		case "additionalProperties":
+			s = s.AdditionalProperties
+		default:
+			s = s.Properties.Get(step)
+		}
+	}
+	return s
+}
+
+// RequireRing fails the test if the schema, or one of the schemas that it leads to by the link RingDepth
+// times, doesn't have the properties of a schema of a ring.
+func RequireRing(t *testing.T, s *schema.Schema, link dynamictest.RingLink) {
+	t.Helper()
+	for depth := 0; depth <= RingDepth; depth++ {
+		if s == nil {
+			t.Fatalf("no schema at depth %d", depth)
+		}
+		if s.Properties.Get("id") == nil || s.Properties.Get("next") == nil {
+			t.Fatalf("the schema at depth %d has no properties id and next: %v", depth, s)
+		}
+		s = Follow(s, link.Hop()...)
+	}
+}
+
+// ShapeOf returns the keywords of the schema that a test compares, and the schemas below it down to depth.
+func ShapeOf(s *schema.Schema, depth int) *dynamictest.Shape {
+	if s == nil {
+		return nil
+	}
+	if depth == 0 {
+		return &dynamictest.Shape{Cut: true}
+	}
+	shape := &dynamictest.Shape{
+		Title: s.Title, Description: s.Description, MaxProperties: -1,
+		Items:                ShapeOf(s.Items, depth-1),
+		AdditionalProperties: ShapeOf(s.AdditionalProperties, depth-1),
+	}
+	if len(s.Type) > 0 {
+		shape.Type = slices.Clone(s.Type)
+	}
+	if len(s.Required) > 0 {
+		shape.Required = slices.Clone(s.Required)
+	}
+	if s.MaxProperties != nil {
+		shape.MaxProperties = *s.MaxProperties
+	}
+	if s.Properties != nil && s.Properties.Len() > 0 {
+		shape.Properties = map[string]*dynamictest.Shape{}
+		for it := s.Properties.Iter(); it.Next(); {
+			shape.Properties[it.Key()] = ShapeOf(it.Value(), depth-1)
+		}
+	}
+	for _, list := range []struct {
+		from []*schema.Schema
+		to   *[]*dynamictest.Shape
+	}{{s.AllOf, &shape.AllOf}, {s.AnyOf, &shape.AnyOf}, {s.OneOf, &shape.OneOf}} {
+		for _, item := range list.from {
+			*list.to = append(*list.to, ShapeOf(item, depth-1))
+		}
+	}
+	return shape
 }

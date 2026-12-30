@@ -49,14 +49,12 @@ type resolvingReader interface {
 	Resolving() *Resolving
 }
 
-// resolvingOf returns the Resolving of the load of r, a Parse that has no load has one of its own.
-// release ends it.
-func resolvingOf(r Reader) (res *Resolving, release func()) {
+// resolvingOf returns the Resolving of the load of r, a Parse that has no load has one of its own and ends it.
+func resolvingOf(r Reader) (res *Resolving, own bool) {
 	if lr, ok := r.(resolvingReader); ok {
-		return lr.Resolving(), func() {}
+		return lr.Resolving(), false
 	}
-	res = NewResolving()
-	return res, res.End
+	return NewResolving(), true
 }
 
 type Context struct {
@@ -112,8 +110,13 @@ func parseAndPublish(c *Config, typeHint any, r Reader, check func(*Config) erro
 	// The hook fills the fresh object on a view of the config and the result is published
 	// as a whole afterwards, so readers that still hold the previous object never see it change.
 	raw := c.Raw
-	res, release := resolvingOf(r)
-	defer release()
+	res, ownsRes := resolvingOf(r)
+	if ownsRes {
+		defer res.End()
+	}
+	// a file that another file reads can be part of a circle that is still open, so only the file that no other
+	// file is reading completes the references
+	outermost := !res.isParsing()
 	view := c.viewOf(data, res)
 	view.Scope().SetName(c.Info.Path())
 	res.beginParse(c, view)
@@ -123,6 +126,13 @@ func parseAndPublish(c *Config, typeHint any, r Reader, check func(*Config) erro
 		if err = p.Parse(view, r); err != nil {
 			return errors.Wrapf(err, "parsing file %v", c.Info.Path())
 		}
+	}
+	if outermost {
+		// Nothing writes into the data of this file after it is published. The files that this parse has read were
+		// published when their own parse ended, because the parse that reads them needs their data. They aren't
+		// parsed for others before the load ends, so only code that holds one of these configs already could see
+		// them before the references are complete.
+		res.Complete()
 	}
 	if err = check(view); err != nil {
 		return err

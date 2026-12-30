@@ -840,6 +840,33 @@ bundled: true
 	}
 }
 
+// The schemas of an operation that refer to each other in a circle are written as far as they go: the
+// schema that is reached a second time is named, not written again.
+func TestHandler_Http_SchemasThatReferToEachOther(t *testing.T) {
+	h := New(runtimetest.NewHttpApp(
+		openapitest.NewConfig("3.0.0",
+			openapitest.WithInfo("foo", "", ""),
+			openapitest.WithPath("/nodes",
+				openapitest.WithOperation("get",
+					openapitest.WithResponse(200,
+						openapitest.WithContent("application/json", openapitest.WithSchema(schematest.NewRing(dynamictest.LinkProperty, 2))),
+					),
+				),
+			)),
+	), static.Api{})
+
+	dynamictest.RequireEnds(t, func() {
+		try.Handler(t,
+			http.MethodGet,
+			"http://foo.api/api/services/http/foo/operations?method=get&path=/nodes",
+			nil,
+			"",
+			h,
+			try.HasStatusCode(200),
+			try.BodyContains("circular reference"))
+	})
+}
+
 func TestHandler_Http_WithoutWebhooks(t *testing.T) {
 	h := New(runtimetest.NewHttpApp(openapitest.NewConfig("3.1.0", openapitest.WithInfo("foo", "", ""))), static.Api{})
 

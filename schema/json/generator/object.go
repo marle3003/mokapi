@@ -23,6 +23,7 @@ var (
 
 func (r *resolver) resolveObject(req *Request) (*faker, error) {
 	s := req.Schema
+	later := r.later()
 
 	if len(req.Path) == 0 {
 		domain := detectDomain(s, g.root)
@@ -168,7 +169,7 @@ func (r *resolver) resolveObject(req *Request) (*faker, error) {
 				for name, ds := range s.DependentSchemas {
 					if _, ok := result[name]; ok {
 						var f *faker
-						f, err = r.resolve(req.WithSchema(ds), true)
+						f, err = later.resolve(req.WithSchema(ds), true)
 						if err != nil {
 							return err
 						}

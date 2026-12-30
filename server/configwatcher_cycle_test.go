@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"io"
 	"mokapi/config/dynamic"
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/config/static"
 	"mokapi/providers/asyncapi3"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/schema"
+	"mokapi/providers/openapi/schema/schematest"
 	"mokapi/runtime"
 	"mokapi/safe"
 	jsonSchema "mokapi/schema/json/schema"
@@ -1977,4 +1979,211 @@ components:
 	require.NoError(t, err)
 	require.Nil(t, reach(schemaOf(d, "S"), "other", "id"), "d has nothing of g, which fails")
 	require.Nil(t, reach(pathSchema(d, "/d"), "other", "id"))
+}
+
+// circleApi is an OpenAPI file whose path returns the schema ref, followed by more content.
+func circleApi(title, path, ref, more string) string {
+	return fmt.Sprintf(`
+openapi: 3.0.1
+info:
+  title: %v
+paths:
+  %v: {get: {responses: {"200": {description: ok, content: {application/json: {schema: {$ref: '%v'}}}}}}}
+%v`, title, path, ref, more)
+}
+
+// schemaFile returns the name of the file of schema i of a ring.
+func schemaFile(i int) string { return fmt.Sprintf("s%d.yaml", i) }
+
+// ringOfFiles is a file for each of size schemas of a ring, the last one refers to lastRef.
+func ringOfFiles(link dynamictest.RingLink, size int, lastRef string) cycleFiles {
+	files := cycleFiles{}
+	for i := 0; i < size; i++ {
+		ref := schemaFile(i + 1)
+		if i == size-1 {
+			ref = lastRef
+		}
+		files[schemaFile(i)] = link.Schema(ref)
+	}
+	return files
+}
+
+// A circle of schemas is as complete at every depth as at the first one, whether it is in one file or in
+// several, and whatever it passes through.
+func TestConfigWatcher_CircleOfSchemas(t *testing.T) {
+	schemaFiles := func(size int) []string {
+		var names []string
+		for i := 0; i < size; i++ {
+			names = append(names, schemaFile(i))
+		}
+		return names
+	}
+
+	layouts := []struct {
+		name  string
+		files func(link dynamictest.RingLink, size int) cycleFiles
+		// configured are the files Mokapi finds, the others are read when a file refers to them
+		configured func(size int) []string
+	}{
+		{
+			name: "one file",
+			files: func(link dynamictest.RingLink, size int) cycleFiles {
+				components := "components:\n  schemas:\n"
+				for i := 0; i < size; i++ {
+					components += fmt.Sprintf("    S%d: %v\n", i, link.Schema(fmt.Sprintf("#/components/schemas/S%d", (i+1)%size)))
+				}
+				return cycleFiles{"api.yaml": circleApi("api", "/ring", "#/components/schemas/S0", components)}
+			},
+			configured: func(int) []string { return []string{"api.yaml"} },
+		},
+		{
+			name: "a file for each schema, only the API is configured",
+			files: func(link dynamictest.RingLink, size int) cycleFiles {
+				files := ringOfFiles(link, size, schemaFile(0))
+				files["api.yaml"] = circleApi("api", "/ring", schemaFile(0), "")
+				return files
+			},
+			configured: func(int) []string { return []string{"api.yaml"} },
+		},
+		{
+			name: "a file for each schema, all of them are configured",
+			files: func(link dynamictest.RingLink, size int) cycleFiles {
+				files := ringOfFiles(link, size, schemaFile(0))
+				files["api.yaml"] = circleApi("api", "/ring", schemaFile(0), "")
+				return files
+			},
+			configured: func(size int) []string { return append(schemaFiles(size), "api.yaml") },
+		},
+		{
+			name: "the API names the first schema and the last one refers to the name",
+			files: func(link dynamictest.RingLink, size int) cycleFiles {
+				files := ringOfFiles(link, size, "api.yaml#/components/schemas/Alias")
+				files["api.yaml"] = circleApi("api", "/ring", "#/components/schemas/Alias", "components:\n  schemas:\n    Alias:\n      $ref: 's0.yaml'\n")
+				return files
+			},
+			configured: func(int) []string { return []string{"api.yaml"} },
+		},
+		{
+			name: "the API names the first schema and the last one refers to the name, all files are configured",
+			files: func(link dynamictest.RingLink, size int) cycleFiles {
+				files := ringOfFiles(link, size, "api.yaml#/components/schemas/Alias")
+				files["api.yaml"] = circleApi("api", "/ring", "#/components/schemas/Alias", "components:\n  schemas:\n    Alias:\n      $ref: 's0.yaml'\n")
+				return files
+			},
+			configured: func(size int) []string { return append(schemaFiles(size), "api.yaml") },
+		},
+	}
+
+	for _, layout := range layouts {
+		for _, link := range dynamictest.RingLinks {
+			for size := 1; size <= 4; size++ {
+				t.Run(fmt.Sprintf("%v, %v, %v schemas", layout.name, link, size), func(t *testing.T) {
+					cw := newCycleWatcher(t, layout.files(link, size))
+					for _, name := range layout.configured(size) {
+						cw.send(name)
+					}
+
+					require.Eventually(t, func() bool { return cw.config("api.yaml") != nil }, cycleTimeout, 10*time.Millisecond)
+					schematest.RequireRing(t, pathSchema(cw.config("api.yaml"), "/ring"), link)
+				})
+			}
+		}
+	}
+}
+
+// ringOfSchemaParts is a part of a specification for each schema of a ring. The schema S of a part leads to the
+// one of the next part.
+func ringOfSchemaParts(link dynamictest.RingLink, size int) cycleFiles {
+	files := cycleFiles{}
+	for i := 0; i < size; i++ {
+		files[fmt.Sprintf("part%d.yaml", i)] = fmt.Sprintf("openapi: 3.0.1\ncomponents:\n  schemas:\n    S: %v\n",
+			link.Schema(fmt.Sprintf("part%d.yaml#/components/schemas/S", (i+1)%size)))
+	}
+	return files
+}
+
+// Several APIs use the schemas of the same files that refer to each other. The first one completes them,
+// the others use them when they are published, or complete them on their own. All of them have every depth.
+func TestConfigWatcher_SeveralApisUseACircleOfSchemasOfOtherFiles(t *testing.T) {
+	for _, link := range dynamictest.RingLinks {
+		for size := 1; size <= 4; size++ {
+			t.Run(fmt.Sprintf("%v, %v files", link, size), func(t *testing.T) {
+				files := ringOfSchemaParts(link, size)
+				entries := map[string]string{
+					"api1.yaml": "part0.yaml#/components/schemas/S",
+					"api2.yaml": "part0.yaml#/components/schemas/S",
+					"api3.yaml": fmt.Sprintf("part%d.yaml#/components/schemas/S", size-1),
+				}
+				for name, ref := range entries {
+					files[name] = circleApi(strings.TrimSuffix(name, ".yaml"), "/ring", ref, "")
+				}
+				cw := newCycleWatcher(t, files)
+				for i := 0; i < size; i++ {
+					cw.send(fmt.Sprintf("part%d.yaml", i))
+				}
+				for _, name := range []string{"api1.yaml", "api2.yaml", "api3.yaml"} {
+					cw.send(name)
+				}
+
+				for name := range entries {
+					require.Eventually(t, func() bool { return cw.config(name) != nil }, cycleTimeout, 10*time.Millisecond, name)
+					schematest.RequireRing(t, pathSchema(cw.config(name), "/ring"), link)
+				}
+			})
+		}
+	}
+}
+
+// The files of one API are merged, and each of them uses the same circle of schemas of other files. The merge
+// of the API has every depth for both of them.
+func TestConfigWatcher_MergeOfFilesOfOneApiThatUseACircleOfSchemas(t *testing.T) {
+	for _, link := range dynamictest.RingLinks {
+		t.Run(string(link), func(t *testing.T) {
+			files := ringOfSchemaParts(link, 2)
+			files["service-a.yaml"] = circleApi("service", "/a", "part0.yaml#/components/schemas/S", "")
+			files["service-b.yaml"] = circleApi("service", "/b", "part1.yaml#/components/schemas/S", "")
+			cw := newCycleWatcher(t, files)
+			app := runtime.New(&static.Config{}, cw.w)
+			cw.w.AddListener(func(e dynamic.ConfigEvent) {
+				if _, ok := runtime.IsHttpConfig(e.Config); ok {
+					app.Http.Add(e.Config)
+				}
+			})
+			for _, name := range []string{"part0.yaml", "part1.yaml", "service-a.yaml", "service-b.yaml"} {
+				cw.send(name)
+			}
+
+			require.Eventually(t, func() bool {
+				info := app.Http.Get("service")
+				return info != nil && info.Config() != nil && info.Config().Paths.Lookup("/b") != nil
+			}, cycleTimeout, 10*time.Millisecond, "the files of the API are merged")
+			merged := app.Http.Get("service").Config()
+			for _, path := range []string{"/a", "/b"} {
+				schematest.RequireRing(t, merged.Paths.Lookup(path).Value.Get.Responses.GetResponse(200).Content["application/json"].Schema, link)
+			}
+		})
+	}
+}
+
+// The first file of a load fails after a circle of schemas through its own name was parsed: the files of
+// the circle that were published have nothing the others can use. After the fix of the file, all of them
+// are complete at every depth.
+func TestConfigWatcher_CircleThroughTheNameOfAFileThatFailsAndIsFixed(t *testing.T) {
+	const alias = "components:\n  schemas:\n    Alias:\n      $ref: 's0.yaml'\n"
+	const brokenPath = "  /broken:\n    parameters:\n      - $ref: 'missing.yaml#/components/parameters/P'\n"
+	files := ringOfFiles(dynamictest.LinkProperty, 2, "api.yaml#/components/schemas/Alias")
+	files["api.yaml"] = circleApi("api", "/ring", "#/components/schemas/Alias", brokenPath+alias)
+	files["api2.yaml"] = circleApi("api2", "/ring", "s0.yaml", "")
+	cw := newCycleWatcher(t, files)
+
+	cw.send("api.yaml")
+	cw.send("api2.yaml")
+	require.Nil(t, cw.config("api.yaml"), "the file with the error isn't loaded")
+
+	cw.update("api.yaml", circleApi("api", "/ring", "#/components/schemas/Alias", alias))
+
+	for _, name := range []string{"api.yaml", "api2.yaml"} {
+		require.Eventually(t, func() bool { return cw.config(name) != nil }, cycleTimeout, 10*time.Millisecond, name)
+		schematest.RequireRing(t, pathSchema(cw.config(name), "/ring"), dynamictest.LinkProperty)
+	}
 }

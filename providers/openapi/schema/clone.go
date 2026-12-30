@@ -1,7 +1,6 @@
 package schema
 
 import (
-	"maps"
 	"slices"
 )
 
@@ -41,7 +40,8 @@ func (s *Schema) clone(copies schemaCopies) *Schema {
 	*c = *s
 
 	c.Sub = s.Sub.clone(copies)
-	c.m = maps.Clone(s.m)
+	// the keywords the schema was read with are never changed, and are what a copy is told by, see identity
+	c.m = s.m
 
 	c.Boolean = clonePointer(s.Boolean)
 	c.Type = slices.Clone(s.Type)

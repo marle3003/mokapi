@@ -184,17 +184,15 @@ func (s *Schema) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 
 	if s.Reference.HasRef() {
 		var err error
-		s.Sub, err = s.Reference.Resolve(config, reader)
-		if err != nil {
-			return err
-		}
-
 		// Apply the resolved schema as an overlay onto the current schema.
 		// The referenced schema is cloned to preserve the immutability of
 		// the parsed schema graph. Dynamic references may resolve differently
 		// depending on the evaluation context, so shared schema nodes must
 		// never be mutated.
-		s.apply(s.Sub)
+		s.Sub, err = s.Reference.ResolveAndApply(config, reader, s.apply)
+		if err != nil {
+			return err
+		}
 	}
 
 	return nil

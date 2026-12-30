@@ -90,14 +90,18 @@ func (c *Config) file() *Config {
 }
 
 // resolvingRefs returns the state of the references of the load that c belongs to. A config that no
-// parse has created, e.g. in a test of a parse hook, has none: it gets one until release is called,
-// so a later call doesn't find what an earlier one has left.
+// parse has created, e.g. in a test of a parse hook, has none: it gets one until release is called, which
+// ends it, so a later call doesn't find what an earlier one has left.
 func (c *Config) resolvingRefs() (res *Resolving, release func()) {
 	if c.resolving != nil && !c.resolving.ended {
 		return c.resolving, func() {}
 	}
-	c.resolving = NewResolving()
-	return c.resolving, func() { c.resolving = nil }
+	res = NewResolving()
+	c.resolving = res
+	return res, func() {
+		res.End()
+		c.resolving = nil
+	}
 }
 
 // dataBox lets the field hold values of changing concrete types, which atomic.Value forbids.

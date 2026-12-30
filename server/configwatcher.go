@@ -216,9 +216,11 @@ func (r *loadReader) parse(e *entry, v any) error {
 	return nil
 }
 
-// finish ends the load: the files it has read count as parsed now, except the ones that have read a file
-// that failed.
+// finish ends the load. The references that still wait for a target are applied first: a file that counts as
+// parsed is read by others, and nothing writes into data they read. The files the load has read count as
+// parsed, except the ones that have read a file that failed.
 func (r *loadReader) finish() {
+	r.resolving.Complete()
 	for _, e := range r.loaded {
 		if !r.stale[e] {
 			e.parsed.Store(e.config.Data() != nil)

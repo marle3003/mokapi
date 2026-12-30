@@ -25,6 +25,7 @@ func (r *resolver) allOf(req *Request) (*faker, error) {
 		return nil, fmt.Errorf("generate random data for schema failed: %v: %v", s.String(), err)
 	}
 
+	later := r.later()
 	f := func() (any, error) {
 		var result interface{}
 		var worked []*schema.Schema
@@ -50,7 +51,7 @@ func (r *resolver) allOf(req *Request) (*faker, error) {
 
 			var f *faker
 			var next interface{}
-			f, err = r.resolve(req.WithSchema(&copySchema), true)
+			f, err = later.resolve(req.WithSchema(&copySchema), true)
 			if err != nil {
 				return nil, fmt.Errorf("generate random data for schema failed: %v: %v", copySchema.String(), err)
 			}

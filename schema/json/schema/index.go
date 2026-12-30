@@ -7,12 +7,13 @@ type IndexData struct {
 }
 
 func NewIndexData(s *Schema) *IndexData {
-	return newIndexData(s, map[*Schema]bool{})
+	return newIndexData(s, map[any]bool{})
 }
 
 // newIndexData indexes s and its properties. path holds the schemas
 // currently being indexed; a schema already on it is a cycle and becomes a leaf.
-func newIndexData(s *Schema, path map[*Schema]bool) *IndexData {
+// A schema counts as the one it is a copy of, see identity.
+func newIndexData(s *Schema, path map[any]bool) *IndexData {
 	if s == nil {
 		return nil
 	}
@@ -23,11 +24,12 @@ func newIndexData(s *Schema, path map[*Schema]bool) *IndexData {
 		Children:    make(map[string]*IndexData),
 	}
 
-	if path[s] || s.Properties == nil {
+	key := s.Identity()
+	if path[key] || s.Properties == nil {
 		return d
 	}
-	path[s] = true
-	defer delete(path, s)
+	path[key] = true
+	defer delete(path, key)
 
 	for it := s.Properties.Iter(); it.Next(); {
 		d.Children[it.Key()] = newIndexData(it.Value(), path)

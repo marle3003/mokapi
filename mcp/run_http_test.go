@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/mcp"
@@ -250,6 +251,45 @@ op.responses[0].contents[0].generateExample()`,
 				)
 				require.NoError(t, err)
 				require.Equal(t, map[string]any{"bar": int64(28355), "foo": "g9NiRgiFeRO"}, r.Result)
+			},
+		},
+		{
+			name: "schemas that refer to each other in a circle",
+			app: runtimetest.NewHttpApp(
+				openapitest.NewConfig("3.1.0",
+					openapitest.WithInfo("foo", "", ""),
+					openapitest.WithPath("/nodes",
+						openapitest.WithOperation(http.MethodGet,
+							openapitest.WithResponse(200,
+								openapitest.WithContent("application/json", openapitest.WithSchema(
+									schematest.NewRing(dynamictest.LinkProperty, 2),
+								)),
+							),
+						),
+					),
+				),
+			),
+			test: func(t *testing.T, s *mcp.Service) {
+				dynamictest.RequireEnds(t, func() {
+					r, err := s.GetRunResponse(
+						context.Background(),
+						mcp.RunInput{
+							Code: `const op = mokapi.getApi('foo').getOperation('get-/nodes');
+op.responses[0].contents[0].generateExample()`,
+						},
+					)
+					require.NoError(t, err)
+					require.Contains(t, r.Result, "id")
+
+					r, err = s.GetRunResponse(
+						context.Background(),
+						mcp.RunInput{Code: `mokapi.getApi('foo').getOperation('get-/nodes')`},
+					)
+					require.NoError(t, err)
+					b, err := json.Marshal(r.Result)
+					require.NoError(t, err)
+					require.Contains(t, string(b), "circular reference")
+				})
 			},
 		},
 		{

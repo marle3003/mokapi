@@ -31,8 +31,22 @@ type Resolving struct {
 	// loadReferences counts the references to a file of this load. A value that was completed while it
 	// went up is not complete for the others: the file of the load can still change or fail.
 	loadReferences int
+	// pendingRefs counts the references that haven't been applied to the value that holds them, by the
+	// reference, see Reference.ResolveAndApply
+	pendingRefs map[any]int
+	// parsingValues counts the values that are being parsed, by the value, see enter
+	parsingValues map[any]int
+	// openRefs are the references that wait for their target
+	openRefs []openReference
 	// ended is set when the load is over, see End
 	ended bool
+}
+
+// openReference is a reference whose target is not complete yet.
+type openReference struct {
+	// complete reports whether the target is complete
+	complete func() bool
+	apply    func()
 }
 
 // resolutionKey is a value in a file. The file is the config itself, so all spellings of the
@@ -84,18 +98,82 @@ type completion struct {
 
 func NewResolving() *Resolving {
 	return &Resolving{
-		resolutions: map[resolutionKey]*resolution{},
-		parsing:     map[*Config]*Config{},
-		parsed:      map[*Config]bool{},
-		leadsBack:   map[*Config]bool{},
-		copies:      map[*Config]*Config{},
+		resolutions:   map[resolutionKey]*resolution{},
+		parsing:       map[*Config]*Config{},
+		parsed:        map[*Config]bool{},
+		leadsBack:     map[*Config]bool{},
+		copies:        map[*Config]*Config{},
+		pendingRefs:   map[any]int{},
+		parsingValues: map[any]int{},
 	}
 }
 
-// End ends the load. Published data keeps views of the files, and with them this state, so it lets
-// go of what it holds. A view that is used later gets a state of its own, see Config.resolvingRefs.
+// End ends the load. It completes the references that are still open. Published data keeps views of the
+// files, and with them this state, so it lets go of what it holds. A view that is used later gets a state
+// of its own, see Config.resolvingRefs.
 func (r *Resolving) End() {
+	r.Complete()
 	*r = Resolving{ended: true}
+}
+
+func (r *Resolving) addPending(ref any) {
+	r.pendingRefs[ref]++
+}
+
+func (r *Resolving) removePending(ref any) {
+	if r.pendingRefs[ref] > 1 {
+		r.pendingRefs[ref]--
+		return
+	}
+	delete(r.pendingRefs, ref)
+}
+
+func (r *Resolving) isPending(ref any) bool {
+	return r.pendingRefs[ref] > 0
+}
+
+// isIncomplete reports whether the target of a reference has nothing to apply yet: it is still being parsed,
+// or it is a value that holds a reference that is pending.
+func (r *Resolving) isIncomplete(target any) bool {
+	if !isPointer(target) {
+		return false
+	}
+	if r.parsingValues[target] > 0 {
+		return true
+	}
+	h, ok := target.(interface{ pendingKey() any })
+	return ok && r.isPending(h.pendingKey())
+}
+
+// addOpen remembers a reference whose target is not complete. apply is called by Complete after the target is.
+func (r *Resolving) addOpen(targetComplete func() bool, apply func()) {
+	r.openRefs = append(r.openRefs, openReference{complete: targetComplete, apply: apply})
+}
+
+// Complete applies the references whose target was not complete when they were resolved, because it is part
+// of a circle that was still being resolved. It has to be called before the data that holds the references
+// is published, because nothing writes into published data. A reference is applied after its target, which
+// can be open as well. What can't be applied that way only refers to other references, in a circle, and has
+// nothing to apply.
+func (r *Resolving) Complete() {
+	for len(r.openRefs) > 0 {
+		var waiting []openReference
+		for _, ref := range r.openRefs {
+			if ref.complete() {
+				ref.apply()
+			} else {
+				waiting = append(waiting, ref)
+			}
+		}
+		if len(waiting) == len(r.openRefs) {
+			// no target is complete, because they wait for each other
+			for _, ref := range waiting {
+				ref.apply()
+			}
+			waiting = nil
+		}
+		r.openRefs = waiting
+	}
 }
 
 // Unfinished returns the view with the data of c that its parse hook is filling. It is nil if the
@@ -103,6 +181,11 @@ func (r *Resolving) End() {
 // refers back to c, which closes the circle without waiting for c.
 func (r *Resolving) Unfinished(c *Config) *Config {
 	return r.parsing[c.file()]
+}
+
+// isParsing reports whether the parse hook of a file of this load is running.
+func (r *Resolving) isParsing() bool {
+	return len(r.parsing) > 0
 }
 
 func (r *Resolving) beginParse(c, view *Config) {
@@ -275,6 +358,9 @@ func (r *Resolving) enter(key resolutionKey, value any) completion {
 	parse := &openValue{}
 	r.resolutions[key] = &resolution{value: value, parse: parse}
 	r.open = append(r.open, parse)
+	if isPointer(value) {
+		r.parsingValues[value]++
+	}
 	c := completion{dynamicRefs: r.dynamicRefs, loadReferences: r.loadReferences, hits: r.hits}
 	r.hits = nil
 	return c
@@ -343,6 +429,13 @@ func (r *Resolving) leave(key resolutionKey, err error, started completion, reme
 	}
 
 	res := r.resolutions[key]
+	if isPointer(res.value) {
+		if r.parsingValues[res.value] > 1 {
+			r.parsingValues[res.value]--
+		} else {
+			delete(r.parsingValues, res.value)
+		}
+	}
 	res.finished = true
 	res.err = err
 	usedDynamicRef := r.dynamicRefs != started.dynamicRefs
@@ -380,4 +473,10 @@ func (r *Resolving) invalidate(parse *openValue) {
 		}
 		r.invalidate(d.parse)
 	}
+}
+
+// isPointer reports whether v is a pointer that isn't nil, the values that can be told apart by their address.
+func isPointer(v any) bool {
+	rv := reflect.ValueOf(v)
+	return rv.Kind() == reflect.Pointer && !rv.IsNil()
 }

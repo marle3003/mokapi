@@ -2,10 +2,11 @@ package schema
 
 import (
 	"fmt"
+	"mokapi/config/dynamic"
 	"strings"
 )
 
-func (s *Schema) apply(ref *Schema) {
+func (s *Schema) apply(ref *Schema, pending dynamic.Pending) {
 	if ref == nil {
 		return
 	}
@@ -55,21 +56,21 @@ func (s *Schema) apply(ref *Schema) {
 	}
 
 	if !s.isSet("items") {
-		resolved := cloneSchema(ref.Items)
+		resolved := copyOrShare(pending, ref.Items)
 		s.Items = resolved
 	}
 	if !s.isSet("prefixItems") {
 		for _, pi := range ref.PrefixItems {
-			resolved := cloneSchema(pi)
+			resolved := copyOrShare(pending, pi)
 			s.PrefixItems = append(s.PrefixItems, resolved)
 		}
 	}
 	if !s.isSet("unevaluatedItems") {
-		resolved := cloneSchema(ref.UnevaluatedItems)
+		resolved := copyOrShare(pending, ref.UnevaluatedItems)
 		s.UnevaluatedItems = resolved
 	}
 	if !s.isSet("contains") {
-		resolved := cloneSchema(ref.Contains)
+		resolved := copyOrShare(pending, ref.Contains)
 		s.Contains = resolved
 	}
 	if !s.isSet("maxContains") {
@@ -97,14 +98,14 @@ func (s *Schema) apply(ref *Schema) {
 	if !s.isSet("properties") && ref.Properties != nil {
 		s.Properties = &Schemas{}
 		for it := ref.Properties.Iter(); it.Next(); {
-			resolved := cloneSchema(it.Value())
+			resolved := copyOrShare(pending, it.Value())
 			s.Properties.Set(it.Key(), resolved)
 		}
 	}
 	if !s.isSet("patternProperties") {
 		s.PatternProperties = map[string]*Schema{}
 		for name, pi := range ref.PatternProperties {
-			resolved := cloneSchema(pi)
+			resolved := copyOrShare(pending, pi)
 			s.PatternProperties[name] = resolved
 		}
 	}
@@ -129,11 +130,11 @@ func (s *Schema) apply(ref *Schema) {
 		fmt.Print("")
 	}
 	if !s.isSet("unevaluatedProperties") {
-		resolved := cloneSchema(ref.UnevaluatedProperties)
+		resolved := copyOrShare(pending, ref.UnevaluatedProperties)
 		s.UnevaluatedProperties = resolved
 	}
 	if !s.isSet("propertyNames") {
-		resolved := cloneSchema(ref.PropertyNames)
+		resolved := copyOrShare(pending, ref.PropertyNames)
 		s.PropertyNames = resolved
 	}
 
@@ -210,9 +211,14 @@ func (s *Schema) isSet(name string) bool {
 	return s.m[name]
 }
 
-func cloneSchema(s *Schema) *Schema {
+// copyOrShare returns a copy of s. A schema that is pending has nothing of its target yet, so a copy would
+// stay as empty as it is. It is shared, and the target is applied to it later.
+func copyOrShare(pending dynamic.Pending, s *Schema) *Schema {
 	if s == nil {
 		return nil
+	}
+	if pending(&s.Reference) {
+		return s
 	}
 	c := *s
 	return &c

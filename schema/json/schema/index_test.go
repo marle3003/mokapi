@@ -1,7 +1,9 @@
 package schema_test
 
 import (
+	"fmt"
 	"github.com/stretchr/testify/require"
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
 	"testing"
@@ -94,4 +96,136 @@ func TestNewIndexData_DeepChainIsNotTruncated(t *testing.T) {
 	idx := schema.NewIndexData(root)
 
 	require.Equal(t, "leaf", idx.Children["mid"].Children["leaf"].Title)
+}
+
+// parseRing returns the first schema of a parsed ring of size schemas, each one has two links to others.
+func parseRing(t *testing.T, size int) *schema.Schema {
+	t.Helper()
+	doc := "not:\n  properties:\n"
+	for i := 0; i < size; i++ {
+		doc += fmt.Sprintf("    S%[1]d: {type: object, properties: {id: {type: string}, l1: {$ref: '#/not/properties/S%[2]d'}, l2: {$ref: '#/not/properties/S%[3]d'}}}\n", i, (i+1)%size, (i+2)%size)
+	}
+	return parse(t, doc+"$ref: '#/not/properties/S0'\n").Sub
+}
+
+// paths returns the property paths of the index.
+func indexPaths(d *schema.IndexData, prefix string, result map[string]bool) map[string]bool {
+	for name, c := range d.Children {
+		result[prefix+"/"+name] = true
+		indexPaths(c, prefix+"/"+name, result)
+	}
+	return result
+}
+
+func TestNewIndexData_ParsedRingEnds(t *testing.T) {
+	dynamictest.RequireEnds(t, func() {
+		idx := schema.NewIndexData(parseRing(t, 26))
+
+		require.Contains(t, idx.Children, "l1")
+		require.Contains(t, idx.Children["l1"].Children, "l2")
+	})
+}
+
+func TestNewIndexData_ParsedPetAndOwner(t *testing.T) {
+	pet := parse(t, `
+not:
+  properties:
+    Pet: {type: object, properties: {name: {type: string}, owner: {$ref: '#/not/properties/Owner'}}}
+    Owner: {type: object, properties: {name: {type: string}, pet: {$ref: '#/not/properties/Pet'}}}
+$ref: '#/not/properties/Pet'
+`)
+
+	paths := indexPaths(schema.NewIndexData(pet.Sub), "", map[string]bool{})
+
+	// each schema at most once on a path: the pet, its owner, and the pet of the owner is cut
+	for _, p := range []string{"/name", "/owner", "/owner/name", "/owner/pet"} {
+		require.True(t, paths[p], p)
+	}
+	require.False(t, paths["/owner/pet/name"], "the pet is on the path already")
+}
+
+func TestNewIndexData_ParsedSharedSchemaInTwoProperties(t *testing.T) {
+	s := parse(t, `
+not:
+  properties:
+    Address: {type: object, properties: {street: {type: string}}}
+$defs:
+  address: {type: object, properties: {street: {type: string}}}
+type: object
+properties:
+  home: {$ref: '#/$defs/address'}
+  work: {$ref: '#/$defs/address'}
+`)
+
+	paths := indexPaths(schema.NewIndexData(s), "", map[string]bool{})
+
+	require.True(t, paths["/home/street"])
+	require.True(t, paths["/work/street"])
+}
+
+func TestNewIndexData_ParsedAliasOfAnAlias(t *testing.T) {
+	s := parse(t, `
+not:
+  properties:
+    Node: {type: object, properties: {id: {type: string}, child: {$ref: '#/not/properties/Alias2'}}}
+    Alias1: {$ref: '#/not/properties/Node'}
+    Alias2: {$ref: '#/not/properties/Alias1'}
+type: object
+properties:
+  first: {$ref: '#/not/properties/Alias2'}
+`)
+
+	dynamictest.RequireEnds(t, func() {
+		paths := indexPaths(schema.NewIndexData(s), "", map[string]bool{})
+
+		require.True(t, paths["/first/id"])
+		require.True(t, paths["/first/child"])
+		require.False(t, paths["/first/child/id"], "the node is on the path already, whichever alias leads to it")
+	})
+}
+
+func TestNewIndexData_ParsedSchemaWithRefAndOwnProperties(t *testing.T) {
+	s := parse(t, `
+not:
+  properties:
+    Base: {type: object, properties: {id: {type: string}}}
+$ref: '#/not/properties/Base'
+properties:
+  extra: {type: string}
+`)
+
+	paths := indexPaths(schema.NewIndexData(s), "", map[string]bool{})
+
+	require.True(t, paths["/extra"])
+}
+
+func TestNewIndexData_ParsedSchemaThatExtendsItsTarget(t *testing.T) {
+	s := parse(t, `
+not:
+  properties:
+    Person: {type: object, properties: {name: {type: string}}}
+    Employee: {$ref: '#/not/properties/Person', properties: {manager: {$ref: '#/not/properties/Person'}}}
+$ref: '#/not/properties/Employee'
+`)
+
+	paths := indexPaths(schema.NewIndexData(s), "", map[string]bool{})
+
+	require.True(t, paths["/manager"])
+	require.True(t, paths["/manager/name"], "the manager is a person, not the employee that is on the path")
+}
+
+// Schemas with properties of their own next to the $ref are connected as well, and are indexed in a short time.
+func TestNewIndexData_ParsedRingOfSchemasThatExtendTheirTarget(t *testing.T) {
+	doc := "not:\n  properties:\n    Base: {type: object, properties: {id: {type: string}}}\n"
+	const size = 20
+	for i := 0; i < size; i++ {
+		doc += fmt.Sprintf("    S%[1]d: {$ref: '#/not/properties/Base', properties: {id: {type: string}, l1: {$ref: '#/not/properties/S%[2]d'}, l2: {$ref: '#/not/properties/S%[3]d'}}}\n", i, (i+1)%size, (i+2)%size)
+	}
+	s := parse(t, doc+"$ref: '#/not/properties/S0'\n")
+
+	dynamictest.RequireEnds(t, func() {
+		idx := schema.NewIndexData(s)
+
+		require.Contains(t, idx.Children["l1"].Children, "l2")
+	})
 }

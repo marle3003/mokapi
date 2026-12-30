@@ -1,0 +1,27 @@
+openapi: "3.1.0"
+info:
+  title: Pets From Files
+  version: "1.0"
+servers:
+  - url: http://localhost:__HTTP__/pets
+paths:
+  /store:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Pet'
+      responses:
+        "200":
+          description: stored
+          content:
+            text/plain:
+              schema:
+                type: string
+                const: stored
+components:
+  schemas:
+    Pet:
+      $ref: 'Pet.yaml'

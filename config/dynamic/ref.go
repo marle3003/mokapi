@@ -56,6 +56,58 @@ func (r *Reference[T]) IsLocalRef() bool {
 	return strings.HasPrefix(r.Ref, "#")
 }
 
+// pendingKey identifies the reference of a value that holds one, see Resolving.isIncomplete.
+func (r *Reference[T]) pendingKey() any {
+	return r
+}
+
+// Pending tells whether a reference has not been applied to the value that holds it yet, see
+// Reference.ResolveAndApply.
+type Pending func(ref any) bool
+
+// ResolveAndApply resolves the reference and calls apply with its target. The reference is pending until
+// apply has returned: a copy of the value that holds it is as empty as the value is now, so apply has to
+// share a pending value instead of copying it, also the one that holds the reference itself.
+//
+// A target that has nothing to apply yet is applied later: one that is still being parsed, because the reference
+// leads back to it, and one that is pending itself, e.g. a name for a schema in a circle. apply is called when
+// the references of the load are complete, see Resolving.Complete. Until then every reference that refers to
+// the target is pending too, so nothing copies a value that is not complete.
+func (r *Reference[T]) ResolveAndApply(config *Config, reader Reader, apply func(target T, pending Pending)) (T, error) {
+	// if this is the first reference, it ends the state of the references after it has applied its target
+	res, release := config.resolvingRefs()
+	defer release()
+
+	// What a $dynamicRef leads to depends on the schema that uses it, so it is applied at once and never shared:
+	// the schema that is applied later copies it with what it has at that time. That gives every use its own copy
+	// if the $dynamicRef is a property of the target. Below items, allOf and the like the value is shared by all
+	// uses, and keeps what the last use applied.
+	if r.Ref == "" && r.DynamicRef != "" {
+		target, err := r.Resolve(config, reader)
+		if err == nil {
+			apply(target, res.isPending)
+		}
+		return target, err
+	}
+
+	res.addPending(r)
+	target, err := r.Resolve(config, reader)
+	if err != nil {
+		res.removePending(r)
+		return target, err
+	}
+	if res.isIncomplete(target) {
+		res.addOpen(func() bool { return !res.isIncomplete(target) }, func() {
+			apply(target, res.isPending)
+			res.removePending(r)
+		})
+		return target, nil
+	}
+	apply(target, res.isPending)
+	res.removePending(r)
+	return target, nil
+}
+
 func (r *Reference[T]) Resolve(config *Config, reader Reader) (T, error) {
 	var err error
 	var result T

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"mokapi/config/dynamic"
 	"mokapi/media"
 	"mokapi/schema/encoding"
@@ -11,6 +12,7 @@ import (
 	"mokapi/schema/json/schema"
 	"mokapi/sortedmap"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -34,19 +36,19 @@ func (s *Schema) Marshal(i interface{}, contentType media.ContentType) ([]byte, 
 }
 
 func (s *Schema) MarshalJSON() ([]byte, error) {
-	e := Encoder{visited: map[*Schema]bool{}}
+	e := Encoder{visited: map[any]bool{}}
 	return e.ToJSON(s)
 }
 
 func (s *Schema) MarshalYAML() (interface{}, error) {
-	e := Encoder{visited: map[*Schema]bool{}}
+	e := Encoder{visited: map[any]bool{}}
 	return e.ToYAML(s)
 }
 
 type Encoder struct {
 	KeepRef bool
 
-	visited map[*Schema]bool
+	visited map[any]bool
 }
 
 func (e *Encoder) ToYAML(s *Schema) (any, error) {
@@ -66,8 +68,8 @@ func (e *Encoder) ToYAML(s *Schema) (any, error) {
 		}
 		return m, nil
 	}
-	e.visited[s] = true
-	defer delete(e.visited, s)
+	e.visited[identity(s)] = true
+	defer delete(e.visited, identity(s))
 
 	result := &sortedmap.LinkedHashMap[string, any]{}
 	v := reflect.ValueOf(s).Elem()
@@ -79,7 +81,7 @@ func (e *Encoder) ToYAML(s *Schema) (any, error) {
 			continue
 		}
 		f := v.FieldByName(ft.Name)
-		if isEmptyValue(f) {
+		if isEmptyValue(f) || isHidden(ft, "yaml") {
 			continue
 		}
 		fv := f.Interface()
@@ -105,6 +107,22 @@ func (e *Encoder) ToYAML(s *Schema) (any, error) {
 			fieldValue = m
 		case *Schema:
 			fieldValue, err = e.ToYAML(val)
+		case []*Schema:
+			list := make([]any, len(val))
+			for i, item := range val {
+				if list[i], err = e.ToYAML(item); err != nil {
+					return nil, err
+				}
+			}
+			fieldValue = list
+		case map[string]*Schema:
+			m := make(map[string]any, len(val))
+			for name, item := range val {
+				if m[name], err = e.ToYAML(item); err != nil {
+					return nil, err
+				}
+			}
+			fieldValue = m
 		case *schema.UnionType[float64, bool]:
 			if val.IsA() {
 				fieldValue = val.A
@@ -128,12 +146,7 @@ func (e *Encoder) ToYAML(s *Schema) (any, error) {
 			return nil, err
 		}
 
-		tag := t.Field(i).Tag.Get("yaml")
-		args := strings.Split(tag, ",")
-		name := args[0]
-		if name == "-" {
-			continue
-		}
+		name := strings.Split(ft.Tag.Get("yaml"), ",")[0]
 
 		result.Set(name, fieldValue)
 	}
@@ -162,8 +175,8 @@ func (e *Encoder) ToJSON(s *Schema) ([]byte, error) {
 		}
 		return []byte(v), nil
 	}
-	e.visited[s] = true
-	defer delete(e.visited, s)
+	e.visited[identity(s)] = true
+	defer delete(e.visited, identity(s))
 
 	b.WriteRune('{')
 
@@ -176,7 +189,7 @@ func (e *Encoder) ToJSON(s *Schema) ([]byte, error) {
 			continue
 		}
 		f := v.FieldByName(ft.Name)
-		if isEmptyValue(f) {
+		if isEmptyValue(f) || isHidden(ft, "json") {
 			continue
 		}
 
@@ -206,6 +219,10 @@ func (e *Encoder) ToJSON(s *Schema) ([]byte, error) {
 			bVal = fields.Bytes()
 		case *Schema:
 			bVal, err = e.ToJSON(val)
+		case []*Schema:
+			bVal, err = e.toJSONList(val)
+		case map[string]*Schema:
+			bVal, err = e.toJSONMap(val)
 		case *schema.UnionType[float64, bool]:
 			if val.IsA() {
 				bVal, err = json.Marshal(val.A)
@@ -229,12 +246,7 @@ func (e *Encoder) ToJSON(s *Schema) ([]byte, error) {
 			return nil, err
 		}
 
-		tag := t.Field(i).Tag.Get("json")
-		args := strings.Split(tag, ",")
-		name := args[0]
-		if name == "-" {
-			continue
-		}
+		name := strings.Split(ft.Tag.Get("json"), ",")[0]
 
 		if b.Len() > 1 {
 			b.Write([]byte{','})
@@ -250,10 +262,65 @@ func (e *Encoder) ToJSON(s *Schema) ([]byte, error) {
 
 func (e *Encoder) hasVisited(s *Schema) bool {
 	if e.visited == nil {
-		e.visited = map[*Schema]bool{}
+		e.visited = map[any]bool{}
 		return false
 	}
-	return e.visited[s]
+	return e.visited[identity(s)]
+}
+
+// toJSONList writes schemas with this encoder, so a circle through the list is found. A new encoder, like
+// json.Marshal starts for each of them, doesn't know the schemas it is already in.
+func (e *Encoder) toJSONList(list []*Schema) ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteRune('[')
+	for i, item := range list {
+		if i > 0 {
+			b.WriteRune(',')
+		}
+		v, err := e.toJSONOrNull(item)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(v)
+	}
+	b.WriteRune(']')
+	return b.Bytes(), nil
+}
+
+func (e *Encoder) toJSONMap(m map[string]*Schema) ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteRune('{')
+	for i, name := range slices.Sorted(maps.Keys(m)) {
+		if i > 0 {
+			b.WriteRune(',')
+		}
+		key, err := json.Marshal(name)
+		if err != nil {
+			return nil, err
+		}
+		v, err := e.toJSONOrNull(m[name])
+		if err != nil {
+			return nil, err
+		}
+		b.Write(key)
+		b.WriteRune(':')
+		b.Write(v)
+	}
+	b.WriteRune('}')
+	return b.Bytes(), nil
+}
+
+func (e *Encoder) toJSONOrNull(s *Schema) ([]byte, error) {
+	if s == nil {
+		return []byte("null"), nil
+	}
+	return e.ToJSON(s)
+}
+
+// isHidden reports whether the field has no name in the output. Sub, the target of a reference, is one of
+// them: it isn't written, so it isn't encoded either, although it is as large as the schema that refers to it.
+func isHidden(ft reflect.StructField, tagKey string) bool {
+	return strings.Split(ft.Tag.Get(tagKey), ",")[0] == "-"
 }
 
 func isEmptyValue(v reflect.Value) bool {

@@ -13,6 +13,7 @@ const maxOneOfTries = 20
 func (r *resolver) oneOf(req *Request) (*faker, error) {
 	s := req.Schema
 	p := parser.Parser{}
+	later := r.later()
 	f := func() (any, error) {
 		index := gofakeit.Number(0, len(s.OneOf)-1)
 		var err error
@@ -21,7 +22,7 @@ func (r *resolver) oneOf(req *Request) (*faker, error) {
 			selected := selectIndexAndSubtractOthers(index, s.OneOf...)
 			var data any
 			err = fakeWithRetries(maxOneOfTries, func() error {
-				fake, err := r.resolve(req.WithSchema(selected), true)
+				fake, err := later.resolve(req.WithSchema(selected), true)
 				if err != nil {
 					return err
 				}

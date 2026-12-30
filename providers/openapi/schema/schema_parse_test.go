@@ -1,10 +1,13 @@
 package schema_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
 	"mokapi/providers/openapi/schema"
 	"mokapi/providers/openapi/schema/schematest"
+	"mokapi/schema/json/parser"
 	jsonSchema "mokapi/schema/json/schema"
 	"testing"
 
@@ -359,6 +362,118 @@ $ref: '#/$defs/a'
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			tc.test(t)
+		})
+	}
+}
+
+// parseDocument parses a schema file as the parse hook of a file does.
+func parseDocument(t *testing.T, data string) *schema.Schema {
+	t.Helper()
+	var s *schema.Schema
+	require.NoError(t, yaml.Unmarshal([]byte(data), &s))
+	require.NoError(t, s.Parse(dynamictest.NewConfig(s), &dynamictest.Reader{}))
+	return s
+}
+
+// Schemas that refer to each other in a circle are as complete at every depth as at the first one,
+// whatever the circle passes through.
+func TestParse_CircleOfSchemas(t *testing.T) {
+	for _, container := range dynamictest.RingContainers {
+		for _, link := range dynamictest.RingLinks {
+			for size := 1; size <= 4; size++ {
+				t.Run(fmt.Sprintf("%v in %v, %v schemas", link, container.Name, size), func(t *testing.T) {
+					s := parseDocument(t, container.Document(link, size))
+
+					schematest.RequireRing(t, s, link)
+				})
+			}
+		}
+	}
+}
+
+// A circle can lead through a name for a schema: the schema that refers to the name is as complete as the
+// others, although the name has its schema applied only after the circle is closed.
+func TestParse_CircleThroughAName(t *testing.T) {
+	for _, link := range dynamictest.RingLinks {
+		t.Run(string(link), func(t *testing.T) {
+			s := parseDocument(t, fmt.Sprintf(`
+not:
+  properties:
+    Name: {$ref: '#/not/properties/Schema'}
+    Schema: %v
+$ref: '#/not/properties/Name'
+`, link.Schema("#/not/properties/Name")))
+
+			schematest.RequireRing(t, s, link)
+		})
+	}
+}
+
+// What walks through a schema ends if the schemas refer to each other in a circle, and each depth is as
+// complete as the first one. A circle of two schemas passes through the properties, which a copy of a schema
+// used to cut off after a few levels.
+func TestSchema_CircleOfTwoSchemasEndsEveryWalker(t *testing.T) {
+	const link = dynamictest.LinkProperty
+	a := schematest.NewRing(link, 2)
+
+	testcases := []struct {
+		name string
+		test func(t *testing.T)
+	}{
+		{"String", func(t *testing.T) {
+			require.Equal(t, "schema type=object properties=[id, next]", a.String())
+		}},
+		{"JSON", func(t *testing.T) {
+			b, err := json.Marshal(a)
+			require.NoError(t, err)
+			require.Contains(t, string(b), "circular reference")
+		}},
+		{"YAML", func(t *testing.T) {
+			b, err := yaml.Marshal(a)
+			require.NoError(t, err)
+			require.Contains(t, string(b), "circular reference")
+		}},
+		{"conversion to a JSON schema", func(t *testing.T) {
+			c := schema.ConvertToJsonSchema(a)
+			require.Equal(t, "schema type=object properties=[id, next]", c.String())
+			_, err := json.Marshal(c)
+			require.NoError(t, err)
+		}},
+		{"Clone", func(t *testing.T) {
+			schematest.RequireRing(t, a.Clone(), link)
+		}},
+		{"Patch into an empty schema", func(t *testing.T) {
+			s := &schema.Schema{}
+			s.Patch(a)
+			schematest.RequireRing(t, s, link)
+		}},
+		{"Patch into a copy of itself", func(t *testing.T) {
+			s := a.Clone()
+			s.Patch(a)
+			schematest.RequireRing(t, s, link)
+		}},
+		{"generator", func(t *testing.T) {
+			v, err := schema.CreateValue(a)
+			require.NoError(t, err)
+			require.NotNil(t, v)
+		}},
+		{"validation of a value that is as deep as the schemas", func(t *testing.T) {
+			p := &parser.Parser{Schema: schema.ConvertToJsonSchema(a)}
+			node := func(id any, next map[string]any) map[string]any { return map[string]any{"id": id, "next": next} }
+			deep := node("1", node("2", node("3", node("4", node("5", node("6", node("7", nil)))))))
+
+			_, err := p.Parse(deep)
+			require.NoError(t, err)
+
+			deep["next"].(map[string]any)["next"].(map[string]any)["next"].(map[string]any)["next"].(map[string]any)["id"] = 5
+			_, err = p.Parse(deep)
+			require.Error(t, err, "the wrong id five levels deep")
+		}},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			dynamictest.RequireEnds(t, func() { tc.test(t) })
 		})
 	}
 }

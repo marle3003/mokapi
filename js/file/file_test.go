@@ -77,6 +77,24 @@ func TestModule_Open(t *testing.T) {
 			},
 		},
 		{
+			name: "resolve with schemas that refer to each other",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				host.OpenFunc = func(file, hint string) (*dynamic.Config, error) {
+					return dynamictest.NewConfig(openapitest.NewConfig("3.0.0",
+						openapitest.WithComponentSchema("Foo", schematest.NewRing(dynamictest.LinkProperty, 2)),
+					)), nil
+				}
+
+				v, err := vm.RunString(`
+					const api = open('foo.yaml', { as: 'resolved' })
+					const foo = api.components.schemas.Foo.properties.next
+					JSON.stringify([foo.properties.id, foo.properties.next.description])
+				`)
+				r.NoError(t, err)
+				r.Equal(t, `[{"type":"string"},"circular reference"]`, v.Export())
+			},
+		},
+		{
 			name: "open",
 			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
 				dir := t.TempDir()

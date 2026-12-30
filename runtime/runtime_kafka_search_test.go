@@ -2,6 +2,7 @@ package runtime_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"mokapi/config/dynamic"
 	"mokapi/config/dynamic/dynamictest"
@@ -16,12 +17,14 @@ import (
 	"mokapi/runtime/search"
 	"mokapi/safe"
 	avro "mokapi/schema/avro/schema"
+	jsonSchema "mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
 	"testing"
 
 	"github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
 
 func TestIndex_Kafka(t *testing.T) {
@@ -423,6 +426,16 @@ func TestIndex_Kafka_MessageSchemas(t *testing.T) {
 			term: "headerdescription",
 		},
 		{
+			name:    "payload of schemas that refer to each other",
+			message: asyncapi3test.WithPayload(schematest.NewRing(dynamictest.LinkProperty, 2)),
+			term:    "orders",
+		},
+		{
+			name:    "payload of 12 connected schemas",
+			message: asyncapi3test.WithPayload(connectedSchemas(12)),
+			term:    "orders",
+		},
+		{
 			// guards against a nil-payload panic while indexing
 			name:    "message without payload",
 			message: asyncapi3test.WithMessageName("order"),
@@ -461,4 +474,21 @@ func TestIndex_Kafka_MessageSchemas(t *testing.T) {
 			}
 		})
 	}
+}
+
+// connectedSchemas returns the first of n schemas that each have two links to others, so the schemas are connected
+// in many ways. Indexing them has to end in a short time.
+func connectedSchemas(n int) *jsonSchema.Schema {
+	doc := "not:\n  properties:\n"
+	for i := 0; i < n; i++ {
+		doc += fmt.Sprintf("    S%[1]d: {type: object, properties: {id: {type: string}, l1: {$ref: '#/not/properties/S%[2]d'}, l2: {$ref: '#/not/properties/S%[3]d'}}}\n", i, (i+1)%n, (i+2)%n)
+	}
+	var root *jsonSchema.Schema
+	if err := yaml.Unmarshal([]byte(doc+"$ref: '#/not/properties/S0'\n"), &root); err != nil {
+		panic(err)
+	}
+	if err := root.Parse(dynamictest.NewConfig(root), &dynamictest.Reader{}); err != nil {
+		panic(err)
+	}
+	return root.Sub
 }

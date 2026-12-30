@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/brianvoe/gofakeit/v7"
@@ -109,6 +110,13 @@ func (r *resolver) resolve(req *Request, fallback bool) (*faker, error) {
 	return newFakerWithFallback(n, tokens, req), nil
 }
 
+// later returns the resolver for what a faker generates when it runs. The resolve call that has built the faker
+// is over by then and has emptied its history, so the faker keeps what the call had. Without it nothing finds a
+// schema that leads back to itself through the faker, and the generation doesn't end.
+func (r *resolver) later() *resolver {
+	return &resolver{history: slices.Clone(r.history)}
+}
+
 func (r *resolver) guardLoopLimit(s *schema.Schema) error {
 	if s == nil {
 		return nil
@@ -116,7 +124,7 @@ func (r *resolver) guardLoopLimit(s *schema.Schema) error {
 	// recursion guard. Currently, we use a fixed depth: 1
 	numRequestsSameAsThisOne := 0
 	for _, h := range r.history {
-		if s == h {
+		if s == h || sameComposition(s, h) {
 			numRequestsSameAsThisOne++
 		} else if s.Ref != "" && s.Ref == h.Ref {
 			numRequestsSameAsThisOne++
@@ -126,6 +134,14 @@ func (r *resolver) guardLoopLimit(s *schema.Schema) error {
 		return &RecursionGuard{s: s}
 	}
 	return nil
+}
+
+// sameComposition reports whether the schemas are the same allOf, anyOf or oneOf. An allOf is merged into a
+// schema of its own and a oneOf is copied, so a circle through them is found by what copies of a schema share,
+// not by the schema itself. Schemas that are not the same, but have the same references, are no circle: a base
+// that many schemas extend is used again and again on the way down.
+func sameComposition(s, h *schema.Schema) bool {
+	return len(s.AllOf)+len(s.AnyOf)+len(s.OneOf) > 0 && s.Identity() == h.Identity()
 }
 
 // findBestMatch returns the best matching node and the path tokens the match was made with.

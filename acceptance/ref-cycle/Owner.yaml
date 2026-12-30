@@ -1,0 +1,9 @@
+type: object
+required: [name]
+properties:
+  name:
+    type: string
+  pets:
+    type: array
+    items:
+      $ref: 'api.yaml#/components/schemas/Pet'

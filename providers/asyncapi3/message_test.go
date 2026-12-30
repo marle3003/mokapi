@@ -258,3 +258,88 @@ func TestMessageTrait_Marshal(t *testing.T) {
 		})
 	}
 }
+
+// schemasThatReferToEachOther is an AsyncAPI document whose message has a schema that leads to another schema
+// and back.
+const schemasThatReferToEachOther = `
+asyncapi: 3.0.0
+info: {title: nodes, version: '1'}
+channels:
+  nodes:
+    address: nodes
+    messages:
+      node:
+        payload: {$ref: '#/components/schemas/A'}
+components:
+  schemas:
+    A: {type: object, properties: {id: {type: integer}, next: {$ref: '#/components/schemas/B'}}}
+    B: {type: object, properties: {id: {type: integer}, next: {$ref: '#/components/schemas/A'}}}
+`
+
+func parseSchemasThatReferToEachOther(t *testing.T) *asyncapi3.Config {
+	t.Helper()
+	var cfg *asyncapi3.Config
+	require.NoError(t, yaml.Unmarshal([]byte(schemasThatReferToEachOther), &cfg))
+	require.NoError(t, cfg.Parse(dynamictest.NewConfig(cfg, dynamictest.WithInfo(dynamictest.NewConfigInfo())), &dynamictest.Reader{}))
+	return cfg
+}
+
+// Schemas that refer to each other in a circle are complete at every depth, so a wrong value deep inside a
+// message is found as well as one at the first level.
+func TestMessage_ValidatePayloadOfSchemasThatReferToEachOther(t *testing.T) {
+	msg := parseSchemasThatReferToEachOther(t).Channels["nodes"].Value.Messages["node"].Value
+
+	// node returns the chain of nodes with the given ids, the first one is the outermost
+	node := func(ids ...any) map[string]any {
+		var n map[string]any
+		for i := len(ids) - 1; i >= 0; i-- {
+			next := n
+			n = map[string]any{"id": ids[i]}
+			if next != nil {
+				n["next"] = next
+			}
+		}
+		return n
+	}
+
+	require.NoError(t, msg.ValidatePayload(node(0, 1, 2, 3, 4, 5, 6)))
+	for depth := 0; depth <= 5; depth++ {
+		ids := []any{0, 1, 2, 3, 4, 5, 6}
+		ids[depth] = "wrong"
+		require.Error(t, msg.ValidatePayload(node(ids...)), "wrong id at depth %v", depth)
+	}
+}
+
+// The configuration of an AsyncAPI file with schemas that refer to each other is merged with the one of
+// another file of the same API, and exported for Bruno.
+func TestConfig_SchemasThatReferToEachOtherAreWalked(t *testing.T) {
+	cfg := parseSchemasThatReferToEachOther(t)
+
+	t.Run("merge into an empty configuration", func(t *testing.T) {
+		dynamictest.RequireEnds(t, func() {
+			merged := &asyncapi3.Config{}
+			merged.Patch(cfg)
+
+			next := merged.Components.Schemas["A"].Value.(*jsonSchema.Schema).Properties.Get("next")
+			require.NotNil(t, next.Properties.Get("next").Properties.Get("next").Properties.Get("id"))
+		})
+	})
+
+	t.Run("merge with a file of the same API", func(t *testing.T) {
+		dynamictest.RequireEnds(t, func() {
+			merged := &asyncapi3.Config{}
+			merged.Patch(cfg)
+			merged.Patch(parseSchemasThatReferToEachOther(t))
+
+			require.Contains(t, merged.Components.Schemas, "B")
+		})
+	})
+
+	t.Run("export for Bruno", func(t *testing.T) {
+		dynamictest.RequireEnds(t, func() {
+			_, err := cfg.ExportBruno(asyncapi3.BrunoExportOptions{BaseUrl: "localhost"})
+
+			require.NoError(t, err)
+		})
+	})
+}
