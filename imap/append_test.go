@@ -7,6 +7,7 @@ import (
 	"mokapi/imap/imaptest"
 	"mokapi/smtp"
 	"mokapi/try"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,4 +178,58 @@ func TestAppend_Flags_And_Time(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "A003 OK APPEND completed", res2)
 
+}
+
+// A client that follows the RFC ends the APPEND with a line end after the literal.
+// It arrives as an empty line and must not end the connection.
+func TestAppend_LineEndAfterLiteral_KeepsConnection(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	var stored []*smtp.Message
+	p := try.GetFreePort()
+	s := &imap.Server{
+		Addr: fmt.Sprintf(":%v", p),
+		Handler: &imaptest.Handler{AppendFunc: func(_ string, msg *smtp.Message, _ imap.AppendOptions) error {
+			stored = append(stored, msg)
+			return nil
+		}},
+	}
+	defer s.Close()
+	go func() { _ = s.ListenAndServe() }()
+
+	c := imap.NewClient(fmt.Sprintf("localhost:%v", p))
+	defer func() { _ = c.Close() }()
+	_, err := c.Dial()
+	require.NoError(t, err)
+	require.NoError(t, c.PlainAuth("", "", ""))
+
+	msg := "Subject: hi\r\n\r\nhello"
+	res, err := c.SendRaw(fmt.Sprintf("A003 APPEND Sent {%d}", len(msg)))
+	require.NoError(t, err)
+	require.Equal(t, "+ Ready for literal data", res)
+
+	// the line end of the message is the one PrintfLine adds
+	res, err = c.SendRawLines([]string{msg})
+	require.NoError(t, err)
+	require.Equal(t, "A003 OK APPEND completed", res)
+
+	res, err = c.SendRaw("A004 NOOP")
+	require.NoError(t, err)
+	require.Equal(t, "A004 OK", strings.TrimSpace(res))
+
+	require.Len(t, stored, 1)
+	require.Equal(t, "hi", stored[0].Subject)
+	require.NotEmpty(t, stored[0].MessageId, "a mail without Message-ID gets one, as over SMTP")
+
+	msg = "this is not a header\r\n\r\nhello"
+	_, err = c.SendRaw(fmt.Sprintf("A005 APPEND Sent {%d}", len(msg)))
+	require.NoError(t, err)
+	res, err = c.SendRawLines([]string{msg})
+	require.NoError(t, err)
+	require.Contains(t, res, "A005 BAD")
+	require.Len(t, stored, 1, "a mail that can't be read is not stored")
+
+	res, err = c.SendRaw("A006 NOOP")
+	require.NoError(t, err)
+	require.Equal(t, "A006 OK", strings.TrimSpace(res))
 }

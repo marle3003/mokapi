@@ -45,6 +45,7 @@ func TestExpunge_Response(t *testing.T) {
 						// close does also call expunge
 						if count == 1 {
 							require.NotNil(t, set, "IdSet value is set")
+							require.True(t, set.IsUid)
 							require.Equal(t, imap.IdNum(145), set.Ids[0].(imap.IdNum))
 						}
 

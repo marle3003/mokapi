@@ -378,6 +378,52 @@ func (suite *MailScriptSuite) TestSendStoresMailWithoutSmtpServer() {
 	require.Greater(t, detail.Data.Size, 0, "size shown in the dashboard")
 }
 
+// TestImapSearchSubjectAndFetchLast verifies that a mail developer finds a mail by its subject and
+// gets the last mail with "*", for a mail received over SMTP and for one stored by send().
+func (suite *MailScriptSuite) TestImapSearchSubjectAndFetchLast() {
+	t := suite.T()
+	testcases := []struct {
+		name, subject string
+		deliver       func(t *testing.T, subject string)
+	}{
+		{name: "received over SMTP", subject: "needle over smtp", deliver: func(t *testing.T, subject string) {
+			require.NoError(t, smtptest.SendMail("bob@b.io", "alice@b.io", smtpUrl(suite.smtpB), smtptest.WithSubject(subject)))
+		}},
+		{name: "stored by send()", subject: "needle from send", deliver: func(t *testing.T, subject string) {
+			result := suite.send(sendRequest{Scope: "Mail B", Message: message("bob@b.io", "alice@b.io", subject)})
+			require.True(t, result.Ok, result.Error)
+		}},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.deliver(t, tc.subject)
+
+			c := imap.NewClient(fmt.Sprintf("127.0.0.1:%d", suite.imapB))
+			defer c.Close()
+			_, err := c.Dial()
+			require.NoError(t, err)
+			require.NoError(t, c.PlainAuth("", "alice", "secret"))
+			sel, err := c.Select("INBOX", true)
+			require.NoError(t, err)
+
+			found, err := c.Send(fmt.Sprintf(`SEARCH SUBJECT "%s"`, tc.subject))
+			require.NoError(t, err)
+			require.Equal(t, []string{fmt.Sprintf("* SEARCH %d", sel.NumMessages), "A0003 OK SEARCH completed"}, found)
+
+			last, err := c.FetchRaw("FETCH * (UID BODY.PEEK[HEADER.FIELDS (SUBJECT)])")
+			require.NoError(t, err)
+			require.Len(t, last.Messages, 1)
+			require.Equal(t, sel.NumMessages, last.Messages[0].SeqNumber)
+			require.Contains(t, last.Messages[0].Body[0].Data, tc.subject)
+
+			lastByUid, err := c.FetchRaw("UID FETCH * (UID)")
+			require.NoError(t, err)
+			require.Len(t, lastByUid.Messages, 1)
+			require.Equal(t, last.Messages[0].UID, lastByUid.Messages[0].UID)
+		})
+	}
+}
+
 // TestSendRunsHandlersAndOnSmtp verifies that a mail from send() runs the router handlers and the
 // on('smtp') handlers, like a mail received over SMTP.
 func (suite *MailScriptSuite) TestSendRunsHandlersAndOnSmtp() {

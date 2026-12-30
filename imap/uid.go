@@ -25,7 +25,11 @@ func (c *conn) handleUid(tag, param string) error {
 	case "MOVE":
 		return c.handleMove(tag, d.SP(), true)
 	case "SEARCH":
-		return c.handleSearch(tag, d.SP(), true)
+		// SEARCH without a key is valid
+		if d.IsSP() {
+			d.SP()
+		}
+		return c.handleSearch(tag, &d, true)
 	default:
 		return fmt.Errorf("UID command %s is not supported", cmd)
 	}

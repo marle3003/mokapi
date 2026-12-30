@@ -64,6 +64,11 @@ func (c *conn) readCmd() error {
 		return err
 	}
 
+	// The line end after the literal of an APPEND arrives as an empty line.
+	if line == "" {
+		return nil
+	}
+
 	tag, cmd, param := parseLine(line)
 	d := Decoder{msg: param}
 
@@ -75,6 +80,11 @@ func (c *conn) readCmd() error {
 
 	var res *response
 	switch cmd {
+	case "":
+		res = &response{
+			status: bad,
+			text:   "Missing command",
+		}
 	case "AUTHENTICATE":
 		res = c.handleAuth(tag, param)
 	case "LOGIN":
@@ -165,14 +175,10 @@ func (c *conn) writeResponse(tag string, res *response) error {
 
 func parseLine(line string) (tag, cmd, param string) {
 	a := strings.SplitN(line, " ", 2)
-	if len(a) != 2 {
-		if len(a) == 0 {
-			return line, "", ""
-		} else {
-			return a[0], a[1], ""
-		}
-	}
 	tag = a[0]
+	if len(a) != 2 {
+		return tag, "", ""
+	}
 	a = strings.SplitN(a[1], " ", 2)
 	cmd = strings.ToUpper(a[0])
 	if len(a) == 2 {

@@ -143,6 +143,7 @@ func (h *Handler) Expunge(id *imap.IdSet, w imap.ExpungeWriter, ctx context.Cont
 	mb.m.Lock()
 	defer mb.m.Unlock()
 
+	last := lastNumbersOf(folder)
 	var slice []*Mail
 	for i, m := range folder.Messages {
 		if !m.HasFlag(imap.FlagDeleted) {
@@ -151,19 +152,14 @@ func (h *Handler) Expunge(id *imap.IdSet, w imap.ExpungeWriter, ctx context.Cont
 		}
 
 		msn := uint32(i + 1)
-		if id == nil || (id.IsUid && id.Contains(m.UId)) || (!id.IsUid && id.Contains(msn)) {
-			n := msn
-			if id != nil && id.IsUid {
-				n = m.UId
-			}
-			err := w.Write(n)
-			if err != nil {
+		if id == nil || (id.IsUid && id.Contains(m.UId, last.uid)) || (!id.IsUid && id.Contains(msn, last.msn)) {
+			// The answer has the message number, also for UID EXPUNGE. The numbers shift after each EXPUNGE.
+			shifted := uint32(len(slice) + 1)
+			if err := w.Write(shifted); err != nil {
 				return err
 			}
-			// For idle, sequence numbers shift after each EXPUNGE.
-			msnIdle := uint32(len(slice) + 1)
 			for _, idle := range folder.writers {
-				if err = idle.WriteExpunge(msnIdle); err != nil {
+				if err := idle.WriteExpunge(shifted); err != nil {
 					log.Errorf("mailbox \"%s\" write error: %v", folder.Name, err)
 				}
 			}
@@ -265,20 +261,26 @@ func (h *Handler) Move(set *imap.IdSet, dest string, w imap.MoveWriter, ctx cont
 	}
 
 	c := &imap.Copy{UIDValidity: d.UidValidity(), SourceUIDs: *set}
+	// The answer has the message numbers, also for UID MOVE. They shift after each EXPUNGE.
+	var moved uint32
+	writeExpunge := func(msn uint32) {
+		_ = w.WriteExpunge(msn - moved)
+		moved++
+	}
 	if set.IsUid {
 		c.DestUIDs.IsUid = true
 		doMessagesByUid(set, source, func(msn uint32, m *Mail) {
 			source.Remove(m)
 			m = d.Copy(m)
 			c.DestUIDs.Append(imap.IdNum(m.UId))
-			_ = w.WriteExpunge(m.UId)
+			writeExpunge(msn)
 		})
 	} else {
 		doMessagesByMsn(set, source, func(msn uint32, m *Mail) {
 			source.Remove(m)
 			m = d.Copy(m)
 			c.DestUIDs.Append(imap.IdNum(msn))
-			_ = w.WriteExpunge(uint32(msn))
+			writeExpunge(msn)
 		})
 	}
 

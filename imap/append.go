@@ -81,6 +81,12 @@ func (c *conn) handleAppend(tag string, d *Decoder) error {
 	}
 
 	m, err := readMessage(bytes.NewReader(data))
+	if err != nil {
+		return c.writeResponse(tag, &response{
+			status: bad,
+			text:   fmt.Sprintf("Invalid message: %v", err),
+		})
+	}
 
 	err = c.handler.Append(mailbox, m, opt, c.ctx)
 	if err != nil {
@@ -138,7 +144,8 @@ func readMessage(r io.Reader) (*smtp.Message, error) {
 
 	m.MessageId = header.Get("Message-ID")
 	if len(m.MessageId) == 0 {
-		return nil, fmt.Errorf("missing Message-ID")
+		m.MessageId = smtp.NewMessageId()
+		m.Size += len("Message-ID") + 2 + len(m.MessageId) + 2
 	}
 
 	if date := header.Get("Date"); date != "" {

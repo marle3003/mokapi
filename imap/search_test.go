@@ -60,7 +60,7 @@ func TestSearch_Response(t *testing.T) {
 				return &imaptest.Handler{
 					SearchFunc: func(request *imap.SearchRequest) (*imap.SearchResponse, error) {
 						require.False(t, request.IsUid, "IsUid should be false")
-						require.True(t, request.Criteria.UID.Contains(10849681))
+						require.True(t, request.Criteria.UID.Contains(10849681, 0))
 						set := &imap.IdSet{}
 						set.AddId(1)
 
@@ -420,6 +420,65 @@ func TestSearch_Response(t *testing.T) {
 			res, err := c.Send(tc.request)
 			require.NoError(t, err)
 			require.Equal(t, tc.response, res)
+		})
+	}
+}
+
+// A SEARCH that can't be parsed completely is answered with BAD and keeps the connection.
+func TestSearch_NotParsable_IsBadAndKeepsConnection(t *testing.T) {
+	testcases := []struct {
+		request string
+		bad     bool
+	}{
+		{request: "SEARCH SUBJECT {1}", bad: true},
+		{request: "UID SEARCH SUBJECT {1}", bad: true},
+		{request: "SEARCH FOO", bad: true},
+		{request: "SEARCH SUBJECT", bad: true},
+		{request: "SEARCH NOT", bad: true},
+		{request: "SEARCH (SEEN", bad: true},
+		{request: "SEARCH SEEN)", bad: true},
+		{request: "SEARCH SUBJECT \"\""},
+		{request: "SEARCH 1:*"},
+		{request: "UID SEARCH 1:*"},
+		{request: "SEARCH *"},
+		{request: "SEARCH UID 5:*"},
+		{request: "SEARCH (OR SEEN (UNSEEN FLAGGED)) SUBJECT x"},
+		{request: "SEARCH"},
+		{request: "UID SEARCH"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.request, func(t *testing.T) {
+			p := try.GetFreePort()
+			s := &imap.Server{
+				Addr: fmt.Sprintf(":%v", p),
+				Handler: &imaptest.Handler{
+					SearchFunc: func(*imap.SearchRequest) (*imap.SearchResponse, error) {
+						return &imap.SearchResponse{All: &imap.IdSet{}}, nil
+					},
+				},
+			}
+			defer s.Close()
+			go func() { _ = s.ListenAndServe() }()
+
+			c := imap.NewClient(fmt.Sprintf("localhost:%v", p))
+			defer func() { _ = c.Close() }()
+			_, err := c.Dial()
+			require.NoError(t, err)
+			require.NoError(t, c.PlainAuth("", "", ""))
+
+			res, err := c.Send(tc.request)
+			require.NoError(t, err)
+			if tc.bad {
+				require.Contains(t, res[len(res)-1], "BAD")
+			} else {
+				require.Equal(t, "A0002 OK SEARCH completed", res[len(res)-1])
+			}
+
+			// the connection is still usable
+			res, err = c.Send("NOOP")
+			require.NoError(t, err)
+			require.Contains(t, res[len(res)-1], "OK")
 		})
 	}
 }

@@ -24,6 +24,7 @@ func (c *conn) handleExpunge(tag string, dec *Decoder, useUid bool) error {
 		if err != nil {
 			return err
 		}
+		s.IsUid = true
 		set = &s
 	}
 

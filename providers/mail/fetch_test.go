@@ -246,3 +246,65 @@ func TestImapHandler_Fetch(t *testing.T) {
 		})
 	}
 }
+
+// RFC 3501: "*" is the largest message number (or UID) in use, "*:4" equals "4:*" and
+// "559:*" always includes the last message, even if 559 is larger than any number in use.
+func TestImapHandler_Fetch_Star(t *testing.T) {
+	star := imap.SeqNum{Star: true}
+	num := func(n uint32) imap.SeqNum { return imap.SeqNum{Value: n} }
+	rng := func(start, end imap.SeqNum) imap.IdSet {
+		return imap.IdSet{Ids: []imap.Set{&imap.Range{Start: start, End: end}}}
+	}
+
+	testcases := []struct {
+		name     string
+		sequence imap.IdSet
+		isUid    bool
+		expected []uint32
+	}{
+		{name: "*", sequence: rng(star, star), expected: []uint32{3}},
+		{name: "*:2", sequence: rng(star, num(2)), expected: []uint32{2, 3}},
+		{name: "2:*", sequence: rng(num(2), star), expected: []uint32{2, 3}},
+		{name: "9:*", sequence: rng(num(9), star), expected: []uint32{3}},
+		{name: "1,*", sequence: imap.IdSet{Ids: []imap.Set{imap.IdNum(1), &imap.Range{Start: star, End: star}}}, expected: []uint32{1, 3}},
+		{name: "UID *", isUid: true, sequence: rng(star, star), expected: []uint32{30}},
+		{name: "UID *:20", isUid: true, sequence: rng(star, num(20)), expected: []uint32{20, 30}},
+		{name: "UID 559:*", isUid: true, sequence: rng(num(559), star), expected: []uint32{30}},
+	}
+
+	for _, tc := range testcases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &mail.Config{
+				Mailboxes: map[string]*mail.MailboxConfig{"alice@mokapi.io": {Username: "alice", Password: "foo"}},
+			}
+			s := mail.NewStore(cfg)
+			h := mail.NewHandler(cfg, s, enginetest.NewEngine(), &eventstest.Handler{})
+			ctx := imap.NewClientContext(context.Background(), "127.0.0.1:84793")
+			_ = h.Login("alice", "foo", ctx)
+			_, err := h.Select("Inbox", false, ctx)
+			require.NoError(t, err)
+
+			mb, _ := s.Mailbox("alice@mokapi.io")
+			inbox := mb.Folders["INBOX"]
+			for _, uid := range []uint32{10, 20, 30} {
+				inbox.Messages = append(inbox.Messages, &mail.Mail{UId: uid, Message: &smtp.Message{}})
+			}
+
+			tc.sequence.IsUid = tc.isUid
+			r := &imaptest.FetchRecorder{}
+			err = h.Fetch(&imap.FetchRequest{Sequence: tc.sequence, Options: imap.FetchOptions{UID: true}}, r, ctx)
+			require.NoError(t, err)
+
+			var got []uint32
+			for _, m := range r.Messages {
+				if tc.isUid {
+					got = append(got, m.Uid)
+				} else {
+					got = append(got, m.Msn)
+				}
+			}
+			require.Equal(t, tc.expected, got)
+		})
+	}
+}

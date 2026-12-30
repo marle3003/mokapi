@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"mokapi/imap"
 	"strings"
+	"time"
 )
 
 func (h *Handler) Search(req *imap.SearchRequest, ctx context.Context) (*imap.SearchResponse, error) {
@@ -20,10 +21,11 @@ func (h *Handler) Search(req *imap.SearchRequest, ctx context.Context) (*imap.Se
 	}
 
 	set := &imap.IdSet{}
+	last := lastNumbersOf(f)
 
 	for i, m := range f.Messages {
 		msn := uint32(i + 1)
-		if match(msn, m, req.Criteria) {
+		if match(msn, m, req.Criteria, last) {
 			if req.IsUid {
 				set.AddId(m.UId)
 			} else {
@@ -35,16 +37,16 @@ func (h *Handler) Search(req *imap.SearchRequest, ctx context.Context) (*imap.Se
 	return &imap.SearchResponse{All: set}, nil
 }
 
-func match(msn uint32, m *Mail, criteria *imap.SearchCriteria) bool {
+func match(msn uint32, m *Mail, criteria *imap.SearchCriteria, last lastNumbers) bool {
 	if criteria == nil {
 		return true
 	}
 
-	if criteria.Seq != nil && !criteria.Seq.Contains(msn) {
+	if criteria.Seq != nil && !criteria.Seq.Contains(msn, last.msn) {
 		return false
 	}
 
-	if criteria.UID != nil && !criteria.UID.Contains(m.UId) {
+	if criteria.UID != nil && !criteria.UID.Contains(m.UId, last.uid) {
 		return false
 	}
 
@@ -61,9 +63,7 @@ func match(msn uint32, m *Mail, criteria *imap.SearchCriteria) bool {
 	}
 
 	for _, header := range criteria.Headers {
-		v := m.Message.Headers[header.Name]
-		v = strings.ToLower(v)
-		if !strings.Contains(v, header.Value) {
+		if !headerContains(m, header.Name, header.Value) {
 			return false
 		}
 	}
@@ -109,16 +109,65 @@ func match(msn uint32, m *Mail, criteria *imap.SearchCriteria) bool {
 	}
 
 	for _, not := range criteria.Not {
-		if match(msn, m, &not) {
+		if match(msn, m, &not, last) {
 			return false
 		}
 	}
 
 	for _, or := range criteria.Or {
-		if !match(msn, m, &or[0]) && !match(msn, m, &or[1]) {
+		if !match(msn, m, &or[0], last) && !match(msn, m, &or[1], last) {
 			return false
 		}
 	}
 
 	return true
+}
+
+// headerContains searches the header as it was received and the field of the mail
+// that belongs to it. A mail from a script's send() has only the fields, and a
+// script may have changed them for a received mail.
+func headerContains(m *Mail, name, value string) bool {
+	return strings.Contains(strings.ToLower(receivedHeader(m, name)), value) ||
+		strings.Contains(strings.ToLower(fieldOfHeader(m, name)), value)
+}
+
+func receivedHeader(m *Mail, name string) string {
+	for key, value := range m.Headers {
+		if strings.EqualFold(key, name) {
+			return value
+		}
+	}
+	return ""
+}
+
+func fieldOfHeader(m *Mail, name string) string {
+	switch strings.ToLower(name) {
+	case "subject":
+		return m.Subject
+	case "from":
+		return addressListToString(m.From)
+	case "sender":
+		if m.Sender != nil {
+			return addressToString(*m.Sender)
+		}
+	case "reply-to":
+		return addressListToString(m.ReplyTo)
+	case "to":
+		return addressListToString(m.To)
+	case "cc":
+		return addressListToString(m.Cc)
+	case "bcc":
+		return addressListToString(m.Bcc)
+	case "message-id":
+		return m.MessageId
+	case "in-reply-to":
+		return m.InReplyTo
+	case "content-type":
+		return m.ContentType
+	case "date":
+		if !m.Date.IsZero() {
+			return m.Date.Format(time.RFC1123Z)
+		}
+	}
+	return ""
 }

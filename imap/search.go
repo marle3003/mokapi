@@ -57,12 +57,19 @@ func (c *conn) handleSearch(tag string, d *Decoder, isUid bool) error {
 	for {
 		err := readSearchKey(r.Criteria, d)
 		if err != nil {
-			return err
+			return c.writeBadSearch(tag, err)
 		}
 		if !d.IsSP() {
 			break
 		}
 		d.SP()
+	}
+	// literals and everything else the parser did not consume
+	if err := d.Error(); err != nil {
+		return c.writeBadSearch(tag, err)
+	}
+	if d.msg != "" {
+		return c.writeBadSearch(tag, fmt.Errorf("unexpected %q", d.msg))
 	}
 
 	res, err := c.handler.Search(r, c.ctx)
@@ -80,6 +87,13 @@ func (c *conn) handleSearch(tag string, d *Decoder, isUid bool) error {
 	return c.writeResponse(tag, &response{
 		status: ok,
 		text:   "SEARCH completed",
+	})
+}
+
+func (c *conn) writeBadSearch(tag string, err error) error {
+	return c.writeResponse(tag, &response{
+		status: bad,
+		text:   fmt.Sprintf("Invalid SEARCH: %v", err),
 	})
 }
 

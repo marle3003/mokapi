@@ -35,19 +35,36 @@ func (h *Handler) Fetch(req *imap.FetchRequest, res imap.FetchResponse, ctx cont
 	return nil
 }
 
+// lastNumbers are the numbers "*" stands for in a sequence set. They are read
+// once before a command changes the folder (MOVE, EXPUNGE).
+type lastNumbers struct {
+	msn uint32
+	uid uint32
+}
+
+func lastNumbersOf(folder *Folder) lastNumbers {
+	last := lastNumbers{msn: uint32(len(folder.Messages))}
+	for _, m := range folder.Messages {
+		last.uid = max(last.uid, m.UId)
+	}
+	return last
+}
+
 func doMessagesByUid(set *imap.IdSet, folder *Folder, action func(msn uint32, m *Mail)) {
+	last := lastNumbersOf(folder)
 	for i, msg := range folder.Messages {
 		msn := i + 1
-		if set.Contains(msg.UId) {
+		if set.Contains(msg.UId, last.uid) {
 			action(uint32(msn), msg)
 		}
 	}
 }
 
 func doMessagesByMsn(set *imap.IdSet, folder *Folder, action func(msn uint32, m *Mail)) {
+	last := lastNumbersOf(folder)
 	for i, msg := range folder.Messages {
 		msn := i + 1
-		if set.Contains(uint32(msn)) {
+		if set.Contains(uint32(msn), last.msn) {
 			action(uint32(msn), msg)
 		}
 	}
@@ -162,7 +179,7 @@ func writeMessage(msg *Mail, opt imap.FetchOptions, w imap.MessageWriter) {
 			} else {
 				for _, part := range body.Parts {
 					index := part - 1
-					if index < 0 || index > len(msg.Attachments) {
+					if index < 0 || index >= len(msg.Attachments) {
 						continue
 					}
 					p := msg.Attachments[index]
@@ -175,7 +192,13 @@ func writeMessage(msg *Mail, opt imap.FetchOptions, w imap.MessageWriter) {
 				bw.WriteBody(msg.Body)
 			} else {
 				index := body.Parts[0] - 1
-				if index < 0 || index > len(msg.Attachments) {
+				if len(body.Parts) == 1 && index == 0 && len(msg.Attachments) == 0 {
+					// part 1 of a mail that is not multipart is its text
+					bw.WriteBody(msg.Body)
+					bw.Close()
+					continue
+				}
+				if index < 0 || index >= len(msg.Attachments) {
 					continue
 				}
 				att := msg.Attachments[index]
@@ -236,10 +259,10 @@ func toEnvelopeAddress(addr *smtp.Address) *imap.Address {
 	if addr == nil {
 		return nil
 	}
-	parts := strings.Split(addr.Address, "@")
+	mailbox, host, _ := strings.Cut(addr.Address, "@")
 	return &imap.Address{
 		Name:    addr.Name,
-		Mailbox: parts[0],
-		Host:    parts[1],
+		Mailbox: mailbox,
+		Host:    host,
 	}
 }

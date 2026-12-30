@@ -632,7 +632,7 @@ func TestImapHandler(t *testing.T) {
 				r := &imaptest.ExpungeRecorder{}
 				err = h.Expunge(&imap.IdSet{Ids: []imap.Set{imap.IdNum(143)}, IsUid: true}, r, ctx)
 				require.NoError(t, err)
-				require.Equal(t, []uint32{143}, r.Ids)
+				require.Equal(t, []uint32{1}, r.Ids, "the message number, not the UID")
 				require.Len(t, inbox.Messages, 1)
 			},
 		},

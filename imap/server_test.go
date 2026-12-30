@@ -10,6 +10,7 @@ import (
 	"mokapi/server/cert"
 	"mokapi/try"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +40,30 @@ func TestServer(t *testing.T) {
 				r, err := c.Send("foo")
 				require.NoError(t, err)
 				require.Equal(t, "A0001 BAD Unknown command FOO", r[0])
+			},
+		},
+		{
+			// the line end after the literal of an APPEND arrives as an empty line
+			name: "empty line is ignored",
+			test: func(t *testing.T, c *imap.Client) {
+				mustDial(t, c)
+				r, err := c.SendRaw("\r\nA1 NOOP")
+				require.NoError(t, err)
+				require.Equal(t, "A1 OK", strings.TrimSpace(r))
+			},
+		},
+		{
+			// the value of a literal (SEARCH SUBJECT {1}) arrives as a line of its own
+			name: "line without command is answered and keeps the connection",
+			test: func(t *testing.T, c *imap.Client) {
+				mustDial(t, c)
+				r, err := c.SendRaw("x")
+				require.NoError(t, err)
+				require.Contains(t, r, "BAD")
+
+				r, err = c.SendRaw("A1 NOOP")
+				require.NoError(t, err)
+				require.Equal(t, "A1 OK", strings.TrimSpace(r))
 			},
 		},
 		{

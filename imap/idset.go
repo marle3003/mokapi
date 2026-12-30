@@ -6,7 +6,9 @@ import (
 )
 
 type Set interface {
-	Contains(num uint32) bool
+	// Contains reports whether num is in the set. largest is the largest number
+	// in use (number of messages or highest UID), which "*" stands for.
+	Contains(num, largest uint32) bool
 	String() string
 	Nums() ([]uint32, bool)
 }
@@ -28,9 +30,9 @@ type SeqNum struct {
 	Star  bool
 }
 
-func (s *IdSet) Contains(num uint32) bool {
+func (s *IdSet) Contains(num, largest uint32) bool {
 	for _, set := range s.Ids {
-		if set.Contains(num) {
+		if set.Contains(num, largest) {
 			return true
 		}
 	}
@@ -72,27 +74,34 @@ func (s *IdSet) Nums() ([]uint32, bool) {
 	return results, true
 }
 
-func (s *Range) Contains(num uint32) bool {
-	if num < s.Start.Value {
-		return false
+func (s *Range) Contains(num, largest uint32) bool {
+	start, end := s.Start.resolve(largest), s.End.resolve(largest)
+	// RFC 3501: "*:4" is the same as "4:*"
+	if start > end {
+		start, end = end, start
 	}
-	if s.End.Star {
-		return true
-	} else {
-		return s.Start.Value <= num && s.End.Value >= num
-	}
+	return start <= num && num <= end
 }
 
 func (s *Range) String() string {
-	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("%d", s.Start.Value))
-	sb.WriteByte(':')
-	if s.End.Star {
-		sb.WriteString("*")
-	} else {
-		sb.WriteString(fmt.Sprintf("%d", s.End.Value))
+	if s.Start.Star && s.End.Star {
+		return "*"
 	}
-	return sb.String()
+	return s.Start.String() + ":" + s.End.String()
+}
+
+func (n SeqNum) resolve(largest uint32) uint32 {
+	if n.Star {
+		return largest
+	}
+	return n.Value
+}
+
+func (n SeqNum) String() string {
+	if n.Star {
+		return "*"
+	}
+	return fmt.Sprintf("%d", n.Value)
 }
 
 func (s *Range) Nums() ([]uint32, bool) {
@@ -106,7 +115,7 @@ func (s *Range) Nums() ([]uint32, bool) {
 	return results, true
 }
 
-func (n IdNum) Contains(num uint32) bool {
+func (n IdNum) Contains(num, _ uint32) bool {
 	return uint32(n) == num
 }
 
@@ -140,7 +149,11 @@ func parseSequence(s string) (IdSet, error) {
 			if err != nil {
 				return set, err
 			}
-			set.Ids = append(set.Ids, IdNum(n.Value))
+			if n.Star {
+				set.Ids = append(set.Ids, &Range{Start: n, End: n})
+			} else {
+				set.Ids = append(set.Ids, IdNum(n.Value))
+			}
 		}
 	}
 	return set, nil
