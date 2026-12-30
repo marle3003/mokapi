@@ -30,17 +30,21 @@ type ConfigWatcher struct {
 	// hasDeleted is set once a config was deleted, only then a reference can wait for a new one.
 	hasDeleted bool
 	cfg        *static.Config
-	m          sync.Mutex
+	// loadMu lets only one load run, a load is the parse of one file with every file it reads. It is
+	// taken before m, and before the locks of the references, listeners and load state of the configs.
+	// Listeners are called after it is released, so no script runs inside a load.
+	loadMu sync.Mutex
+	m      sync.Mutex
 }
 
+// entry is a config of the watcher. Only a load changes it, so it holds the load lock.
 type entry struct {
 	config *dynamic.Config
-	m      sync.Mutex
-	// parsed is the lock-free fast path of Read: Read doesn't parse the config. It is set under m
+	// parsed is the lock-free fast path of Read: Read doesn't parse the config. It is set by a load
 	// and cleared when a (re)parse fails or leaves Data nil, so a later Read can still parse into
 	// the caller's target.
 	parsed atomic.Bool
-	// validated is set under m once a reload has brought a valid version into use. A file that never
+	// validated is set once a reload has brought a valid version into use. A file that never
 	// was valid can still be referenced, e.g. an OpenAPI file that only has parts of a specification.
 	validated bool
 	// invalid is the error Read returns while the last good version stays because the newer content
@@ -67,59 +71,201 @@ func NewConfigWatcher(cfg *static.Config) *ConfigWatcher {
 
 // Read returns the config of u, loading it if necessary. A config whose content has an error is
 // returned together with the error, so that the caller can reference it and is loaded again after
-// its fix.
+// its fix. A config that is already parsed is returned without waiting for a load that is running.
 func (w *ConfigWatcher) Read(u *url.URL, v any) (*dynamic.Config, error) {
+	e, err := w.entryOf(u)
+	if err != nil {
+		return nil, err
+	}
+
+	if !e.parsed.Load() {
+		w.loadMu.Lock()
+		defer w.loadMu.Unlock()
+
+		// another load may have parsed it while this one waited for the lock
+		r := newLoadReader(w)
+		defer r.resolving.End()
+		err = r.parse(e, v)
+		r.finish()
+		if err != nil {
+			return e.config, err
+		}
+	}
+	return e.outcome()
+}
+
+// Load runs parse as a load: no other load runs meanwhile, and the files that parse reads have one
+// state of the references, see dynamic.Loader. The caller may hold a lock of its own but no code of a
+// load takes one: a load only takes the locks of the watcher and the configs.
+func (w *ConfigWatcher) Load(parse func(dynamic.Reader) error) error {
+	w.loadMu.Lock()
+	defer w.loadMu.Unlock()
+
+	r := newLoadReader(w)
+	defer r.resolving.End()
+	defer r.finish()
+	return parse(r)
+}
+
+// entryOf returns the entry of u. A config that the watcher doesn't know yet is read from its provider
+// and registered as a reference.
+func (w *ConfigWatcher) entryOf(u *url.URL) (*entry, error) {
 	p, ok := w.providers[u.Scheme]
 	if !ok {
 		return nil, fmt.Errorf("unsupported scheme: %v", u.String())
 	}
 	w.m.Lock()
 	e, exists := w.getConfig(u)
-	if !exists {
-		// reading can take long (e.g. a clone), so the lock is not held meanwhile
-		w.m.Unlock()
-		c, err := p.Read(u)
-		if err != nil {
-			return nil, err
-		}
-		w.m.Lock()
-		// another Read might have added the config meanwhile, then its config is used
-		if e, exists = w.getConfig(u); !exists {
-			c.SourceType = dynamic.SourceReference
-			e = &entry{config: c}
-			w.configs[getConfigKey(u)] = e
-			c.Listeners.Add("ConfigWatcher", w.configChanged)
-		}
+	w.m.Unlock()
+	if exists {
+		return e, nil
+	}
+
+	// reading can take long (e.g. a clone), so w.m is not held meanwhile. Inside a load the load lock is, so
+	// a slow source makes the other loads wait.
+	c, err := p.Read(u)
+	if err != nil {
+		return nil, err
+	}
+	w.m.Lock()
+	defer w.m.Unlock()
+	// another Read might have added the config meanwhile, then its config is used
+	if e, exists = w.getConfig(u); !exists {
+		c.SourceType = dynamic.SourceReference
+		e = &entry{config: c}
+		w.configs[getConfigKey(u)] = e
+		c.Listeners.Add("ConfigWatcher", w.configChanged)
+	}
+	return e, nil
+}
+
+// outcome returns the config of a parsed entry, together with the error of its newest content that
+// doesn't validate.
+func (e *entry) outcome() (*dynamic.Config, error) {
+	if err := e.invalid.Load(); err != nil {
+		return e.config, *err
+	}
+	return e.config, nil
+}
+
+// loadReader is the reader of one load: the parse of one file with every file it reads. The files
+// of the load are parsed one after another, so a file that refers to a file that is still being
+// parsed gets its unfinished data, see dynamic.Resolving. Waiting for it would never end.
+type loadReader struct {
+	w         *ConfigWatcher
+	resolving *dynamic.Resolving
+	// parsing are the files that are being parsed, the innermost one last
+	parsing []*entry
+	// loaded are the files this load has parsed and published. A file counts as parsed for the others
+	// when the load ends, see finish: until then the load still completes its values.
+	loaded []*entry
+	// stale are the files of loaded that have read a file which failed. They are parsed again if the
+	// load reads them, and when the load ends they are not parsed.
+	stale map[*entry]bool
+	// reads tells which files a file has read
+	reads map[*entry][]*entry
+}
+
+func newLoadReader(w *ConfigWatcher) *loadReader {
+	return &loadReader{w: w, resolving: dynamic.NewResolving(), stale: map[*entry]bool{}, reads: map[*entry][]*entry{}}
+}
+
+func (r *loadReader) Resolving() *dynamic.Resolving {
+	return r.resolving
+}
+
+// Read reads a file for a parse hook of this load.
+func (r *loadReader) Read(u *url.URL, v any) (*dynamic.Config, error) {
+	e, err := r.w.entryOf(u)
+	if err != nil {
+		return nil, err
+	}
+	if len(r.parsing) > 0 {
+		reader := r.parsing[len(r.parsing)-1]
+		r.reads[reader] = append(r.reads[reader], e)
+	}
+
+	if unfinished := r.resolving.Unfinished(e.config); unfinished != nil {
+		return unfinished, nil
+	}
+	if err = r.parse(e, v); err != nil {
+		return e.config, err
+	}
+	return e.outcome()
+}
+
+// parse parses the entry if no load has done it yet. v is passed as a hint only, it must not replace the
+// data of the last good version.
+func (r *loadReader) parse(e *entry, v any) error {
+	if e.parsed.Load() || r.resolving.IsParsed(e.config) && !r.stale[e] {
+		return nil
+	}
+	if r.stale[e] {
+		r.resolving.Forget(e.config)
+		delete(r.stale, e)
 	}
 	c := e.config
-	w.m.Unlock()
+	log.Debugf("read processing %v", c.Info.Path())
+	defer log.Debugf("processed %v", c.Info.Path())
 
-	if !e.parsed.Load() {
-		e.m.Lock()
-		defer e.m.Unlock()
+	// Currently, read does not validate config. Add Validate would break compatibility
+	err := r.load(e, func() error { return dynamic.ParseAs(c, v, r) })
+	if err != nil {
+		return err
+	}
+	return nil
+}
 
-		if !e.parsed.Load() {
-			log.Debugf("read processing %v", c.Info.Path())
-			defer log.Debugf("processed %v", c.Info.Path())
-
-			// Currently, read does not validate config. Add Validate would break compatibility
-			// v is passed as a hint only, it must not replace the data of the last good version
-			err := w.load(e, func() error { return dynamic.ParseAs(c, v, w) })
-			if err != nil {
-				return c, err
-			}
-			e.parsed.Store(c.Data() != nil)
+// finish ends the load: the files it has read count as parsed now, except the ones that have read a file
+// that failed.
+func (r *loadReader) finish() {
+	for _, e := range r.loaded {
+		if !r.stale[e] {
+			e.parsed.Store(e.config.Data() != nil)
 		}
 	}
+}
 
-	if err := e.invalid.Load(); err != nil {
-		return c, *err
+// load parses the entry as part of this load, see ConfigWatcher.load. If the parse doesn't publish
+// the data, the files of this load that have read the entry have unfinished data of it. They are
+// parsed again with the next Read, which reports the error.
+func (r *loadReader) load(e *entry, parse func() error) error {
+	r.parsing = append(r.parsing, e)
+	err := r.w.load(e, parse)
+	r.parsing = r.parsing[:len(r.parsing)-1]
+
+	if r.resolving.IsParsed(e.config) {
+		r.loaded = append(r.loaded, e)
+	} else {
+		r.forgetReaders(e)
 	}
-	return c, nil
+	return err
+}
+
+// forgetReaders marks the files of this load that have read the failed entry, also through other files, as
+// stale.
+func (r *loadReader) forgetReaders(failed *entry) {
+	stale := map[*entry]bool{failed: true}
+	for found := true; found; {
+		found = false
+		for _, e := range r.loaded {
+			if stale[e] {
+				continue
+			}
+			for _, read := range r.reads[e] {
+				if stale[read] {
+					stale[e] = true
+					r.stale[e] = true
+					found = true
+					break
+				}
+			}
+		}
+	}
 }
 
 // load parses the config of the entry and records the outcome as its load state. The caller must
-// hold the lock of the entry.
+// hold the load lock.
 func (w *ConfigWatcher) load(e *entry, parse func() error) error {
 	c := e.config
 	load := c.BeginLoad()
@@ -224,6 +370,21 @@ func (w *ConfigWatcher) AddLoadErrorListener(f func(e dynamic.ConfigEvent)) {
 }
 
 func (w *ConfigWatcher) addOrUpdate(evt dynamic.ConfigEvent) error {
+	e, evt, notify := w.register(evt)
+	// also for an unchanged file: a Read may have added it before its event arrived
+	defer w.relink(e.config)
+	if notify {
+		invokeListeners(evt)
+	}
+	return nil
+}
+
+// register adds the config of the event or updates the one the watcher has. It reports whether the
+// listeners have to hear about it. It holds the load lock, because a load reads what it changes.
+func (w *ConfigWatcher) register(evt dynamic.ConfigEvent) (*entry, dynamic.ConfigEvent, bool) {
+	w.loadMu.Lock()
+	defer w.loadMu.Unlock()
+
 	c := evt.Config
 
 	w.m.Lock()
@@ -251,22 +412,14 @@ func (w *ConfigWatcher) addOrUpdate(evt dynamic.ConfigEvent) error {
 		c.Listeners.Add("ConfigWatcher", w.configChanged)
 		evt.Checksum, evt.Time = c.Info.Checksum, c.Info.Time
 		w.m.Unlock()
-		invokeListeners(evt)
-		w.relink(c)
-		return nil
+		return e, evt, true
 	}
 	w.m.Unlock()
-	// also for an unchanged file: a Read may have added it before its event arrived
-	defer w.relink(e.config)
-
-	// Update existing entry under e.m
-	e.m.Lock()
 
 	// If the file has been previously read as a reference file, we need to trigger listeners
 	if bytes.Equal(e.config.Info.Checksum, c.Info.Checksum) && e.config.SourceType == c.SourceType {
 		log.Debugf("Checksum not changed. Skip reloading %v (%s)", e.config.Info.Url.String(), evt.Event)
-		e.m.Unlock()
-		return nil
+		return e, evt, false
 	}
 
 	if e.config.SourceType == c.SourceType {
@@ -277,11 +430,7 @@ func (w *ConfigWatcher) addOrUpdate(evt dynamic.ConfigEvent) error {
 	e.config.Info.Update(c.Info.Checksum)
 	evt.Config = e.config
 	evt.Checksum, evt.Time = e.config.Info.Checksum, e.config.Info.Time
-
-	e.m.Unlock()
-
-	invokeListeners(evt)
-	return nil
+	return e, evt, true
 }
 
 // relink moves the references to a deleted config with the path of c over to c and loads the
@@ -320,17 +469,18 @@ func (w *ConfigWatcher) configChanged(evt dynamic.ConfigEvent) {
 	}
 	w.m.Unlock()
 
-	// the listeners are called without the entry lock, they may read the config
+	// the listeners are called after the load, they may read the config
 	for _, l := range w.reload(e, &evt) {
 		go invokeListener(l, evt)
 	}
 }
 
 // reload parses and validates the entry's config and returns the listeners to notify about the
-// outcome. The deferred unlock keeps the entry usable if Parse or Validate panics.
+// outcome. The caller calls them, because no listener runs inside a load. The deferred unlock keeps
+// the watcher usable if Parse or Validate panics.
 func (w *ConfigWatcher) reload(e *entry, evt *dynamic.ConfigEvent) []dynamic.ConfigListener {
-	e.m.Lock()
-	defer e.m.Unlock()
+	w.loadMu.Lock()
+	defer w.loadMu.Unlock()
 
 	c := e.config
 	// set config on evt
@@ -342,7 +492,10 @@ func (w *ConfigWatcher) reload(e *entry, evt *dynamic.ConfigEvent) []dynamic.Con
 
 	log.Debugf("processing %v", c.Info.Path())
 
-	err := w.load(e, func() error { return w.parseAndValidate(e) })
+	r := newLoadReader(w)
+	defer r.resolving.End()
+	err := r.load(e, func() error { return w.parseAndValidate(e, r) })
+	r.finish()
 	var invalid *dynamic.ValidationError
 	switch {
 	case errors.As(err, &invalid):
@@ -376,13 +529,13 @@ func (w *ConfigWatcher) reload(e *entry, evt *dynamic.ConfigEvent) []dynamic.Con
 }
 
 // parseAndValidate publishes an invalid result only if the file never was valid: such a file is in no
-// service, but others can reference it. The caller must hold the lock of the entry.
-func (w *ConfigWatcher) parseAndValidate(e *entry) error {
+// service, but others can reference it. The caller must hold the load lock.
+func (w *ConfigWatcher) parseAndValidate(e *entry, r dynamic.Reader) error {
 	c := e.config
 	if e.validated {
-		return dynamic.ParseAndValidate(c, w)
+		return dynamic.ParseAndValidate(c, r)
 	}
-	if err := dynamic.Parse(c, w); err != nil {
+	if err := dynamic.Parse(c, r); err != nil {
 		return err
 	}
 	if err := dynamic.Validate(c); err != nil {
@@ -392,6 +545,20 @@ func (w *ConfigWatcher) parseAndValidate(e *entry) error {
 }
 
 func (w *ConfigWatcher) remove(evt dynamic.ConfigEvent) {
+	if !w.forget(evt) {
+		return
+	}
+	for _, l := range w.listener {
+		go invokeListener(l, evt)
+	}
+}
+
+// forget removes the config of the event from the watcher and reports whether the watcher had it.
+// It holds the load lock, because a load reads the references the config has.
+func (w *ConfigWatcher) forget(evt dynamic.ConfigEvent) bool {
+	w.loadMu.Lock()
+	defer w.loadMu.Unlock()
+
 	w.m.Lock()
 	key := getConfigKey(evt.Config.Info.Url)
 	e := w.configs[key]
@@ -400,12 +567,10 @@ func (w *ConfigWatcher) remove(evt dynamic.ConfigEvent) {
 	w.m.Unlock()
 
 	if e == nil {
-		return
+		return false
 	}
 	// before the listeners: others may still have the config, e.g. through a reference
 	e.config.MarkDeleted()
-
-	e.m.Lock()
 
 	log.Debugf("removing %v", evt.Config.Info.Url.String())
 
@@ -413,12 +578,7 @@ func (w *ConfigWatcher) remove(evt dynamic.ConfigEvent) {
 	e.config.BeginLoad()
 
 	e.config.Refs.Release()
-
-	e.m.Unlock()
-
-	for _, l := range w.listener {
-		go invokeListener(l, evt)
-	}
+	return true
 }
 
 func (w *ConfigWatcher) getConfig(u *url.URL) (*entry, bool) {

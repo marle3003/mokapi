@@ -208,7 +208,7 @@ func mergeHttpConfigs(reader dynamic.Reader) func(files []*dynamic.Config) *open
 		if len(files) > 1 {
 			parent := &dynamic.Config{}
 			parent.SetData(r)
-			err := r.Parse(parent, reader)
+			err := dynamic.RunLoad(reader, func(reader dynamic.Reader) error { return r.Parse(parent, reader) })
 			if err != nil {
 				log.Errorf("failed to parse config: %s", err)
 			}

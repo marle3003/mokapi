@@ -27,7 +27,7 @@ func mergeAsyncApiConfigs(files []*dynamic.Config, reader dynamic.Reader) *async
 	if len(files) > 1 {
 		parent := &dynamic.Config{}
 		parent.SetData(cfg)
-		err := cfg.Parse(parent, reader)
+		err := dynamic.RunLoad(reader, func(reader dynamic.Reader) error { return cfg.Parse(parent, reader) })
 		if err != nil {
 			log.Errorf("failed to parse config: %s", err)
 		}

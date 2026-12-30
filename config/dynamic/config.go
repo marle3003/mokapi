@@ -48,7 +48,6 @@ type Config struct {
 	Refs       Refs
 	Listeners  Listeners
 	SourceType SourceType
-	resolving  map[string]bool
 	data       atomic.Pointer[dataBox]
 	// loads counts the started loads, loadMu serialises their begin and end.
 	loads     atomic.Uint64
@@ -58,14 +57,47 @@ type Config struct {
 	deleted   atomic.Bool
 	// origin is set on a view created by Parse and is the config the view stands for.
 	origin *Config
+	// resolving is shared by the views of one load, see Resolving. It is nil on a config that no
+	// parse has created.
+	resolving *Resolving
+	// private is set on a view of a copy of a file that only this load has, see Resolving.privateCopy.
+	private bool
 }
 
 // viewOf returns a config for running a parse hook on other data than the published one.
 // References and listeners are registered on the real config, see AddRef.
-func (c *Config) viewOf(data any) *Config {
-	v := &Config{Info: c.Info, Raw: c.Raw, SourceType: c.SourceType, origin: c}
+func (c *Config) viewOf(data any, res *Resolving) *Config {
+	v := &Config{Info: c.Info, Raw: c.Raw, SourceType: c.SourceType, origin: c.file(), resolving: res}
 	v.SetData(data)
 	return v
+}
+
+// resolvedValues returns what the published version of the data knows about its resolved values, nil
+// if no parse has published the data.
+func (c *Config) resolvedValues() *resolvedValues {
+	if b := c.file().data.Load(); b != nil {
+		return b.resolved
+	}
+	return nil
+}
+
+// file returns the config a view stands for, or c itself.
+func (c *Config) file() *Config {
+	if c.origin != nil {
+		return c.origin
+	}
+	return c
+}
+
+// resolvingRefs returns the state of the references of the load that c belongs to. A config that no
+// parse has created, e.g. in a test of a parse hook, has none: it gets one until release is called,
+// so a later call doesn't find what an earlier one has left.
+func (c *Config) resolvingRefs() (res *Resolving, release func()) {
+	if c.resolving != nil && !c.resolving.ended {
+		return c.resolving, func() {}
+	}
+	c.resolving = NewResolving()
+	return c.resolving, func() { c.resolving = nil }
 }
 
 // dataBox lets the field hold values of changing concrete types, which atomic.Value forbids.
@@ -74,6 +106,9 @@ func (c *Config) viewOf(data any) *Config {
 type dataBox struct {
 	value any
 	scope *Scope
+	// resolved is set by a parse that published the data, see resolvedValues. Data a hook has
+	// set has none.
+	resolved *resolvedValues
 }
 
 // Data returns the parsed data of the last parse that succeeded. The returned object is not
@@ -141,9 +176,7 @@ type ConfigEvent struct {
 // lasts until a later load of parent succeeds without adding it again, see Config.BeginLoad. It
 // also lasts while ref is deleted, so that a new config of the same path can take its place.
 func AddRef(parent, ref *Config) {
-	if parent.origin != nil {
-		parent = parent.origin
-	}
+	parent, ref = parent.file(), ref.file()
 	if parent.Info.Key() == ref.Info.Key() {
 		return
 	}
@@ -363,20 +396,4 @@ func (c *Config) CloseScope() {
 
 func (e Event) String() string {
 	return EventText[e]
-}
-
-func (c *Config) EnterRef(ref string) bool {
-	if c.resolving == nil {
-		c.resolving = map[string]bool{}
-	}
-
-	if c.resolving[ref] {
-		return false
-	}
-	c.resolving[ref] = true
-	return true
-}
-
-func (c *Config) LeaveRef(ref string) {
-	delete(c.resolving, ref)
 }

@@ -24,6 +24,41 @@ type Reader interface {
 	Read(u *url.URL, v any) (*Config, error)
 }
 
+// Loader is a Reader that runs the parse of files as a load: no other load runs meanwhile, because a load
+// completes values of published files and two of them must not do that at the same time. Code that
+// parses outside of a load of the Reader, e.g. a merge of the files of an API, uses RunLoad.
+type Loader interface {
+	Reader
+	// Load calls parse with the reader of the load and returns its error. The caller must not hold
+	// a lock that a load takes.
+	Load(parse func(Reader) error) error
+}
+
+// RunLoad calls parse as a load of r if r is a Loader, otherwise with r itself.
+func RunLoad(r Reader, parse func(Reader) error) error {
+	if l, ok := r.(Loader); ok {
+		return l.Load(parse)
+	}
+	return parse(r)
+}
+
+// resolvingReader is a Reader that reads the files of one load. The files share its Resolving, so
+// a reference that leads back to a file of the load is noticed, and Read can hand out the data of a
+// file that is still being parsed, see Resolving.Unfinished.
+type resolvingReader interface {
+	Resolving() *Resolving
+}
+
+// resolvingOf returns the Resolving of the load of r, a Parse that has no load has one of its own.
+// release ends it.
+func resolvingOf(r Reader) (res *Resolving, release func()) {
+	if lr, ok := r.(resolvingReader); ok {
+		return lr.Resolving(), func() {}
+	}
+	res = NewResolving()
+	return res, res.End
+}
+
 type Context struct {
 	Config *Config
 	Reader Reader
@@ -76,8 +111,14 @@ func parseAndPublish(c *Config, typeHint any, r Reader, check func(*Config) erro
 
 	// The hook fills the fresh object on a view of the config and the result is published
 	// as a whole afterwards, so readers that still hold the previous object never see it change.
-	view := c.viewOf(data)
+	raw := c.Raw
+	res, release := resolvingOf(r)
+	defer release()
+	view := c.viewOf(data, res)
 	view.Scope().SetName(c.Info.Path())
+	res.beginParse(c, view)
+	defer res.endParse(c)
+	dynamicRefs := res.dynamicRefs
 	if p, ok := data.(Parser); ok {
 		if err = p.Parse(view, r); err != nil {
 			return errors.Wrapf(err, "parsing file %v", c.Info.Path())
@@ -86,7 +127,10 @@ func parseAndPublish(c *Config, typeHint any, r Reader, check func(*Config) erro
 	if err = check(view); err != nil {
 		return err
 	}
-	c.data.Store(view.data.Load())
+	published := *view.data.Load()
+	published.resolved = newResolvedValues(raw, res.dynamicRefs != dynamicRefs, res.resolvedValuesOf(c, published.value))
+	c.data.Store(&published)
+	res.finishParse(c)
 
 	return nil
 }

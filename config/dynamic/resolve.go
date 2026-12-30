@@ -25,9 +25,10 @@ func resolve[T any](ref string, config *Config, reader Reader) (T, error) {
 
 	var fragment string
 	isLocal := true
-	parent := config
+	// target is the config that holds the referenced value
+	target := config
 	if len(ref) > 0 && !strings.HasPrefix(ref, "#") {
-		fragment, config, err = resolveResource[T](ref, config, reader)
+		fragment, target, err = resolveResource[T](ref, config, reader)
 		if err != nil {
 			return result, fmt.Errorf("resolve reference '%v' failed: %w", ref, err)
 		}
@@ -36,7 +37,7 @@ func resolve[T any](ref string, config *Config, reader Reader) (T, error) {
 		fragment = ref[1:]
 	}
 
-	result, err = resolveFragment[T](fragment, config, false)
+	result, err = resolveFragment[T](fragment, target, false)
 
 	if err != nil {
 		return result, fmt.Errorf("resolve reference '%v' failed: %w", ref, err)
@@ -47,29 +48,122 @@ func resolve[T any](ref string, config *Config, reader Reader) (T, error) {
 	// to the correct dynamic scope.
 	v := reflect.ValueOf(result)
 	p, ok := v.Interface().(Parser)
-	if ok {
-		if !isLocal {
-			// set parent scope hierarchy, references found in this context belong to the referenced file
-			config = config.viewOf(copyData(config.Data()))
-			config.Scope().SetParent(*parent.Scope())
-		}
-		if !config.EnterRef(ref) {
-			return result, nil
-		}
-		defer config.LeaveRef(ref)
-
-		err = p.Parse(config, reader)
-		if err != nil {
-			return result, fmt.Errorf("resolve reference '%v' failed: %w", ref, err)
-		}
+	if !ok {
+		return result, nil
 	}
 
-	return result, nil
+	res, release := config.resolvingRefs()
+	defer release()
+	if res.inLoad(target.file()) {
+		res.loadReferences++
+	}
+	key := resolutionKey{file: target.file(), fragment: fragment, typ: reflect.TypeFor[T]()}
+	if prior, found := res.resolutions[key]; found {
+		res.referTo(prior)
+		if !prior.finished {
+			// a circle, the value is still being parsed
+			return valueAs[T](prior.value), nil
+		}
+		return valueAs[T](prior.value), wrapResolveError(ref, prior.err)
+	}
+
+	plan := res.planFor(target, fragment)
+	view := config
+	// node is the value in the copy, the version remembers it
+	var node any
+	switch plan.access {
+	case readPublished:
+		return result, nil
+	case readCompleted:
+		completed, err := valueAt[T](plan.completed.node, plan.rest)
+		if err != nil {
+			return result, nil
+		}
+		return completed, wrapResolveError(ref, plan.completed.err)
+	case completeShared, completeOnCopy, completePrivately:
+		completed, copiedView, ok := valueInCopy[T](res, plan, target.file(), fragment)
+		if !ok {
+			// nothing is parsed, the published data is the best there is and mustn't be written
+			return result, nil
+		}
+		result, p, view, node = completed.value, any(completed.value).(Parser), copiedView, completed.node
+	case parseInPlace:
+		if !isLocal {
+			view = target.viewOf(copyData(target.Data()), res)
+		}
+	}
+	if view != config {
+		// set parent scope hierarchy, references found in this context belong to the referenced file
+		view.Scope().SetParent(*config.Scope())
+	}
+
+	shared := plan.access == completeShared || plan.access == completeOnCopy
+	started := res.enter(key, result)
+	err = p.Parse(view, reader)
+	var remembered *dependent
+	if shared {
+		remembered = &dependent{version: plan.version, fragment: fragment}
+	}
+	private := res.leave(key, err, started, remembered)
+	if shared {
+		plan.version.record(fragment, node, err, private)
+	}
+	return result, wrapResolveError(ref, err)
+}
+
+// copiedValue is a value in a copy of a file, as the type of the reference and as the node of the file.
+type copiedValue[T any] struct {
+	value T
+	node  any
+}
+
+// valueInCopy returns the value at fragment in the copy that the plan completes it in, with a view of
+// the copy to parse it on. It reports false if there is no copy.
+func valueInCopy[T any](res *Resolving, p plan, file *Config, fragment string) (copiedValue[T], *Config, bool) {
+	root := res.copyFor(p, file)
+	if root == nil {
+		return copiedValue[T]{}, nil, false
+	}
+	node, err := resolvePath(fragment, root.Data())
+	if err != nil {
+		return copiedValue[T]{}, nil, false
+	}
+	value, err := convertTo[T](node)
+	if err != nil {
+		return copiedValue[T]{}, nil, false
+	}
+	view := root.viewOf(copyData(root.Data()), res)
+	view.private = p.access != completeShared
+	return copiedValue[T]{value: value, node: node}, view, true
+}
+
+// valueAt returns the value that the pointer leads to below a completed node.
+func valueAt[T any](node any, rest string) (T, error) {
+	below, err := resolvePath(rest, node)
+	if err != nil {
+		return *new(T), err
+	}
+	return convertTo[T](below)
+}
+
+func wrapResolveError(ref string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("resolve reference '%v' failed: %w", ref, err)
+}
+
+func valueAs[T any](v any) T {
+	t, _ := v.(T)
+	return t
 }
 
 func ResolveDynamic[T any](ref string, config *Config, reader Reader) (T, error) {
 	var err error
 	var result T
+	res, release := config.resolvingRefs()
+	defer release()
+	res.dynamicRefs++
 
 	fragment := ref[1:]
 	if !strings.HasPrefix(ref, "#") {

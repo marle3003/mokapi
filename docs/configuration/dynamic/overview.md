@@ -82,8 +82,31 @@ content, so it doesn't report a file that is no longer available.
 A `$ref` to another file, a script that imports a module with `import` or `require`,
 and a file that a script reads with `open()` all link the two files. Mokapi watches the
 referenced file too, even when it's outside the directory you passed to the file provider.
-When it changes, Mokapi parses the referencing file again, resolves all references
+When it changes, Mokapi parses every file that uses it again, resolves all references
 against the new content and updates the mock. If a script imports the file, the script runs again.
+
+Files can refer to each other, and a file can refer to itself by its own name. For example,
+`Pet.yaml` has an `owner` and `Owner.yaml` has a list of `pets`:
+
+```yaml tab=Pet.yaml
+type: object
+properties:
+  name:
+    type: string
+  owner:
+    $ref: './Owner.yaml'
+```
+
+```yaml tab=Owner.yaml
+type: object
+properties:
+  name:
+    type: string
+  pets:
+    type: array
+    items:
+      $ref: './Pet.yaml'
+```
 
 A reference can be a relative path or a URL. Mokapi reads it with the provider for its scheme
 (`file`, `http`, `https`, `npm` or `git+https`). Any other scheme, such as `git://`, fails with
