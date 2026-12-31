@@ -19,7 +19,7 @@ The available properties depend on the OpenAPI definition and the incoming reque
 | operationId | string | `operationId` defined in the OpenAPI specification               |
 | path        | object | Path parameters defined by the OpenAPI path parameters           |
 | query       | object | Query parameters defined by the OpenAPI query parameters         |
-| header      | object | Header parameters defined by the OpenAPI header parameters       |
+| header      | object | Header parameters defined by the OpenAPI header parameters, credentials of a [security scheme](/docs/http/security.md) and `Accept`, the content type Mokapi chose for the response |
 | cookie      | object | Cookie parameters defined by the OpenAPI cookie parameters       |
 | body        | any    | Request body parsed according to the OpenAPI request body schema |
 | api         | string | Name of the API, as defined in the OpenAPI `info.title` field    |

@@ -9,8 +9,8 @@ It allows you to customize request behavior such as HTTP method, headers, body, 
 
 | Name         | Type           | Description                                                                                                                                              |
 |--------------|----------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| method       | string         | The HTTP method used for the request (e.g. `"GET"`, `"POST"`, `"PUT"`). Defaults to `"GET"`.                                                             |                                                                 |
-| body         | any            | The request body to send. Automatically serialized to JSON when `Content-Type` is set to `application/json`.                                             |
+| method       | string         | The HTTP method used for the request (e.g. `"GET"`, `"POST"`, `"PUT"`). Defaults to `"GET"`.                                                             |
+| body         | any            | The request body to send. A string is sent as is. Any other value is serialized to JSON if `Content-Type` is not set or is a JSON type (`application/json`, `application/problem+json`). With any other `Content-Type`, the promise is rejected, so pass a string. Mokapi does not add the `Content-Type` header itself. |
 | headers      | object         | Key-value pairs representing HTTP headers to include with the request.                                                                                   |
 | maxRedirects | number         | The number of redirects to follow. Default value is 5. A value of 0 (zero) prevents all redirection. Mokapi then returns the redirect response. |
 | timeout      | number, string | Maximum time to wait for the request to complete. Default timeout is 60 seconds ("60s"), also if you set other options. A number is interpreted as milliseconds. A value of 0 (zero) means no timeout. |
@@ -32,12 +32,13 @@ export default async function() {
 ## Send a PUT request with a JSON body
 
 ```javascript
-import { get } from 'mokapi/http'
+import { fetch } from 'mokapi/http'
 
-export default function() {
-    const res = get('https://foo.bar', {
+export default async function() {
+    const res = await fetch('https://foo.bar', {
         method: 'PUT',
-        body: { foo: 'bar' }
+        body: { foo: 'bar' },
+        headers: { 'Content-Type': 'application/json' }
     })
     console.log(res.json())
 }

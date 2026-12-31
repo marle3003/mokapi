@@ -30,6 +30,9 @@ export default function() {
 }
 ```
 
+`request.header['Authorization']` is only set if the operation requires a [security scheme](/docs/http/security.md)
+that uses it, or declares the header as a parameter. Otherwise it is `undefined`, even if the client sends it.
+
 ## Methods
 
 Unlike [HttpRouter](/docs/javascript-api/mokapi/app/http-router.md), the methods of `HttpRoute` take

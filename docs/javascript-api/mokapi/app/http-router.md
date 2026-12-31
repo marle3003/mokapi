@@ -65,8 +65,9 @@ All methods except `send()` return the router, so calls can be chained.
 Registers a middleware handler that runs for **all** HTTP methods. Use it for shared logic
 such as authentication checks, setting up request context or adding common headers.
 
-Middleware runs in registration order relative to other handlers. Register it **before** the
-method handlers, or use `priority` to control the order explicitly.
+Handlers of one script run in registration order, so register middleware **before** the method
+handlers. The order between scripts is not defined. Use `priority` if middleware has to run before
+handlers of another script.
 
 ```javascript
 import { app } from 'mokapi'
@@ -84,6 +85,10 @@ export default function() {
         })
 }
 ```
+
+`request.header['Authorization']` is only set if the operation requires a [security scheme](/docs/http/security.md)
+that uses it, or declares the header as a parameter. Otherwise it is `undefined`, even if the client sends it.
+`stopPropagation()` ends all remaining handlers of the request, also those of other routes and scripts.
 
 See [`response.stopPropagation()`](/docs/javascript-api/mokapi/eventhandler/httpresponse.md) and
 [`response.context`](/docs/javascript-api/mokapi/eventhandler/httpresponse.md) for passing data from

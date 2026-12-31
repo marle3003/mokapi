@@ -43,7 +43,7 @@ export function post(url: string, body?: any, args?: Args): Response;
  * @param args args - Request arguments.
  * @returns Resulting response.
  * @example
- * post("https://foo.bar/foo", { "foo":"bar" }, {
+ * put("https://foo.bar/foo", { "foo":"bar" }, {
  *   headers: { 'Content-Type': "application/json" }
  * })
  */
@@ -81,7 +81,7 @@ export function head(url: string, args?: Args): Response;
 export function patch(url: string, body?: any, args?: Args): Response;
 
 /**
- * Make a PATCH request.
+ * Make a DELETE request.
  * The function waits for the answer. A call to the API of Mokapi itself is answered, also by a handler of the
  * same script. If that handler uses `await` and hasn't finished when it returns, the call throws an error:
  * use `await fetch(...)` in an `async` handler instead.

@@ -67,8 +67,8 @@ topic or channel. Otherwise a handler may run for an API you did not intend.
 
 ## Handler Order
 
-All handlers registered for the same route run in registration order. Use the `priority`
-option to change the order explicitly. When several handlers write the same value, the last
+The handlers of one script run in registration order. The order between scripts is not defined. Use the
+`priority` option to control it. When several handlers write the same value, the last
 one wins.
 
 ```javascript

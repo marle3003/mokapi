@@ -14,10 +14,10 @@ and response body.
 | Name       | Type   | Description                                                                  |
 |------------|--------|------------------------------------------------------------------------------|
 | statusCode | number | HTTP status code used to select the OpenAPI response definition              |
-| headers    | object | Response headers defined by the OpenAPI response header parameters           |
+| headers    | object | Response headers. Headers not in the spec are sent as is                     |
 | body       | string | Raw response body. Takes precedence over `data`                              |
 | data       | any    | Response data that will be encoded according to the OpenAPI response schema  |
-| context    | object | Request-scoped store for passing data between handlers of the same route     |
+| context    | object | Request-scoped store shared by all handlers that run for the request         |
 
 ## Methods
 
@@ -25,14 +25,24 @@ and response body.
 |----------------------------------|------------------------------------------------------------------|
 | rebuild(statusCode, contentType) | Rebuilds the HTTP response                                       |
 | stream( [opts] )                 | Takes over the response as a stream, see [Streaming](#streaming) |
-| stopPropagation()                | Prevents subsequent handlers on the same route from running      |
+| stopPropagation()                | Prevents all remaining handlers of the request from running      |
 
 ## Sharing Data Between Handlers
 
 `context` and `stopPropagation()` are designed for handlers registered with the
 [`app`](/docs/javascript-api/mokapi/app/overview.md) routers. A middleware registered with `use()`
 can check a condition, store data in `context` for the following handlers, or stop the
-pipeline. Values in `context` only live for the current request.
+pipeline. Values in `context` only live for the current request. `context` belongs to the response of the
+request, so every handler sees it, whichever route, router or script registered it.
+
+`stopPropagation()` sets a flag that Mokapi checks after each handler. No further handler runs for the
+request. This includes every other handler that matches it: handlers of the route, `use()` on the router and
+`on('http')`, whichever script registered them. The order between scripts is not defined, so give a guard that
+protects handlers of other scripts a higher [`priority`](/docs/javascript-api/mokapi/eventhandler/eventargs.md).
+
+The example reads `request.header['Authorization']`. Mokapi only sets it if the operation requires a
+[security scheme](/docs/http/security.md) that uses it, or declares the header as a parameter. Otherwise it is `undefined`,
+even if the client sends the header.
 
 ```javascript
 import { app } from 'mokapi'
@@ -43,7 +53,7 @@ export default function() {
             .use((request, response) => {
                 if (!request.header['Authorization']) {
                     response.statusCode = 401
-                    response.stopPropagation() // get will not run
+                    response.stopPropagation() // the get handler will not run
                     return
                 }
                 response.context.user = request.header['Authorization']

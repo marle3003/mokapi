@@ -281,7 +281,7 @@ export interface HttpRequest {
     /** Object contains query parameters specified by OpenAPI query parameters. */
     readonly query: { [key: string]: any };
 
-    /** Object contains header parameters specified by OpenAPI header parameters. */
+    /** Object contains the declared OpenAPI header parameters, the credentials of a security scheme and `Accept`, the content type Mokapi chose for the response. */
     readonly header: { [key: string]: any };
 
     /** Object contains cookie parameters specified by OpenAPI cookie parameters. */
@@ -342,7 +342,7 @@ export interface HttpStreamOptions {
  * https://mokapi.io/docs/javascript-api/mokapi/eventhandler/httpresponse
  */
 export interface HttpResponse {
-    /** Object contains header parameters specified by OpenAPI header parameters. */
+    /** Response headers. Headers not defined in the OpenAPI response are sent as is. */
     headers: { [key: string]: any };
 
     /** Specifies the http status used to select the OpenAPI response definition. */
@@ -414,12 +414,16 @@ export interface HttpResponse {
     stream(opts?: HttpStreamOptions): HttpStream;
 
     /**
-     * A request-scoped key-value store for passing data between handlers
-     * registered on the same route.
+     * A request-scoped key-value store for passing data between handlers.
      *
-     * Use `context` to share state between `use()` middleware and method handlers
-     * without relying on external variables. Values are only available for the
-     * lifetime of the current request.
+     * `context` belongs to the response of the current request, so every handler
+     * that runs for the request sees it, whichever route, router or script
+     * registered the handler. Use it to share state between `use()` middleware
+     * and method handlers without relying on external variables. Values are only
+     * available for the lifetime of the current request.
+     *
+     * In the example, `req.header['Authorization']` is only set if the operation requires a security scheme that uses it
+     * or declares the header as a parameter, otherwise it is `undefined` (https://mokapi.io/docs/http/security).
      *
      * @example
      * import { app } from 'mokapi'
@@ -437,14 +441,18 @@ export interface HttpResponse {
     context: Record<string, any>
 
     /**
-     * Stops the handler pipeline for the current route.
+     * Stops the handler pipeline for the current request.
      *
-     * By default, all handlers registered on a route run in order.
-     * Calling `stopPropagation()` prevents any subsequent handlers
-     * on the same route from being executed.
+     * By default, all handlers that match a request run one after the other.
+     * Calling `stopPropagation()` prevents all remaining handlers of the
+     * request from being executed, also those of other routes, `use()` on the
+     * router, `on('http')` and other scripts. The order between scripts is not
+     * defined, so give a guard for other scripts a higher `priority`.
      *
      * This is useful for guard logic such as authentication checks,
      * where further processing should be skipped if a condition is not met.
+     * In the example, `req.header['Authorization']` is only set if the operation requires a security scheme that uses it
+     * or declares the header as a parameter, otherwise it is `undefined` (https://mokapi.io/docs/http/security).
      *
      * @example
      * import { app } from 'mokapi'
@@ -2188,8 +2196,8 @@ export interface ApiScope {
  * ```ts
  * app.http()
  *   .use(authMiddleware)
- *   .get(listHandler)
- *   .post(createHandler)
+ *   .get('/pets', listHandler)
+ *   .post('/pets', createHandler)
  * ```
  *
  * All handlers registered on the same path and method run in registration order
@@ -2221,14 +2229,17 @@ export interface HttpRouter {
      *
      * Middleware is useful for shared logic that should execute regardless
      * of the HTTP method — for example, authentication checks, setting up
-     * `res.ctx`, or adding common response headers.
+     * `res.context`, or adding common response headers.
      *
-     * Middleware handlers run in registration order relative to other handlers
-     * on the same route. Use `opts.priority` to control ordering explicitly.
+     * Handlers of one script run in registration order, so register middleware first.
+     * The order between scripts is not defined. Use `opts.priority` to control it.
+     *
+     * In the example, `req.header['Authorization']` is only set if the operation requires a security scheme that uses it
+     * or declares the header as a parameter, otherwise it is `undefined` (https://mokapi.io/docs/http/security).
      *
      * @param handler The middleware handler to invoke.
      * @param opts Optional handler configuration such as priority and tracking.
-     * @returns This `HttpRoute` instance for chaining.
+     * @returns This `HttpRouter` instance for chaining.
      *
      * @example
      * router
@@ -2236,12 +2247,13 @@ export interface HttpRouter {
      *     const token = req.header['Authorization']
      *     if (!token) {
      *       res.statusCode = 401
+     *       res.stopPropagation()
      *       return
      *     }
-     *     res.ctx.user = parseToken(token)
+     *     res.context.user = parseToken(token)
      *   })
-     *   .get((req, res) => {
-     *     res.data = { id: req.path.petId, owner: res.ctx.user.name }
+     *   .get('/pets/{petId}', (req, res) => {
+     *     res.data = { id: req.path.petId, owner: res.context.user.name }
      *   })
      */
     use(handler: HttpEventHandler, opts?: HttpEventArgs): this
@@ -2254,6 +2266,9 @@ export interface HttpRouter {
      *
      * The path must match the path template in the OpenAPI specification.
      * e.g. `/pets/{petId}`, not the absolute URL.
+     *
+     * In the example, `req.header['Authorization']` is only set if the operation requires a security scheme that uses it
+     * or declares the header as a parameter, otherwise it is `undefined` (https://mokapi.io/docs/http/security).
      *
      * @param path The OpenAPI path template, e.g. `/pets/{petId}`.
      * @returns An `HttpRoute` for the given path.
@@ -2448,11 +2463,11 @@ export interface HttpRouter {
 }
 
 /**
- * Represents a single route (path or operation) within an `HttpRouter`,
+ * Represents a single route (path) within an `HttpRouter`,
  * allowing multiple method handlers and middleware to be registered
  * via method chaining.
  *
- * Get an `HttpRoute` via `router.route(path)` or `router.operation(operationId)`.
+ * Get an `HttpRoute` via `router.route(path)`.
  *
  * All methods return `this`, enabling fluent chaining:
  * ```ts
@@ -2462,8 +2477,8 @@ export interface HttpRouter {
  *   .post(createHandler)
  * ```
  *
- * Handlers registered on the same route run in registration order
- * (or by `priority`). The last handler to write a value wins.
+ * Handlers of one script run in registration order, the order between scripts
+ * is not defined. Use `priority` to control it. The last handler to write a value wins.
  *
  * Middleware registered via `use()` runs for all methods on this route
  * and is well suited for shared logic such as authentication,
@@ -2476,10 +2491,10 @@ export interface HttpRouter {
  *     .route('/pets/{petId}')
  *       .use((req, res) => {
  *         // Runs before get and delete — set up shared context
- *         res.ctx.requestedAt = Date.now()
+ *         res.context.requestedAt = Date.now()
  *       })
  *       .get((req, res) => {
- *         res.data = { id: req.path.petId, requestedAt: res.ctx.requestedAt }
+ *         res.data = { id: req.path.petId, requestedAt: res.context.requestedAt }
  *       })
  *       .delete((req, res) => {
  *         res.statusCode = 204
@@ -2493,10 +2508,13 @@ export interface HttpRoute {
      *
      * Middleware is useful for shared logic that should execute regardless
      * of the HTTP method — for example, authentication checks, setting up
-     * `res.ctx`, or adding common response headers.
+     * `res.context`, or adding common response headers.
      *
-     * Middleware handlers run in registration order relative to other handlers
-     * on the same route. Use `opts.priority` to control ordering explicitly.
+     * Handlers of one script run in registration order, so register middleware first.
+     * The order between scripts is not defined. Use `opts.priority` to control it.
+     *
+     * In the example, `req.header['Authorization']` is only set if the operation requires a security scheme that uses it
+     * or declares the header as a parameter, otherwise it is `undefined` (https://mokapi.io/docs/http/security).
      *
      * @param handler The middleware handler to invoke.
      * @param opts Optional handler configuration such as priority and tracking.
@@ -2508,12 +2526,13 @@ export interface HttpRoute {
      *     const token = req.header['Authorization']
      *     if (!token) {
      *       res.statusCode = 401
+     *       res.stopPropagation()
      *       return
      *     }
-     *     res.ctx.user = parseToken(token)
+     *     res.context.user = parseToken(token)
      *   })
      *   .get((req, res) => {
-     *     res.data = { id: req.path.petId, owner: res.ctx.user.name }
+     *     res.data = { id: req.path.petId, owner: res.context.user.name }
      *   })
      */
     use(handler: HttpEventHandler, opts?: HttpEventArgs): this
