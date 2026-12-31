@@ -7,17 +7,54 @@ import (
 	"slices"
 )
 
-// given any schemas, return one schema with all constraints applied.
+// given any schemas, return one schema with all constraints applied. The entries of an allOf in one of the schemas
+// are merged as well, at any depth.
 func intersectSchemas(schemas ...*schema.Schema) (*schema.Schema, error) {
-	result := &schema.Schema{}
+	return mergeInto(&schema.Schema{}, flattenAllOf(schemas))
+}
+
+// intersectWithAllOf returns s with the constraints of its allOf applied. Everything else s says is kept.
+func intersectWithAllOf(s *schema.Schema) (*schema.Schema, error) {
+	own := *s
+	own.AllOf = nil
+	// it is resolved below s, but it is no circle
+	own.Ref = ""
+	own.SetIdentity(&own)
+	// the first one is s itself
+	return mergeInto(&own, flattenAllOf([]*schema.Schema{s})[1:])
+}
+
+func mergeInto(result *schema.Schema, schemas []*schema.Schema) (*schema.Schema, error) {
 	var err error
 	for _, s := range schemas {
-		result, err = intersectSchema(result, s)
+		result, err = mergeSchema(result, s)
 		if err != nil {
 			return nil, err
 		}
 	}
 	return result, nil
+}
+
+// flattenAllOf returns the schemas and, after each of them, the entries of its allOf, at any depth. A schema
+// that is reached again is left out: it adds nothing, and an allOf that leads back to itself would not end.
+func flattenAllOf(schemas []*schema.Schema) []*schema.Schema {
+	var result []*schema.Schema
+	visited := map[*schema.Schema]bool{}
+	var add func(s *schema.Schema)
+	add = func(s *schema.Schema) {
+		if s == nil || visited[s] {
+			return
+		}
+		visited[s] = true
+		result = append(result, s)
+		for _, entry := range s.AllOf {
+			add(entry)
+		}
+	}
+	for _, s := range schemas {
+		add(s)
+	}
+	return result
 }
 
 // given two schemas, return one schema with both constraints applied.
@@ -28,7 +65,18 @@ func intersectSchema(base, s *schema.Schema) (*schema.Schema, error) {
 	if s == nil {
 		return base, nil
 	}
+	if len(base.AllOf)+len(s.AllOf) > 0 {
+		// The entries are merged where the composition is resolved, which stops at a circle. Merging them here
+		// would follow a circle through the properties without end.
+		composed := &schema.Schema{AllOf: []*schema.Schema{base, s}}
+		composed.SetIdentity(mergeIdentity(base.Identity(), s.Identity()))
+		return composed, nil
+	}
+	return mergeSchema(base, s)
+}
 
+// mergeSchema applies the keywords of s to a copy of base. It doesn't look into an allOf of either.
+func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 	result := base.Clone()
 	// the clone is not base anymore
 	result.SetIdentity(mergeIdentity(base.Identity(), s.Identity()))
@@ -96,7 +144,7 @@ func intersectSchema(base, s *schema.Schema) (*schema.Schema, error) {
 		if result.ExclusiveMinimum != nil {
 			if s.ExclusiveMinimum.IsA() {
 				if !result.ExclusiveMinimum.IsA() || s.ExclusiveMinimum.A > result.ExclusiveMinimum.A {
-					result.ExclusiveMaximum.A = s.ExclusiveMaximum.A
+					result.ExclusiveMinimum = s.ExclusiveMinimum
 				}
 			} else if s.ExclusiveMinimum.B && !result.ExclusiveMinimum.IsA() {
 				result.ExclusiveMinimum = s.ExclusiveMinimum

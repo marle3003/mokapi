@@ -110,6 +110,16 @@ func (r *resolver) resolve(req *Request, fallback bool) (*faker, error) {
 	return newFakerWithFallback(n, tokens, req), nil
 }
 
+// generate resolves the request and generates its value, with what the resolver has seen on the way down.
+func (r *resolver) generate(req *Request) (any, error) {
+	req.examples = examplesFromRequest(req)
+	f, err := r.resolve(req, true)
+	if err != nil {
+		return nil, err
+	}
+	return f.fake()
+}
+
 // later returns the resolver for what a faker generates when it runs. The resolve call that has built the faker
 // is over by then and has emptied its history, so the faker keeps what the call had. Without it nothing finds a
 // schema that leads back to itself through the faker, and the generation doesn't end.

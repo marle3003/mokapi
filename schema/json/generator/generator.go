@@ -39,12 +39,7 @@ func New(r *Request) (any, error) {
 	if r.Context == nil {
 		r.Context = newContext()
 	}
-	r.examples = examplesFromRequest(r)
-	f, err := resolve(r, true)
-	if err != nil {
-		return nil, err
-	}
-	return f.fake()
+	return (&resolver{}).generate(r)
 }
 
 func Seed(seed int64) {

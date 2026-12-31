@@ -32,6 +32,15 @@ func (r *resolver) resolveObject(req *Request) (*faker, error) {
 		}
 	}
 
+	if len(s.AllOf) > 0 && len(s.Examples) == 0 && !declaresProperties(s) {
+		// the properties are the ones of the allOf, as for a schema without type
+		intersection, err := intersectWithAllOf(s)
+		if err != nil {
+			return nil, fmt.Errorf("generate random data for schema failed: %w", err)
+		}
+		return r.resolve(req.WithSchema(intersection), true)
+	}
+
 	if !s.HasProperties() && s.PatternProperties == nil && s.AdditionalProperties == nil {
 		if len(s.Examples) > 0 {
 			return fakeByExample(req)
@@ -106,9 +115,6 @@ func (r *resolver) resolveObject(req *Request) (*faker, error) {
 				minProps := 0
 				if s.MinProperties != nil {
 					minProps = *s.MinProperties
-					if minProps-len(s.Required) < 0 {
-						return fmt.Errorf("invalid schema: minProperties must be at least the number of required properties")
-					}
 				}
 				maxProps := -1
 				if s.MaxProperties != nil {
@@ -140,7 +146,7 @@ func (r *resolver) resolveObject(req *Request) (*faker, error) {
 				}
 
 				// apply if-then-else
-				err = applyConditional(req, result, &changed)
+				err = applyConditional(later, req, result, &changed)
 				if err != nil {
 					return err
 				}
@@ -198,15 +204,15 @@ func (r *resolver) resolveObject(req *Request) (*faker, error) {
 					}
 				}
 
-				err = applyObjectAnyOf(req, result, &changed)
+				err = applyObjectAnyOf(later, req, result, &changed)
 				if err != nil {
 					return err
 				}
-				err = applyObjectAllOf(req, result, &changed)
+				err = applyObjectAllOf(later, req, result, &changed)
 				if err != nil {
 					return err
 				}
-				err = applyOneOf(req, result, &changed)
+				err = applyOneOf(later, req, result, &changed)
 				if err != nil {
 					return err
 				}
@@ -224,6 +230,12 @@ func (r *resolver) resolveObject(req *Request) (*faker, error) {
 	}
 
 	return newFaker(fake), nil
+}
+
+// declaresProperties reports whether the schema says itself which properties its object has. The copy of a schema that
+// is made for a $ref has an empty patternProperties, that declares none.
+func declaresProperties(s *schema.Schema) bool {
+	return s.HasProperties() || len(s.PatternProperties) > 0 || s.AdditionalProperties != nil
 }
 
 func (r *resolver) fakeObject(req *Request) (*sortedmap.LinkedHashMap[string, *faker], error) {
@@ -620,7 +632,7 @@ func propertyNamesParser(s *schema.Schema) *parser.Parser {
 	return p
 }
 
-func applyConditional(req *Request, result map[string]any, changed *bool) error {
+func applyConditional(later *resolver, req *Request, result map[string]any, changed *bool) error {
 	if req.Schema.If == nil {
 		return nil
 	}
@@ -643,7 +655,7 @@ func applyConditional(req *Request, result map[string]any, changed *bool) error 
 			}
 			if cond != nil {
 				var v any
-				v, err = New(req.WithSchema(cond))
+				v, err = later.generate(req.WithSchema(cond))
 				if err != nil {
 					return err
 				}
@@ -683,7 +695,7 @@ func applyConditional(req *Request, result map[string]any, changed *bool) error 
 	return nil
 }
 
-func applyObjectAnyOf(req *Request, result map[string]any, changed *bool) error {
+func applyObjectAnyOf(later *resolver, req *Request, result map[string]any, changed *bool) error {
 	base := req.Schema
 	if base.AnyOf == nil || len(base.AnyOf) == 0 {
 		return nil
@@ -707,7 +719,10 @@ func applyObjectAnyOf(req *Request, result map[string]any, changed *bool) error 
 				return fmt.Errorf("cannot extend anyOf: %w", err)
 			}
 			var resultAny any
-			resultAny, err = New(req.WithSchema(as))
+			resultAny, err = later.generate(req.WithSchema(as))
+			if err != nil {
+				return err
+			}
 			if m, ok := resultAny.(map[string]any); ok {
 
 				newLength := len(result) + len(m)
@@ -732,7 +747,7 @@ func applyObjectAnyOf(req *Request, result map[string]any, changed *bool) error 
 	return nil
 }
 
-func applyObjectAllOf(req *Request, result map[string]any, changed *bool) error {
+func applyObjectAllOf(later *resolver, req *Request, result map[string]any, changed *bool) error {
 	base := req.Schema
 	if base.AllOf == nil || len(base.AllOf) == 0 {
 		return nil
@@ -754,7 +769,10 @@ func applyObjectAllOf(req *Request, result map[string]any, changed *bool) error 
 
 	err = fakeWithRetries(10, func() error {
 		var resultAll any
-		resultAll, err = New(req.WithSchema(as))
+		resultAll, err = later.generate(req.WithSchema(as))
+		if err != nil {
+			return err
+		}
 		if m, ok := resultAll.(map[string]any); ok {
 
 			newLength := len(result) + len(m)
@@ -776,7 +794,7 @@ func applyObjectAllOf(req *Request, result map[string]any, changed *bool) error 
 	return nil
 }
 
-func applyOneOf(req *Request, result map[string]any, changed *bool) error {
+func applyOneOf(later *resolver, req *Request, result map[string]any, changed *bool) error {
 	base := req.Schema
 	if base.OneOf == nil || len(base.OneOf) == 0 {
 		return nil
@@ -795,7 +813,10 @@ func applyOneOf(req *Request, result map[string]any, changed *bool) error {
 
 		err = fakeWithRetries(10, func() error {
 			var resultOne any
-			resultOne, err = New(req.WithSchema(selected))
+			resultOne, err = later.generate(req.WithSchema(selected))
+			if err != nil {
+				return err
+			}
 			if m, ok := resultOne.(map[string]any); ok {
 				var temp = maps.Clone(result)
 				maps.Copy(temp, m)
