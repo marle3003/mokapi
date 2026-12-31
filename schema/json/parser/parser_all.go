@@ -19,7 +19,10 @@ func (p *Parser) ParseAll(s *schema.Schema, data any, evaluated map[string]bool)
 
 	var err error
 	for i, one := range s.AllOf {
-		data, err = p.parse(data, one)
+		if p.isApplying(one) {
+			continue
+		}
+		data, err = p.parseSame(data, one)
 		if err != nil {
 			allOfError.Errors = append(allOfError.Errors,
 				wrapErrorDetail(
@@ -45,7 +48,7 @@ func (p *Parser) parseAllObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 
 	for index, one := range s.AllOf {
 		path := fmt.Sprintf("%v", index)
-		if one == nil {
+		if one == nil || p.isApplying(one) {
 			continue
 		}
 
@@ -59,7 +62,7 @@ func (p *Parser) parseAllObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 		}
 
 		eval := map[string]bool{}
-		obj, oneErr := p.parseObjectWithComposition(m, one, eval)
+		obj, oneErr := p.within(one, p.applying).parseObjectWithComposition(m, one, eval)
 		if oneErr != nil {
 			err = append(err, wrapErrorDetail(oneErr, &ErrorDetail{Field: path}))
 			continue

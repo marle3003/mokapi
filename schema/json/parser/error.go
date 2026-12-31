@@ -161,6 +161,9 @@ func toString(err error, path []string, output string) []string {
 }
 
 func wrapErrorDetail(err error, detail *ErrorDetail) error {
+	if err == nil {
+		return detail
+	}
 	var base *ErrorDetail
 	if errors.As(err, &base) {
 		if detail.Field != "" {

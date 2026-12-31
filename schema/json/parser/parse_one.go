@@ -17,7 +17,10 @@ func (p *Parser) ParseOne(s *schema.Schema, data any, evaluated map[string]bool)
 	var result any
 	validIndex := -1
 	for index, one := range s.OneOf {
-		next, err := p.parse(data, one)
+		if p.isApplying(one) {
+			continue
+		}
+		next, err := p.parseSame(data, one)
 		if err != nil {
 			continue
 		}
@@ -45,9 +48,12 @@ func (p *Parser) parseOneObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 	var err error
 	validIndex := -1
 	index := 0
-	var one *schema.Schema
 
-	for index, one = range s.OneOf {
+	for i, one := range s.OneOf {
+		if p.isApplying(one) {
+			continue
+		}
+		index = i
 		if one == nil {
 			if result != nil {
 				return nil, errMatchesMoreThanOne(validIndex, index)
@@ -62,7 +68,7 @@ func (p *Parser) parseOneObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 
 		eval := map[string]bool{}
 		var next *sortedmap.LinkedHashMap[string, any]
-		next, err = p.parseObjectWithComposition(m, one, eval)
+		next, err = p.within(one, p.applying).parseObjectWithComposition(m, one, eval)
 		if err != nil {
 			continue
 		}
@@ -88,13 +94,17 @@ func (p *Parser) parseOneObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 	}
 
 	if result == nil {
-		return nil, &ErrorDetail{
+		noMatch := &ErrorDetail{
 			Message: "valid against no schemas",
 			Field:   "oneOf",
-			Errors: ErrorList{
-				wrapErrorDetail(err, &ErrorDetail{Field: fmt.Sprintf("%d", index)}),
-			},
 		}
+		// without an error every entry was left out
+		if err != nil {
+			noMatch.Errors = ErrorList{
+				wrapErrorDetail(err, &ErrorDetail{Field: fmt.Sprintf("%d", index)}),
+			}
+		}
+		return nil, noMatch
 	}
 
 	return result, nil

@@ -17,7 +17,10 @@ func (p *Parser) ParseAny(s *schema.Schema, data any, evaluated map[string]bool)
 	var result any
 	var err error
 	for _, one := range s.AnyOf {
-		result, err = p.parse(data, one)
+		if p.isApplying(one) {
+			continue
+		}
+		result, err = p.parseSame(data, one)
 		if err == nil {
 			return result, nil
 		}
@@ -35,17 +38,20 @@ func (p *Parser) parseAnyObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 	p2.ValidateAdditionalProperties = true
 	var err error
 	index := 0
-	var one *schema.Schema
 
-	for index, one = range s.AnyOf {
+	for i, one := range s.AnyOf {
 		if one == nil {
 			result = m
 			continue
 		}
+		if p.isApplying(one) {
+			continue
+		}
+		index = i
 
 		eval := map[string]bool{}
 		var obj *sortedmap.LinkedHashMap[string, any]
-		obj, err = p2.parseObjectWithComposition(m, one, eval)
+		obj, err = p2.within(one, p.applying).parseObjectWithComposition(m, one, eval)
 		if err != nil {
 			continue
 		}

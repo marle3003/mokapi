@@ -24,6 +24,9 @@ type Parser struct {
 	// validated. The keywords if and not keep checking required, otherwise their condition
 	// would always hold.
 	PartialObjects bool
+
+	// applying holds the schemas that are applied to the value that is validated now, see applied.
+	applying *applied
 }
 
 // withStrictRequired returns a copy that checks required again. It is used for schemas that
@@ -56,7 +59,18 @@ func (p *Parser) Parse(data any) (any, error) {
 	return v, nil
 }
 
+// parse validates a value of its own, a property, an item or a name, against s. No schema is applied to it yet.
 func (p *Parser) parse(data any, s *schema.Schema) (any, error) {
+	return p.within(s, nil).validate(data, s)
+}
+
+// parseSame validates the value that is already being validated against s, a schema of allOf, anyOf, oneOf,
+// not, if, then, else or dependentSchemas.
+func (p *Parser) parseSame(data any, s *schema.Schema) (any, error) {
+	return p.within(s, p.applying).validate(data, s)
+}
+
+func (p *Parser) validate(data any, s *schema.Schema) (any, error) {
 	if e, ok := data.(Exportable); ok {
 		data = e.Export()
 	}
@@ -205,8 +219,8 @@ func (p *Parser) parseType(data any, s *schema.Schema, typeName string, evaluate
 	if s.Const != nil {
 		s2 := *s
 		s2.Const = nil
-		p2 := Parser{ConvertToSortedMap: true}
-		c, constErr := p2.parse(*s.Const, &s2)
+		p2 := Parser{ConvertToSortedMap: true, applying: p.applying}
+		c, constErr := p2.parseSame(*s.Const, &s2)
 		if constErr != nil {
 			return data, &ErrorComposition{
 				Message: "const value does not match schema",
@@ -222,8 +236,8 @@ func (p *Parser) parseType(data any, s *schema.Schema, typeName string, evaluate
 		}
 	}
 
-	if s.Not != nil {
-		if _, notErr := p.withStrictRequired().parse(data, s.Not); notErr == nil {
+	if s.Not != nil && !p.isApplying(s.Not) {
+		if _, notErr := p.withStrictRequired().parseSame(data, s.Not); notErr == nil {
 			return nil, &ErrorDetail{
 				Message: "is valid against schema",
 				Field:   "not",

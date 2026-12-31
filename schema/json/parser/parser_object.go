@@ -426,8 +426,8 @@ func (p *Parser) validateObject(obj *sortedmap.LinkedHashMap[string, any], s *sc
 	}
 
 	for k, required := range s.DependentSchemas {
-		if _, found := obj.Get(k); found {
-			_, reqErr := p.parse(obj, required)
+		if _, found := obj.Get(k); found && !p.isApplying(required) {
+			_, reqErr := p.parseSame(obj, required)
 			if reqErr != nil {
 				propErr := wrapErrorDetail(reqErr, &ErrorDetail{
 					Field: fmt.Sprintf("dependentSchemas/%s", k),
@@ -437,18 +437,18 @@ func (p *Parser) validateObject(obj *sortedmap.LinkedHashMap[string, any], s *sc
 		}
 	}
 
-	if s.If != nil {
-		if _, ifErr := p.withStrictRequired().parse(obj, s.If); ifErr == nil {
-			if s.Then != nil {
-				if _, thenErr := p.parse(obj, s.Then); thenErr != nil {
+	if s.If != nil && !p.isApplying(s.If) {
+		if _, ifErr := p.withStrictRequired().parseSame(obj, s.If); ifErr == nil {
+			if s.Then != nil && !p.isApplying(s.Then) {
+				if _, thenErr := p.parseSame(obj, s.Then); thenErr != nil {
 					err = append(err, wrapErrorDetail(thenErr, &ErrorDetail{
 						Message: "does not match schema",
 						Field:   "then",
 					}))
 				}
 			}
-		} else if s.Else != nil {
-			if _, elseErr := p.parse(obj, s.Else); elseErr != nil {
+		} else if s.Else != nil && !p.isApplying(s.Else) {
+			if _, elseErr := p.parseSame(obj, s.Else); elseErr != nil {
 				err = append(err, wrapErrorDetail(elseErr, &ErrorDetail{
 					Message: "does not match schema",
 					Field:   "else",
