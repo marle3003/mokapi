@@ -824,14 +824,18 @@ func warnUndeclaredArguments(args common.WebhookArgs, params []*Parameter) {
 	}
 }
 
-// parseRequestBody returns the request body and the content type it is sent with.
+// parseRequestBody returns the request body and the content type it is sent with. Without
+// data and body an optional request body is not sent, so there is no content type either.
 func parseRequestBody(args common.WebhookArgs, o *Operation) ([]byte, string, error) {
 	if o.RequestBody == nil || o.RequestBody.Value == nil {
 		return nil, "", nil
 	}
 	rb := o.RequestBody.Value
-	if rb.IsRequired() && args.Body == "" && args.Data == nil {
-		return nil, "", fmt.Errorf("request body is required")
+	if args.Body == "" && args.Data == nil {
+		if rb.IsRequired() {
+			return nil, "", fmt.Errorf("request body is required")
+		}
+		return nil, "", nil
 	}
 
 	ct, err := requestContentType(args, rb)

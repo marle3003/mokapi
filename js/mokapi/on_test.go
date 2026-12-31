@@ -46,6 +46,25 @@ func TestModule_On(t *testing.T) {
 			},
 		},
 		{
+			name: "http request without a body has the body null",
+			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
+				var handler common.EventHandlerFunc
+				host.OnHttpFunc = func(filter common.HttpFilter, do common.EventHandlerFunc, args common.EventArgs) {
+					handler = do
+				}
+				_, err := evalOnLoop(loop, `
+					const m = require('mokapi')
+					let isNull
+					m.on('http', (request) => { isNull = request.body === null })
+				`)
+				r.NoError(t, err)
+				_, err = handler(&common.EventContext{Args: []any{&common.HttpEventRequest{}, &common.HttpEventResponse{}}})
+				r.NoError(t, err)
+				v, _ := evalOnLoop(loop, "isNull")
+				r.Equal(t, true, v)
+			},
+		},
+		{
 			name: "handler runs with the id of the event as cause",
 			test: func(t *testing.T, loop *eventloop.EventLoop, host *enginetest.Host) {
 				var handler common.EventHandlerFunc

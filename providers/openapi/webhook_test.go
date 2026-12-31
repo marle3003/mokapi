@@ -2,6 +2,7 @@ package openapi_test
 
 import (
 	"fmt"
+	"io"
 	"mokapi/engine"
 	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
@@ -1203,4 +1204,93 @@ func TestPath_RunWebhook_Log(t *testing.T) {
 			tc.test(t, res, l, err)
 		})
 	}
+}
+
+// A webhook without data and body sends no request body and no Content-Type if the request
+// body is optional.
+func TestPath_RunWebhook_OptionalRequestBody(t *testing.T) {
+	jsonObject := openapitest.WithRequestContent("application/json",
+		openapitest.WithSchema(schematest.New("object", schematest.WithProperty("id", schematest.New("integer")))))
+
+	var received *http.Request
+	var receivedBody string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received = r
+		b, _ := io.ReadAll(r.Body)
+		receivedBody = string(b)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer s.Close()
+
+	run := func(t *testing.T, body openapitest.OperationOptions, args common.WebhookArgs) (*openapi.HttpLog, error) {
+		received, receivedBody = nil, ""
+		p := openapitest.NewPath(openapitest.WithOperation(http.MethodPost, body, openapitest.WithResponse(http.StatusOK)))
+		_, l, err := p.RunWebhook(&http.Client{}, s.URL, args)
+		return l, err
+	}
+
+	t.Run("without data and body nothing is sent", func(t *testing.T) {
+		testcases := []struct {
+			name string
+			body openapitest.OperationOptions
+			args common.WebhookArgs
+		}{
+			{"JSON with schema", optionalBody(false, jsonObject), common.WebhookArgs{}},
+			{"JSON with schema, required false", optionalBody(true, jsonObject), common.WebhookArgs{}},
+			{"JSON without schema", optionalBody(false, openapitest.WithRequestContent("application/json")), common.WebhookArgs{}},
+			{"string schema", optionalBody(false, openapitest.WithRequestContent("text/plain", openapitest.WithSchema(schematest.New("string")))), common.WebhookArgs{}},
+			{"several contents", optionalBody(false, jsonObject, openapitest.WithRequestContent("text/plain")), common.WebhookArgs{}},
+			{"Content-Type in args.headers", optionalBody(false, jsonObject), common.WebhookArgs{Headers: map[string]any{"Content-Type": "application/json"}}},
+		}
+		for _, tc := range testcases {
+			t.Run(tc.name, func(t *testing.T) {
+				l, err := run(t, tc.body, tc.args)
+
+				require.NoError(t, err)
+				require.NotNil(t, received)
+				require.Equal(t, "", receivedBody)
+				require.Empty(t, received.Header.Get("Content-Type"))
+				require.Equal(t, "", l.Request.Body)
+				require.Equal(t, "", l.Request.ContentType)
+			})
+		}
+	})
+
+	t.Run("a required body is still required", func(t *testing.T) {
+		_, err := run(t, openapitest.WithRequestBody("", true, jsonObject), common.WebhookArgs{})
+
+		require.EqualError(t, err, "request body is required")
+		require.Nil(t, received)
+	})
+
+	t.Run("data with falsy values is sent", func(t *testing.T) {
+		testcases := []struct {
+			name     string
+			content  openapitest.RequestBodyOptions
+			data     any
+			expected string
+		}{
+			{"zero", openapitest.WithRequestContent("application/json", openapitest.WithSchema(schematest.New("integer"))), 0, "0"},
+			{"false", openapitest.WithRequestContent("application/json", openapitest.WithSchema(schematest.New("boolean"))), false, "false"},
+			{"empty string", openapitest.WithRequestContent("application/json", openapitest.WithSchema(schematest.New("string"))), "", `""`},
+		}
+		for _, tc := range testcases {
+			t.Run(tc.name, func(t *testing.T) {
+				l, err := run(t, optionalBody(false, tc.content), common.WebhookArgs{Data: tc.data})
+
+				require.NoError(t, err)
+				require.Equal(t, tc.expected, receivedBody)
+				require.Equal(t, "application/json", received.Header.Get("Content-Type"))
+				require.Equal(t, tc.expected, l.Request.Body)
+			})
+		}
+	})
+
+	t.Run("body with data is sent", func(t *testing.T) {
+		l, err := run(t, optionalBody(false, jsonObject), common.WebhookArgs{Data: map[string]any{"id": 1}})
+
+		require.NoError(t, err)
+		require.JSONEq(t, `{"id":1}`, receivedBody)
+		require.Equal(t, "application/json", l.Request.ContentType)
+	})
 }

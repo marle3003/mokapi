@@ -21,7 +21,7 @@ The available properties depend on the OpenAPI definition and the incoming reque
 | query       | object | Query parameters defined by the OpenAPI query parameters         |
 | header      | object | Header parameters defined by the OpenAPI header parameters, credentials of a [security scheme](/docs/http/security.md) and `Accept`, the content type Mokapi chose for the response |
 | cookie      | object | Cookie parameters defined by the OpenAPI cookie parameters       |
-| body        | any    | Request body parsed according to the OpenAPI request body schema |
+| body        | any    | Request body parsed according to the OpenAPI request body schema, `null` if the request has no body |
 | api         | string | Name of the API, as defined in the OpenAPI `info.title` field    |
 
 ## url

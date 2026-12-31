@@ -124,6 +124,23 @@ func TestModule_Webhook(t *testing.T) {
 			},
 		},
 		{
+			name: "data null and undefined reach the host as no data",
+			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
+				var received []any
+				host.WebhookFunc = func(_ string, _ string, a common.WebhookArgs, _ common.HttpClientOptions, _ string) (*common.WebhookResponse, error) {
+					received = append(received, a.Data)
+					return nil, nil
+				}
+				_, err := vm.RunString(`
+					const m = require('mokapi')
+					m.webhook('foo', 'http://localhost', { data: null })
+					m.webhook('foo', 'http://localhost', { data: undefined })
+				`)
+				r.NoError(t, err)
+				r.Equal(t, []any{nil, nil}, received)
+			},
+		},
+		{
 			name: "query and cookies reach the host unchanged",
 			test: func(t *testing.T, vm *goja.Runtime, host *enginetest.Host) {
 				var args common.WebhookArgs

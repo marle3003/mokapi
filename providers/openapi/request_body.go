@@ -70,41 +70,55 @@ func (r *RequestBodyRef) MarshalYAML() (any, error) {
 	return r.Reference, nil
 }
 
-func BodyFromRequest(r *http.Request, op *Operation) (body *Body, err error) {
-	if r.ContentLength == 0 && op.RequestBody.Value.IsRequired() {
-		return nil, fmt.Errorf("request body is required")
-	}
-
+// BodyFromRequest reads and parses the request body. A request without data has no body:
+// it is an error if the operation requires one, otherwise the body is empty and not parsed,
+// whatever the Content-Type says.
+func BodyFromRequest(r *http.Request, op *Operation) (*Body, error) {
 	contentType := media.ParseContentType(r.Header.Get("content-type"))
 	_, mt := getMedia(contentType, op.RequestBody.Value)
+
+	data, err := ReadAllBody(r)
+	if err != nil {
+		if mt == nil {
+			// the operation doesn't define this Content-Type, so the message doesn't name it
+			return nil, describeBodyError(media.Empty, err)
+		}
+		return nil, describeBodyError(contentType, err)
+	}
+	if len(data) == 0 {
+		if op.RequestBody.Value.IsRequired() {
+			return nil, fmt.Errorf("request body is required")
+		}
+		return &Body{}, nil
+	}
+
 	if !contentType.IsEmpty() && mt == nil {
-		return noMatch(r, contentType, op)
+		return noMatch(data, contentType, op)
 	}
 
 	var b *Body
 	if contentType.IsEmpty() {
-		b, err = readBodyDetectContentType(r, op)
+		b, err = parseBodyDetectContentType(data, op.RequestBody.Value.Content, false)
 	} else {
-		b, err = readBody(r, contentType, mt)
+		b, err = readBody(r, data, contentType, mt)
 	}
-
-	if err != nil {
-		if !contentType.IsEmpty() {
-			err = fmt.Errorf("read request body '%v' failed: %w", contentType, err)
-		} else {
-			err = fmt.Errorf("read request body failed: %w", err)
-		}
-	}
-	return b, err
+	return b, describeBodyError(contentType, err)
 }
 
-func noMatch(r *http.Request, contentType media.ContentType, op *Operation) (*Body, error) {
-	data, err := ReadAllBody(r)
-	if err != nil {
-		return nil, fmt.Errorf("read request body failed: %w", err)
+func describeBodyError(contentType media.ContentType, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case contentType.IsEmpty():
+		return fmt.Errorf("read request body failed: %w", err)
+	default:
+		return fmt.Errorf("read request body '%v' failed: %w", contentType, err)
 	}
+}
+
+func noMatch(data []byte, contentType media.ContentType, op *Operation) (*Body, error) {
 	supported := slices.Collect(maps.Keys(op.RequestBody.Value.Content))
-	err = fmt.Errorf("Unsupported Content-Type: %s\nThis operation only accepts: %s\nPlease set the Content-Type header to one of the supported types.", contentType.String(), strings.Join(supported, ", "))
+	err := fmt.Errorf("Unsupported Content-Type: %s\nThis operation only accepts: %s\nPlease set the Content-Type header to one of the supported types.", contentType.String(), strings.Join(supported, ", "))
 	return &Body{Raw: BytesToString(data)}, err
 }
 
@@ -115,15 +129,6 @@ func ReadAllBody(r *http.Request) ([]byte, error) {
 		return buf.Bytes(), err
 	}
 	return io.ReadAll(r.Body)
-}
-
-func readBodyDetectContentType(r *http.Request, op *Operation) (*Body, error) {
-	data, err := ReadAllBody(r)
-	if err != nil {
-		return nil, err
-	}
-
-	return parseBodyDetectContentType(data, op.RequestBody.Value.Content, false)
 }
 
 // parseBodyDetectContentType is used if a message has no Content-Type. It takes the first media
@@ -138,12 +143,7 @@ func parseBodyDetectContentType(data []byte, content Content, partial bool) (*Bo
 	return &Body{Raw: BytesToString(data)}, fmt.Errorf("no matching content type defined")
 }
 
-func readBody(r *http.Request, contentType media.ContentType, mt *MediaType) (*Body, error) {
-	data, err := ReadAllBody(r)
-	if err != nil {
-		return nil, err
-	}
-
+func readBody(r *http.Request, data []byte, contentType media.ContentType, mt *MediaType) (*Body, error) {
 	b, err := parseBody(data, contentType, mt, false)
 	if err != nil {
 		prefix := data

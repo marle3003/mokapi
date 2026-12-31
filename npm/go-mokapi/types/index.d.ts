@@ -162,7 +162,8 @@ export interface WebhookArgs {
 
     /**
      * Request body as an object, serialized according to the content type.
-     * Use either `data` or `body`.
+     * Use either `data` or `body`. If both are missing or `data` is `null`, an optional
+     * request body is not sent.
      */
     data?: any;
 
@@ -272,7 +273,7 @@ export interface HttpRequest {
     /** Represents a parsed URL. */
     readonly url: Url;
 
-    /** Body contains the request body specified by OpenAPI request body. */
+    /** Body contains the request body specified by OpenAPI request body, `null` if the request has no body. */
     readonly body: any;
 
     /** Object contains path parameters specified by OpenAPI path parameters. */

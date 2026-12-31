@@ -197,6 +197,9 @@ scenario.
 | `Content-Type` the operation doesn't accept           | 500    |
 | `Accept` that matches none of the response contents   | 500    |
 
+A request without a body is only invalid if the operation has `required: true` in its `requestBody`. The default is
+`false`. Without a body, Mokapi doesn't check the `Content-Type` of an optional request body.
+
 A request that matches no path still answers `404 Not Found`. A path that doesn't define the request
 method answers `405 Method Not Allowed` with an `Allow` header. Neither depends on a response of your
 specification, so they can't collide with one.

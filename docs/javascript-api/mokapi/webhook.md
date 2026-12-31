@@ -51,6 +51,9 @@ and objects as JavaScript values.
 If you pass `body` or `data` without a `Content-Type` header, Mokapi uses the only content defined for the
 request body. If the specification defines several contents, set the `Content-Type` in `headers`.
 
+Without `body` and `data`, Mokapi sends no body and no `Content-Type` if the request body is optional. `data: null`
+counts as no body. To send the JSON value `null`, use `body: 'null'`.
+
 ## Returns
 
 | Name       | Type   | Description                                                                                                  |
