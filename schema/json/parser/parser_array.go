@@ -95,7 +95,7 @@ func (p *Parser) parseArray(n int, at func(i int) any, s *schema.Schema, evaluat
 	}
 
 	if len(s.Enum) > 0 {
-		if errEnum := checkValueIsInEnum(result, s.Enum, &schema.Schema{Type: schema.Types{"array"}, Items: s.Items}); errEnum != nil {
+		if errEnum := p.checkArrayIsInEnum(result, s); errEnum != nil {
 			err = append(err, errEnum)
 		}
 	}

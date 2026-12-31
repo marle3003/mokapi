@@ -145,7 +145,7 @@ func compareSlice(a, b reflect.Value) bool {
 }
 
 func compareMap(a, b reflect.Value) bool {
-	if a.Len() != b.Len() {
+	if a.Len() != b.Len() || a.Type().Key() != b.Type().Key() {
 		return false
 	}
 	for _, k := range a.MapKeys() {

@@ -27,6 +27,9 @@ type Parser struct {
 
 	// applying holds the schemas that are applied to the value that is validated now, see applied.
 	applying *applied
+
+	// checking holds the const and enum keywords whose values are checked against their schema now, see constants.go.
+	checking *constant
 }
 
 // withStrictRequired returns a copy that checks required again. It is used for schemas that
@@ -190,6 +193,7 @@ func (p *Parser) parseType(data any, s *schema.Schema, typeName string, evaluate
 		}
 	}
 
+	written := data
 	var err error
 	switch typeName {
 	case "string":
@@ -214,22 +218,8 @@ func (p *Parser) parseType(data any, s *schema.Schema, typeName string, evaluate
 	}
 
 	if s.Const != nil {
-		s2 := *s
-		s2.Const = nil
-		p2 := Parser{ConvertToSortedMap: true, applying: p.applying}
-		c, constErr := p2.parseSame(*s.Const, &s2)
-		if constErr != nil {
-			return data, &ErrorComposition{
-				Message: "const value does not match schema",
-				Field:   "const",
-				Errors:  ErrorList{constErr},
-			}
-		}
-		if err == nil && !compare(data, c) {
-			return data, &ErrorDetail{
-				Message: fmt.Sprintf("value '%v' does not match const '%v'", ToString(data), ToString(c)),
-				Field:   "const",
-			}
+		if constErr := p.checkConst(written, data, err, s); constErr != nil {
+			return data, constErr
 		}
 	}
 

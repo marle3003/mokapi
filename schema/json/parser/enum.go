@@ -7,8 +7,20 @@ import (
 )
 
 func checkValueIsInEnum(i interface{}, enum []interface{}, entrySchema *schema.Schema) error {
+	return (&Parser{ConvertToSortedMap: true}).checkIsInEnum(i, enum, entrySchema)
+}
+
+// checkArrayIsInEnum checks the values of the enum with the items of s, which can lead back to s and its enum.
+func (p *Parser) checkArrayIsInEnum(value any, s *schema.Schema) error {
+	entrySchema := &schema.Schema{Type: schema.Types{"array"}}
+	if !p.isChecking("enum", s) {
+		entrySchema.Items = s.Items
+	}
+	return p.whileChecking("enum", s).checkIsInEnum(value, s.Enum, entrySchema)
+}
+
+func (p *Parser) checkIsInEnum(i interface{}, enum []interface{}, entrySchema *schema.Schema) error {
 	found := false
-	p := Parser{ConvertToSortedMap: true}
 	for _, e := range enum {
 		v, err := p.parse(e, entrySchema)
 		if err != nil {
