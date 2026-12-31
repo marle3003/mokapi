@@ -63,7 +63,7 @@ func Require(vm *goja.Runtime, module *goja.Object) {
 }
 
 func (m *Module) Get(url string, args goja.Value) interface{} {
-	return m.doRequest(http.MethodGet, url, "", args)
+	return m.doRequest(http.MethodGet, url, nil, args)
 }
 
 func (m *Module) Post(url string, body interface{}, args goja.Value) interface{} {
@@ -75,7 +75,7 @@ func (m *Module) Put(url string, body interface{}, args goja.Value) interface{} 
 }
 
 func (m *Module) Head(url string, args goja.Value) interface{} {
-	return m.doRequest(http.MethodHead, url, "", args)
+	return m.doRequest(http.MethodHead, url, nil, args)
 }
 
 func (m *Module) Patch(url string, body interface{}, args goja.Value) interface{} {
@@ -213,7 +213,11 @@ func (m *Module) parseResponse(r *http.Response) Response {
 	return result
 }
 
+// encode returns no reader for a missing body (nil), so the request is sent without a body.
 func encode(i interface{}, args *RequestArgs) (io.Reader, error) {
+	if i == nil {
+		return nil, nil
+	}
 	if s, ok := i.(string); ok {
 		return bytes.NewBufferString(s), nil
 	}

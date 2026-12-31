@@ -13,7 +13,7 @@ The function waits for the answer. It can also call the API of Mokapi itself, se
 | Parameter       | Type   | Description                                                                                      |
 |-----------------|--------|--------------------------------------------------------------------------------------------------|
 | url             | string | Request URL like https://foo.bar                                                                 |
-| body            | any    | Request body, objects will be encoded as application/json                                        |
+| body (optional) | any    | Request body, objects will be encoded as application/json. If missing, `undefined` or `null`, the request is sent without a body. The string `'null'` sends the JSON value null. |
 | args (optional) | object | [Args](/docs/javascript-api/mokapi-http/args.md) object containing additional request parameters |
 
 ## Returns

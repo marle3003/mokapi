@@ -21,7 +21,7 @@ export function get(url: string, args?: Args): Response;
  *
  * https://mokapi.io/docs/javascript-api/mokapi-http/post
  * @param url url - Request URL.
- * @param body body - Request body.
+ * @param body body - Request body. If missing, undefined or null, the request is sent without a body. The string 'null' sends the JSON value null.
  * @param args args - Request arguments.
  * @returns Resulting response.
  * @example
@@ -39,7 +39,7 @@ export function post(url: string, body?: any, args?: Args): Response;
  *
  * https://mokapi.io/docs/javascript-api/mokapi-http/put
  * @param url url - Request URL.
- * @param body body - Request body.
+ * @param body body - Request body. If missing, undefined or null, the request is sent without a body. The string 'null' sends the JSON value null.
  * @param args args - Request arguments.
  * @returns Resulting response.
  * @example
@@ -72,7 +72,7 @@ export function head(url: string, args?: Args): Response;
  *
  * https://mokapi.io/docs/javascript-api/mokapi-http/patch
  * @param url url - Request URL.
- * @param body body - Request body.
+ * @param body body - Request body. If missing, undefined or null, the request is sent without a body. The string 'null' sends the JSON value null.
  * @param args args - Request arguments.
  * @returns Resulting response.
  * @example
@@ -88,7 +88,7 @@ export function patch(url: string, body?: any, args?: Args): Response;
  *
  * https://mokapi.io/docs/javascript-api/mokapi-http/delete
  * @param url url - Request URL.
- * @param body body - Request body.
+ * @param body body - Request body. If missing, undefined or null, the request is sent without a body. The string 'null' sends the JSON value null.
  * @param args args - Request arguments.
  * @returns Resulting response.
  * @example
@@ -104,7 +104,7 @@ export function del(url: string, body?: any, args?: Args): Response;
  *
  * https://mokapi.io/docs/javascript-api/mokapi-http/options
  * @param url url - Request URL.
- * @param body body - Request body.
+ * @param body body - Request body. If missing, undefined or null, the request is sent without a body. The string 'null' sends the JSON value null.
  * @param args args - Request arguments.
  * @returns Resulting response.
  * @example
@@ -159,7 +159,7 @@ export interface FetchOptions {
     method?: string;
 
     /**
-     * The body of the request, such as a string or object.
+     * The body of the request, such as a string or object. If missing, undefined or null, the request is sent without a body. The string 'null' sends the JSON value null.
      * @example
      * const res = await fetch(url, { body: JSON.stringify({ name: 'Alice' }) });
      */
