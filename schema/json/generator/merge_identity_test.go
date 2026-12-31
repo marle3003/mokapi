@@ -29,7 +29,7 @@ func TestIntersectSchema_Identity(t *testing.T) {
 	b.SetIdentity("b")
 	c.SetIdentity("c")
 	merge := func(x, y *schema.Schema) *schema.Schema {
-		r, err := intersectSchema(x, y)
+		r, err := newMerger().intersectSchema(x, y)
 		require.NoError(t, err)
 		return r
 	}

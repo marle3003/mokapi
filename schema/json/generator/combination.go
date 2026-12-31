@@ -13,7 +13,7 @@ func extendBranchWithBase(branch *schema.Schema, base *schema.Schema) (*schema.S
 		for it := result.Properties.Iter(); it.Next(); {
 			ps := base.Properties.Get(it.Key())
 			if ps != nil {
-				ps, err = intersectSchema(ps, it.Value())
+				ps, err = newMerger().intersectSchema(ps, it.Value())
 				if err != nil {
 					return nil, err
 				}

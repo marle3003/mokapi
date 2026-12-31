@@ -11,7 +11,7 @@ import (
 // given any schemas, return one schema with all constraints applied. The entries of an allOf in one of the schemas
 // are merged as well, at any depth.
 func intersectSchemas(schemas ...*schema.Schema) (*schema.Schema, error) {
-	return mergeInto(&schema.Schema{}, flattenAllOf(schemas))
+	return newMerger().mergeInto(&schema.Schema{}, flattenAllOf(schemas))
 }
 
 // intersectWithAllOf returns s with the constraints of its allOf applied. Everything else s says is kept.
@@ -22,16 +22,36 @@ func intersectWithAllOf(s *schema.Schema) (*schema.Schema, error) {
 	own.Ref = ""
 	own.SetIdentity(&own)
 	// the first one is s itself
-	return mergeInto(&own, flattenAllOf([]*schema.Schema{s})[1:])
+	return newMerger().mergeInto(&own, flattenAllOf([]*schema.Schema{s})[1:])
 }
 
-func mergeInto(result *schema.Schema, schemas []*schema.Schema) (*schema.Schema, error) {
-	var err error
+// merger merges schemas. Two schemas that both lead back to themselves come up again as the same pair while they are
+// being merged. The pair gets the result that is just being built, so the merged schema has the same circle and the
+// resolver finds it.
+type merger struct {
+	// merged has the result of every pair that is being merged or leads into a circle. Other pairs are merged on their
+	// own wherever they come up, because the generator writes the names it makes up into an object without properties.
+	merged map[mergePair]*schema.Schema
+	// reused is how often a result was taken from merged
+	reused int
+}
+
+// mergePair is two schemas, not their identities: two uses of a template have the same one, but another $dynamicRef.
+type mergePair struct {
+	base, other *schema.Schema
+}
+
+func newMerger() *merger {
+	return &merger{merged: map[mergePair]*schema.Schema{}}
+}
+
+func (m *merger) mergeInto(result *schema.Schema, schemas []*schema.Schema) (*schema.Schema, error) {
 	for _, s := range schemas {
-		result, err = mergeSchema(result, s)
-		if err != nil {
+		merged := &schema.Schema{}
+		if err := m.mergeSchema(merged, result, s); err != nil {
 			return nil, err
 		}
+		result = merged
 	}
 	return result, nil
 }
@@ -58,27 +78,43 @@ func flattenAllOf(schemas []*schema.Schema) []*schema.Schema {
 	return result
 }
 
-// given two schemas, return one schema with both constraints applied.
-func intersectSchema(base, s *schema.Schema) (*schema.Schema, error) {
+// given two schemas, return one schema with both constraints applied. The result has a copy of what is only in base.
+func (m *merger) intersectSchema(base, s *schema.Schema) (*schema.Schema, error) {
 	if base == nil {
 		return s, nil
 	}
 	if s == nil {
-		return base, nil
+		return base.Clone(), nil
 	}
 	if len(base.AllOf)+len(s.AllOf) > 0 {
 		// The entries are merged where the composition is resolved, which stops at a circle. Merging them here
 		// would follow a circle through the properties without end.
-		composed := &schema.Schema{AllOf: []*schema.Schema{base, s}}
+		composed := &schema.Schema{AllOf: []*schema.Schema{base.Clone(), s}}
 		composed.SetIdentity(mergeIdentity(base.Identity(), s.Identity()))
 		return composed, nil
 	}
-	return mergeSchema(base, s)
+	pair := mergePair{base, s}
+	if known, ok := m.merged[pair]; ok {
+		m.reused++
+		return known, nil
+	}
+	reused := m.reused
+	result := &schema.Schema{}
+	m.merged[pair] = result
+	if err := m.mergeSchema(result, base, s); err != nil {
+		return nil, err
+	}
+	if m.reused == reused {
+		delete(m.merged, pair)
+	}
+	return result, nil
 }
 
-// mergeSchema applies the keywords of s to a copy of base. It doesn't look into an allOf of either.
-func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
-	result := base.Clone()
+// mergeSchema makes result a copy of base with the keywords of s applied. It doesn't look into an allOf of either.
+// What both have is merged from base and s themselves. The schemas in the copy are new on every level of a circle, so
+// a pair with one of them would never come up again.
+func (m *merger) mergeSchema(result, base, s *schema.Schema) error {
+	*result = *base.Clone()
 	// the clone is not base anymore
 	result.SetIdentity(mergeIdentity(base.Identity(), s.Identity()))
 	// additionalProperties only recognizes properties declared in the same subschema as itself,
@@ -95,25 +131,25 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 			}
 		}
 		if len(result.Type) == 0 {
-			return nil, fmt.Errorf("no shared types found: %s and %s", base.Type, s.Type)
+			return fmt.Errorf("no shared types found: %s and %s", base.Type, s.Type)
 		}
 	} else if len(s.Type) > 0 {
 		result.Type = s.Type
 	}
 
 	if result.Enum, err = intersectEnums(result.Enum, s.Enum); err != nil {
-		return nil, err
+		return err
 	}
 	if s.Const != nil {
 		if result.Const != nil && !sameValue(*result.Const, *s.Const) {
-			return nil, fmt.Errorf("no common const found: %v and %v", *result.Const, *s.Const)
+			return fmt.Errorf("no common const found: %v and %v", *result.Const, *s.Const)
 		}
 		result.Const = s.Const
 	}
 	// An enum and a const of different entries have to agree. An entry with both isn't checked against itself.
 	if s.Const != nil && len(base.Enum) > 0 || len(s.Enum) > 0 && base.Const != nil {
 		if !containsValue(result.Enum, *result.Const) {
-			return nil, fmt.Errorf("const %v is not in enum %v", *result.Const, result.Enum)
+			return fmt.Errorf("const %v is not in enum %v", *result.Const, result.Enum)
 		}
 		// the faker picks from the enum first, the const is the one value left
 		result.Enum = nil
@@ -147,17 +183,17 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 		if result.Items == nil || s.Items.IsFalse() {
 			result.Items = s.Items
 		} else if !result.Items.IsFalse() {
-			result.Items, err = intersectItems(result.Items, s.Items)
+			result.Items, err = m.intersectItems(base.Items, s.Items)
 			if err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
 	if s.PrefixItems != nil || (base.PrefixItems != nil && s.Items != nil) {
 		var closed bool
-		result.PrefixItems, closed, err = mergePrefixItems(base, s)
+		result.PrefixItems, closed, err = m.mergePrefixItems(base, s)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if closed {
 			noMoreItems := false
@@ -168,9 +204,9 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 		if result.UnevaluatedItems == nil {
 			result.UnevaluatedItems = s.UnevaluatedItems
 		} else {
-			result.UnevaluatedItems, err = intersectSchema(result.UnevaluatedItems, s.UnevaluatedItems)
+			result.UnevaluatedItems, err = m.intersectSchema(base.UnevaluatedItems, s.UnevaluatedItems)
 			if err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
@@ -178,9 +214,9 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 		if result.Contains == nil {
 			result.Contains = s.Contains
 		} else {
-			result.Contains, err = intersectSchema(result.Contains, s.Contains)
+			result.Contains, err = m.intersectSchema(base.Contains, s.Contains)
 			if err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
@@ -204,10 +240,9 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 			result.Properties = s.Properties
 		} else {
 			for it := s.Properties.Iter(); it.Next(); {
-				resultVal := result.Properties.Get(it.Key())
-				merged, err := intersectSchema(resultVal, it.Value())
+				merged, err := m.intersectSchema(base.Properties.Get(it.Key()), it.Value())
 				if err != nil {
-					return nil, err
+					return err
 				}
 				result.Properties.Set(it.Key(), merged)
 			}
@@ -219,9 +254,9 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 			result.PatternProperties = s.PatternProperties
 		} else {
 			for k, v := range s.PatternProperties {
-				result.PatternProperties[k], err = intersectSchema(result.PatternProperties[k], v)
+				result.PatternProperties[k], err = m.intersectSchema(base.PatternProperties[k], v)
 				if err != nil {
-					return nil, err
+					return err
 				}
 			}
 		}
@@ -235,7 +270,7 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 			result.Required = append(result.Required, req)
 		}
 	}
-	return result, nil
+	return nil
 }
 
 // mergedIdentity is the identity of a schema that is merged from others. It is made of theirs, so the same schemas
@@ -415,19 +450,18 @@ func (e rangeEnd) merge(result, base, s *schema.Schema) {
 	}
 }
 
-// intersectItems is intersectSchema for the items of an array. The same schema twice is itself: if the items lead back
-// to the schema, merging them again would never end.
-func intersectItems(a, b *schema.Schema) (*schema.Schema, error) {
+// intersectItems is intersectSchema for the items of an array. The same schema twice is itself.
+func (m *merger) intersectItems(a, b *schema.Schema) (*schema.Schema, error) {
 	if a != nil && b != nil && a.Identity() == b.Identity() {
-		return a, nil
+		return a.Clone(), nil
 	}
-	return intersectSchema(a, b)
+	return m.intersectSchema(a, b)
 }
 
 // mergePrefixItems applies the prefixItems by position. A position that only one side lists is still ruled by the
 // items of the other side, because items applies to every item after the prefixItems of its own schema. A position
 // that either side doesn't allow ends the list, closed is true then and no item follows.
-func mergePrefixItems(base, s *schema.Schema) (merged []*schema.Schema, closed bool, err error) {
+func (m *merger) mergePrefixItems(base, s *schema.Schema) (merged []*schema.Schema, closed bool, err error) {
 	at := func(x *schema.Schema, i int) *schema.Schema {
 		if i < len(x.PrefixItems) {
 			return x.PrefixItems[i]
@@ -439,7 +473,7 @@ func mergePrefixItems(base, s *schema.Schema) (merged []*schema.Schema, closed b
 		if first.IsFalse() || second.IsFalse() {
 			return merged, true, nil
 		}
-		item, err := intersectItems(first, second)
+		item, err := m.intersectItems(first, second)
 		if err != nil {
 			return nil, false, err
 		}
