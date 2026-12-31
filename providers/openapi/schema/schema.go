@@ -302,8 +302,10 @@ func (s *Schema) UnmarshalYAML(node *yaml.Node) error {
 	return nil
 }
 
+// skipParse reports whether the keyword is not of the schema itself but taken over from the target of its reference.
+// It was parsed with the target, and if the target contains the schema, parsing it again would not end.
 func (s *Schema) skipParse(name string) bool {
-	if s.Ref != "" {
+	if s.HasRef() {
 		_, ok := s.m[name]
 		return !ok
 	}
