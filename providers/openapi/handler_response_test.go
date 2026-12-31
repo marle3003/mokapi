@@ -55,6 +55,20 @@ func TestHandler_Response(t *testing.T) {
 			},
 		},
 		{
+			name:   "boolean with enum as response body",
+			config: getConfig(schematest.New("boolean", schematest.WithEnumValues(true)), "application/json"),
+			handler: func(req *common.HttpEventRequest, res *common.HttpEventResponse) {
+				res.Data = true
+			},
+			req: func() *http.Request {
+				return httptest.NewRequest("get", "http://localhost/foo", nil)
+			},
+			test: func(t *testing.T, rr *httptest.ResponseRecorder, eh events.Handler) {
+				require.Equal(t, http.StatusOK, rr.Code)
+				require.Equal(t, "true", rr.Body.String())
+			},
+		},
+		{
 			name:   "invalid string body",
 			config: getConfig(schematest.New("string", schematest.WithFormat("date")), "application/json"),
 			handler: func(req *common.HttpEventRequest, res *common.HttpEventResponse) {

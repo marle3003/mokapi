@@ -131,6 +131,84 @@ func TestParse_Enum(t *testing.T) {
 				require.Nil(t, v)
 			},
 		},
+		{
+			name: "boolean: value in enum",
+			s:    schematest.New("boolean", schematest.WithEnum([]interface{}{true})),
+			d:    true,
+			test: func(t *testing.T, v interface{}, err error) {
+				require.NoError(t, err)
+				require.Equal(t, true, v)
+			},
+		},
+		{
+			name: "boolean: value not in enum",
+			s:    schematest.New("boolean", schematest.WithEnum([]interface{}{true})),
+			d:    false,
+			test: func(t *testing.T, v interface{}, err error) {
+				require.EqualError(t, err, "Validation error count 1:\n\t- #/enum: value 'false' does not match one in the enumeration [true]")
+			},
+		},
+		{
+			name: "boolean: false in enum",
+			s:    schematest.New("boolean", schematest.WithEnum([]interface{}{false})),
+			d:    false,
+			test: func(t *testing.T, v interface{}, err error) {
+				require.NoError(t, err)
+				require.Equal(t, false, v)
+			},
+		},
+		{
+			name: "boolean: const next to an enum",
+			s:    schematest.New("boolean", schematest.WithConst(true), schematest.WithEnum([]interface{}{true, false})),
+			d:    true,
+			test: func(t *testing.T, v interface{}, err error) {
+				require.NoError(t, err)
+				require.Equal(t, true, v)
+			},
+		},
+		{
+			name: "no type: boolean value in enum",
+			s:    schematest.NewTypes(nil, schematest.WithEnum([]interface{}{true, "a"})),
+			d:    true,
+			test: func(t *testing.T, v interface{}, err error) {
+				require.NoError(t, err)
+				require.Equal(t, true, v)
+			},
+		},
+		{
+			name: "boolean or null: true in enum",
+			s:    schematest.NewTypes([]string{"boolean", "null"}, schematest.WithEnum([]interface{}{true, nil})),
+			d:    true,
+			test: func(t *testing.T, v interface{}, err error) {
+				require.NoError(t, err)
+				require.Equal(t, true, v)
+			},
+		},
+		{
+			name: "boolean or null: null in enum",
+			s:    schematest.NewTypes([]string{"boolean", "null"}, schematest.WithEnum([]interface{}{true, nil})),
+			d:    nil,
+			test: func(t *testing.T, v interface{}, err error) {
+				require.NoError(t, err)
+				require.Nil(t, v)
+			},
+		},
+		{
+			name: "boolean: string enum does not match",
+			s:    schematest.New("boolean", schematest.WithEnum([]interface{}{"true"})),
+			d:    true,
+			test: func(t *testing.T, v interface{}, err error) {
+				require.EqualError(t, err, "Validation error count 1:\n\t- #/enum: value 'true' does not match one in the enumeration [true]")
+			},
+		},
+		{
+			name: "boolean: integer enum does not match",
+			s:    schematest.New("boolean", schematest.WithEnum([]interface{}{1})),
+			d:    true,
+			test: func(t *testing.T, v interface{}, err error) {
+				require.EqualError(t, err, "Validation error count 1:\n\t- #/enum: value 'true' does not match one in the enumeration [1]")
+			},
+		},
 	}
 
 	t.Parallel()
@@ -143,4 +221,14 @@ func TestParse_Enum(t *testing.T) {
 			tc.test(t, v, err)
 		})
 	}
+}
+
+func TestParse_EnumConvertStringToBoolean(t *testing.T) {
+	p := parser.Parser{
+		Schema:                 schematest.New("boolean", schematest.WithEnum([]interface{}{true})),
+		ConvertStringToBoolean: true,
+	}
+	v, err := p.Parse("true")
+	require.NoError(t, err)
+	require.Equal(t, true, v)
 }

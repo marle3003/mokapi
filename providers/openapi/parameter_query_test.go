@@ -38,6 +38,24 @@ func TestParseQuery(t *testing.T) {
 			},
 		},
 		{
+			name: "boolean with enum",
+			params: openapi.Parameters{
+				{Value: &openapi.Parameter{
+					Name:   "debug",
+					Type:   openapi.ParameterQuery,
+					Schema: schematest.New("boolean", schematest.WithEnumValues(true)),
+					Style:  "form",
+				}},
+			},
+			request: func() *http.Request {
+				return httptest.NewRequest(http.MethodGet, "https://foo.bar?debug=true", nil)
+			},
+			test: func(t *testing.T, result *openapi.RequestParameters, err error) {
+				require.NoError(t, err)
+				require.Equal(t, true, result.Query["debug"].Value)
+			},
+		},
+		{
 			name: "string with whitespace",
 			params: openapi.Parameters{
 				{Value: &openapi.Parameter{

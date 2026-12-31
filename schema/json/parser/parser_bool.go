@@ -40,7 +40,7 @@ func (p *Parser) parseBoolean(i interface{}, s *schema.Schema) (bool, error) {
 	}
 
 	if len(s.Enum) > 0 {
-		return b, checkValueIsInEnum(b, s.Enum, &schema.Schema{Type: schema.Types{"integer"}, Format: "int64"})
+		return b, checkValueIsInEnum(b, s.Enum, &schema.Schema{Type: schema.Types{"boolean"}})
 	}
 
 	return b, nil
