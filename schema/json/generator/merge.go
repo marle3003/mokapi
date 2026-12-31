@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"mokapi/schema/json/schema"
@@ -100,9 +101,22 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 		result.Type = s.Type
 	}
 
-	result.Enum = append(result.Enum, s.Enum...)
+	if result.Enum, err = intersectEnums(result.Enum, s.Enum); err != nil {
+		return nil, err
+	}
 	if s.Const != nil {
+		if result.Const != nil && !sameValue(*result.Const, *s.Const) {
+			return nil, fmt.Errorf("no common const found: %v and %v", *result.Const, *s.Const)
+		}
 		result.Const = s.Const
+	}
+	// An enum and a const of different entries have to agree. An entry with both isn't checked against itself.
+	if s.Const != nil && len(base.Enum) > 0 || len(s.Enum) > 0 && base.Const != nil {
+		if !containsValue(result.Enum, *result.Const) {
+			return nil, fmt.Errorf("const %v is not in enum %v", *result.Const, result.Enum)
+		}
+		// the faker picks from the enum first, the const is the one value left
+		result.Enum = nil
 	}
 	if s.MultipleOf != nil {
 		if result.MultipleOf != nil {
@@ -117,42 +131,8 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 			result.MultipleOf = s.MultipleOf
 		}
 	}
-	if s.Maximum != nil {
-		if result.Maximum == nil || *s.Maximum < *result.Maximum {
-			result.Maximum = s.Maximum
-		}
-	}
-	if s.ExclusiveMaximum != nil {
-		if result.ExclusiveMaximum != nil {
-			if s.ExclusiveMaximum.IsA() {
-				if !result.ExclusiveMaximum.IsA() || s.ExclusiveMaximum.A < result.ExclusiveMaximum.A {
-					result.ExclusiveMaximum.A = s.ExclusiveMaximum.A
-				}
-			} else if s.ExclusiveMaximum.B && !result.ExclusiveMaximum.IsA() {
-				result.ExclusiveMaximum = s.ExclusiveMaximum
-			}
-		} else {
-			result.ExclusiveMaximum = s.ExclusiveMaximum
-		}
-	}
-	if s.Minimum != nil {
-		if result.Minimum == nil || *s.Minimum > *result.Minimum {
-			result.Minimum = s.Minimum
-		}
-	}
-	if s.ExclusiveMinimum != nil {
-		if result.ExclusiveMinimum != nil {
-			if s.ExclusiveMinimum.IsA() {
-				if !result.ExclusiveMinimum.IsA() || s.ExclusiveMinimum.A > result.ExclusiveMinimum.A {
-					result.ExclusiveMinimum = s.ExclusiveMinimum
-				}
-			} else if s.ExclusiveMinimum.B && !result.ExclusiveMinimum.IsA() {
-				result.ExclusiveMinimum = s.ExclusiveMinimum
-			}
-		} else {
-			result.ExclusiveMinimum = s.ExclusiveMinimum
-		}
-	}
+	upperEnd.merge(result, base, s)
+	lowerEnd.merge(result, base, s)
 
 	result.MaxLength = mergeMax(result.MaxLength, s.MaxLength)
 	result.MinLength = mergeMin(result.MinLength, s.MinLength)
@@ -164,17 +144,25 @@ func mergeSchema(base, s *schema.Schema) (*schema.Schema, error) {
 		result.Format = s.Format
 	}
 	if s.Items != nil {
-		if result.Items == nil {
+		if result.Items == nil || s.Items.IsFalse() {
 			result.Items = s.Items
-		} else {
-			result.Items, err = intersectSchema(result.Items, s.Items)
+		} else if !result.Items.IsFalse() {
+			result.Items, err = intersectItems(result.Items, s.Items)
 			if err != nil {
 				return nil, err
 			}
 		}
 	}
-	if s.PrefixItems != nil {
-		result.PrefixItems = append(result.PrefixItems, s.PrefixItems...)
+	if s.PrefixItems != nil || (base.PrefixItems != nil && s.Items != nil) {
+		var closed bool
+		result.PrefixItems, closed, err = mergePrefixItems(base, s)
+		if err != nil {
+			return nil, err
+		}
+		if closed {
+			noMoreItems := false
+			result.Items = &schema.Schema{Boolean: &noMoreItems}
+		}
 	}
 	if s.UnevaluatedItems != nil {
 		if result.UnevaluatedItems == nil {
@@ -290,7 +278,7 @@ func mergeMin(a, b *int) *int {
 
 func mergeMax(a, b *int) *int {
 	if b != nil {
-		if a == nil || *b > *a {
+		if a == nil || *b < *a {
 			return b
 		}
 	}
@@ -333,4 +321,129 @@ func lcmMultipleOf(a, b *big.Rat) *big.Rat {
 
 	// result = num/den
 	return new(big.Rat).SetFrac(num, den)
+}
+
+// intersectEnums returns the values of a that b has too, so the order and the weights of a stay. A list that is
+// empty doesn't narrow the other.
+func intersectEnums(a, b []any) ([]any, error) {
+	if len(b) == 0 {
+		return a, nil
+	}
+	if len(a) == 0 {
+		return slices.Clone(b), nil
+	}
+	common := slices.DeleteFunc(slices.Clone(a), func(v any) bool { return !containsValue(b, v) })
+	if len(common) == 0 {
+		return nil, fmt.Errorf("no common value found in enum: %v and %v", a, b)
+	}
+	return common, nil
+}
+
+func containsValue(values []any, v any) bool {
+	return slices.ContainsFunc(values, func(o any) bool { return sameValue(v, o) })
+}
+
+// sameValue compares as JSON does: 1 and 1.0 are the same number, the order of the keys of an object doesn't matter.
+// A number is compared by what it prints, so 9007199254740993 is not 9007199254740992.
+func sameValue(a, b any) bool {
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	return errA == nil && errB == nil && string(ja) == string(jb)
+}
+
+// bound is one end of a range. exclusive says the limit itself isn't allowed.
+type bound struct {
+	limit     float64
+	exclusive bool
+}
+
+// rangeEnd says where a schema keeps one end of its range: the limit (maximum or minimum), the exclusive limit (a number
+// in JSON Schema, a flag of the limit in OpenAPI 3.0) and which of two limits is the tighter one.
+type rangeEnd struct {
+	limit     func(*schema.Schema) **float64
+	exclusive func(*schema.Schema) **schema.UnionType[float64, bool]
+	tighter   func(a, b float64) bool
+}
+
+var (
+	upperEnd = rangeEnd{
+		limit:     func(s *schema.Schema) **float64 { return &s.Maximum },
+		exclusive: func(s *schema.Schema) **schema.UnionType[float64, bool] { return &s.ExclusiveMaximum },
+		tighter:   func(a, b float64) bool { return a < b },
+	}
+	lowerEnd = rangeEnd{
+		limit:     func(s *schema.Schema) **float64 { return &s.Minimum },
+		exclusive: func(s *schema.Schema) **schema.UnionType[float64, bool] { return &s.ExclusiveMinimum },
+		tighter:   func(a, b float64) bool { return a > b },
+	}
+)
+
+// boundOf is the end of the range s sets. A boolean exclusive limit belongs to the limit of its own schema, without
+// one it has no effect.
+func (e rangeEnd) boundOf(s *schema.Schema) *bound {
+	var b *bound
+	limit, exclusive := *e.limit(s), *e.exclusive(s)
+	if limit != nil {
+		b = &bound{limit: *limit, exclusive: exclusive != nil && !exclusive.IsA() && exclusive.B}
+	}
+	if exclusive != nil && exclusive.IsA() && (b == nil || !e.tighter(b.limit, exclusive.A)) {
+		b = &bound{limit: exclusive.A, exclusive: true}
+	}
+	return b
+}
+
+// merge gives result the end of the range of base and s that allows less, written as one keyword. A schema that is
+// alone with its end keeps what it wrote.
+func (e rangeEnd) merge(result, base, s *schema.Schema) {
+	own, other := e.boundOf(base), e.boundOf(s)
+	switch {
+	case other == nil:
+		return
+	case own == nil:
+		*e.limit(result), *e.exclusive(result) = *e.limit(s), *e.exclusive(s)
+		return
+	}
+	tight := own
+	if e.tighter(other.limit, own.limit) || other.limit == own.limit && other.exclusive {
+		tight = other
+	}
+	*e.limit(result), *e.exclusive(result) = nil, nil
+	if tight.exclusive {
+		*e.exclusive(result) = schema.NewUnionTypeA[float64, bool](tight.limit)
+	} else {
+		*e.limit(result) = &tight.limit
+	}
+}
+
+// intersectItems is intersectSchema for the items of an array. The same schema twice is itself: if the items lead back
+// to the schema, merging them again would never end.
+func intersectItems(a, b *schema.Schema) (*schema.Schema, error) {
+	if a != nil && b != nil && a.Identity() == b.Identity() {
+		return a, nil
+	}
+	return intersectSchema(a, b)
+}
+
+// mergePrefixItems applies the prefixItems by position. A position that only one side lists is still ruled by the
+// items of the other side, because items applies to every item after the prefixItems of its own schema. A position
+// that either side doesn't allow ends the list, closed is true then and no item follows.
+func mergePrefixItems(base, s *schema.Schema) (merged []*schema.Schema, closed bool, err error) {
+	at := func(x *schema.Schema, i int) *schema.Schema {
+		if i < len(x.PrefixItems) {
+			return x.PrefixItems[i]
+		}
+		return x.Items
+	}
+	for i := 0; i < max(len(base.PrefixItems), len(s.PrefixItems)); i++ {
+		first, second := at(base, i), at(s, i)
+		if first.IsFalse() || second.IsFalse() {
+			return merged, true, nil
+		}
+		item, err := intersectItems(first, second)
+		if err != nil {
+			return nil, false, err
+		}
+		merged = append(merged, item)
+	}
+	return merged, false, nil
 }
