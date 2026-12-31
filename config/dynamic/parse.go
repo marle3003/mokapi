@@ -15,6 +15,8 @@ import (
 
 type dynamicObject struct {
 	data any
+	// hasHeader is set if the text says which type it has, e.g. openapi: 3.0.1
+	hasHeader bool
 }
 
 type Reader interface {
@@ -102,7 +104,7 @@ func parseAndPublish(c *Config, typeHint any, r Reader, check func(*Config) erro
 	if typeHint == nil {
 		typeHint = c.Data()
 	}
-	data, err := parse(c, typeHint)
+	data, text, err := parse(c, typeHint)
 	if err != nil {
 		return err
 	}
@@ -117,7 +119,7 @@ func parseAndPublish(c *Config, typeHint any, r Reader, check func(*Config) erro
 	// a file that another file reads can be part of a circle that is still open, so only the file that no other
 	// file is reading completes the references
 	outermost := !res.isParsing()
-	view := c.viewOf(data, res)
+	view := c.viewOf(data, text, res)
 	view.Scope().SetName(c.Info.Path())
 	res.beginParse(c, view)
 	defer res.endParse(c)
@@ -145,7 +147,8 @@ func parseAndPublish(c *Config, typeHint any, r Reader, check func(*Config) erro
 	return nil
 }
 
-func parse(c *Config, typeHint any) (any, error) {
+// parse returns the data of the text of c. The content is nil if the file has a header or isn't structured text.
+func parse(c *Config, typeHint any) (any, *content, error) {
 	name := getFileName(c)
 
 	b := c.Raw
@@ -154,32 +157,34 @@ func parse(c *Config, typeHint any) (any, error) {
 		var err error
 		b, err = renderTemplate(b)
 		if err != nil {
-			return nil, templateError(c.Info.Path(), err)
+			return nil, nil, templateError(c.Info.Path(), err)
 		}
 		name = name[0 : len(name)-len(filepath.Ext(name))]
 	}
 
 	// the hint is never filled, see newTarget
 	result := typeHint
+	var hasHeader, isJson bool
 	var err error
 	switch filepath.Ext(name) {
 	case ".yml", ".yaml":
-		result, err = parseYaml(b, result)
+		result, hasHeader, err = parseYaml(b, result)
 	case ".json":
-		result, err = parseJson(b, result)
+		isJson = true
+		result, hasHeader, err = parseJson(b, result)
 	case ".lua", ".js", ".cjs", ".mjs", ".ts", ".ldif":
-		result = string(b)
+		return string(b), nil, nil
 	default:
 		// try parse from JSON and YAML
-		v, jsonErr := parseJson(b, result)
+		v, header, jsonErr := parseJson(b, result)
 		if jsonErr == nil {
 			c.Info.ContentType = "application/json"
-			return v, nil
+			return v, contentOf(c, b, header, isTemplate, true), nil
 		}
-		v, yamlErr := parseYaml(b, result)
+		v, header, yamlErr := parseYaml(b, result)
 		if v != nil && yamlErr == nil {
 			c.Info.ContentType = "application/yaml"
-			return v, nil
+			return v, contentOf(c, b, header, isTemplate, false), nil
 		}
 		// any other file that can't be parsed is just text
 		if yamlErr != nil && LooksLikeSpec(b) {
@@ -188,13 +193,25 @@ func parse(c *Config, typeHint any) (any, error) {
 				err = jsonErr
 			}
 		}
-		result = string(b)
+		if err != nil {
+			return nil, nil, locate(err, c.Info.Path(), isTemplate)
+		}
+		return string(b), nil, nil
 	}
 
 	if err != nil {
-		return nil, locate(err, c.Info.Path(), isTemplate)
+		return nil, nil, locate(err, c.Info.Path(), isTemplate)
 	}
-	return result, nil
+	return result, contentOf(c, b, hasHeader, isTemplate, isJson), nil
+}
+
+// contentOf returns the content of a file that has no header: the type of its data depends on who read it
+// first, so what the type can't serve is decoded from the text.
+func contentOf(c *Config, text []byte, hasHeader, isTemplate, isJson bool) *content {
+	if hasHeader {
+		return nil
+	}
+	return newContent(c.Info.Path(), text, isTemplate, isJson)
 }
 
 // locate records the file of the position of an error of parsing it. A template has no position,
@@ -221,26 +238,25 @@ func templateError(path string, err error) error {
 	}
 }
 
-func parseJson(b []byte, v any) (any, error) {
+func parseJson(b []byte, v any) (data any, hasHeader bool, err error) {
 	d := &dynamicObject{data: v}
-	err := UnmarshalJSON(b, d)
-	if err != nil {
-		return nil, jsonError(b, d.data, err)
+	if err = UnmarshalJSON(b, d); err != nil {
+		return nil, false, jsonError(b, d.data, err)
 	}
-	return d.data, nil
+	return d.data, d.hasHeader, nil
 }
 
-func parseYaml(b []byte, v any) (any, error) {
+func parseYaml(b []byte, v any) (data any, hasHeader bool, err error) {
 	d := &dynamicObject{data: v}
-	err := yaml.Unmarshal(b, d)
-	if err != nil {
-		return nil, yamlError(err)
+	if err = yaml.Unmarshal(b, d); err != nil {
+		return nil, false, yamlError(err)
 	}
-	return d.data, nil
+	return d.data, d.hasHeader, nil
 }
 
 func (d *dynamicObject) UnmarshalJSON(b []byte) error {
 	if ct := getConfigType(topLevelValues(b)); ct != nil {
+		d.hasHeader = true
 		d.data = reflect.New(ct.configType).Interface()
 		return UnmarshalJSON(b, d.data)
 	}
@@ -285,6 +301,7 @@ func (d *dynamicObject) UnmarshalYAML(unmarshal func(any) error) error {
 	_ = unmarshal(data)
 
 	if ct := getConfigType(data); ct != nil {
+		d.hasHeader = true
 		d.data = reflect.New(ct.configType).Interface()
 		return unmarshal(d.data)
 	}

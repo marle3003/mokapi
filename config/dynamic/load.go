@@ -181,7 +181,8 @@ func (l *Load) end(outcome func(state, previous *LoadState)) {
 	state := &LoadState{Info: l.info, Raw: l.raw}
 	outcome(state, c.loadState.Load())
 	if state.Error == nil {
-		c.Refs.removeUnused(l.number)
+		previous := c.loadState.Load()
+		c.Refs.removeUnused(l.number, previous == nil || !bytes.Equal(previous.Raw, l.raw))
 	}
 	// parsing detects the content type of a file without a known extension
 	state.Info.ContentType = c.Info.ContentType

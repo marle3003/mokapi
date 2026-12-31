@@ -55,6 +55,8 @@ type resolutionKey struct {
 	file     *Config
 	fragment string
 	typ      reflect.Type
+	// decoded tells that the value is decoded from the content of the file, so it isn't part of the data
+	decoded bool
 }
 
 // resolution is a value a reference has led to in this load.
@@ -81,9 +83,9 @@ type openValue struct {
 // dependent is a completed value that contains an open value unfinished.
 type dependent struct {
 	key resolutionKey
-	// version and fragment tell where the version of the file remembers the value, nil if it doesn't
+	// version and valueKey tell where the version of the file remembers the value, nil if it doesn't
 	version  *resolvedValues
-	fragment string
+	valueKey valueKey
 	parse    *openValue
 	// invalid is set when the result can't be used by others
 	invalid bool
@@ -227,6 +229,13 @@ func (r *Resolving) inLoad(c *Config) bool {
 	return r.parsing[c] != nil || r.parsed[c]
 }
 
+// countReferenceTo notes a reference to the file, see loadReferences.
+func (r *Resolving) countReferenceTo(file *Config) {
+	if r.inLoad(file) {
+		r.loadReferences++
+	}
+}
+
 // leadsToLoad reports whether c refers to a file of this load, also through other files. Its data
 // refers to the data that this load replaces.
 func (r *Resolving) leadsToLoad(c *Config) bool {
@@ -246,14 +255,14 @@ func (r *Resolving) leadsToLoad(c *Config) bool {
 
 // resolvedValuesOf returns the values of the file c that this load has resolved, by their JSON pointer.
 // data is the data the load publishes. The values are the completed values of the version.
-func (r *Resolving) resolvedValuesOf(c *Config, data any) map[string]*resolvedValue {
-	values := map[string]*resolvedValue{}
+func (r *Resolving) resolvedValuesOf(c *Config, data any) map[valueKey]*resolvedValue {
+	values := map[valueKey]*resolvedValue{}
 	for key, res := range r.resolutions {
-		if key.file != c || !res.finished || !strings.HasPrefix(key.fragment, "/") {
+		if key.file != c || key.decoded || !res.finished || !strings.HasPrefix(key.fragment, "/") {
 			continue
 		}
 		if node, err := resolvePath(key.fragment, data); err == nil {
-			values[key.fragment] = &resolvedValue{node: node, err: res.err}
+			values[valueKey{pointer: key.fragment}] = &resolvedValue{node: node, err: res.err}
 		}
 	}
 	return values
@@ -325,6 +334,28 @@ func (r *Resolving) planFor(target *Config, fragment string) plan {
 	return plan{access: completeShared, version: version}
 }
 
+// planForDecoded decides what a reference to a value that is decoded from the content of target does. Every
+// decoded value is an object of its own, so there is no copy of the file to complete it in: it is decoded
+// again instead, and the version remembers the result.
+func (r *Resolving) planForDecoded(target *Config, key valueKey) plan {
+	file, version := target.file(), target.resolvedValues()
+	switch {
+	case target.private:
+		return plan{access: completePrivately}
+	case r.inLoad(file) || version == nil:
+		return plan{access: parseInPlace}
+	case r.leadsToLoad(file):
+		return plan{access: completePrivately}
+	}
+	if completed, ok := version.completed(key); ok {
+		if completed.private {
+			return plan{access: completePrivately}
+		}
+		return plan{access: readCompleted, completed: completed}
+	}
+	return plan{access: completeShared, version: version}
+}
+
 // copyFor returns the root of the copy that the value is completed in, nil if there is none because the
 // content of the version can't be parsed again.
 func (r *Resolving) copyFor(p plan, file *Config) *Config {
@@ -351,6 +382,19 @@ func (r *Resolving) privateCopy(file *Config, version *resolvedValues, own bool)
 	c := version.copyOf(file)
 	r.copies[file] = c
 	return c
+}
+
+// complete parses the value of key. The version remembers the result as node under vk, if there is one.
+func (r *Resolving) complete(key resolutionKey, value any, version *resolvedValues, vk valueKey, node any, parse func() error) error {
+	started := r.enter(key, value)
+	err := parse()
+	if version == nil {
+		r.leave(key, err, started, nil)
+		return err
+	}
+	private := r.leave(key, err, started, &dependent{version: version, valueKey: vk})
+	version.record(vk, node, err, private)
+	return err
 }
 
 // enter starts the parse of the value of key.
@@ -450,7 +494,7 @@ func (r *Resolving) leave(key resolutionKey, err error, started completion, reme
 	if len(deps) > 0 {
 		d := &dependent{key: key, parse: parse}
 		if remembered != nil {
-			d.version, d.fragment = remembered.version, remembered.fragment
+			d.version, d.valueKey = remembered.version, remembered.valueKey
 		}
 		for _, dep := range deps {
 			dep.dependents = append(dep.dependents, d)
@@ -469,7 +513,7 @@ func (r *Resolving) invalidate(parse *openValue) {
 		d.invalid = true
 		delete(r.resolutions, d.key)
 		if d.version != nil {
-			d.version.markPrivate(d.fragment)
+			d.version.markPrivate(d.valueKey)
 		}
 		r.invalidate(d.parse)
 	}

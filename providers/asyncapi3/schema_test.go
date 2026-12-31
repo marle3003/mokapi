@@ -221,3 +221,64 @@ components:
 	require.Equal(t, "object", data.ContentSchema.Type.String())
 	require.Equal(t, "string", data.ContentSchema.Properties.Get("content").Type.String())
 }
+
+func TestSchemaRef_Parse_ReportsAMistakeOfAReferencedSchema(t *testing.T) {
+	var cfg *asyncapi3.Config
+	require.NoError(t, yaml.Unmarshal([]byte(`
+asyncapi: 3.0.0
+info:
+  title: test
+  version: '1'
+channels:
+  pets:
+    messages:
+      pet:
+        payload:
+          $ref: 'schemas.yaml#/Pet'
+`), &cfg))
+	// the file has no header, so its schemas are decoded from the text
+	schemas := &dynamic.Config{
+		Info: dynamictest.NewConfigInfo(dynamictest.WithUrl("file:///schemas.yaml")),
+		Raw:  []byte("Pet:\n  type: object\n  minLength: abc\n"),
+	}
+	reader := &dynamictest.Reader{Data: map[string]*dynamic.Config{"file:///schemas.yaml": schemas}}
+	api := dynamictest.NewConfig(cfg, dynamictest.WithInfo(dynamictest.NewConfigInfo(dynamictest.WithUrl("file:///api.yaml"))))
+
+	err := cfg.Parse(api, reader)
+
+	require.ErrorContains(t, err, "cannot unmarshal !!str `abc` into int")
+	var se *dynamic.SourceError
+	require.ErrorAs(t, err, &se)
+	require.Equal(t, schemas.Info.Path(), se.Path)
+	require.Equal(t, 3, se.Line)
+}
+
+// A schema of a file with a header that is found but fails to parse is kept together with its error.
+func TestSchemaRef_Parse_KeepsTheValueOfAFailedReference(t *testing.T) {
+	var cfg *asyncapi3.Config
+	require.NoError(t, yaml.Unmarshal([]byte(`
+asyncapi: 3.0.0
+info:
+  title: test
+  version: '1'
+channels:
+  pets:
+    messages:
+      pet:
+        payload:
+          $ref: '#/components/schemas/Pet'
+components:
+  schemas:
+    Pet:
+      type: object
+      properties:
+        owner:
+          $ref: '#/components/schemas/Missing'
+`), &cfg))
+	api := dynamictest.NewConfig(cfg, dynamictest.WithInfo(dynamictest.NewConfigInfo(dynamictest.WithUrl("file:///api.yaml"))))
+
+	err := cfg.Parse(api, &dynamictest.Reader{})
+
+	require.ErrorContains(t, err, "Missing")
+	require.NotNil(t, cfg.Channels["pets"].Value.Messages["pet"].Value.Payload.Value)
+}

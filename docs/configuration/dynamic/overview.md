@@ -111,6 +111,47 @@ properties:
 Mokapi validates requests and messages at every level, so a wrong `name` is also reported for the
 owner of a pet of an owner.
 
+A `$ref` can also point to a name in a shared file. Such a file doesn't need an `openapi` header,
+its top-level names are the targets. It can hold different kinds, here a schema and a parameter:
+
+```yaml tab=api.yaml
+openapi: 3.0.1
+info:
+  title: Pet API
+  version: '1.0'
+paths:
+  /pets:
+    get:
+      parameters:
+        - $ref: './shared.yaml#/Limit'
+      responses:
+        '200':
+          description: A list of pets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: './shared.yaml#/Pet'
+```
+
+```yaml tab=shared.yaml
+Pet:
+  type: object
+  properties:
+    name:
+      type: string
+Limit:
+  name: limit
+  in: query
+  schema:
+    type: integer
+```
+
+Inside `shared.yaml` you can refer to the other names, for example with `#/Pet`. In a file with a
+header, a reference only finds names its specification defines: `#/components/schemas/Pet` works in an
+OpenAPI file, `#/Pet` fails.
+
 A reference can be a relative path or a URL. Mokapi reads it with the provider for its scheme
 (`file`, `http`, `https`, `npm` or `git+https`). Any other scheme, such as `git://`, fails with
 `unsupported scheme`. See [GIT](/docs/configuration/dynamic/git.md#referencing-repository-files)

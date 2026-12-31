@@ -62,13 +62,15 @@ type Config struct {
 	resolving *Resolving
 	// private is set on a view of a copy of a file that only this load has, see Resolving.privateCopy.
 	private bool
+	// decoding is set on a view that a value decoded from the content of the file is parsed on, see resolveContent
+	decoding bool
 }
 
-// viewOf returns a config for running a parse hook on other data than the published one.
-// References and listeners are registered on the real config, see AddRef.
-func (c *Config) viewOf(data any, res *Resolving) *Config {
+// viewOf returns a config for running a parse hook on other data than the published one. text is the
+// content that data was parsed from. References and listeners are registered on the real config, see AddRef.
+func (c *Config) viewOf(data any, text *content, res *Resolving) *Config {
 	v := &Config{Info: c.Info, Raw: c.Raw, SourceType: c.SourceType, origin: c.file(), resolving: res}
-	v.SetData(data)
+	v.data.Store(&dataBox{value: data, scope: v.Scope(), content: text})
 	return v
 }
 
@@ -110,6 +112,8 @@ func (c *Config) resolvingRefs() (res *Resolving, release func()) {
 type dataBox struct {
 	value any
 	scope *Scope
+	// content is the text the value was parsed from, nil if the file has a header, see content
+	content *content
 	// resolved is set by a parse that published the data, see resolvedValues. Data a hook has
 	// set has none.
 	resolved *resolvedValues
@@ -124,11 +128,19 @@ func (c *Config) Data() any {
 	return nil
 }
 
-// SetData publishes v and keeps the current scope, so a hook can replace the data of
+// SetData publishes v and keeps the current scope and content, so a hook can replace the data of
 // its view without losing the scope name set by Parse. It is not safe against a
 // concurrent Parse of the same config.
 func (c *Config) SetData(v any) {
-	c.data.Store(&dataBox{value: v, scope: c.Scope()})
+	c.data.Store(&dataBox{value: v, scope: c.Scope(), content: c.content()})
+}
+
+// content returns the content of a file without a header, nil for all others.
+func (c *Config) content() *content {
+	if b := c.data.Load(); b != nil {
+		return b.content
+	}
+	return nil
 }
 
 // Scope returns the scope published together with the data. It is never nil, a config
@@ -151,6 +163,9 @@ type reference struct {
 	config *Config
 	// load is the number of the newest load of the parent that used the reference.
 	load uint64
+	// lasting tells that a load of the parent that doesn't use the reference doesn't remove it, as long as the
+	// content of the parent is the same, see Config.decoding and Refs.removeUnused.
+	lasting bool
 	// listenerKey identifies the listener of the parent on the referenced config.
 	listenerKey string
 }
@@ -180,12 +195,15 @@ type ConfigEvent struct {
 // lasts until a later load of parent succeeds without adding it again, see Config.BeginLoad. It
 // also lasts while ref is deleted, so that a new config of the same path can take its place.
 func AddRef(parent, ref *Config) {
+	// The references of a value that is decoded from the content belong to the file for good: only the loads
+	// that decode the value add them, the load of the file itself doesn't.
+	lasting := parent.decoding
 	parent, ref = parent.file(), ref.file()
 	if parent.Info.Key() == ref.Info.Key() {
 		return
 	}
 
-	parent.Refs.use(parent, ref)
+	parent.Refs.use(parent, ref, lasting)
 }
 
 // reloadOnChange returns the listener on ref that notifies parent.
@@ -305,7 +323,7 @@ func (r *Refs) direct() map[string]*Config {
 
 // use marks ref as used by the current load of parent, the owner of r. The listener on ref is
 // added and removed under r.m, so a reference never exists without it.
-func (r *Refs) use(parent, ref *Config) {
+func (r *Refs) use(parent, ref *Config, lasting bool) {
 	r.m.Lock()
 	defer r.m.Unlock()
 
@@ -315,13 +333,13 @@ func (r *Refs) use(parent, ref *Config) {
 		// a new config takes the place of a deleted one, a load that still has the deleted one
 		// must not go back to it
 		if existing.config == ref || ref.Deleted() {
-			existing.load = load
+			existing.load, existing.lasting = load, existing.lasting || lasting
 			return
 		}
 		existing.config.Listeners.Remove(existing.listenerKey)
 	}
 
-	added := &reference{config: ref, load: load}
+	added := &reference{config: ref, load: load, lasting: lasting}
 	if parent.Info.Url != nil {
 		added.listenerKey = parent.Info.Url.String()
 		ref.Listeners.Add(added.listenerKey, reloadOnChange(parent, ref))
@@ -332,13 +350,15 @@ func (r *Refs) use(parent, ref *Config) {
 	r.refs[path] = added
 }
 
-// removeUnused removes the references that were last used before the given load.
-func (r *Refs) removeUnused(load uint64) {
+// removeUnused removes the references that were last used before the given load. A lasting reference stays, unless
+// the content of the file has changed: the values that need it are decoded again by the files that read them, and
+// add what they need.
+func (r *Refs) removeUnused(load uint64, contentChanged bool) {
 	r.m.Lock()
 	defer r.m.Unlock()
 
 	for path, ref := range r.refs {
-		if ref.load < load {
+		if ref.load < load && (!ref.lasting || contentChanged) {
 			ref.config.Listeners.Remove(ref.listenerKey)
 			delete(r.refs, path)
 		}

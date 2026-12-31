@@ -35,6 +35,20 @@ func TestConfigWatcher_GraphsOfSchemas(t *testing.T) {
 			order: func(*dynamictest.Graph, *rand.Rand) []string { return []string{"api.yaml"} },
 		},
 		{
+			name: "names in one file",
+			files: func(g *dynamictest.Graph) cycleFiles {
+				names := "description: names without a header\n"
+				for _, j := range g.Order {
+					names += fmt.Sprintf("S%d: %v\n", j, g.Def(j, func(t int) string { return fmt.Sprintf("#/S%d", t) }))
+				}
+				return cycleFiles{"api.yaml": circleApi("api", "/ring", fmt.Sprintf("names.yaml#/S%d", g.Start), ""), "names.yaml": names}
+			},
+			order: func(_ *dynamictest.Graph, rnd *rand.Rand) []string {
+				// the file with the names is found before or after the API, or not at all
+				return [][]string{{"api.yaml"}, {"names.yaml", "api.yaml"}, {"api.yaml", "names.yaml"}}[rnd.Intn(3)]
+			},
+		},
+		{
 			name: "a file for each schema",
 			files: func(g *dynamictest.Graph) cycleFiles {
 				files := cycleFiles{"api.yaml": circleApi("api", "/ring", fmt.Sprintf("s%d.yaml", g.Start), "")}

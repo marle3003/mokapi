@@ -1,6 +1,7 @@
 package dynamic
 
 import (
+	"reflect"
 	"strings"
 	"sync"
 )
@@ -18,8 +19,8 @@ type resolvedValues struct {
 	// so they are parsed on a copy for each use.
 	usesDynamicRef bool
 	m              sync.Mutex
-	// values are the completed values by their JSON pointer
-	values map[string]*resolvedValue
+	// values are the completed values by their key
+	values map[valueKey]*resolvedValue
 	// shared is the copy of the file that values are completed in, made when it is needed first
 	shared     *Config
 	sharedMade bool
@@ -36,9 +37,18 @@ type resolvedValue struct {
 	private bool
 }
 
-func newResolvedValues(raw []byte, usesDynamicRef bool, values map[string]*resolvedValue) *resolvedValues {
+// valueKey tells a value of a version. A value of the data is found by its JSON pointer. A value that is decoded
+// from the content of the file also has the type it is decoded into: it is an object of its own, and has nothing
+// in common with the values of the data or with other types, also if one lies in the other.
+type valueKey struct {
+	pointer string
+	// decoded is nil for a value of the data
+	decoded reflect.Type
+}
+
+func newResolvedValues(raw []byte, usesDynamicRef bool, values map[valueKey]*resolvedValue) *resolvedValues {
 	if values == nil {
-		values = map[string]*resolvedValue{}
+		values = map[valueKey]*resolvedValue{}
 	}
 	return &resolvedValues{raw: raw, usesDynamicRef: usesDynamicRef, values: values}
 }
@@ -50,7 +60,7 @@ func (r *resolvedValues) covering(pointer string) (value *resolvedValue, rest st
 	defer r.m.Unlock()
 
 	for p := pointer; p != ""; p = p[:strings.LastIndex(p, "/")] {
-		if value, ok = r.values[p]; ok {
+		if value, ok = r.values[valueKey{pointer: p}]; ok {
 			return value, pointer[len(p):], true
 		}
 	}
@@ -64,29 +74,38 @@ func (r *resolvedValues) hasCompletedBelow(pointer string) bool {
 	defer r.m.Unlock()
 
 	for p := range r.values {
-		if strings.HasPrefix(p, pointer+"/") {
+		if p.decoded == nil && strings.HasPrefix(p.pointer, pointer+"/") {
 			return true
 		}
 	}
 	return false
 }
 
-func (r *resolvedValues) record(pointer string, node any, err error, private bool) {
+// completed returns the completed value of key itself.
+func (r *resolvedValues) completed(key valueKey) (*resolvedValue, bool) {
 	r.m.Lock()
 	defer r.m.Unlock()
 
-	r.values[pointer] = &resolvedValue{node: node, err: err, private: private}
+	value, ok := r.values[key]
+	return value, ok
+}
+
+func (r *resolvedValues) record(key valueKey, node any, err error, private bool) {
+	r.m.Lock()
+	defer r.m.Unlock()
+
+	r.values[key] = &resolvedValue{node: node, err: err, private: private}
 }
 
 // copyOf parses the content of the version again into a config that nobody else has. It returns nil if
 // that isn't possible, e.g. because the content is a template that renders something else now.
 func (r *resolvedValues) copyOf(file *Config) *Config {
 	again := &Config{Info: file.Info, Raw: r.raw}
-	data, err := parse(again, file.Data())
+	data, text, err := parse(again, file.Data())
 	if err != nil {
 		return nil
 	}
-	return file.viewOf(data, nil)
+	return file.viewOf(data, text, nil)
 }
 
 // sharedCopy returns the copy that the values of the version are completed in. A load completes a
@@ -102,11 +121,11 @@ func (r *resolvedValues) sharedCopy(file *Config) *Config {
 }
 
 // markPrivate makes a completed value private to the load that has completed it, see resolvedValue.
-func (r *resolvedValues) markPrivate(pointer string) {
+func (r *resolvedValues) markPrivate(key valueKey) {
 	r.m.Lock()
 	defer r.m.Unlock()
 
-	if v, ok := r.values[pointer]; ok {
+	if v, ok := r.values[key]; ok {
 		v.private = true
 	}
 }

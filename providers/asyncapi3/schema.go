@@ -3,6 +3,7 @@ package asyncapi3
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mokapi/config/dynamic"
 	"mokapi/media"
@@ -96,9 +97,15 @@ func (r *SchemaRef) Parse(config *dynamic.Config, reader dynamic.Reader) error {
 		resolved, err := r.Resolve(config, reader)
 		if err != nil {
 			ra := dynamic.Reference[Schema]{Ref: r.Ref}
-			r.Value, err = ra.Resolve(config, reader)
-			if err != nil {
+			value, valueErr := ra.Resolve(config, reader)
+			if errors.Is(valueErr, dynamic.ErrTypeUnknown) {
+				// the value is decoded from the text of the file, the error of that is the real one
 				return err
+			}
+			// a failed reference can have a value too
+			r.Value = value
+			if valueErr != nil {
+				return valueErr
 			}
 		} else {
 			r.Value = resolved.Value

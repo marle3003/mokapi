@@ -1,0 +1,10 @@
+Pet:
+  type: object
+  required: [name]
+  properties:
+    name:
+      type: string
+    category:
+      $ref: '#/Category'
+Category:
+  type: string
