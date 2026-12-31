@@ -93,27 +93,43 @@ func ToString(i interface{}) string {
 	return sb.String()
 }
 
+// compare reports whether two values are the same as JSON values. An object can be a map or a LinkedHashMap, a value
+// can have both at different levels. 1 is the same as 1.0: a number is an int in YAML and in a script, and a float in JSON.
 func compare(a, b interface{}) bool {
+	a, b = toMap(a), toMap(b)
 	av := reflect.ValueOf(a)
 	bv := reflect.ValueOf(b)
 
 	if av.Kind() != bv.Kind() {
-		return false
+		return isNumber(av) && isNumber(bv) && toFloat(av) == toFloat(bv)
 	}
-
-	k := av.Kind()
-	_ = k
 
 	switch av.Kind() {
 	case reflect.Slice:
 		return compareSlice(av, bv)
 	case reflect.Map:
 		return compareMap(av, bv)
-	case reflect.Struct, reflect.Pointer:
-		return compareStruct(av, bv)
 	default:
 		return a == b
 	}
+}
+
+func isNumber(v reflect.Value) bool {
+	return v.IsValid() && (v.CanInt() || v.CanFloat())
+}
+
+func toFloat(v reflect.Value) float64 {
+	if v.CanInt() {
+		return float64(v.Int())
+	}
+	return v.Float()
+}
+
+func toMap(v interface{}) interface{} {
+	if m, ok := v.(*sortedmap.LinkedHashMap[string, interface{}]); ok {
+		return m.Map()
+	}
+	return v
 }
 
 func compareSlice(a, b reflect.Value) bool {
@@ -135,24 +151,11 @@ func compareMap(a, b reflect.Value) bool {
 	for _, k := range a.MapKeys() {
 		av := a.MapIndex(k)
 		bv := b.MapIndex(k)
-		if !compare(av.Interface(), bv.Interface()) {
-			return false
-		}
-
-	}
-
-	return true
-}
-
-func compareStruct(a, b reflect.Value) bool {
-	m1 := a.Interface().(*sortedmap.LinkedHashMap[string, interface{}])
-	m2 := b.Interface().(*sortedmap.LinkedHashMap[string, interface{}])
-	for it := m1.Iter(); it.Next(); {
-		v, _ := m2.Get(it.Key())
-		if !compare(it.Value(), v) {
+		if !bv.IsValid() || !compare(av.Interface(), bv.Interface()) {
 			return false
 		}
 	}
+
 	return true
 }
 

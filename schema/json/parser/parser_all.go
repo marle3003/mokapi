@@ -52,15 +52,6 @@ func (p *Parser) parseAllObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 			continue
 		}
 
-		if !one.IsObject() && !one.IsAny() {
-			typeErr := &ErrorDetail{
-				Message: fmt.Sprintf("invalid type, expected %v but got %v", one.Type.String(), toType(m)),
-				Field:   "type",
-			}
-			err = append(err, wrapErrorDetail(typeErr, &ErrorDetail{Field: path}))
-			continue
-		}
-
 		eval := map[string]bool{}
 		obj, oneErr := p.within(one, p.applying).parseObjectWithComposition(m, one, eval)
 		if oneErr != nil {

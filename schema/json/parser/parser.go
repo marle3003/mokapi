@@ -83,10 +83,7 @@ func (p *Parser) validate(data any, s *schema.Schema) (any, error) {
 		if *s.Boolean {
 			return data, nil
 		}
-		return data, &ErrorDetail{
-			Message: "schema always fails validation",
-			Field:   "valid",
-		}
+		return data, errAlwaysFails()
 	}
 
 	if data == nil {
@@ -228,7 +225,7 @@ func (p *Parser) parseType(data any, s *schema.Schema, typeName string, evaluate
 				Errors:  ErrorList{constErr},
 			}
 		}
-		if !compare(data, c) {
+		if err == nil && !compare(data, c) {
 			return data, &ErrorDetail{
 				Message: fmt.Sprintf("value '%v' does not match const '%v'", ToString(data), ToString(c)),
 				Field:   "const",
@@ -236,7 +233,8 @@ func (p *Parser) parseType(data any, s *schema.Schema, typeName string, evaluate
 		}
 	}
 
-	if s.Not != nil && !p.isApplying(s.Not) {
+	// data can be the nil of another type after an error, there is nothing to check
+	if err == nil && s.Not != nil && !p.isApplying(s.Not) {
 		if _, notErr := p.withStrictRequired().parseSame(data, s.Not); notErr == nil {
 			return nil, &ErrorDetail{
 				Message: "is valid against schema",
@@ -246,6 +244,13 @@ func (p *Parser) parseType(data any, s *schema.Schema, typeName string, evaluate
 	}
 
 	return data, err
+}
+
+func errAlwaysFails() error {
+	return &ErrorDetail{
+		Message: "schema always fails validation",
+		Field:   "valid",
+	}
 }
 
 // UnTitle returns a copy of the string s with first letter mapped to its Unicode lower case

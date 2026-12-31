@@ -69,6 +69,34 @@ func TestHandler_Response(t *testing.T) {
 			},
 		},
 		{
+			name:   "object for a oneOf with string and object",
+			config: getConfig(schematest.NewOneOf(schematest.New("string"), schematest.New("object", schematest.WithProperty("id", schematest.New("integer")))), "application/json"),
+			handler: func(req *common.HttpEventRequest, res *common.HttpEventResponse) {
+				res.Data = map[string]any{"id": 1}
+			},
+			req: func() *http.Request {
+				return httptest.NewRequest("get", "http://localhost/foo", nil)
+			},
+			test: func(t *testing.T, rr *httptest.ResponseRecorder, eh events.Handler) {
+				require.Equal(t, http.StatusOK, rr.Code)
+				require.JSONEq(t, `{"id": 1}`, rr.Body.String())
+			},
+		},
+		{
+			name:   "object for an anyOf with string",
+			config: getConfig(schematest.NewAny(schematest.New("string")), "application/json"),
+			handler: func(req *common.HttpEventRequest, res *common.HttpEventResponse) {
+				res.Data = map[string]any{"id": 1}
+			},
+			req: func() *http.Request {
+				return httptest.NewRequest("get", "http://localhost/foo", nil)
+			},
+			test: func(t *testing.T, rr *httptest.ResponseRecorder, eh events.Handler) {
+				require.Equal(t, http.StatusInternalServerError, rr.Code)
+				require.Contains(t, rr.Body.String(), "invalid type, expected string but got object")
+			},
+		},
+		{
 			name:   "invalid string body",
 			config: getConfig(schematest.New("string", schematest.WithFormat("date")), "application/json"),
 			handler: func(req *common.HttpEventRequest, res *common.HttpEventResponse) {

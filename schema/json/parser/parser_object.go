@@ -498,13 +498,23 @@ func (p *Parser) ValidatePatternProperty(name string, value any, patternProperti
 	return false, nil
 }
 
+// parseObjectWithComposition validates an object against s, an entry of allOf, anyOf or oneOf. It does what parse does
+// for a value, but the properties that s has evaluated are reported to the composition.
 func (p *Parser) parseObjectWithComposition(m *sortedmap.LinkedHashMap[string, any], s *schema.Schema, evaluated map[string]bool) (*sortedmap.LinkedHashMap[string, any], error) {
-	obj, err := p.parseObject(m, s, evaluated)
+	if s.IsFalse() {
+		return nil, errAlwaysFails()
+	}
+	if len(s.Type) > 0 && !s.IsObject() {
+		return nil, &ErrorDetail{
+			Message: fmt.Sprintf("invalid type, expected %v but got %v", s.Type.String(), toType(m)),
+			Field:   "type",
+		}
+	}
+
+	v, err := p.parseType(m, s, "object", evaluated, nil)
 	if err != nil {
 		return nil, err
 	}
-
-	var v any = obj
 	if len(s.AnyOf) > 0 {
 		if v, err = p.ParseAny(s, v, evaluated); err != nil {
 			return nil, err
@@ -524,7 +534,7 @@ func (p *Parser) parseObjectWithComposition(m *sortedmap.LinkedHashMap[string, a
 	if r, ok := v.(*sortedmap.LinkedHashMap[string, any]); ok {
 		return r, nil
 	}
-	return obj, nil
+	return m, nil
 }
 
 func (p *Parser) dependentRequired(s *schema.Schema) map[string][]string {
