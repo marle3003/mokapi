@@ -181,6 +181,67 @@ func TestContentTypeFromRequest(t *testing.T) {
 				require.Equal(t, "application/json;odata=verbose", ct.String())
 			},
 		},
+		{
+			accept:   "",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "application", ct.Type)
+				require.True(t, ct.IsPrecise(), ct.String())
+			},
+		},
+		{
+			accept:   "*/*",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "application", ct.Type)
+				require.True(t, ct.IsPrecise(), ct.String())
+			},
+		},
+		{
+			accept:   "*/*",
+			response: openapitest.NewResponse(openapitest.WithContent("font/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				// font has no known MIME type
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "font", ct.Type)
+				require.True(t, ct.IsPrecise(), ct.String())
+			},
+		},
+		{
+			// axios
+			accept:   "application/json, text/plain, */*",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "application/json", ct.String())
+			},
+		},
+		{
+			// a browser, */* is the only entry that matches
+			accept:   "text/html, image/*, */*;q=0.8",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "application", ct.Type)
+				require.True(t, ct.IsPrecise(), ct.String())
+			},
+		},
+		{
+			accept:   "*/*;q=0.8",
+			response: openapitest.NewResponse(openapitest.WithContent("*/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, media.Default.String(), ct.String())
+			},
+		},
 	}
 
 	for _, testcase := range testcases {

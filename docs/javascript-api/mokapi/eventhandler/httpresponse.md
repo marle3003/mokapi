@@ -231,8 +231,10 @@ export default function() {
 ### Parameter Defaults
 
 - If `statusCode` is not provided, Mokapi selects the OpenAPI `default` response.
-- If `contentType` is not provided, Mokapi selects the first content type
-  defined for the selected status code in the OpenAPI specification.
+- If `contentType` is not provided, Mokapi chooses it based on the `Accept` header of the request,
+  like for a normal response. If nothing matches, Mokapi uses a content type that the selected response
+  defines. Without an `Accept` header, or with `*/*`, it picks a random one of the defined types.
+  Pass `contentType` if you need a fixed one.
 
 ### Error handling
 

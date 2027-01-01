@@ -161,7 +161,7 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	h.serveSecurity(r, h.config.SecurityOf(op))
 
 	response := NewEventResponse(status, contentType)
-	setResponseRebuild(response, request, op)
+	setResponseRebuild(response, request, op, accept)
 	scripted := &scriptedStream{}
 	h.setResponseStream(response, scripted, rw, r, op, chosen, logHttp)
 
@@ -329,7 +329,7 @@ func (h *responseHandler) applyOverride(r *http.Request, request *common.HttpEve
 	step := overrideStep(o)
 	tracer.beginOverride()
 	if o.StatusCode != 0 {
-		if err := rebuildResponse(response, request, op, o.StatusCode, ""); err != nil {
+		if err := rebuildResponse(response, request, op, o.StatusCode, "", r.Header.Get("accept")); err != nil {
 			return step, err
 		}
 		tracer.recordOverrideChanges(&step)
@@ -837,23 +837,36 @@ func drainRequestBody(r *http.Request) {
 }
 
 // setResponseRebuild provides response.rebuild(status, contentType) to the handlers. A failure
-// panics, so the script that called it fails.
-func setResponseRebuild(response *common.HttpEventResponse, request *common.HttpEventRequest, op *Operation) {
+// panics, so the script that called it fails. The content type follows the Accept header of
+// the HTTP request, not the one of the event request that a script may have changed.
+func setResponseRebuild(response *common.HttpEventResponse, request *common.HttpEventRequest, op *Operation, accept string) {
 	response.Rebuild = func(statusCode int, contentType string) {
 		if response.Streaming {
 			log.Warn("response already streaming, rebuild ignored")
 			return
 		}
-		if err := rebuildResponse(response, request, op, statusCode, contentType); err != nil {
+		if err := rebuildResponse(response, request, op, statusCode, contentType, accept); err != nil {
 			panic(err)
 		}
 	}
 }
 
+// negotiateRebuilt chooses the content type of a rebuilt response. The response of the
+// specification is another one than the request was negotiated for, so an Accept header that
+// matches nothing in it is ignored instead of failing (e.g. Accept: application/json and a 404
+// that only defines application/problem+json).
+func negotiateRebuilt(accept string, res *Response) (negotiation, error) {
+	n, err := negotiate(accept, res)
+	if err != nil {
+		return negotiate("", res)
+	}
+	return n, nil
+}
+
 // rebuildResponse replaces the entire response with the response of the specification for
-// statusCode (or its default): status code, headers, data and body. Without contentType the
-// content type is taken from the response definition.
-func rebuildResponse(response *common.HttpEventResponse, request *common.HttpEventRequest, op *Operation, statusCode int, contentType string) error {
+// statusCode (or its default): status code, headers, data and body. Without contentType it is
+// negotiated for accept like for a normal response.
+func rebuildResponse(response *common.HttpEventResponse, request *common.HttpEventRequest, op *Operation, statusCode int, contentType string, accept string) error {
 	res := op.Responses.GetResponse(statusCode)
 	if res == nil {
 		res = op.getResponse(0)
@@ -871,10 +884,11 @@ func rebuildResponse(response *common.HttpEventResponse, request *common.HttpEve
 			return fmt.Errorf("content type '%s' is not specified for HTTP status code %v", contentType, statusCode)
 		}
 	} else {
-		for name, mt := range res.Content {
-			contentType = name
-			mediaType = mt
+		n, err := negotiateRebuilt(accept, res)
+		if err != nil {
+			return err
 		}
+		contentType, mediaType = n.contentType.String(), n.mediaType
 	}
 
 	response.StatusCode = statusCode

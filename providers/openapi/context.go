@@ -89,6 +89,10 @@ func negotiateContentType(accept string, res *Response) (media.ContentType, *Med
 				if best.IsPrecise() {
 					continue
 				}
+				if bestSpec.IsPrecise() && !spec.IsPrecise() {
+					// a wildcard doesn't replace a type the client named
+					continue
+				}
 				if !best.IsEmpty() && len(best.Parameters) > len(mt.ContentType.Parameters) {
 					continue
 				}
@@ -100,21 +104,23 @@ func negotiateContentType(accept string, res *Response) (media.ContentType, *Med
 		}
 	}
 
-	if media.Equal(bestSpec, media.Any) && media.Equal(best, media.Any) {
+	switch {
+	case best.IsEmpty() || best.IsPrecise():
+		return best, bestMediaType
+	case !bestSpec.IsAny():
+		return bestSpec, bestMediaType
+	case best.IsAny():
 		return media.Default, bestMediaType
 	}
 
-	if !media.Equal(best, media.Empty) && !best.IsPrecise() {
-		return bestSpec, bestMediaType
-	}
-
+	// the client accepts everything, so the range of the specification is the choice
 	return best, bestMediaType
 }
 
 func parseAccept(s string) []media.ContentType {
 	var ret []media.ContentType
 	for _, v := range strings.Split(s, ",") {
-		ret = append(ret, media.ParseContentType(v))
+		ret = append(ret, media.ParseContentType(strings.TrimSpace(v)))
 	}
 	return ret
 }

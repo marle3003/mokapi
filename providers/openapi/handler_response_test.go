@@ -14,6 +14,7 @@ import (
 	"mokapi/schema/json/generator"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/sirupsen/logrus"
@@ -643,27 +644,46 @@ func TestHandler_ResponseRebuild(t *testing.T) {
 	config := func() *openapi.Config {
 		return openapitest.NewConfig("3.0", openapitest.WithInfo("Test", "", ""),
 			openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet,
-				openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json",
-					openapitest.WithSchema(schematest.New("string")))),
+				openapitest.WithResponse(http.StatusOK,
+					openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("string"))),
+					openapitest.WithContent("application/xml", openapitest.WithSchema(schematest.New("string"))),
+					openapitest.WithContent("text/plain", openapitest.WithSchema(schematest.New("string")))),
 				openapitest.WithResponse(http.StatusNotFound,
 					openapitest.WithResponseHeader("X-Reason", "", schematest.New("string", schematest.WithEnum([]any{"missing"}))),
 					openapitest.WithContent("application/json",
 						openapitest.WithSchema(schematest.New("string")),
 						openapitest.WithExampleValue("not found"))),
+				openapitest.WithResponse(http.StatusBadRequest,
+					openapitest.WithContent("application/json",
+						openapitest.WithSchema(schematest.New("string")),
+						openapitest.WithExampleValue("bad")),
+					openapitest.WithContent("application/xml",
+						openapitest.WithSchema(schematest.New("string")),
+						openapitest.WithExampleValue("bad")),
+					openapitest.WithContent("text/plain",
+						openapitest.WithSchema(schematest.New("string")),
+						openapitest.WithExampleValue("bad"))),
 				openapitest.WithResponse(http.StatusGone,
 					openapitest.WithContent("text/event-stream",
 						openapitest.WithItemSchema(schematest.New("string")))),
 			)))
 	}
-	serve := func(t *testing.T, handler func(res *common.HttpEventResponse)) *httptest.ResponseRecorder {
+	serveAccepting := func(t *testing.T, accept string, handler func(res *common.HttpEventResponse)) *httptest.ResponseRecorder {
 		logrus.SetOutput(io.Discard)
 		h := openapi.NewHandler(config(), enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
 			handler(res)
 			return nil
 		}), &events.StoreManager{})
 		rr := httptest.NewRecorder()
-		h.ServeHTTP(rr, httptest.NewRequest("GET", "http://localhost/pets", nil))
+		r := httptest.NewRequest("GET", "http://localhost/pets", nil)
+		if accept != "" {
+			r.Header.Set("Accept", accept)
+		}
+		h.ServeHTTP(rr, r)
 		return rr
+	}
+	serve := func(t *testing.T, handler func(res *common.HttpEventResponse)) *httptest.ResponseRecorder {
+		return serveAccepting(t, "", handler)
 	}
 
 	t.Run("status, headers and data come from the specification", func(t *testing.T) {
@@ -717,5 +737,153 @@ func TestHandler_ResponseRebuild(t *testing.T) {
 		})
 
 		require.Equal(t, "content type 'text/plain' is not specified for HTTP status code 404", fmt.Sprint(recovered))
+	})
+
+	t.Run("without content type the Accept header of the request chooses", func(t *testing.T) {
+		for _, accept := range []string{"application/json", "application/xml", "text/plain"} {
+			t.Run(accept, func(t *testing.T) {
+				// map order is random, so repeat until a random pick would have shown
+				for i := 0; i < 30; i++ {
+					rr := serveAccepting(t, accept, func(res *common.HttpEventResponse) {
+						res.Rebuild(http.StatusBadRequest, "")
+					})
+
+					require.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+					require.Equal(t, accept, rr.Header().Get("Content-Type"), "request %v", i)
+					if accept == "application/json" {
+						require.Equal(t, `"bad"`, rr.Body.String())
+					}
+				}
+			})
+		}
+	})
+}
+
+// TestHandler_ContentTypeChoice covers how the response and response.rebuild choose the content type
+// when the Accept header does not name one of the defined types.
+func TestHandler_ContentTypeChoice(t *testing.T) {
+	const repeat = 30 // the choice is random, so repeat until a wrong one would have shown
+
+	// the 200 response defines what the request asked for, the 400 response what a rebuild answers with
+	config := func(ok string, badRequest ...string) *openapi.Config {
+		content := func(contentTypes ...string) []openapitest.ResponseOptions {
+			var contents []openapitest.ResponseOptions
+			for _, ct := range contentTypes {
+				contents = append(contents, openapitest.WithContent(ct,
+					openapitest.WithSchema(schematest.New("string")),
+					openapitest.WithExampleValue("bad")))
+			}
+			return contents
+		}
+		return openapitest.NewConfig("3.0", openapitest.WithInfo("Test", "", ""),
+			openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet,
+				openapitest.WithResponse(http.StatusOK, content(ok)...),
+				openapitest.WithResponse(http.StatusBadRequest, content(badRequest...)...))))
+	}
+	serve := func(cfg *openapi.Config, accept string, handler func(res *common.HttpEventResponse)) *httptest.ResponseRecorder {
+		logrus.SetOutput(io.Discard)
+		h := openapi.NewHandler(cfg, enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+			if handler != nil {
+				handler(res)
+			}
+			return nil
+		}), &events.StoreManager{})
+		rr := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "http://localhost/pets", nil)
+		if accept != "" {
+			r.Header.Set("Accept", accept)
+		}
+		h.ServeHTTP(rr, r)
+		return rr
+	}
+	rebuild := func(res *common.HttpEventResponse) { res.Rebuild(http.StatusBadRequest, "") }
+
+	t.Run("rebuild without match in the response uses its only content type", func(t *testing.T) {
+		cfg := config("*/*", "application/problem+json")
+		for i := 0; i < repeat; i++ {
+			rr := serve(cfg, "application/json", rebuild)
+
+			require.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+			require.Equal(t, "application/problem+json", rr.Header().Get("Content-Type"))
+		}
+	})
+
+	t.Run("rebuild without match in the response uses one of its content types", func(t *testing.T) {
+		cfg := config("*/*", "application/json", "application/xml", "text/plain")
+		seen := map[string]bool{}
+		for i := 0; i < repeat; i++ {
+			rr := serve(cfg, "image/png", rebuild)
+
+			require.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+			ct := rr.Header().Get("Content-Type")
+			require.Contains(t, []string{"application/json", "application/xml", "text/plain"}, ct)
+			seen[ct] = true
+		}
+		require.Greater(t, len(seen), 1, "random choice among the defined types")
+	})
+
+	t.Run("rebuild without Accept uses one of its content types", func(t *testing.T) {
+		for _, accept := range []string{"", "*/*"} {
+			cfg := config("*/*", "application/json", "application/xml", "text/plain")
+			for i := 0; i < repeat; i++ {
+				rr := serve(cfg, accept, rebuild)
+
+				require.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+				require.Contains(t, []string{"application/json", "application/xml", "text/plain"},
+					rr.Header().Get("Content-Type"), "accept %q", accept)
+			}
+		}
+	})
+
+	t.Run("range in the specification gives a type of that range", func(t *testing.T) {
+		testcases := []struct {
+			name    string
+			handler func(res *common.HttpEventResponse)
+		}{
+			{name: "response"},
+			{name: "rebuild", handler: rebuild},
+		}
+		for _, tc := range testcases {
+			for _, accept := range []string{"", "*/*", "application/json, text/plain, */*", "text/html, image/*, */*;q=0.8"} {
+				t.Run(fmt.Sprintf("%v accept %q", tc.name, accept), func(t *testing.T) {
+					cfg := config("application/*", "application/*")
+					for i := 0; i < repeat; i++ {
+						rr := serve(cfg, accept, tc.handler)
+
+						ct := rr.Header().Get("Content-Type")
+						require.NotEqual(t, http.StatusInternalServerError, rr.Code, rr.Body.String())
+						require.True(t, strings.HasPrefix(ct, "application/"), "content type %q", ct)
+						require.NotEqual(t, "application/*", ct)
+					}
+				})
+			}
+		}
+	})
+
+	t.Run("range without known types is answered", func(t *testing.T) {
+		// no MIME type is known for font and the range used to fall back to a random type of any kind
+		for _, key := range []string{"font/*", "multipart/*"} {
+			for _, accept := range []string{"", "*/*"} {
+				cfg := config(key, key)
+				for i := 0; i < repeat; i++ {
+					rr := serve(cfg, accept, nil)
+
+					require.NotEqual(t, http.StatusInternalServerError, rr.Code, rr.Body.String())
+					require.True(t, strings.HasPrefix(rr.Header().Get("Content-Type"), strings.TrimSuffix(key, "*")),
+						"key %v accept %q: %q", key, accept, rr.Header().Get("Content-Type"))
+				}
+			}
+		}
+	})
+
+	t.Run("explicit content type is used as given", func(t *testing.T) {
+		cfg := config("*/*", "application/json", "application/xml", "text/plain")
+		for i := 0; i < repeat; i++ {
+			rr := serve(cfg, "application/json", func(res *common.HttpEventResponse) {
+				res.Rebuild(http.StatusBadRequest, "text/plain")
+			})
+
+			require.Equal(t, "text/plain", rr.Header().Get("Content-Type"))
+		}
 	})
 }

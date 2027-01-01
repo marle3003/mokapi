@@ -362,8 +362,11 @@ export interface HttpResponse {
      * based on the OpenAPI specification.
      *
      * - If `statusCode` is omitted, the OpenAPI `default` response is used.
-     * - If `contentType` is omitted, the first defined content type for the
-     *   selected status code is used.
+     * - If `contentType` is omitted, it is chosen like for a normal response:
+     *   by the `Accept` header of the request among the content types defined
+     *   for the selected status code. If none matches, or the request has no
+     *   `Accept` header or accepts anything, one of the defined types is used
+     *   at random. Pass `contentType` if you need a fixed one.
      *
      * Use this when switching to a different response (e.g. error handling)
      * while keeping the response schema valid.

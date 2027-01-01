@@ -67,6 +67,11 @@ func newOverrideServer(handler func(res *common.HttpEventResponse)) *overrideSer
 
 func (s *overrideServer) serve(t *testing.T, ctx context.Context, target string) (*httptest.ResponseRecorder, *openapi.HttpLog) {
 	t.Helper()
+	return s.serveAccepting(t, ctx, target, "")
+}
+
+func (s *overrideServer) serveAccepting(t *testing.T, ctx context.Context, target string, accept string) (*httptest.ResponseRecorder, *openapi.HttpLog) {
+	t.Helper()
 	logrus.SetOutput(io.Discard)
 	h := openapi.NewHandler(s.config, enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
 		s.ran++
@@ -78,7 +83,11 @@ func (s *overrideServer) serve(t *testing.T, ctx context.Context, target string)
 
 	ctx = context.WithValue(ctx, "time", time.Now())
 	rr := httptest.NewRecorder()
-	s.err = h.ServeHTTP(rr, httptest.NewRequest("GET", target, nil).WithContext(ctx))
+	r := httptest.NewRequest("GET", target, nil).WithContext(ctx)
+	if accept != "" {
+		r.Header.Set("Accept", accept)
+	}
+	s.err = h.ServeHTTP(rr, r)
 
 	logs := s.sm.GetEvents(events.NewTraits().WithNamespace("http"))
 	if len(logs) == 0 {
@@ -454,4 +463,56 @@ func TestHandler_Override_Trace(t *testing.T) {
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) { tc.test(t) })
 	}
+}
+
+// TestHandler_Override_ContentType: the override answers in the content type the request accepts.
+func TestHandler_Override_ContentType(t *testing.T) {
+	for _, accept := range []string{"application/json", "application/xml", "text/plain"} {
+		t.Run(accept, func(t *testing.T) {
+			// map order is random, so repeat until a random pick would have shown
+			for i := 0; i < 30; i++ {
+				s := newOverrideServer(nil)
+				s.config = openapitest.NewConfig("3.0", openapitest.WithInfo("Pets", "", ""),
+					openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet,
+						openapitest.WithResponse(http.StatusOK,
+							openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("string"))),
+							openapitest.WithContent("application/xml", openapitest.WithSchema(schematest.New("string"))),
+							openapitest.WithContent("text/plain", openapitest.WithSchema(schematest.New("string")))),
+						openapitest.WithResponse(http.StatusServiceUnavailable,
+							openapitest.WithContent("application/json",
+								openapitest.WithSchema(schematest.New("string")),
+								openapitest.WithExampleValue("unavailable")),
+							openapitest.WithContent("application/xml",
+								openapitest.WithSchema(schematest.New("string")),
+								openapitest.WithExampleValue("unavailable")),
+							openapitest.WithContent("text/plain",
+								openapitest.WithSchema(schematest.New("string")),
+								openapitest.WithExampleValue("unavailable"))),
+					)))
+				s.overrides.Set("GET", "/pets", openapi.Override{StatusCode: http.StatusServiceUnavailable})
+
+				rr, _ := s.serveAccepting(t, context.Background(), "http://localhost/pets", accept)
+
+				require.Equal(t, http.StatusServiceUnavailable, rr.Code, rr.Body.String())
+				require.Equal(t, accept, rr.Header().Get("Content-Type"), "request %v", i)
+			}
+		})
+	}
+
+	t.Run("without match the response answers with its own content type", func(t *testing.T) {
+		s := newOverrideServer(nil)
+		s.config = openapitest.NewConfig("3.0", openapitest.WithInfo("Pets", "", ""),
+			openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet,
+				openapitest.WithResponse(http.StatusOK,
+					openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("string")))),
+				openapitest.WithResponse(http.StatusServiceUnavailable,
+					openapitest.WithContent("application/problem+json", openapitest.WithSchema(schematest.New("string")))),
+			)))
+		s.overrides.Set("GET", "/pets", openapi.Override{StatusCode: http.StatusServiceUnavailable})
+
+		rr, _ := s.serveAccepting(t, context.Background(), "http://localhost/pets", "application/json")
+
+		require.Equal(t, http.StatusServiceUnavailable, rr.Code, rr.Body.String())
+		require.Equal(t, "application/problem+json", rr.Header().Get("Content-Type"))
+	})
 }
