@@ -4,6 +4,7 @@ import (
 	"mokapi/engine/enginetest"
 	"mokapi/js"
 	"mokapi/js/jstest"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -38,6 +39,43 @@ func TestScript_CloseWhileLoading(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return after Close")
+	}
+}
+
+// TestScript_CloseWhileLoading_StopsTimers closes a script whose top-level code started timers and
+// is still running. The loop never starts, but the goroutines of the timers have to end with the script.
+func TestScript_CloseWhileLoading_StopsTimers(t *testing.T) {
+	for name, timers := range map[string]string{
+		"setInterval": `setInterval(() => {}, 1)`,
+		"setTimeout":  `for (let i = 0; i < 3; i++) setTimeout(() => {}, 1)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			goroutines := runtime.NumGoroutine()
+			loading := make(chan struct{})
+			s, err := jstest.New(
+				jstest.WithSource(timers+`
+					// more callbacks are due than the queue of the loop holds
+					const end = Date.now() + 20;
+					while (Date.now() < end) {}
+					console.log('loading');
+					while (true) {}
+				`),
+				js.WithHost(&enginetest.Host{InfoFunc: func(...interface{}) { close(loading) }}),
+			)
+			r.NoError(t, err)
+
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_ = s.Run()
+			}()
+
+			<-loading
+			s.Close()
+			<-done
+
+			jstest.RequireGoroutinesAtMost(t, goroutines)
+		})
 	}
 }
 

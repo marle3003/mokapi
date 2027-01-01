@@ -413,6 +413,29 @@ func TestEventLoop_Stop_Twice(t *testing.T) {
 	}
 }
 
+// A script can be closed before its loop is started. The loop must not run afterwards.
+func TestEventLoop_Stop_BeforeStart(t *testing.T) {
+	before := runtime.NumGoroutine()
+	loop := eventloop.New(goja.New(), &enginetest.Host{})
+
+	loop.Stop()
+	loop.StartLoop()
+
+	require.ErrorIs(t, runSyncWithTimeout(t, loop), eventloop.ErrStopped)
+	jstest.RequireGoroutinesAtMost(t, before)
+}
+
+func TestEventLoop_StartLoop_Twice(t *testing.T) {
+	before := runtime.NumGoroutine()
+	loop := startLoop(t)
+	loop.StartLoop()
+	require.NoError(t, runSyncWithTimeout(t, loop))
+
+	loop.Stop()
+
+	jstest.RequireGoroutinesAtMost(t, before)
+}
+
 // TestEventLoop_Stop_TimerGoroutinesExit verifies that goroutines started for timers and for
 // Run don't wait forever on a stopped loop. The goroutine count is taken before the loop
 // starts, so the loop's own goroutine is part of what has to be gone afterwards.
@@ -428,6 +451,21 @@ func TestEventLoop_Stop_TimerGoroutinesExit(t *testing.T) {
 
 		loop.Stop()
 		// the timers fire after the loop is gone
+		time.Sleep(100 * time.Millisecond)
+
+		jstest.RequireGoroutinesAtMost(t, before)
+	})
+
+	t.Run("setTimeout on a loop that was never started", func(t *testing.T) {
+		before := runtime.NumGoroutine()
+		loop := eventloop.New(goja.New(), &enginetest.Host{})
+		for i := 0; i < 10; i++ {
+			_, err := loop.RunSync(script(`setTimeout(() => {}, 20)`))
+			require.NoError(t, err)
+		}
+
+		loop.Stop()
+		// the timers fire after the stop
 		time.Sleep(100 * time.Millisecond)
 
 		jstest.RequireGoroutinesAtMost(t, before)
