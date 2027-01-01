@@ -1,6 +1,8 @@
 package parser
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -23,6 +25,13 @@ type ErrorComposition struct {
 	Message string    `json:"message,omitempty"`
 	Field   string    `json:"field,omitempty"`
 	Errors  ErrorList `json:"errors,omitempty"`
+}
+
+// violation is the JSON form of an error, see Marshal.
+type violation struct {
+	Schema  string            `json:"schema"`
+	Message string            `json:"message"`
+	Errors  []json.RawMessage `json:"errors,omitempty"`
 }
 
 func (e *Error) Error() string {
@@ -103,7 +112,7 @@ func (e *ErrorDetail) toString(path []string, output string) []string {
 	} else {
 		s := strings.Join(path, "/")
 		if output == "json" {
-			return []string{fmt.Sprintf(`{"schema":"%s","message":"%s"}`, s, e.Message)}
+			return []string{encodeJson(violation{Schema: s, Message: e.Message})}
 		}
 		return []string{fmt.Sprintf("- %s: %s", s, e.Message)}
 	}
@@ -111,30 +120,20 @@ func (e *ErrorDetail) toString(path []string, output string) []string {
 
 func (e *ErrorComposition) toString(path []string, output string) []string {
 	path = append(path, e.Field)
-	var result []string
 	s := strings.Join(path, "/")
+	items := e.Errors.toString(path, output)
 
 	if output == "json" {
-		var sb strings.Builder
-		sb.WriteString(fmt.Sprintf(`{"schema":"%s","message":"%s"`, s, e.Message))
-		for _, err := range e.Errors {
-			items := toString(err, path, output)
-			for _, item := range items {
-				result = append(result, item)
-			}
+		v := violation{Schema: s, Message: e.Message}
+		for _, item := range items {
+			v.Errors = append(v.Errors, json.RawMessage(item))
 		}
-		if len(result) > 0 {
-			sb.WriteString(fmt.Sprintf(`,"errors":[%s]`, strings.Join(result, ",")))
-		}
-		return []string{sb.String() + "}"}
+		return []string{encodeJson(v)}
 	}
 
-	result = append(result, fmt.Sprintf("- %s: %s", s, e.Message))
-	for _, err := range e.Errors {
-		items := toString(err, path, output)
-		for _, item := range items {
-			result = append(result, fmt.Sprintf("\t%s", item))
-		}
+	result := []string{fmt.Sprintf("- %s: %s", s, e.Message)}
+	for _, item := range items {
+		result = append(result, fmt.Sprintf("\t%s", item))
 	}
 	return result
 }
@@ -154,7 +153,7 @@ func toString(err error, path []string, output string) []string {
 	}
 
 	if output == "json" {
-		return []string{fmt.Sprintf(`"%s"`, err.Error())}
+		return []string{encodeJson(err.Error())}
 	}
 
 	return []string{fmt.Sprintf("- %s", err.Error())}
@@ -201,5 +200,15 @@ func Marshal(err error) string {
 		items := toString(e.err, []string{"#"}, "json")
 		return fmt.Sprintf("[%s]", strings.Join(items, ","))
 	}
-	return fmt.Sprintf(`["%s"]`, err.Error())
+	return encodeJson([]string{err.Error()})
+}
+
+// encodeJson leaves HTML characters as they are, like the other responses of the API.
+func encodeJson(v any) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	// strings and already encoded violations can always be encoded
+	_ = enc.Encode(v)
+	return strings.TrimSuffix(buf.String(), "\n")
 }

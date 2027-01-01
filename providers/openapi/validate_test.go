@@ -812,6 +812,20 @@ func TestOperationMatch_ValidateResponse(t *testing.T) {
 				}, errs)
 			},
 		},
+		{
+			name: "violations with quotes and backslashes are reported one by one",
+			config: getUser("get", openapitest.WithResponse(200,
+				openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("object",
+					schematest.WithProperty("id", schematest.New("string", schematest.WithPattern(`^\d+$`))),
+					schematest.WithProperty("age", schematest.New("integer"))))))),
+			status: 200, headers: jsonHeaders, body: `{"id":"a\"b","age":"old"}`,
+			test: func(t *testing.T, errs []openapi.ValidationError) {
+				require.ElementsMatch(t, []openapi.ValidationError{
+					{Location: "response.body", Schema: "#/id/pattern", Message: `string 'a"b' does not match regex pattern '^\d+$'`},
+					{Location: "response.body", Schema: "#/age/type", Message: "invalid type, expected integer but got string"},
+				}, errs)
+			},
+		},
 	}
 
 	for _, tc := range testcases {

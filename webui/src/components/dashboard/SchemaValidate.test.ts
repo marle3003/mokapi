@@ -311,11 +311,12 @@ describe('SchemaValidate', () => {
 
   describe('after a validation', () => {
     const violations = [{ schema: 'type', message: 'expected string' }]
-    const answer = (status: number, body: unknown) => ({
+    const answer = (status: number, body: unknown, contentType = 'application/json') => ({
       status,
       ok: status < 400,
-      headers: { get: () => 'application/json' },
+      headers: { get: () => contentType },
       json: async () => body,
+      text: async () => String(body),
     })
     async function validate(response: ReturnType<typeof answer>) {
       backend.monitoredFetch.mockResolvedValue(response)
@@ -383,6 +384,55 @@ describe('SchemaValidate', () => {
 
       expect(status()!.trim()).toBe('')
       expect(document.querySelector('.modal-body .alert')).toBeNull()
+    })
+
+    describe('the error result', () => {
+      const alert = () => document.querySelector('.modal-body .alert')!
+      const text = () => alert().textContent!.replace(/\s+/g, ' ')
+      async function failWith(body: unknown) {
+        newExample()
+        openDialog()
+        await validate(answer(400, body))
+      }
+      const markup = '<img src=x onerror=alert(1)>'
+      const message = `value '${markup}' does not match one in the enumeration [open]`
+
+      it.each([
+        ['a message', [{ schema: '#/enum', message }]],
+        ['a schema path', [{ schema: `#/${markup}/type`, message: 'expected string' }]],
+        ['a plain entry', [message]],
+        ['nested errors', [{ schema: '#/anyOf', message: 'does not match any schemas', errors: [{ schema: '#/enum', message }] }]],
+      ])('shows markup in %s as text', async (_, body) => {
+        await failWith(body)
+
+        expect(alert().querySelector('img')).toBeNull()
+        expect(text()).toContain(markup)
+      })
+
+      it('shows a plain text answer as one error', async () => {
+        newExample()
+        openDialog()
+
+        await validate(answer(400, `invalid schema ${markup}`, 'text/plain'))
+
+        expect(alert().querySelector('img')).toBeNull()
+        expect(alert().querySelector('ul')).toBeNull()
+        expect(text()).toContain(`error count 1: invalid schema ${markup}`)
+      })
+
+      it('lists nested errors and counts the leaves', async () => {
+        await failWith([
+          { schema: '#/anyOf', message: 'first', errors: [{ schema: '#/anyOf/type', message: 'second' }, 'third'] },
+          { schema: '#/type', message: 'fourth' },
+        ])
+
+        const entries = [...alert().querySelector('ul')!.children]
+        const nested = [...entries[0].querySelector('ul')!.children]
+        expect(text()).toContain('error count 3: #/anyOf: first')
+        expect(entries.map((li) => li.tagName)).toEqual(['LI', 'LI'])
+        expect(entries[1].textContent!.trim()).toBe('#/type: fourth')
+        expect(nested.map((li) => li.textContent!.trim())).toEqual(['#/anyOf/type: second', 'third'])
+      })
     })
 
     it('stays "Valid" if the example is an error', async () => {

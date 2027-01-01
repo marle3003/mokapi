@@ -2,6 +2,7 @@
 import { watch, reactive, useId, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue'
 import '../../plugins/ace-editor/ace-config';
 import SourceView from './SourceView.vue'
+import ValidationResult from './ValidationResult.vue'
 import { transformPath } from '@/composables/site-base'
 import { usePrettyLanguage } from '@/composables/usePrettyLanguage';
 import { useDashboard } from '@/composables/dashboard';
@@ -248,32 +249,13 @@ function switchSource(e: 'preview' | 'binary') {
     state.view = e
 }
 
-function formatResult(result: unknown): string {
-    const [html, count] = formatResultItem(result)
-    return `<div>error count ${count}: ${html}</div>`
-}
-
-function formatResultItem(result: unknown): [string, number] {
+// nested errors are the reason of their parent, only the errors without nested ones are counted
+function countViolations(result: unknown): number {
     if (Array.isArray(result)) {
-        let html = '<ul>'
-        let sum = 0
-        for (const item of result) {
-            const [msg, count] = formatResultItem(item)
-            html += `<li>${msg}</li>`
-            sum += count
-        }
-        return [html + '</ul>', sum]
+        return result.reduce((sum: number, item) => sum + countViolations(item), 0)
     }
-    if (result !== null && typeof result === 'object') {
-        const { schema, message, errors } = result as { schema: string, message: string, errors?: unknown }
-        const head = `${schema}: ${message}`
-        if (Array.isArray(errors)) {
-            const [list, count] = formatResultItem(errors)
-            return [head + list, count]
-        }
-        return [head, 1]
-    }
-    return [String(result), 1]
+    const errors = (result as { errors?: unknown } | null)?.errors
+    return Array.isArray(errors) ? countViolations(errors) : 1
 }
 </script>
 
@@ -293,7 +275,7 @@ function formatResultItem(result: unknown): [string, number] {
                             <div class="alert alert-danger errors" role="alert" v-if="state.exampleError">{{ state.exampleError }}</div>
                             <div class="alert alert-danger errors" role="alert" v-if="state.errors.length > 0">{{ state.errors }}</div>
                             <div class="alert alert-danger" role="alert" v-if="state.result">
-                                <span v-html="formatResult(state.result)"></span>
+                                <div>error count {{ countViolations(state.result) }}: <validation-result :result="state.result" /></div>
                             </div>
                             <source-view :filename="source?.filename" v-model:source="state.source" :readonly="false" @update="update" @switch="switchSource" />
                         </div>

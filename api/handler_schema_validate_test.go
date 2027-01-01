@@ -67,6 +67,23 @@ func TestHandler_Schema_Validate(t *testing.T) {
 			},
 		},
 		{
+			name: "error message contains a backslash",
+			app: &runtime.App{
+				Monitor: monitor.New(),
+			},
+			fn: func(t *testing.T, h http.Handler, app *runtime.App) {
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/schema/validate",
+					nil,
+					`{ "schema": {"type": "string", "pattern": "^\\d+$"}, "data":"\"x\"", "contentType": "application/json" }`,
+					h,
+					try.HasBody(`[{"schema":"#/pattern","message":"string 'x' does not match regex pattern '^\\d+$'"}]`),
+					try.HasStatusCode(400),
+				)
+			},
+		},
+		{
 			name: "object xml",
 			app: &runtime.App{
 				Monitor: monitor.New(),
