@@ -43,4 +43,23 @@ describe('KafkaGroups', () => {
     const members = wrapper.findAll('tbody tr').map(row => row.findAll('td')[5])
     expect(members.map(td => td.classes().includes('num-muted'))).toEqual([false, true])
   })
+
+  const protocolCell = async (protocol: string) => {
+    const { wrapper } = await api.mountAt(KafkaGroups, { service: { ...service, groups: [group('foo', { protocol })] } }, '/kafka/service/Orders')
+    return wrapper.findAll('tbody td')[2]
+  }
+
+  it('shows markup in the protocol name of a client as text', async () => {
+    const cell = await protocolCell('<img src=x onerror=alert(1)>')
+
+    expect(cell.find('img').exists()).toBe(false)
+    expect(cell.text()).toBe('<img src=x onerror=alert(1)>')
+  })
+
+  it('lets a protocol name wrap between its camel case words', async () => {
+    const cell = await protocolCell('RangeAssignor')
+
+    expect(cell.text()).toBe('RangeAssignor')
+    expect(cell.findAll('wbr').map(wbr => wbr.element.previousSibling?.textContent)).toEqual(['Range'])
+  })
 })

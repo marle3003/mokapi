@@ -3,16 +3,15 @@ import { sitePath } from '@/composables/site-base'
 import { usePrettyDates } from '@/composables/usePrettyDate'
 import type { PropType } from 'vue'
 import ActionParameters from './ActionParameters.vue'
-import { usePrettyText } from '@/composables/usePrettyText'
 import { getRouteName } from '@/composables/dashboard'
 import ScriptName from './ScriptName.vue'
+import LogMessage from './LogMessage.vue'
 
 defineProps({
     actions: { type: Object as PropType<Action[]>, required: true },
 })
 
 const { duration } = usePrettyDates()
-const { parseUrls } = usePrettyText()
 let status: string | null
 
 function getName(action: Action){
@@ -92,7 +91,7 @@ function getStatus(action: Action) {
                                             <span class="bi bi-x-circle-fill text-danger" v-else-if="log.level == 'error'"></span>
                                             <span class="bi bi-bug-fill text-info" v-else-if="log.level == 'debug'"></span>
                                             <span class="bi bi-chat-dots text-primary" v-else></span>
-                                            <span class="ms-2" v-html="parseUrls(log.message)"></span>
+                                            <log-message class="ms-2" :message="log.message" />
                                         </span>
                                     </li>
                                 </ul>

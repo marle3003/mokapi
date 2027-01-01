@@ -1,13 +1,6 @@
 
 export function usePrettyText() {
 
-    function parseUrls(input: string) {
-        const urlRegex = /(\b(?:https?:\/\/|www\.)[^\s<]+[^\s<.,:;"')\]\s])/gi
-        return input.replace(urlRegex, url => {
-            return `<a href="${url}" rel="noopener">${url}</a>`
-        })
-    }
-
     function adaptiveTruncate(s: string, maxLength = 60) {
         if (s.length <= maxLength) {
             return s;
@@ -47,5 +40,5 @@ export function usePrettyText() {
         return Uint8Array.from(binString, (m) => m.codePointAt(0)!);
     }
 
-    return { parseUrls, adaptiveTruncate, fromBinary }
+    return { adaptiveTruncate, fromBinary }
 }

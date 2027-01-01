@@ -74,7 +74,7 @@ onBeforeUnmount(() => dialog?.dispose())
                                 <tbody>
                                     <tr v-for="name in selected.keys" :key="name">
                                         <td>{{ name }}</td>
-                                        <td v-html="selected.attributes[name]?.join('<br />')"></td>
+                                        <td><template v-for="(value, i) in selected.attributes[name]" :key="i"><br v-if="i">{{ value }}</template></td>
                                     </tr>
                                 </tbody>
                             </table>

@@ -27,6 +27,11 @@ function lastRebalancing(group: KafkaGroupInfo) {
   return format(timestamp)
 }
 
+// A protocol such as "RangeAssignor" has no spaces: these are the places where it may wrap.
+function words(protocol: string): string[] {
+    return protocol.split(/(?<=[a-z])(?=[A-Z])/)
+}
+
 function goToGroup(group: KafkaGroupInfo, openInNewTab = false){
     if (getSelection()?.toString()) {
         return
@@ -87,7 +92,7 @@ function lags(group: KafkaGroupInfo) {
                         </router-link>
                     </td>
                     <td>{{ group.state }}</td>
-                    <td class="col-detail" v-html="group.protocol.replace(/([a-z])([A-Z])/g, '$1<wbr>$2')"></td>
+                    <td class="col-detail"><template v-for="(word, i) in words(group.protocol)" :key="i">{{ word }}<wbr v-if="i < words(group.protocol).length - 1"></template></td>
                     <td class="num col-detail">{{ group.generation }}</td>
                     <td class="col-last">{{ lastRebalancing(group) }}</td>
                     <number-cell :value="group.members" />
