@@ -36,8 +36,8 @@ mokapi --providers-file-directory=/foo # equal sign is optional
 ```
 
 ``` box=info title="Dot syntax"
-Before v0.10, flag names used dots, e.g. `--providers.file.directory`. Mokapi still accepts this for compatibility,
-but it is not recommended and may be removed in a future release. The documentation uses dashes.
+Names with dots, e.g. `--providers.file.directory` or `MOKAPI_Providers.File.Directory`, are deprecated and will be
+removed in Mokapi 2.0. They still work, but Mokapi logs a warning with the name to use instead.
 ```
 
 ### List

@@ -858,6 +858,30 @@ func TestKafkaClient(t *testing.T) {
 			},
 		},
 		{
+			name: "using value=null",
+			cfg: func() *asyncapi3.Config {
+				msg := asyncapi3test.NewMessage(asyncapi3test.WithPayloadOpenAPI(opSchematest.New("string")))
+				return createCfg("foo", msg)
+			},
+			test: func(t *testing.T, e *engine.Engine, app *runtime.App) {
+				err := e.AddScript(newScript("test.js", `
+					import { produce } from 'mokapi/kafka'
+					export default function() {
+						const result = produce({ messages: [{ value: null }] })
+						if (result.messages[0].value !== '') {
+							throw new Error('unexpected value: ' + result.messages[0].value)
+						}
+					}
+				`))
+
+				require.NoError(t, err)
+				b, errCode := app.Kafka.Get("foo").Store.Topic("foo").Partition(0).Read(0, 1000)
+				require.Equal(t, kafka.None, errCode)
+				require.NotNil(t, b)
+				require.Nil(t, b.Records[0].Value)
+			},
+		},
+		{
 			name: "using auto create topic",
 			cfg: func() *asyncapi3.Config {
 				msg := asyncapi3test.NewMessage(

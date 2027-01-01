@@ -78,6 +78,12 @@ func NewCmdMokapi() *cli.Command {
 	return cmd
 }
 
+func warnDeprecatedNames(cmd *cli.Command) {
+	for _, d := range cmd.Flags().DeprecatedNames() {
+		log.Warnf("DEPRECATED: '%s' will be removed in Mokapi 2.0, use '%s' instead", d.Name, d.Replacement)
+	}
+}
+
 func runRoot(cmd *cli.Command, cfg *static.Config) error {
 	versionString := version.BuildVersion
 
@@ -95,6 +101,8 @@ func runRoot(cmd *cli.Command, cfg *static.Config) error {
 	if err != nil {
 		log.WithField("error", err).Error("error creating server")
 	}
+	// createServer applies the log options
+	warnDeprecatedNames(cmd)
 
 	go func() {
 		err = s.Start()

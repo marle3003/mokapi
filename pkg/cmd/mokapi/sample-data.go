@@ -54,6 +54,8 @@ Supports JSON Schema, OpenAPI Schema, and Avro Schema formats.`,
 
 `,
 		Run: func(cmd *cli.Command, args []string) error {
+			warnDeprecatedNames(cmd)
+
 			var input string
 			if len(args) > 0 {
 				input = args[0]

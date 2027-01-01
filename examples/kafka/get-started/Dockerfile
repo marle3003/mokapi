@@ -2,4 +2,4 @@ FROM mokapi/mokapi:latest
 
 COPY ./kafka.yaml /demo/
 
-CMD ["--Providers.File.Directory=/demo"]
+CMD ["--providers-file-directory=/demo"]

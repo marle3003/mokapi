@@ -305,6 +305,22 @@ func TestKafka_Produce_MapsArguments(t *testing.T) {
 			},
 		},
 		{
+			name:    "messages with value null is a record without value",
+			options: `{ messages: [ { key: 'k', value: null } ] }`,
+			check: func(t *testing.T, args *common.KafkaProduceArgs) {
+				r.Len(t, args.Messages, 1)
+				r.Equal(t, common.Optional[[]byte]{Value: nil, IsSet: true}, args.Messages[0].Value)
+			},
+		},
+		{
+			name:    "messages with value undefined is a record without value",
+			options: `{ messages: [ { key: 'k', value: undefined } ] }`,
+			check: func(t *testing.T, args *common.KafkaProduceArgs) {
+				r.Len(t, args.Messages, 1)
+				r.Equal(t, common.Optional[[]byte]{Value: nil, IsSet: true}, args.Messages[0].Value)
+			},
+		},
+		{
 			name:    "retry and allowAutoTopicCreation",
 			options: `{ allowAutoTopicCreation: true, retry: { retries: 2 } }`,
 			check: func(t *testing.T, args *common.KafkaProduceArgs) {

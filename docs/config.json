@@ -27,6 +27,11 @@
             "label": "Dashboard",
             "source":  "get-started/dashboard.md",
             "path":  "/docs/get-started/dashboard"
+          },
+          {
+            "label": "Versioning",
+            "source": "get-started/versioning.md",
+            "path": "/docs/get-started/versioning"
           }
         ]
       },

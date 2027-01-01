@@ -162,6 +162,8 @@ func (m *Module) mapParams(args goja.Value) (*common.KafkaProduceArgs, error) {
 					}
 					if v, ok := rec["value"]; ok {
 						switch val := v.(type) {
+						case nil:
+							r.Value = common.Optional[[]byte]{IsSet: true}
 						case []byte:
 							r.Value = common.Optional[[]byte]{Value: val, IsSet: true}
 						case string:

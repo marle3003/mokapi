@@ -4,4 +4,4 @@ COPY ./users.yaml /demo/
 
 COPY ./users.js /demo/
 
-CMD ["--Providers.File.Directory=/demo"]
+CMD ["--providers-file-directory=/demo"]

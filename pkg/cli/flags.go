@@ -43,6 +43,14 @@ type FlagSet struct {
 	orderFlag     int
 	group         string
 	lastOrder     int
+
+	deprecatedNames []DeprecatedName
+}
+
+// DeprecatedName is a flag or an environment variable as the user wrote it, and the name to use instead.
+type DeprecatedName struct {
+	Name        string
+	Replacement string
 }
 
 type Flag struct {
@@ -127,7 +135,7 @@ func (fs *FlagSet) setFlag(f *Flag) {
 // setValue sets the value of a flag. realName is how the user wrote it: the environment variable
 // or the flag with its dashes.
 func (fs *FlagSet) setValue(name, realName string, value []string, source Source) error {
-	// backwards compatibility
+	fs.noteDotSyntax(realName, source)
 	name = strings.ReplaceAll(name, ".", "-")
 	if fs.flags != nil {
 		f, ok := fs.flags[name]
@@ -155,6 +163,26 @@ func (fs *FlagSet) setValue(name, realName string, value []string, source Source
 		}
 	}
 	return fmt.Errorf("unknown flag '%v'", name)
+}
+
+// noteDotSyntax notes realName if it is written in the deprecated dot syntax, e.g. --log.level.
+func (fs *FlagSet) noteDotSyntax(realName string, source Source) {
+	if !strings.Contains(realName, ".") {
+		return
+	}
+	d := DeprecatedName{Name: realName, Replacement: strings.ToLower(strings.ReplaceAll(realName, ".", "-"))}
+	if source == SourceEnv {
+		d.Replacement = strings.ToUpper(strings.ReplaceAll(realName, ".", "_"))
+	}
+	if !slices.Contains(fs.deprecatedNames, d) {
+		fs.deprecatedNames = append(fs.deprecatedNames, d)
+	}
+}
+
+// DeprecatedNames returns the flags and environment variables that the user wrote in the deprecated dot syntax,
+// each one once.
+func (fs *FlagSet) DeprecatedNames() []DeprecatedName {
+	return fs.deprecatedNames
 }
 
 // flagType returns the type of the flag, also for dynamic flags not yet created.

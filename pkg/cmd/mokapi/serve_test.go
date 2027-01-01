@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
@@ -250,4 +251,41 @@ func newTestCertificate(t *testing.T, ca bool) (cert, key string) {
 	require.NoError(t, err)
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
 		string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDer}))
+}
+
+// The warnings come after the log options are applied, so the test starts Mokapi as a whole.
+func TestMain_WarnsAboutDotSyntax(t *testing.T) {
+	output := logrus.StandardLogger().Out
+	logrus.SetOutput(io.Discard)
+	defer logrus.SetOutput(output)
+	hook := logtest.NewGlobal()
+	defer logrus.StandardLogger().ReplaceHooks(make(logrus.LevelHooks))
+	t.Setenv("MOKAPI_Log.Level", "info")
+
+	cmd := mokapi.NewCmdMokapi()
+	cmd.SetArgs([]string{
+		"--api.port", fmt.Sprint(try.GetFreePort()),
+		"--no-health-enabled",
+		"--no-api-search-enabled",
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan error)
+	go func() { stopped <- cmd.ExecuteWithContext(ctx) }()
+	defer func() {
+		cancel()
+		require.NoError(t, <-stopped)
+	}()
+
+	hasWarning := func(text string) bool {
+		for _, e := range hook.AllEntries() {
+			if e.Level == logrus.WarnLevel && e.Message == text {
+				return true
+			}
+		}
+		return false
+	}
+	try.WaitFor(t, func() bool {
+		return hasWarning("DEPRECATED: '--api.port' will be removed in Mokapi 2.0, use '--api-port' instead") &&
+			hasWarning("DEPRECATED: 'MOKAPI_Log.Level' will be removed in Mokapi 2.0, use 'MOKAPI_LOG_LEVEL' instead")
+	})
 }

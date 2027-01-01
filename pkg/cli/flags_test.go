@@ -79,3 +79,91 @@ func TestFlagSet_Group(t *testing.T) {
 		require.NotZero(t, found.Order)
 	})
 }
+
+func TestFlags_NameWithDots(t *testing.T) {
+	testcases := []struct {
+		name string
+		args []string
+		env  string
+		test func(t *testing.T, fs *cli.FlagSet, err error)
+	}{
+		{
+			name: "flag",
+			args: []string{"--Log.Level=debug"},
+			test: func(t *testing.T, fs *cli.FlagSet, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "debug", fs.GetString("log-level"))
+				require.Equal(t, []cli.DeprecatedName{{Name: "--Log.Level", Replacement: "--log-level"}}, fs.DeprecatedNames())
+			},
+		},
+		{
+			name: "list flag takes all its values",
+			args: []string{"--file.include", "a", "b"},
+			test: func(t *testing.T, fs *cli.FlagSet, err error) {
+				require.NoError(t, err)
+				require.Equal(t, []string{"a", "b"}, fs.GetStringSlice("file-include"))
+			},
+		},
+		{
+			name: "no- flag",
+			args: []string{"--no-api.dashboard"},
+			test: func(t *testing.T, fs *cli.FlagSet, err error) {
+				require.NoError(t, err)
+				require.False(t, fs.GetBool("api-dashboard"))
+				require.Equal(t, []cli.DeprecatedName{{Name: "--no-api.dashboard", Replacement: "--no-api-dashboard"}}, fs.DeprecatedNames())
+			},
+		},
+		{
+			name: "dynamic flag",
+			args: []string{"--urls[0].name", "foo"},
+			test: func(t *testing.T, fs *cli.FlagSet, err error) {
+				require.NoError(t, err)
+				require.Equal(t, []cli.DeprecatedName{{Name: "--urls[0].name", Replacement: "--urls[0]-name"}}, fs.DeprecatedNames())
+			},
+		},
+		{
+			name: "environment variable",
+			args: []string{},
+			env:  "MOKAPICLI_Log.Level",
+			test: func(t *testing.T, fs *cli.FlagSet, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "debug", fs.GetString("log-level"))
+				require.Equal(t, []cli.DeprecatedName{{Name: "MOKAPICLI_Log.Level", Replacement: "MOKAPICLI_LOG_LEVEL"}}, fs.DeprecatedNames())
+			},
+		},
+		{
+			name: "a name used twice is reported once",
+			args: []string{"--log.level", "debug", "--log.level", "info"},
+			test: func(t *testing.T, fs *cli.FlagSet, err error) {
+				require.NoError(t, err)
+				require.Len(t, fs.DeprecatedNames(), 1)
+			},
+		},
+		{
+			name: "a dot in the value is not deprecated",
+			args: []string{"--log-level=a.b"},
+			test: func(t *testing.T, fs *cli.FlagSet, err error) {
+				require.NoError(t, err)
+				require.Empty(t, fs.DeprecatedNames())
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.env != "" {
+				t.Setenv(tc.env, "debug")
+			}
+			c := &cli.Command{EnvPrefix: "MOKAPICLI_", Run: func(cmd *cli.Command, args []string) error { return nil }}
+			c.Flags().String("log-level", "", cli.FlagDoc{})
+			c.Flags().Bool("api-dashboard", true, cli.FlagDoc{})
+			c.Flags().StringSlice("file-include", nil, false, cli.FlagDoc{})
+			c.Flags().DynamicString("urls[<index>]-name", cli.FlagDoc{})
+			c.SetArgs(tc.args)
+
+			err := c.Execute()
+
+			tc.test(t, c.Flags(), err)
+		})
+	}
+}

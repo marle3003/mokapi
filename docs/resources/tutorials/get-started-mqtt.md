@@ -123,7 +123,7 @@ FROM mokapi/mokapi:latest
 
 COPY ./mqtt.yaml /demo/
 
-CMD ["--Providers.File.Directory=/demo"]
+CMD ["--providers-file-directory=/demo"]
 ```
 
 The base image is the official Mokapi container. The `COPY` line bundles your spec into the

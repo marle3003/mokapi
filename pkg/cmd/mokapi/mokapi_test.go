@@ -217,7 +217,7 @@ func TestStaticConfig(t *testing.T) {
 		{
 			name: "file provider include with space",
 			args: []string{
-				"--Providers.file.include",
+				"--Providers-file-include",
 				`"C:\Documents and Settings\" C:\Work"`,
 			},
 			test: func(t *testing.T, cfg *static.Config) {

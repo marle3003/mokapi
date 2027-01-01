@@ -161,8 +161,8 @@ export interface Message {
 
     /**
      * Raw Kafka message value, written without schema validation.
-     * Use it to simulate invalid messages. If neither `data` nor `value` is specified,
-     * a random value is generated based on the topic configuration.
+     * Use it to simulate invalid messages. `null` writes a record without a value (tombstone).
+     * If neither `data` nor `value` is specified, a random value is generated based on the topic configuration.
      */
     value?: string | number | boolean | null;
 
