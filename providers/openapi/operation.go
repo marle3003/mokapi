@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/pkg/errors"
 )
@@ -197,6 +198,39 @@ func (o *Operation) clone() *Operation {
 	c.Responses = o.Responses.clone()
 	c.Security = cloneSecurityRequirements(o.Security)
 	return &c
+}
+
+// EffectiveParameters returns the parameters that apply to the operation: those of the path item
+// first, then those of the operation. A parameter of the operation replaces the one of the path
+// item with the same location and name, it keeps the position of the replaced one. Only header
+// names are compared without case. OpenAPI forbids duplicates within one list, the last one wins.
+// References without value are left out.
+// The result is a new slice, so callers may append to it.
+func (o *Operation) EffectiveParameters() Parameters {
+	var pathParams Parameters
+	if o.Path != nil {
+		pathParams = o.Path.Parameters
+	}
+
+	result := make(Parameters, 0, len(pathParams)+len(o.Parameters))
+	position := map[string]int{}
+	for _, ref := range slices.Concat(pathParams, o.Parameters) {
+		if ref == nil || ref.Value == nil {
+			continue
+		}
+		name := ref.Value.Name
+		if ref.Value.Type == ParameterHeader {
+			name = strings.ToLower(name)
+		}
+		key := string(ref.Value.Type) + ":" + name
+		if i, ok := position[key]; ok {
+			result[i] = ref
+			continue
+		}
+		position[key] = len(result)
+		result = append(result, ref)
+	}
+	return result
 }
 
 func (o *Operation) MarshalJSON() ([]byte, error) {

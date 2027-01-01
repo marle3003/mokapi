@@ -26,6 +26,14 @@ func TestIndex_Http(t *testing.T) {
 		cfg := dynamictest.NewConfig(c, dynamictest.WithInfo(dynamictest.NewConfigInfo()))
 		return cfg
 	}
+	// withPathHeader defines a header parameter on the path item, shared by all its operations.
+	withPathHeader := func(name, description string) openapitest.PathOptions {
+		return func(p *openapi.Path) {
+			p.Parameters = append(p.Parameters, &openapi.ParameterRef{Value: &openapi.Parameter{
+				Name: name, Type: openapi.ParameterHeader, Description: description,
+			}})
+		}
+	}
 
 	testcases := []struct {
 		name string
@@ -345,6 +353,65 @@ func TestIndex_Http(t *testing.T) {
 						},
 					},
 					r.Results[0])
+			},
+		},
+		{
+			name: "Search operation parameter overrides the parameter of the path",
+			test: func(t *testing.T, app *runtime.App) {
+				cfg := openapitest.NewConfig("3.0",
+					openapitest.WithInfo("foo", "1.0", "a description"),
+					openapitest.WithPath("/pets",
+						withPathHeader("X-Foo", "zebra"),
+						openapitest.WithOperation(http.MethodGet,
+							openapitest.WithHeaderParam("X-Foo", false, openapitest.WithParamInfo("giraffe")),
+						),
+					),
+				)
+				app.Http.Add(toConfig(cfg))
+
+				waitSearchIndex(t, func() bool {
+					r, err := app.Search(search.Request{QueryText: "giraffe", Limit: 10})
+					require.NoError(t, err)
+					return len(r.Results) == 1
+				})
+				r, err := app.Search(search.Request{QueryText: "zebra", Limit: 10})
+				require.NoError(t, err)
+				require.Len(t, r.Results, 1, "only the path item documents its own parameter")
+				require.Equal(t, "GET", r.Results[0].Params["methods"])
+			},
+		},
+		{
+			name: "Search operations of one path do not share parameters",
+			test: func(t *testing.T, app *runtime.App) {
+				// three parameters on the path item leave spare capacity in its slice
+				cfg := openapitest.NewConfig("3.0",
+					openapitest.WithInfo("foo", "1.0", "a description"),
+					openapitest.WithPath("/pets",
+						withPathHeader("X-A", ""),
+						withPathHeader("X-B", ""),
+						withPathHeader("X-C", "okapi"),
+						openapitest.WithOperation(http.MethodGet,
+							openapitest.WithHeaderParam("X-Get", false, openapitest.WithParamInfo("giraffe")),
+						),
+						openapitest.WithOperation(http.MethodPost,
+							openapitest.WithHeaderParam("X-Post", false, openapitest.WithParamInfo("zebra")),
+						),
+					),
+				)
+				app.Http.Add(toConfig(cfg))
+
+				// path item and both operations
+				waitSearchIndex(t, func() bool {
+					r, err := app.Search(search.Request{QueryText: "okapi", Limit: 10})
+					require.NoError(t, err)
+					return len(r.Results) == 3
+				})
+				for term, method := range map[string]string{"giraffe": "GET", "zebra": "POST"} {
+					r, err := app.Search(search.Request{QueryText: term, Limit: 10})
+					require.NoError(t, err)
+					require.Len(t, r.Results, 1, term)
+					require.Equal(t, method, r.Results[0].Params["method"], term)
+				}
 			},
 		},
 		{

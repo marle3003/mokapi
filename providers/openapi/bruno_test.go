@@ -496,6 +496,37 @@ func TestConfig_ExportBruno(t *testing.T) {
 			},
 		},
 		{
+			name: "with query parameter defined on path and overridden by operation",
+			cfg: openapitest.NewConfig("3.2.0",
+				openapitest.WithPath("/products",
+					openapitest.WithOperation(
+						http.MethodGet,
+						openapitest.WithQueryParam(
+							"name",
+							false,
+							openapitest.WithParamSchema(schematest.New("string")),
+							openapitest.WithParamInfo("operation description"),
+						),
+					),
+					withPathItemParam(openapi.ParameterQuery, "name", true, schematest.New("string")),
+				),
+			),
+			test: func(t *testing.T, c bruno.Collection, err error) {
+				require.NoError(t, err)
+				require.Len(t, c.Items, 1)
+				item := c.Items[0].(bruno.HttpItem)
+				require.Equal(t, []bruno.HttpRequestParam{
+					{
+						Name:        "name",
+						Value:       "Indispensable Trunk",
+						Description: "operation description",
+						Type:        "query",
+						Disabled:    true,
+					},
+				}, item.Http.Params)
+			},
+		},
+		{
 			name: "with path and GET operation description and header parameter",
 			cfg: openapitest.NewConfig("3.2.0",
 				openapitest.WithPath("/products",

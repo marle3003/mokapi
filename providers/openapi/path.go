@@ -676,9 +676,10 @@ type requestParameters struct {
 // against the parameters of the operation and its path item and serializes them.
 func parseRequestParameters(args common.WebhookArgs, o *Operation) (*requestParameters, error) {
 	result := &requestParameters{header: http.Header{}}
-	params := operationParameters(o)
+	params := o.EffectiveParameters()
 
-	for _, param := range params {
+	for _, ref := range params {
+		param := ref.Value
 		values, ok := webhookArguments(args, param.Type)
 		if !ok {
 			log.Warnf("webhook parameter '%s' in %s is not supported and is ignored", param.Name, param.Type)
@@ -764,33 +765,6 @@ func (rp *requestParameters) addTo(r *http.Request) {
 	}
 }
 
-// operationParameters returns the parameters of the path item and the operation in declaration
-// order, the path item first. The operation wins on the same location and name.
-func operationParameters(o *Operation) []*Parameter {
-	var pathParams Parameters
-	if o.Path != nil {
-		pathParams = o.Path.Parameters
-	}
-
-	var result []*Parameter
-	position := map[string]int{}
-	for _, ref := range slices.Concat(pathParams, o.Parameters) {
-		param := ref.Value
-		if param == nil {
-			continue
-		}
-		// header names are case-insensitive
-		key := fmt.Sprintf("%s:%s", param.Type, strings.ToLower(param.Name))
-		if i, ok := position[key]; ok {
-			result[i] = param
-			continue
-		}
-		position[key] = len(result)
-		result = append(result, param)
-	}
-	return result
-}
-
 // webhookArguments returns the script arguments that carry the values of parameters in the
 // given location. The location is not supported for webhooks if ok is false.
 func webhookArguments(args common.WebhookArgs, in Location) (values map[string]any, ok bool) {
@@ -807,15 +781,15 @@ func webhookArguments(args common.WebhookArgs, in Location) (values map[string]a
 
 // warnUndeclaredArguments logs every key of query, cookies and headers that no parameter
 // declares, because it is not sent. Content-Type is handled by the request body.
-func warnUndeclaredArguments(args common.WebhookArgs, params []*Parameter) {
+func warnUndeclaredArguments(args common.WebhookArgs, params Parameters) {
 	for _, in := range []Location{ParameterQuery, ParameterCookie, ParameterHeader} {
 		values, _ := webhookArguments(args, in)
 		for _, name := range slices.Sorted(maps.Keys(values)) {
 			if in == ParameterHeader && strings.EqualFold(name, "Content-Type") {
 				continue
 			}
-			declared := slices.ContainsFunc(params, func(p *Parameter) bool {
-				return p.Type == in && p.Name == name
+			declared := slices.ContainsFunc(params, func(p *ParameterRef) bool {
+				return p.Value.Type == in && p.Value.Name == name
 			})
 			if !declared {
 				log.Warnf("webhook %s parameter '%s' is not defined in the spec and is not sent", in, name)

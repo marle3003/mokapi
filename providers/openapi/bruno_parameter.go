@@ -33,9 +33,6 @@ func buildParams(http *bruno.HttpDetail, params Parameters, reqPath []string) {
 
 	addedQuery := false
 	for _, ref := range params {
-		if ref.Value == nil {
-			continue
-		}
 		p := ref.Value
 		switch p.Type {
 		case ParameterHeader:

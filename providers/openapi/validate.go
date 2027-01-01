@@ -107,10 +107,7 @@ func (m *OperationMatch) ValidateRequest(headers map[string]string, body string)
 func (m *OperationMatch) validateParameters(r *http.Request) []ValidationError {
 	var errs []ValidationError
 	var pathParams []*Parameter
-	for _, ref := range slices.Concat(m.Operation.Path.Parameters, m.Operation.Parameters) {
-		if ref.Value == nil {
-			continue
-		}
+	for _, ref := range m.Operation.EffectiveParameters() {
 		param := ref.Value
 		if param.Type == ParameterPath {
 			pathParams = append(pathParams, param)

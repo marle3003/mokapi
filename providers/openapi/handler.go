@@ -550,15 +550,10 @@ func (h *responseHandler) resolveEmittedResponse(rw http.ResponseWriter, r *http
 func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *HttpError {
 	op, errOpResolve := findOperation(r.Method, requestPath(r), h.config.Paths)
 	if op != nil {
-		var params Parameters
-		if op.Path != nil {
-			params = op.Path.Parameters
-		}
-		params = append(params, op.Parameters...)
 		route := trimTrailingSlash(op.Path.Path)
 
 		var rp *RequestParameters
-		rp, errOpResolve = FromRequest(params, route, r)
+		rp, errOpResolve = FromRequest(op.EffectiveParameters(), route, r)
 
 		if errOpResolve == nil {
 			r = r.WithContext(NewContext(r.Context(), rp))

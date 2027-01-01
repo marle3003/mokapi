@@ -602,8 +602,7 @@ func newOperation(s *openapi.Config, p *openapi.Path, method string, o *openapi.
 			})
 		}
 	}
-	op.Parameters = getParameters(p.Parameters)
-	op.Parameters = append(op.Parameters, getParameters(o.Parameters)...)
+	op.Parameters = getParameters(o.EffectiveParameters())
 
 	if o.Responses != nil {
 		for it := o.Responses.Iter(); it.Next(); {
@@ -697,10 +696,6 @@ func getWebhookOperations(s *openapi.Config, name, method string) []operation {
 
 func getParameters(params openapi.Parameters) (result []param) {
 	for _, p := range params {
-		if p.Value == nil {
-			continue
-		}
-
 		pi := param{
 			Name:          p.Value.Name,
 			Type:          string(p.Value.Type),

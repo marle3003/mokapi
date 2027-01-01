@@ -19,6 +19,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// withPathQueryParam defines a query parameter on the path item, shared by all its operations.
+func withPathQueryParam(name string, required bool) openapitest.PathOptions {
+	return func(p *openapi.Path) {
+		p.Parameters = append(p.Parameters, &openapi.ParameterRef{Value: &openapi.Parameter{
+			Name: name, Type: openapi.ParameterQuery, Required: &required,
+			Schema: schematest.New("integer"),
+		}})
+	}
+}
+
 func TestService_Run_Http(t *testing.T) {
 	testcases := []struct {
 		name string
@@ -110,6 +120,63 @@ func TestService_Run_Http(t *testing.T) {
 					{Id: "put-/pets", Method: "PUT", Path: "/pets", Summary: "PUT summary"},
 					{Id: "post-/users", Method: "POST", Path: "/users", Summary: "path summary", Parameters: []string{"bar", "foo"}}},
 					r.Result)
+			},
+		},
+		{
+			name: "get operations lists a parameter of path and operation once",
+			app: runtimetest.NewHttpApp(
+				openapitest.NewConfig("3.1.0",
+					openapitest.WithInfo("foo", "", ""),
+					openapitest.WithPath("/pets",
+						withPathQueryParam("limit", true),
+						openapitest.WithOperation(http.MethodGet,
+							openapitest.WithQueryParam("limit", false, openapitest.WithParamSchema(schematest.New("string"))),
+						),
+					),
+				),
+			),
+			test: func(t *testing.T, s *mcp.Service) {
+				r, err := s.GetRunResponse(
+					context.Background(),
+					mcp.RunInput{
+						Code: `mokapi.getApi('foo').getOperations()`,
+					},
+				)
+				require.NoError(t, err)
+				require.Equal(t, []mcp.OperationSummary{
+					{Id: "get-/pets", Method: "GET", Path: "/pets", Parameters: []string{"limit"}}},
+					r.Result)
+			},
+		},
+		{
+			name: "get operation lists the parameters of the path item, a replaced one once",
+			app: runtimetest.NewHttpApp(
+				openapitest.NewConfig("3.1.0",
+					openapitest.WithInfo("foo", "", ""),
+					openapitest.WithPath("/pets",
+						withPathQueryParam("limit", true),
+						withPathQueryParam("offset", true),
+						openapitest.WithOperation(http.MethodGet,
+							openapitest.WithQueryParam("limit", false, openapitest.WithParamSchema(schematest.New("string"))),
+						),
+					),
+				),
+			),
+			test: func(t *testing.T, s *mcp.Service) {
+				r, err := s.GetRunResponse(
+					context.Background(),
+					mcp.RunInput{
+						Code: `mokapi.getApi('foo').getOperation('get-/pets')`,
+					},
+				)
+				require.NoError(t, err)
+				op := r.Result.(*mcp.Operation)
+				require.Len(t, op.Parameters, 2)
+				require.Equal(t, "limit", op.Parameters[0].Name)
+				require.False(t, op.Parameters[0].Required)
+				require.Equal(t, "string", op.Parameters[0].Schema.Type[0])
+				require.Equal(t, "offset", op.Parameters[1].Name)
+				require.True(t, op.Parameters[1].Required)
 			},
 		},
 		{
@@ -417,6 +484,37 @@ op.invoke()`,
 					mcp.RunInput{
 						Code: `const op = mokapi.getApi('foo').getOperation('get-/pets');
 op.invoke({ query: { foo: 'val1' }})`,
+					},
+				)
+				require.NoError(t, err)
+				res := r.Result.(mcp.InvokeResponse)
+				require.Equal(t, http.StatusOK, res.StatusCode, res.Body)
+			},
+		},
+		{
+			name: "invoke request uses the operation's definition of a parameter also defined on the path",
+			app: runtimetest.NewHttpApp(
+				openapitest.NewConfig("3.1.0",
+					openapitest.WithInfo("foo", "", ""),
+					openapitest.WithPath("/pets",
+						withPathQueryParam("limit", true),
+						openapitest.WithOperation(http.MethodGet,
+							openapitest.WithQueryParam("limit", false, openapitest.WithParamSchema(schematest.New("string"))),
+							openapitest.WithResponse(200,
+								openapitest.WithContent("application/json", openapitest.WithSchema(
+									schematest.New("string"),
+								)),
+							),
+						),
+					),
+				),
+			),
+			test: func(t *testing.T, s *mcp.Service) {
+				r, err := s.GetRunResponse(
+					context.Background(),
+					mcp.RunInput{
+						Code: `const op = mokapi.getApi('foo').getOperation('get-/pets');
+op.invoke({})`,
 					},
 				)
 				require.NoError(t, err)
