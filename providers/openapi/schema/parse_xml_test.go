@@ -188,6 +188,117 @@ func TestParseXML(t *testing.T) {
 				require.EqualError(t, err, "Validation error count 1:\n\t- #/required: required properties are missing: id")
 			},
 		},
+		{
+			name: "element required with xml keyword and present",
+			xml:  `<root><id>1</id></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("id", schematest.New("integer", schematest.WithXml(&schema.Xml{Prefix: ""}))),
+				schematest.WithRequired("id"),
+			),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"id": int64(1)}, v)
+			},
+		},
+		{
+			name: "element required with xml name and present",
+			xml:  `<root><Id>1</Id></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("id", schematest.New("integer", schematest.WithXml(&schema.Xml{Name: "Id"}))),
+				schematest.WithRequired("id"),
+			),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"id": int64(1)}, v)
+			},
+		},
+		{
+			name: "attribute required with xml name and present",
+			xml:  `<root Id="1"/>`,
+			s: schematest.New("object",
+				schematest.WithProperty("id", schematest.New("integer", schematest.WithXml(&schema.Xml{Attribute: new(true), Name: "Id"}))),
+				schematest.WithRequired("id"),
+			),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"id": int64(1)}, v)
+			},
+		},
+		{
+			name: "attribute required using space but an element without space has the same name",
+			xml:  `<root><id>1</id></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("id", schematest.New("integer", schematest.WithXml(&schema.Xml{Attribute: new(true), Prefix: "ns"}))),
+				schematest.WithRequired("id"),
+			),
+			test: func(t *testing.T, v any, err error) {
+				require.EqualError(t, err, "failed to parse XML: required attribute 'id' not found in XML")
+			},
+		},
+		{
+			name: "array required and wrapped but without items",
+			xml:  `<root><tags/></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("tags", schematest.New("array",
+					schematest.WithItems("string"),
+					schematest.WithXml(&schema.Xml{Wrapped: new(true)}),
+				)),
+				schematest.WithRequired("tags"),
+			),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"tags": []any{}}, v)
+			},
+		},
+		{
+			name: "attribute required with xml name but missing",
+			xml:  `<root><foo>bar</foo></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("id", schematest.New("integer", schematest.WithXml(&schema.Xml{Attribute: new(true), Name: "Id"}))),
+				schematest.WithRequired("id"),
+			),
+			test: func(t *testing.T, v any, err error) {
+				require.EqualError(t, err, "failed to parse XML: required attribute 'id' not found in XML")
+			},
+		},
+		{
+			name: "element required with xml keyword but missing",
+			xml:  `<root><foo>bar</foo></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("id", schematest.New("integer", schematest.WithXml(&schema.Xml{Name: "Id"}))),
+				schematest.WithRequired("id"),
+			),
+			test: func(t *testing.T, v any, err error) {
+				require.EqualError(t, err, "Validation error count 1:\n\t- #/required: required properties are missing: id")
+			},
+		},
+		{
+			name: "array required and wrapped",
+			xml:  `<root><tags><tag>a</tag><tag>b</tag></tags></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("tags", schematest.New("array",
+					schematest.WithItems("string"),
+					schematest.WithXml(&schema.Xml{Wrapped: new(true)}),
+				)),
+				schematest.WithRequired("tags"),
+			),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"tags": []any{"a", "b"}}, v)
+			},
+		},
+		{
+			name: "array required and not wrapped",
+			xml:  `<root><tags>a</tags><tags>b</tags></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("tags", schematest.New("array", schematest.WithItems("string"))),
+				schematest.WithRequired("tags"),
+			),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"tags": []any{"a", "b"}}, v)
+			},
+		},
 	}
 
 	t.Parallel()
@@ -401,6 +512,19 @@ func TestUnmarshalXML(t *testing.T) {
 				)
 				require.NoError(t, err)
 				require.Equal(t, []interface{}{"one", "two", "three"}, v)
+			},
+		},
+		{
+			name: "required element with xml keyword is missing",
+			test: func(t *testing.T) {
+				v, err := schema.UnmarshalXML(strings.NewReader("<root><foo>bar</foo></root>"),
+					schematest.New("object",
+						schematest.WithProperty("id", schematest.New("integer", schematest.WithXml(&schema.Xml{Name: "Id"}))),
+						schematest.WithRequired("id"),
+					),
+				)
+				require.NoError(t, err)
+				require.Equal(t, map[string]interface{}{"foo": "bar"}, v)
 			},
 		},
 		{

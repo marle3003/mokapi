@@ -6,6 +6,7 @@ import (
 	"mokapi/config/dynamic"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
+	"mokapi/providers/openapi/schema"
 	"mokapi/providers/openapi/schema/schematest"
 	"net/http"
 	"net/http/httptest"
@@ -177,6 +178,30 @@ func TestBodyFromRequest(t *testing.T) {
 			test: func(t *testing.T, result *openapi.Body, err error) {
 				require.NoError(t, err)
 				require.Equal(t, map[string]any{"foo": "bar"}, result.Value)
+			},
+		},
+		{
+			name: "xml with required wrapped array",
+			operation: openapitest.NewOperation(
+				openapitest.WithRequestBody("foo", true,
+					openapitest.UseRequestContent("application/xml", openapitest.NewContent(
+						openapitest.WithSchema(schematest.New("object",
+							schematest.WithProperty("tags", schematest.New("array",
+								schematest.WithItems("string"),
+								schematest.WithXml(&schema.Xml{Wrapped: new(true)}),
+							)),
+							schematest.WithRequired("tags"),
+						)),
+					)),
+				)),
+			request: func() *http.Request {
+				r := httptest.NewRequest(http.MethodPost, "https://foo.bar", strings.NewReader(`<root><tags><tag>a</tag></tags></root>`))
+				r.Header.Set("Content-Type", "application/xml")
+				return r
+			},
+			test: func(t *testing.T, result *openapi.Body, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"tags": []any{"a"}}, result.Value)
 			},
 		},
 		{

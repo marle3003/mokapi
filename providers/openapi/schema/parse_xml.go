@@ -116,6 +116,21 @@ func parseXML(n *node, s *Schema, xpath string) (any, error) {
 		m[name] = v
 	}
 
+	if s != nil {
+		for _, req := range s.Required {
+			prop := s.Properties.Get(req)
+			if prop == nil || prop.Xml == nil || !prop.Xml.IsAttribute() {
+				// Only attributes are verified here. A missing element is reported
+				// when the value is validated against the schema.
+				continue
+			}
+			// m has only attributes yet, keyed by property name, so xml.name is already applied
+			if _, ok := m[req]; !ok {
+				return nil, fmt.Errorf("required attribute '%s' not found in XML", req)
+			}
+		}
+	}
+
 	for _, child := range n.Nodes {
 		name, prop := getProperty(child.XMLName, s)
 		if prop != nil && prop.Xml != nil && prop.Xml.IsAttribute() {
@@ -144,22 +159,6 @@ func parseXML(n *node, s *Schema, xpath string) (any, error) {
 		}
 		if err != nil {
 			return nil, err
-		}
-	}
-
-	if s != nil {
-		for _, req := range s.Required {
-			prop := s.Properties.Get(req)
-			if prop == nil || prop.Xml == nil {
-				// here we want to verify only XML
-				continue
-			}
-			if prop.Xml.IsAttribute() && !n.hasAttribute(req) {
-				return nil, fmt.Errorf("required attribute '%s' not found in XML", req)
-			}
-			if !prop.Xml.IsAttribute() && n.hasElement(req) {
-				return nil, fmt.Errorf("required element '%s' not found in XML", req)
-			}
 		}
 	}
 
@@ -281,24 +280,6 @@ func isWrapped(ref *Schema) (string, bool) {
 	}
 	x := ref.Xml
 	return x.Name, x.IsWrapped()
-}
-
-func (n *node) hasAttribute(name string) bool {
-	for _, attr := range n.Attrs {
-		if attr.Name.Local == name {
-			return true
-		}
-	}
-	return false
-}
-
-func (n *node) hasElement(name string) bool {
-	for _, elem := range n.Nodes {
-		if elem.XMLName.Local == name {
-			return true
-		}
-	}
-	return false
 }
 
 func xmlNameAsString(n xml.Name) string {
