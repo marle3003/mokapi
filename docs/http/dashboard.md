@@ -358,7 +358,7 @@ The steps appear in the order Mokapi runs them:
 | Operation    | Method and path of the matched operation, with its `operationId` if set. A link opens the path view. |
 | Request      | `valid` with a summary of the request (the values of path and query parameters, the number of header and cookie parameters, and the content type of the body), or `invalid:` with the validation error |
 | Status       | The status code and why Mokapi chose it: the first 2xx response in the specification, or `default` if there is none |
-| Content type | The chosen type and why: the `Accept` header and the entry it matched, no `Accept` header, or a random type for a wildcard entry |
+| Content type | The chosen type and why: the `Accept` header and the entry it matched, no `Accept` header, or a random type of a range such as `application/*`, if the schema is a string or the range doesn't include `application/json` |
 | Data         | Where the data came from: a named example (`random, 1 of N`), an example, generated from the schema or no content defined. For an array, the number of items. |
 | Handler      | One step for each event handler that Mokapi called, in call order                 |
 | Override     | The [override](#override-an-operation) of the operation: the status code and delay it sets, and what it changed in the response |

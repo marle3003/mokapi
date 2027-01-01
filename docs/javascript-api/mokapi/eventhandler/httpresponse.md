@@ -235,6 +235,9 @@ export default function() {
   like for a normal response. If nothing matches, Mokapi uses a content type that the selected response
   defines. Without an `Accept` header, or with `*/*`, it picks a random one of the defined types.
   Pass `contentType` if you need a fixed one.
+- If the response defines the range `application/*`, Mokapi uses `application/json`. If the schema is a string, it
+  uses a random type of the range and sends the string without JSON quotes. If `Accept` names a concrete type,
+  Mokapi uses that type.
 
 ### Error handling
 

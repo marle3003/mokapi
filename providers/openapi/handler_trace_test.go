@@ -177,6 +177,22 @@ func TestHandler_Trace_Steps(t *testing.T) {
 			},
 		},
 		{
+			name: "application/json for a wildcard entry is not a random type",
+			test: func(t *testing.T) {
+				cfg := petConfig(openapitest.WithResponse(200,
+					openapitest.WithContent("application/*", openapitest.WithSchema(schematest.New("object")))))
+
+				for accept, reason := range map[string]string{"": "noAccept", "application/*": "accept"} {
+					_, trace := serveTraced(t, cfg, get(accept), nil)
+
+					s := step(t, trace, openapi.TraceContentType)
+					require.Equal(t, reason, s.Reason, "accept %q", accept)
+					require.Equal(t, "application/*", s.Matched)
+					require.Equal(t, "application/json", s.ContentType)
+				}
+			},
+		},
+		{
 			name: "no content defined has no content type step and data none",
 			test: func(t *testing.T) {
 				_, trace := serveTraced(t, petConfig(openapitest.WithResponse(200)), get(""), nil)

@@ -887,3 +887,211 @@ func TestHandler_ContentTypeChoice(t *testing.T) {
 		}
 	})
 }
+
+// TestHandler_ContentTypeRangeWithStructuredSchema: a range that includes application/json is answered
+// as application/json, so an object or an array never ends in 500.
+func TestHandler_ContentTypeRangeWithStructuredSchema(t *testing.T) {
+	object := schematest.New("object",
+		schematest.WithProperty("name", schematest.New("string")),
+		schematest.WithRequired("name"))
+	array := schematest.New("array", schematest.WithItems("string"))
+
+	serve := func(key string, s *schema.Schema, accept string, handler func(res *common.HttpEventResponse)) *httptest.ResponseRecorder {
+		logrus.SetOutput(io.Discard)
+		cfg := openapitest.NewConfig("3.0", openapitest.WithInfo("Test", "", ""),
+			openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet,
+				openapitest.WithResponse(http.StatusOK,
+					openapitest.WithContent(key, openapitest.WithSchema(s))),
+				openapitest.WithResponse(http.StatusBadRequest,
+					openapitest.WithContent(key, openapitest.WithSchema(s))))))
+		h := openapi.NewHandler(cfg, enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+			if handler != nil {
+				handler(res)
+			}
+			return nil
+		}), &events.StoreManager{})
+		rr := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "http://localhost/pets", nil)
+		if accept != "" {
+			r.Header.Set("Accept", accept)
+		}
+		h.ServeHTTP(rr, r)
+		return rr
+	}
+
+	testcases := []struct {
+		name    string
+		key     string
+		accept  string
+		handler func(res *common.HttpEventResponse)
+		status  int
+	}{
+		{name: "response, no Accept", key: "application/*", accept: "", status: http.StatusOK},
+		{name: "response, Accept */*", key: "application/*", accept: "*/*", status: http.StatusOK},
+		{name: "response, Accept application/*", key: "application/*", accept: "application/*", status: http.StatusOK},
+		{name: "rebuild, no Accept", key: "application/*", accept: "", status: http.StatusBadRequest,
+			handler: func(res *common.HttpEventResponse) { res.Rebuild(http.StatusBadRequest, "") }},
+		{name: "rebuild, Accept */*", key: "application/*", accept: "*/*", status: http.StatusBadRequest,
+			handler: func(res *common.HttpEventResponse) { res.Rebuild(http.StatusBadRequest, "") }},
+		{name: "rebuild, Accept application/*", key: "application/*", accept: "application/*", status: http.StatusBadRequest,
+			handler: func(res *common.HttpEventResponse) { res.Rebuild(http.StatusBadRequest, "") }},
+		{name: "key */*, Accept application/*", key: "*/*", accept: "application/*", status: http.StatusOK},
+	}
+	for _, tc := range testcases {
+		t.Run("object "+tc.name, func(t *testing.T) {
+			rr := serve(tc.key, object, tc.accept, tc.handler)
+
+			ct := rr.Header().Get("Content-Type")
+			require.Equal(t, tc.status, rr.Code, "content type %q: %s", ct, rr.Body.String())
+			require.Equal(t, "application/json", ct)
+			var v map[string]any
+			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &v), rr.Body.String())
+			require.Contains(t, v, "name", rr.Body.String())
+		})
+	}
+
+	t.Run("array response, Accept application/*", func(t *testing.T) {
+		rr := serve("application/*", array, "application/*", nil)
+
+		ct := rr.Header().Get("Content-Type")
+		require.Equal(t, http.StatusOK, rr.Code, "content type %q: %s", ct, rr.Body.String())
+		require.Equal(t, "application/json", ct)
+		var v []any
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &v), rr.Body.String())
+	})
+}
+
+// TestHandler_ContentTypeRangeValues: the type of a range that includes application/json depends on
+// what the value can be. A string keeps a random type of the range and its body without quotes.
+func TestHandler_ContentTypeRangeValues(t *testing.T) {
+	const repeat = 30 // the random type of a string is drawn at random
+
+	serve := func(key string, accept string, mt []openapitest.ContentOptions, handler func(res *common.HttpEventResponse)) *httptest.ResponseRecorder {
+		logrus.SetOutput(io.Discard)
+		cfg := openapitest.NewConfig("3.0", openapitest.WithInfo("Test", "", ""),
+			openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet,
+				openapitest.WithResponse(http.StatusOK, openapitest.WithContent(key, mt...)))))
+		h := openapi.NewHandler(cfg, enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+			if handler != nil {
+				handler(res)
+			}
+			return nil
+		}), &events.StoreManager{})
+		rr := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "http://localhost/pets", nil)
+		if accept != "" {
+			r.Header.Set("Accept", accept)
+		}
+		h.ServeHTTP(rr, r)
+		return rr
+	}
+	data := func(v any) func(res *common.HttpEventResponse) {
+		return func(res *common.HttpEventResponse) { res.Data = v }
+	}
+	schemaTrue := true
+	withSchema := func(s *schema.Schema) []openapitest.ContentOptions {
+		return []openapitest.ContentOptions{openapitest.WithSchema(s)}
+	}
+
+	t.Run("a value that is not a string is sent as JSON", func(t *testing.T) {
+		testcases := []struct {
+			name    string
+			mt      []openapitest.ContentOptions
+			handler func(res *common.HttpEventResponse)
+			body    string
+		}{
+			{name: "boolean", mt: withSchema(schematest.New("boolean")), handler: data(true), body: `true`},
+			{name: "integer", mt: withSchema(schematest.New("integer")), handler: data(42), body: `42`},
+			{name: "no schema, string from a script", handler: data("hello"), body: `"hello"`},
+			{name: "no schema, object from a script", handler: data(map[string]any{"id": 1}), body: `{"id":1}`},
+			{name: "object from a script", mt: withSchema(schematest.New("object", schematest.WithProperty("id", schematest.New("integer")))),
+				handler: data(map[string]any{"id": 1}), body: `{"id":1}`},
+			{name: "example object", mt: []openapitest.ContentOptions{
+				openapitest.WithSchema(schematest.New("object", schematest.WithProperty("name", schematest.New("string")))),
+				openapitest.WithExampleValue(map[string]any{"name": "Gidget"})}, body: `{"name":"Gidget"}`},
+			{name: "boolean schema", mt: withSchema(&schema.Schema{Boolean: &schemaTrue}), handler: data(map[string]any{"id": 1}), body: `{"id":1}`},
+			{name: "string or object", mt: withSchema(schematest.NewTypes([]string{"string", "object"})), handler: data(map[string]any{"id": 1}), body: `{"id":1}`},
+		}
+		for _, tc := range testcases {
+			for _, accept := range []string{"", "*/*", "application/*"} {
+				t.Run(fmt.Sprintf("%v accept %q", tc.name, accept), func(t *testing.T) {
+					rr := serve("application/*", accept, tc.mt, tc.handler)
+
+					require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+					require.Equal(t, "application/json", rr.Header().Get("Content-Type"))
+					require.JSONEq(t, tc.body, rr.Body.String())
+				})
+			}
+		}
+	})
+
+	t.Run("a string keeps a random type and its body without quotes", func(t *testing.T) {
+		testcases := []struct {
+			name string
+			s    *schema.Schema
+		}{
+			{name: "string", s: schematest.New("string")},
+			{name: "binary string", s: schematest.New("string", schematest.WithFormat("binary"))},
+			{name: "nullable string, type list", s: schematest.NewTypes([]string{"string", "null"})},
+			{name: "nullable string, nullable", s: schematest.New("string", schematest.IsNullable(true))},
+			{name: "binary string in allOf", s: schematest.NewAllOf(schematest.New("string", schematest.WithFormat("binary")))},
+		}
+		for _, tc := range testcases {
+			for _, accept := range []string{"", "*/*", "application/*"} {
+				t.Run(fmt.Sprintf("%v accept %q", tc.name, accept), func(t *testing.T) {
+					for i := 0; i < repeat; i++ {
+						rr := serve("application/*", accept, withSchema(tc.s), data("abc"))
+
+						ct := rr.Header().Get("Content-Type")
+						require.Equal(t, http.StatusOK, rr.Code, "content type %q: %s", ct, rr.Body.String())
+						require.True(t, strings.HasPrefix(ct, "application/"), "content type %q", ct)
+						require.NotEqual(t, "application/json", ct)
+						require.NotEqual(t, "application/*", ct)
+						// a random XML type wraps the value in an element, but never in JSON quotes
+						require.Contains(t, rr.Body.String(), "abc")
+						require.NotContains(t, rr.Body.String(), `"abc"`)
+					}
+				})
+			}
+		}
+	})
+
+	t.Run("key */* without a specific Accept stays application/json, also for a string", func(t *testing.T) {
+		for _, accept := range []string{"", "*/*"} {
+			rr := serve("*/*", accept, withSchema(schematest.New("string")), data("abc"))
+
+			require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+			require.Equal(t, "application/json", rr.Header().Get("Content-Type"), "accept %q", accept)
+			require.Equal(t, `"abc"`, rr.Body.String())
+		}
+	})
+
+	t.Run("key */* and Accept application/* gives a random application type for a string", func(t *testing.T) {
+		for i := 0; i < repeat; i++ {
+			rr := serve("*/*", "application/*", withSchema(schematest.New("string")), data("abc"))
+
+			ct := rr.Header().Get("Content-Type")
+			require.True(t, strings.HasPrefix(ct, "application/"), "content type %q", ct)
+			require.NotEqual(t, "application/json", ct)
+			require.NotContains(t, rr.Body.String(), `"abc"`)
+		}
+	})
+
+	t.Run("a specific Accept wins over application/json", func(t *testing.T) {
+		rr := serve("application/*", "application/xml", withSchema(schematest.New("object",
+			schematest.WithProperty("name", schematest.New("string")))), data(map[string]any{"name": "Gidget"}))
+
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+		require.Equal(t, "application/xml", rr.Header().Get("Content-Type"))
+		require.Contains(t, rr.Body.String(), "<name>Gidget</name>")
+	})
+
+	t.Run("a range without application/json keeps a random type", func(t *testing.T) {
+		for i := 0; i < repeat; i++ {
+			rr := serve("text/*", "", withSchema(schematest.New("string")), data("abc"))
+
+			require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+			require.True(t, strings.HasPrefix(rr.Header().Get("Content-Type"), "text/"), rr.Header().Get("Content-Type"))
+		}
+	})
+}

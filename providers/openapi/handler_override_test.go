@@ -515,4 +515,21 @@ func TestHandler_Override_ContentType(t *testing.T) {
 		require.Equal(t, http.StatusServiceUnavailable, rr.Code, rr.Body.String())
 		require.Equal(t, "application/problem+json", rr.Header().Get("Content-Type"))
 	})
+
+	t.Run("range of the specification with an object is answered as application/json", func(t *testing.T) {
+		s := newOverrideServer(nil)
+		s.config = openapitest.NewConfig("3.0", openapitest.WithInfo("Pets", "", ""),
+			openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet,
+				openapitest.WithResponse(http.StatusOK,
+					openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("string")))),
+				openapitest.WithResponse(http.StatusServiceUnavailable,
+					openapitest.WithContent("application/*", openapitest.WithSchema(schematest.New("object")))),
+			)))
+		s.overrides.Set("GET", "/pets", openapi.Override{StatusCode: http.StatusServiceUnavailable})
+
+		rr, _ := s.serveAccepting(t, context.Background(), "http://localhost/pets", "*/*")
+
+		require.Equal(t, http.StatusServiceUnavailable, rr.Code, rr.Body.String())
+		require.Equal(t, "application/json", rr.Header().Get("Content-Type"))
+	})
 }

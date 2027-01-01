@@ -104,17 +104,26 @@ func negotiateContentType(accept string, res *Response) (media.ContentType, *Med
 		}
 	}
 
-	switch {
-	case best.IsEmpty() || best.IsPrecise():
+	if best.IsEmpty() || best.IsPrecise() {
 		return best, bestMediaType
-	case !bestSpec.IsAny():
-		return bestSpec, bestMediaType
-	case best.IsAny():
+	}
+
+	// a range the client named is narrower than the one of the specification
+	chosen := best
+	if !bestSpec.IsAny() {
+		chosen = bestSpec
+	}
+	switch {
+	case chosen.IsAny():
+		return media.Default, bestMediaType
+	case chosen.IsRange() && chosen.Match(media.Default) && !bestMediaType.Schema.CanOnlyBeString():
+		// A random type of application/* fits an object only by chance (the encoder writes objects
+		// as JSON, XML and YAML), JSON holds every value. A string keeps the random type: its body
+		// is sent as it is, JSON quotes would break a download (application/* with format binary).
 		return media.Default, bestMediaType
 	}
 
-	// the client accepts everything, so the range of the specification is the choice
-	return best, bestMediaType
+	return chosen, bestMediaType
 }
 
 func parseAccept(s string) []media.ContentType {
