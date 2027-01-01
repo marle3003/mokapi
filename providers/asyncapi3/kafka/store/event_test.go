@@ -264,6 +264,78 @@ export default function() {
 			},
 		},
 		{
+			name: "handler removes value with schemaId in payload",
+			cfg: []asyncapi3test.ConfigOptions{
+				asyncapi3test.WithChannel("foo",
+					asyncapi3test.WithMessage("foo",
+						asyncapi3test.WithPayload(schematest.New("string")),
+						asyncapi3test.WithContentType("application/json"),
+						asyncapi3test.WithKafkaMessageBinding(asyncapi3.KafkaMessageBinding{SchemaIdLocation: "payload"}),
+					),
+				),
+			},
+			script: `import { on } from 'mokapi'
+export default function() {
+  on('kafka', function(msg) {
+    msg.value = ''
+  })
+}
+`,
+			records: []*kafka.Record{
+				{
+					Offset:  0,
+					Time:    time.Now(),
+					Key:     kafka.NewBytes([]byte("foo-1")),
+					Value:   kafka.NewBytes([]byte{0, 0, 0, 0, 8, '"', 'f', 'o', 'o', '"'}),
+					Headers: nil,
+				},
+			},
+			test: func(t *testing.T, app *runtime.App) {
+				evts := app.Events.GetEvents(events.NewTraits().WithNamespace("kafka"))
+				require.Len(t, evts, 1)
+				d := evts[0].Data.(*store.KafkaMessageLog)
+				require.Equal(t, "invalid json format: unexpected end of JSON input", d.Error)
+				require.Equal(t, 0, d.SchemaId)
+				require.Len(t, d.Actions, 1)
+			},
+		},
+		{
+			name: "handler sets value to null with schemaId in payload",
+			cfg: []asyncapi3test.ConfigOptions{
+				asyncapi3test.WithChannel("foo",
+					asyncapi3test.WithMessage("foo",
+						asyncapi3test.WithPayload(schematest.New("string")),
+						asyncapi3test.WithContentType("application/json"),
+						asyncapi3test.WithKafkaMessageBinding(asyncapi3.KafkaMessageBinding{SchemaIdLocation: "payload"}),
+					),
+				),
+			},
+			script: `import { on } from 'mokapi'
+export default function() {
+  on('kafka', function(msg) {
+    msg.value = null
+  })
+}
+`,
+			records: []*kafka.Record{
+				{
+					Offset:  0,
+					Time:    time.Now(),
+					Key:     kafka.NewBytes([]byte("foo-1")),
+					Value:   kafka.NewBytes([]byte{0, 0, 0, 0, 8, '"', 'f', 'o', 'o', '"'}),
+					Headers: nil,
+				},
+			},
+			test: func(t *testing.T, app *runtime.App) {
+				evts := app.Events.GetEvents(events.NewTraits().WithNamespace("kafka"))
+				require.Len(t, evts, 1)
+				d := evts[0].Data.(*store.KafkaMessageLog)
+				require.Equal(t, "invalid json format: unexpected end of JSON input", d.Error)
+				require.Equal(t, 0, d.SchemaId)
+				require.Len(t, d.Actions, 1)
+			},
+		},
+		{
 			name: "add header",
 			cfg: []asyncapi3test.ConfigOptions{
 				asyncapi3test.WithChannel("foo"),

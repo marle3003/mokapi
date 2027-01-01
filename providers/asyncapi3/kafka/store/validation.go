@@ -162,7 +162,7 @@ func (mv *messageValidator) Validate(record *kafka.Record) (*KafkaMessageLog, er
 		SequenceNumber: record.SequenceNumber,
 	}
 
-	if mv.msg != nil && mv.msg.Bindings != nil && mv.msg.Bindings.Kafka.SchemaIdLocation == "payload" {
+	if record.Value != nil && mv.msg != nil && mv.msg.Bindings != nil && mv.msg.Bindings.Kafka.SchemaIdLocation == "payload" {
 		var err error
 		r.SchemaId, err = readSchemaId(record.Value, mv.msg.Bindings.Kafka.SchemaIdPayloadEncoding)
 		if err != nil {

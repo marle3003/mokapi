@@ -235,6 +235,40 @@ func TestValidation(t *testing.T) {
 			},
 		},
 		{
+			name: "schemaId in payload and no value",
+			cfg: asyncapi3test.NewConfig(
+				asyncapi3test.WithChannel("foo",
+					asyncapi3test.WithMessage("foo",
+						asyncapi3test.WithPayload(schematest.New("string")),
+						asyncapi3test.WithContentType("application/json"),
+						asyncapi3test.WithKafkaMessageBinding(asyncapi3.KafkaMessageBinding{
+							SchemaIdLocation:        "payload",
+							SchemaIdPayloadEncoding: "4",
+						}),
+					),
+				),
+			),
+			test: func(t *testing.T, s *store.Store, sm *events.StoreManager) {
+				p := s.Topic("foo").Partition(0)
+				wr, err := p.Write(kafka.RecordBatch{
+					Records: []*kafka.Record{
+						{
+							Key: kafka.NewBytes([]byte("key-foo")),
+						},
+					},
+				})
+				require.NoError(t, err)
+				require.Equal(t, kafka.InvalidRecord, wr.ErrorCode)
+				require.Equal(t, "invalid json format: unexpected end of JSON input", wr.ErrorMessage)
+
+				e := sm.GetEvents(events.NewTraits())
+				require.Len(t, e, 1)
+				l := e[0].Data.(*store.KafkaMessageLog)
+				require.Equal(t, wr.ErrorMessage, l.Error)
+				require.Equal(t, 0, l.SchemaId)
+			},
+		},
+		{
 			name: "header not valid",
 			cfg: asyncapi3test.NewConfig(
 				asyncapi3test.WithChannel("foo",
@@ -588,6 +622,15 @@ func TestValidation_Violations(t *testing.T) {
 				asyncapi3test.WithKafkaMessageBinding(asyncapi3.KafkaMessageBinding{SchemaIdLocation: "payload"}),
 			},
 			record: &kafka.Record{Value: kafka.NewBytes([]byte{0})},
+			error:  "read schemaId failed: EOF",
+		},
+		{
+			name: "schema id is incomplete",
+			message: []asyncapi3test.MessageOptions{
+				asyncapi3test.WithKafkaMessageBinding(asyncapi3.KafkaMessageBinding{SchemaIdLocation: "payload"}),
+			},
+			record: &kafka.Record{Value: kafka.NewBytes([]byte{0, 0, 0})},
+			error:  "read schemaId failed; expected 4 bytes but read 2 bytes",
 		},
 	}
 
@@ -616,6 +659,54 @@ func TestValidation_Violations(t *testing.T) {
 				require.Contains(t, l.Error, tc.violations[0].Message)
 			}
 			require.Equal(t, tc.violations, l.ValidationErrors)
+		})
+	}
+}
+
+func TestValidation_NoValueWithSchemaIdInPayload(t *testing.T) {
+	testcases := []struct {
+		name    string
+		channel []asyncapi3test.ChannelOptions
+	}{
+		{
+			name: "value validation disabled",
+			channel: []asyncapi3test.ChannelOptions{
+				asyncapi3test.WithMessage("foo",
+					asyncapi3test.WithContentType("application/json"),
+					asyncapi3test.WithPayload(schematest.New("string")),
+					asyncapi3test.WithKafkaMessageBinding(asyncapi3.KafkaMessageBinding{SchemaIdLocation: "payload"}),
+				),
+				asyncapi3test.WithKafkaChannelBinding(asyncapi3.TopicBindings{Partitions: 1, ValueSchemaValidation: new(false)}),
+			},
+		},
+		{
+			name: "no payload schema",
+			channel: []asyncapi3test.ChannelOptions{
+				asyncapi3test.WithMessage("foo",
+					asyncapi3test.WithKafkaMessageBinding(asyncapi3.KafkaMessageBinding{SchemaIdLocation: "payload"}),
+				),
+			},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			sm := &events.StoreManager{}
+			sm.SetStore(5, events.NewTraits().WithNamespace("kafka"))
+			s := store.New(asyncapi3test.NewConfig(asyncapi3test.WithChannel("foo", tc.channel...)),
+				enginetest.NewEngine(), sm, monitor.NewKafka())
+			defer s.Close()
+
+			wr, err := s.Topic("foo").Partition(0).Write(kafka.RecordBatch{
+				Records: []*kafka.Record{{Key: kafka.NewBytes([]byte("key-foo"))}},
+			})
+
+			require.NoError(t, err)
+			require.Equal(t, kafka.None, wr.ErrorCode)
+			require.Equal(t, int64(1), s.Topic("foo").Partition(0).Offset())
+			e := sm.GetEvents(events.NewTraits())
+			require.Len(t, e, 1)
+			require.Equal(t, 0, e[0].Data.(*store.KafkaMessageLog).SchemaId)
 		})
 	}
 }

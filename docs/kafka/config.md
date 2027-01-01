@@ -195,7 +195,8 @@ Set message bindings under `bindings.kafka` of a message.
 | `schemaIdPayloadEncoding` | 4       | Number of bytes of the schema ID. `confluent` is the same as `4`. Used if `schemaIdLocation` is `payload`.   |
 
 With `schemaIdLocation: payload` Mokapi expects the Confluent wire format: one magic byte followed by the
-schema ID as a big-endian integer. A record that is too short is rejected as invalid.
+schema ID as a big-endian integer. A value that is too short is rejected as invalid. A record without a
+value has no schema ID and is validated as usual.
 
 ```yaml
 components:
