@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/brianvoe/gofakeit/v7"
 	"github.com/stretchr/testify/require"
@@ -560,12 +561,15 @@ func TestObject(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.NoError(t, err)
-				require.Equal(t,
-					map[string]any{
-						"name":      "Aria Hernandez",
-						"birthDate": "2013-03-15",
-					},
-					v)
+				obj := v.(map[string]any)
+				require.Len(t, obj, 2)
+				require.Equal(t, "Aria Hernandez", obj["name"])
+
+				// no fixed date: the range ends with the current year, so the same seed can give another date next year
+				birthDate, err := time.Parse("2006-01-02", obj["birthDate"].(string))
+				require.NoError(t, err)
+				require.GreaterOrEqual(t, birthDate.Year(), 1940)
+				require.False(t, birthDate.After(time.Now()), "%v", obj)
 			},
 		},
 	}
