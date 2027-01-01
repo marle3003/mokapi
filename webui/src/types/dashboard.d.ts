@@ -154,6 +154,7 @@ export interface EventResult {
 export interface ExampleResult {
     data: Example[]
     error: string | null
+    isLoading: boolean
     next:  () => void
 }
 

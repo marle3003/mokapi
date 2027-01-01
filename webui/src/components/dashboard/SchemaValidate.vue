@@ -10,10 +10,14 @@ import type { Example } from '@/types/dashboard';
 
 declare interface State {
     source: { preview: Data | undefined, binary: Data | undefined }
+    // the example could not be generated, says nothing about the content in the editor
+    exampleError: string
     errors: string
     result: unknown
     validated: boolean
     validating: boolean
+    // a click on "Example" that waits for the example to arrive
+    waitingForExample: boolean
     view: 'preview' | 'binary'
 }
 
@@ -45,21 +49,21 @@ const modal = ref<HTMLElement>()
 
 const state = reactive<State>({
     source: { preview: undefined, binary: undefined },
+    exampleError: '',
     errors: '',
     result: null,
     validated: false,
     validating: false,
+    waitingForExample: false,
     view: 'preview'
 })
 
 type ExampleHandle = ReturnType<typeof dashboard.value.getExample>
 
 const currentExample = shallowRef<ExampleHandle | null>(null)
-// the example is loaded asynchronously: it has arrived as soon as it has data or an error
-const exampleArrived = computed(() => !!currentExample.value && (!!currentExample.value.error || currentExample.value.data.length > 0))
 let isOpen = false
-// a click on "Example" that came before the example arrived
-let exampleClickPending = false
+let validationRun = 0
+const progress = computed(() => state.validating ? 'Validating...' : state.waitingForExample ? 'Loading example...' : '')
 
 function buildExampleRequest() {
     const contentTypes: string[] = []
@@ -91,9 +95,11 @@ function onShow() {
 }
 function onHidden() {
     isOpen = false
+    // a click during the closing animation
+    discardExampleClick()
 }
 function discardExampleClick() {
-    exampleClickPending = false
+    state.waitingForExample = false
 }
 
 onMounted(() => {
@@ -120,34 +126,47 @@ watch([() => props.schema, () => props.example], invalidateExample)
 
 function setExample() {
     if (!currentExample.value) loadExample()
-    if (exampleArrived.value) insertExample()
-    else exampleClickPending = true
+    if (currentExample.value!.isLoading) {
+        state.waitingForExample = true
+        state.exampleError = ''
+    } else {
+        insertExample()
+    }
 }
 
-watch(exampleArrived, (arrived) => {
-    if (arrived && exampleClickPending) insertExample()
+watch(() => currentExample.value?.isLoading, (loading) => {
+    if (!loading && state.waitingForExample) insertExample()
 })
 
 function insertExample() {
-    exampleClickPending = false
-    const ex = currentExample.value!
-    if (ex.error) {
-        state.errors = ex.error
-        return
-    }
-    state.errors = ''
+    state.waitingForExample = false
+    const { error, data } = currentExample.value!
+    // the next click gets a new example, also after an error
+    currentExample.value!.next()
+    state.exampleError = error ?? ''
+    if (error) return
 
-    const [first, second] = ex.data
-    if (state.source.preview) {
-        if (first?.error) state.errors = first.error
-        else if (first) state.source.preview.content = first.value
+    const [first, second] = data
+    if (state.source.preview) insertInto(state.source.preview, first)
+    if (state.source.binary) insertInto(state.source.binary, data.length > 1 ? second : first)
+}
+
+function insertInto(target: Data, item: Example | undefined) {
+    if (item?.error) {
+        state.exampleError = item.error
+    } else if (item) {
+        target.content = item.value
+        discardValidation()
     }
-    if (state.source.binary) {
-        const item = ex.data.length > 1 ? second : first
-        if (item?.error) state.errors = item.error
-        else if (item) state.source.binary.content = item.value
-    }
-    ex.next()
+}
+
+// The result of a validation belongs to the content it was started with, also if it is still running.
+function discardValidation() {
+    validationRun++
+    state.validating = false
+    state.validated = false
+    state.errors = ''
+    state.result = null
 }
 
 async function validate() {
@@ -156,8 +175,10 @@ async function validate() {
     const other = isPreview ? state.source.binary : state.source.preview
     if (!current) return
 
+    const run = ++validationRun
     state.validating = true
     state.validated = false
+    state.exampleError = ''
 
     const body = {
         format: props.schema.format,
@@ -177,6 +198,7 @@ async function validate() {
         })
         const isJson = res.headers.get('content-type')?.includes('application/json')
         const data = isJson ? await res.json() : await res.text()
+        if (run !== validationRun) return
         state.validated = true
 
         if (res.status === 400) {
@@ -202,11 +224,12 @@ async function validate() {
             state.source.preview.content = formatLanguage(decoded, first.contentType)
         }
     } catch (e) {
+        if (run !== validationRun) return
         state.validated = true
         state.result = null
         state.errors = e instanceof Error ? e.message : String(e)
     } finally {
-        state.validating = false
+        if (run === validationRun) state.validating = false
     }
 }
 
@@ -267,6 +290,7 @@ function formatResultItem(result: unknown): [string, number] {
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                         <div class="modal-body">
+                            <div class="alert alert-danger errors" role="alert" v-if="state.exampleError">{{ state.exampleError }}</div>
                             <div class="alert alert-danger errors" role="alert" v-if="state.errors.length > 0">{{ state.errors }}</div>
                             <div class="alert alert-danger" role="alert" v-if="state.result">
                                 <span v-html="formatResult(state.result)"></span>
@@ -276,7 +300,7 @@ function formatResultItem(result: unknown): [string, number] {
                         <div class="modal-footer justify-content-between">
                             <span class="float-start">
                                 <span class="status" role="status">
-                                    <span v-if="state.validating" class="loading"><span class="bi bi-arrow-repeat spin"></span> Validating...</span>
+                                    <span v-if="progress" class="loading"><span class="bi bi-arrow-repeat spin"></span> {{ progress }}</span>
                                     <span v-else-if="state.errors.length == 0 && state.result == null && state.validated" class="valid bi bi-check-circle-fill fade-in"> Valid</span>
                                     <span v-else-if="state.validated" class="failed bi bi-x-circle-fill fade-in"> Failed</span>
                                 </span>
@@ -302,6 +326,7 @@ function formatResultItem(result: unknown): [string, number] {
 }
 .modal-footer .status {
     font-size: 16px;
+    text-transform: none;
 }
 .modal-footer .status .valid {
     color: var(--color-green);

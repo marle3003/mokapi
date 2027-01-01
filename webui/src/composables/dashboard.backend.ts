@@ -272,10 +272,12 @@ export const dashboard: Dashboard = {
         const res: ExampleResult =  reactive({
             data: [],
             next: () => response.refresh(),
-            error: null
+            error: null,
+            isLoading: true
         })
 
         watchEffect(() => {
+            res.isLoading = response.isLoading
             if (response.isLoading) {
                 return
             }
@@ -285,6 +287,7 @@ export const dashboard: Dashboard = {
                 return
             }
 
+            res.error = null
             res.data = response.data
             for (const example of res.data) {
                 example.value = atob(example.value)

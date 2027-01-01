@@ -732,3 +732,59 @@ describe('dashboard backend system', () => {
   })
 })
 
+
+describe('dashboard backend getExample', () => {
+  const schema = { format: 'application/json', schema: { type: 'object', items: undefined, deprecated: false } }
+  // fresh each time: getExample() decodes the objects of the response in place
+  const example = () => [{ contentType: 'application/json', value: btoa('{"foo":1}') }]
+
+  // like useFetch: `refresh` starts a new request, the answer replaces data and error
+  function exampleResponse() {
+    const response = reactive<Record<string, unknown>>({ data: null, error: null, isLoading: true, refresh: vi.fn() })
+    useFetch.mockReset()
+    useFetch.mockReturnValue(response)
+    return async (answer: Record<string, unknown>) => {
+      Object.assign(response, { isLoading: false }, answer)
+      await nextTick()
+    }
+  }
+
+  it('has the example once it arrived', async () => {
+    const answer = exampleResponse()
+    const { dashboard } = await import('./dashboard.backend')
+    const result = dashboard.getExample({ schema, contentTypes: ['application/json'] })
+
+    await answer({ data: example() })
+
+    expect(result.data.map((e) => e.value)).toEqual(['{\n  "foo": 1\n}'])
+  })
+
+  it('is loading until the answer arrives and again during next()', async () => {
+    const answer = exampleResponse()
+    const { dashboard } = await import('./dashboard.backend')
+    const result = dashboard.getExample({ schema, contentTypes: ['application/json'] })
+    await nextTick()
+    expect(result.isLoading).toBe(true)
+
+    await answer({ data: example() })
+    expect(result.isLoading).toBe(false)
+
+    result.next()
+    await answer({ isLoading: true })
+    expect(result.isLoading).toBe(true)
+  })
+
+  it('has no error after a success that follows an error', async () => {
+    const answer = exampleResponse()
+    const { dashboard } = await import('./dashboard.backend')
+    const result = dashboard.getExample({ schema, contentTypes: ['application/json'] })
+    await answer({ data: null, error: 'Error: Internal Server Error: ' })
+    expect(result.error).toBe('Error: Internal Server Error: ')
+
+    result.next()
+    await answer({ data: example(), error: null })
+
+    expect(result.error).toBeNull()
+    expect(result.data).toHaveLength(1)
+  })
+})

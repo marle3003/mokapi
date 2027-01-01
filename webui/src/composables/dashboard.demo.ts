@@ -268,6 +268,7 @@ export function useDemoDashboard() {
             const response: ExampleResult = {
                 data: [],
                 next: () => {},
+                isLoading: false,
                 error: 'Example is not working in demo dashboard',
             }
             return response
