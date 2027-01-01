@@ -84,6 +84,23 @@ func TestHandler_Schema_Validate(t *testing.T) {
 			},
 		},
 		{
+			name: "object xml with empty element that is not in the schema",
+			app: &runtime.App{
+				Monitor: monitor.New(),
+			},
+			fn: func(t *testing.T, h http.Handler, app *runtime.App) {
+				try.Handler(t,
+					http.MethodGet,
+					"http://foo.api/api/schema/validate",
+					nil,
+					`{ "schema": {"type": ["object"], "properties": { "foo":{ "type": ["string"] } }, "additionalProperties": false }, "data":"<root><extra/></root>", "format": "application/vnd.oai.openapi;version=3.0.0", "contentType": "application/xml" }`,
+					h,
+					try.HasStatusCode(400),
+					try.HasBody(`[{"schema":"#/additionalProperties","message":"property 'extra' not defined and the schema does not allow additional properties"}]`),
+				)
+			},
+		},
+		{
 			name: "object with additionalProperty=false contains one not defined properties",
 			app: &runtime.App{
 				Monitor: monitor.New(),

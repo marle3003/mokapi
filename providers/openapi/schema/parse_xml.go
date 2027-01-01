@@ -76,7 +76,7 @@ func UnmarshalXML(r io.Reader, s *Schema) (any, error) {
 
 func parseXML(n *node, s *Schema, xpath string) (any, error) {
 	if len(n.Nodes) == 0 && len(n.Attrs) == 0 {
-		if len(n.Content) == 0 {
+		if len(n.Content) == 0 && s != nil {
 			if s.Type.IsObject() {
 				return map[string]any{}, nil
 			}

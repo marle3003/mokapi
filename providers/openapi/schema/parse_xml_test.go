@@ -96,6 +96,82 @@ func TestParseXML(t *testing.T) {
 			},
 		},
 		{
+			name: "empty element that is not in the schema",
+			xml:  `<root><extra/></root>`,
+			s:    schematest.New("object", schematest.WithProperty("id", schematest.New("integer"))),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"extra": ""}, v)
+			},
+		},
+		{
+			name: "empty root element without schema",
+			xml:  `<root/>`,
+			s:    nil,
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "", v)
+			},
+		},
+		{
+			name: "nested empty element that is not in the schema",
+			xml:  `<root><foo><extra/></foo></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("foo", schematest.New("object", schematest.WithProperty("id", schematest.New("integer"))))),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"foo": map[string]any{"extra": ""}}, v)
+			},
+		},
+		{
+			name: "array without items with an empty item",
+			xml:  `<root><tags>a</tags><tags/></root>`,
+			s:    schematest.New("object", schematest.WithProperty("tags", schematest.New("array"))),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"tags": []any{"a", ""}}, v)
+			},
+		},
+		{
+			name: "empty element that is only defined in allOf",
+			xml:  `<root><extra/></root>`,
+			s: schematest.New("object",
+				schematest.AllOf(schematest.New("object", schematest.WithProperty("extra", schematest.New("string"))))),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"extra": ""}, v)
+			},
+		},
+		{
+			name: "empty element not allowed by additionalProperties false",
+			xml:  `<root><extra/></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("id", schematest.New("integer")),
+				schematest.WithFreeForm(false)),
+			test: func(t *testing.T, v any, err error) {
+				require.EqualError(t, err, "Validation error count 1:\n\t- #/additionalProperties: property 'extra' not defined and the schema does not allow additional properties")
+			},
+		},
+		{
+			name: "declared empty object",
+			xml:  `<root><foo/></root>`,
+			s: schematest.New("object",
+				schematest.WithProperty("foo", schematest.New("object"))),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, map[string]any{"foo": map[string]any{}}, v)
+			},
+		},
+		{
+			name: "declared empty array",
+			xml:  `<root/>`,
+			s:    schematest.New("array", schematest.WithItems("string")),
+			test: func(t *testing.T, v any, err error) {
+				require.NoError(t, err)
+				require.Equal(t, []any{}, v)
+			},
+		},
+		{
 			name: "attribute required empty node",
 			xml:  `<root></root>`,
 			s: schematest.New("object",
@@ -258,6 +334,15 @@ func TestUnmarshalXML(t *testing.T) {
 				v, err := schema.UnmarshalXML(strings.NewReader(`<person name="alice"><age>29</age></person>`), nil)
 				require.NoError(t, err)
 				require.Equal(t, map[string]interface{}{"name": "alice", "age": "29"}, v)
+			},
+		},
+		{
+			name: "object with empty element that is not in the schema",
+			test: func(t *testing.T) {
+				v, err := schema.UnmarshalXML(strings.NewReader(`<root><extra/></root>`),
+					schematest.New("object", schematest.WithProperty("id", schematest.New("integer"))))
+				require.NoError(t, err)
+				require.Equal(t, map[string]interface{}{"extra": ""}, v)
 			},
 		},
 		{

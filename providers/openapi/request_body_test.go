@@ -180,6 +180,20 @@ func TestBodyFromRequest(t *testing.T) {
 			},
 		},
 		{
+			name: "no Content-Type in header, xml media type without schema and empty root element",
+			operation: openapitest.NewOperation(
+				openapitest.WithRequestBody("foo", true,
+					openapitest.UseRequestContent("application/xml", openapitest.NewContent()),
+				)),
+			request: func() *http.Request {
+				return httptest.NewRequest(http.MethodPost, "https://foo.bar", strings.NewReader(`<root/>`))
+			},
+			test: func(t *testing.T, result *openapi.Body, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "", result.Value)
+			},
+		},
+		{
 			name: "no Content-Type in header, request body does not match",
 			operation: openapitest.NewOperation(
 				openapitest.WithRequestBody("foo", true,
