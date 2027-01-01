@@ -60,12 +60,19 @@ func TestScript_CloseWhileLoading_NoLateStart(t *testing.T) {
 }
 
 func TestScript_RunDefaultAfterClose(t *testing.T) {
-	testClosedScriptDoesNotRun(t, "RunDefault after Close", func(s *jstest.Script) {
-		r.NoError(t, s.Run())
-		s.Close()
-		_, err := s.RunDefault()
-		r.Error(t, err)
-	})
+	var runs atomic.Int32
+	s, err := jstest.New(
+		jstest.WithSource(`export default function() { console.log('run') }`),
+		js.WithHost(&enginetest.Host{InfoFunc: func(args ...interface{}) { runs.Add(1) }}),
+	)
+	r.NoError(t, err)
+	r.NoError(t, s.Run())
+	s.Close()
+
+	_, err = s.RunDefault()
+
+	r.EqualError(t, err, "closing")
+	r.Equal(t, int32(1), runs.Load(), "only the run before Close")
 }
 
 // testClosedScriptDoesNotRun runs a script that starts an interval after 50 ms of

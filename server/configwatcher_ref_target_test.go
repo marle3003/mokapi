@@ -731,8 +731,12 @@ func TestConfigWatcher_RefIntoFileWithoutHeader_HeaderAdded(t *testing.T) {
 	cw.send("root.yml")
 	cw.send("p.yaml")
 	require.Eventually(t, func() bool {
-		_, errs := schemaOfOperation(cw.config("root.yml"), 0)
-		return cw.config("root.yml") != nil && len(errs) == 0
+		c := cw.config("root.yml")
+		if c == nil {
+			return false
+		}
+		_, errs := schemaOfOperation(c, 0)
+		return len(errs) == 0
 	}, 3*time.Second, 10*time.Millisecond)
 
 	cw.update("p.yaml", "openapi: 3.0.1\ninfo: {title: foo}\n"+petsAndCategory)
