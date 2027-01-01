@@ -7,6 +7,7 @@ import (
 	"io"
 	"mokapi/sortedmap"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -104,7 +105,7 @@ func writeXmlElement(name string, i interface{}, s *Schema, b *bytes.Buffer) {
 			}
 
 			propName := it.Key()
-			prop := s.Properties.Get(propName)
+			prop := propertySchema(s, propName)
 			if prop != nil {
 				x := prop.Xml
 				if x != nil && x.IsAttribute() {
@@ -126,6 +127,25 @@ func writeXmlElement(name string, i interface{}, s *Schema, b *bytes.Buffer) {
 	}
 }
 
+// propertySchema returns the schema of a property: the entry in properties or, if there is none,
+// the schema of additionalProperties. Values described elsewhere (e.g. in allOf or patternProperties)
+// have none.
+func propertySchema(s *Schema, name string) *Schema {
+	if s == nil {
+		return nil
+	}
+	if prop := s.Properties.Get(name); prop != nil {
+		return prop
+	}
+	for pattern := range s.PatternProperties {
+		// the parser has reported an invalid pattern already
+		if match, _ := regexp.MatchString(pattern, name); match {
+			return nil
+		}
+	}
+	return s.AdditionalProperties
+}
+
 func getAttributes(m *sortedmap.LinkedHashMap[string, interface{}], r *Schema) *sortedmap.LinkedHashMap[string, string] {
 	attrs := &sortedmap.LinkedHashMap[string, string]{}
 	for it := m.Iter(); it.Next(); {
@@ -133,7 +153,7 @@ func getAttributes(m *sortedmap.LinkedHashMap[string, interface{}], r *Schema) *
 			continue
 		}
 
-		prop := r.Properties.Get(it.Key())
+		prop := propertySchema(r, it.Key())
 		if prop == nil || prop.Xml == nil || !prop.Xml.IsAttribute() {
 			continue
 		}

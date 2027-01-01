@@ -417,6 +417,206 @@ func TestMarshal_Xml(t *testing.T) {
 				require.Equal(t, `<book id="123"></book>`, s)
 			},
 		},
+		{
+			name: "additionalProperties with object schema",
+			data: func() interface{} {
+				return map[string]any{"foo": map[string]any{"bar": 1}}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.WithAdditionalProperties(
+					schematest.New("object", schematest.WithProperty("bar", schematest.New("integer"))),
+				),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><foo><bar>1</bar></foo></root>`, s)
+			},
+		},
+		{
+			name: "free-form object without schema for nested object",
+			data: func() interface{} {
+				return map[string]any{"foo": map[string]any{"bar": 1}}
+			},
+			schema: schematest.New("object", schematest.WithXml(&schema.Xml{Name: "root"})),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><foo><bar>1</bar></foo></root>`, s)
+			},
+		},
+		{
+			name: "free-form object with array of objects without schema",
+			data: func() interface{} {
+				return map[string]any{"foo": []any{map[string]any{"bar": 1}}}
+			},
+			schema: schematest.New("object", schematest.WithXml(&schema.Xml{Name: "root"})),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><foo><bar>1</bar></foo></root>`, s)
+			},
+		},
+		{
+			name: "array of objects without items schema",
+			data: func() interface{} {
+				return map[string]any{"foo": []any{map[string]any{"bar": 1}}}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.WithProperty("foo", schematest.New("array")),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><foo><bar>1</bar></foo></root>`, s)
+			},
+		},
+		{
+			name: "additionalProperties with array of objects",
+			data: func() interface{} {
+				return map[string]any{"foo": []any{map[string]any{"bar": 1}}}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.WithAdditionalProperties(
+					schematest.New("array", schematest.WithItems("object", schematest.WithProperty("bar", schematest.New("integer")))),
+				),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><foo><bar>1</bar></foo></root>`, s)
+			},
+		},
+		{
+			name: "nested object defined in allOf",
+			data: func() interface{} {
+				return map[string]any{"foo": map[string]any{"bar": 1}}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.AllOf(schematest.New("object", schematest.WithProperty("foo", schematest.New("object", schematest.WithProperty("bar", schematest.New("integer")))))),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><foo><bar>1</bar></foo></root>`, s)
+			},
+		},
+		{
+			name: "nested object defined in anyOf",
+			data: func() interface{} {
+				return map[string]any{"foo": map[string]any{"bar": 1}}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.Any(schematest.New("object", schematest.WithProperty("foo", schematest.New("object", schematest.WithProperty("bar", schematest.New("integer")))))),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><foo><bar>1</bar></foo></root>`, s)
+			},
+		},
+		{
+			name: "nested object defined in oneOf",
+			data: func() interface{} {
+				return map[string]any{"foo": map[string]any{"bar": 1}}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.OneOf(schematest.New("object", schematest.WithProperty("foo", schematest.New("object", schematest.WithProperty("bar", schematest.New("integer")))))),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><foo><bar>1</bar></foo></root>`, s)
+			},
+		},
+		{
+			name: "additionalProperties with xml name",
+			data: func() interface{} {
+				return map[string]any{"foo": map[string]any{"bar": 1}}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.WithAdditionalProperties(
+					schematest.New("object",
+						schematest.WithXml(&schema.Xml{Name: "entry"}),
+						schematest.WithProperty("bar", schematest.New("integer")),
+					),
+				),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><entry><bar>1</bar></entry></root>`, s)
+			},
+		},
+		{
+			name: "additionalProperties with xml attribute",
+			data: func() interface{} {
+				return map[string]any{"foo": "v"}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.WithAdditionalProperties(
+					schematest.New("string", schematest.WithXml(&schema.Xml{Attribute: new(true)})),
+				),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root foo="v"></root>`, s)
+			},
+		},
+		{
+			name: "additionalProperties with wrapped array",
+			data: func() interface{} {
+				return map[string]any{"foo": []any{1, 2}}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.WithAdditionalProperties(
+					schematest.New("array",
+						schematest.WithItems("integer"),
+						schematest.WithXml(&schema.Xml{Wrapped: new(true)}),
+					),
+				),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><foo><foo>1</foo><foo>2</foo></foo></root>`, s)
+			},
+		},
+		{
+			name: "property keeps its own schema when additionalProperties has one",
+			data: func() interface{} {
+				return map[string]any{"foo": 1}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.WithProperty("foo", schematest.New("integer", schematest.WithXml(&schema.Xml{Name: "own"}))),
+				schematest.WithAdditionalProperties(
+					schematest.New("integer", schematest.WithXml(&schema.Xml{Name: "fallback"})),
+				),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><own>1</own></root>`, s)
+			},
+		},
+		{
+			name: "property that matches patternProperties is not an additional property",
+			data: func() interface{} {
+				return map[string]any{"x-foo": map[string]any{"bar": 1}}
+			},
+			schema: schematest.New("object",
+				schematest.WithXml(&schema.Xml{Name: "root"}),
+				schematest.WithPatternProperty("^x-",
+					schematest.New("object", schematest.WithProperty("bar", schematest.New("integer"))),
+				),
+				schematest.WithAdditionalProperties(
+					schematest.New("string", schematest.WithXml(&schema.Xml{Attribute: new(true)})),
+				),
+			),
+			test: func(t *testing.T, s string, err error) {
+				require.NoError(t, err)
+				require.Equal(t, `<root><x-foo><bar>1</bar></x-foo></root>`, s)
+			},
+		},
 	}
 
 	t.Parallel()
