@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch, reactive, useId, ref, onMounted, onBeforeUnmount } from 'vue'
+import { watch, reactive, useId, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue'
 import '../../plugins/ace-editor/ace-config';
 import SourceView from './SourceView.vue'
 import { transformPath } from '@/composables/site-base'
@@ -54,8 +54,12 @@ const state = reactive<State>({
 
 type ExampleHandle = ReturnType<typeof dashboard.value.getExample>
 
-let currentExample: ExampleHandle | null = null
+const currentExample = shallowRef<ExampleHandle | null>(null)
+// the example is loaded asynchronously: it has arrived as soon as it has data or an error
+const exampleArrived = computed(() => !!currentExample.value && (!!currentExample.value.error || currentExample.value.data.length > 0))
 let isOpen = false
+// a click on "Example" that came before the example arrived
+let exampleClickPending = false
 
 function buildExampleRequest() {
     const contentTypes: string[] = []
@@ -71,30 +75,35 @@ function buildExampleRequest() {
 
 function loadExample() {
     if (!props.exampleEnabled) return
-    currentExample = dashboard.value.getExample(buildExampleRequest())
+    currentExample.value = dashboard.value.getExample(buildExampleRequest())
 }
 
 // Schema/Source haben sich geändert: altes Example verwerfen.
 // Neu geladen wird nur, wenn der Dialog gerade offen ist.
 function invalidateExample() {
-    currentExample = null
+    currentExample.value = null
     if (isOpen) loadExample()
 }
 
 function onShow() {
     isOpen = true
-    if (!currentExample) loadExample()
+    if (!currentExample.value) loadExample()
 }
 function onHidden() {
     isOpen = false
 }
+function discardExampleClick() {
+    exampleClickPending = false
+}
 
 onMounted(() => {
     modal.value?.addEventListener('show.bs.modal', onShow)
+    modal.value?.addEventListener('hide.bs.modal', discardExampleClick)
     modal.value?.addEventListener('hidden.bs.modal', onHidden)
 })
 onBeforeUnmount(() => {
     modal.value?.removeEventListener('show.bs.modal', onShow)
+    modal.value?.removeEventListener('hide.bs.modal', discardExampleClick)
     modal.value?.removeEventListener('hidden.bs.modal', onHidden)
 })
 
@@ -110,10 +119,18 @@ watch(() => props.source, (source) => {
 watch([() => props.schema, () => props.example], invalidateExample)
 
 function setExample() {
-    if (!currentExample) loadExample()
-    const ex = currentExample
-    if (!ex) return
+    if (!currentExample.value) loadExample()
+    if (exampleArrived.value) insertExample()
+    else exampleClickPending = true
+}
 
+watch(exampleArrived, (arrived) => {
+    if (arrived && exampleClickPending) insertExample()
+})
+
+function insertExample() {
+    exampleClickPending = false
+    const ex = currentExample.value!
     if (ex.error) {
         state.errors = ex.error
         return
@@ -194,6 +211,8 @@ async function validate() {
 }
 
 function update(event: { content: string, type: string }) {
+    // an example that arrives now must not replace what the user entered
+    discardExampleClick()
     if (event.type === 'preview' && state.source.preview) {
         state.source.preview.content = event.content
     }

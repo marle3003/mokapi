@@ -78,8 +78,8 @@ export const cluster = {
                     description: '',
                     contentType: 'application/json',
                     value: {
-                        lines: '11 lines',
-                        size: '131 B'
+                        lines: '15 lines',
+                        size: '173 B'
                     }
                 },
                 {

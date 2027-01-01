@@ -276,6 +276,7 @@ const SecondMessage = {
             type: 'integer'
         }
     },
+    required: ['foo', 'bar'],
 }
 
 
