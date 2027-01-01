@@ -3,13 +3,16 @@ package openapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"mime/multipart"
 	"mokapi/config/dynamic"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
 	"mokapi/providers/openapi/schema"
 	"mokapi/providers/openapi/schema/schematest"
+	"mokapi/schema/json/parser"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
 	"strings"
 	"testing"
 
@@ -904,6 +907,62 @@ func TestRequestBody_Marshal(t *testing.T) {
 			}
 			yb, err := yaml.Marshal(tc.s)
 			tc.test(t, string(jb), string(yb), err)
+		})
+	}
+}
+
+// The properties of forms and multipart bodies are parsed one by one, the path still starts at the body.
+func TestBodyFromRequest_ViolationPath(t *testing.T) {
+	item := schematest.New("object", schematest.WithProperty("id", schematest.New("integer")))
+	body := schematest.New("object",
+		schematest.WithProperty("meta", item),
+		schematest.WithProperty("items", schematest.New("array", schematest.WithItems("object", schematest.WithProperty("id", schematest.New("integer"))))),
+	)
+	multipartBody := func(parts ...[2]string) (string, string) {
+		var b strings.Builder
+		w := multipart.NewWriter(&b)
+		for _, p := range parts {
+			part, err := w.CreatePart(textproto.MIMEHeader{
+				"Content-Disposition": {fmt.Sprintf(`form-data; name="%s"`, p[0])},
+				"Content-Type":        {"application/json"},
+			})
+			require.NoError(t, err)
+			_, _ = part.Write([]byte(p[1]))
+		}
+		require.NoError(t, w.Close())
+		return w.FormDataContentType(), b.String()
+	}
+	arrayPartType, arrayParts := multipartBody([2]string{"items", `{"id": 1}`}, [2]string{"items", `{"id": "a"}`})
+	objectPartType, objectPart := multipartBody([2]string{"meta", `{"id": "a"}`})
+
+	testcases := []struct {
+		name        string
+		contentType string
+		body        string
+		path        string
+	}{
+		{name: "form property", contentType: "application/x-www-form-urlencoded", body: `meta={"id":"a"}`, path: "/meta/id"},
+		{name: "multipart part", contentType: objectPartType, body: objectPart, path: "/meta/id"},
+		{name: "part of an array property", contentType: arrayPartType, body: arrayParts, path: "/items/1/id"},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			contentType := tc.contentType
+			if strings.HasPrefix(contentType, "multipart") {
+				contentType = "multipart/form-data"
+			}
+			op := openapitest.NewOperation(openapitest.WithRequestBody("", true, openapitest.WithRequestContent(contentType,
+				openapitest.WithSchema(body), openapitest.WithEncoding("meta", &openapi.Encoding{ContentType: "application/json"}))))
+			r := httptest.NewRequest(http.MethodPost, "http://localhost", strings.NewReader(tc.body))
+			r.Header.Set("Content-Type", tc.contentType)
+
+			_, err := openapi.BodyFromRequest(r, op)
+
+			violations := parser.ViolationsOf(err)
+			require.Len(t, violations, 1)
+			require.NotNil(t, violations[0].Path, violations[0].Message)
+			require.Equal(t, tc.path, *violations[0].Path)
 		})
 	}
 }

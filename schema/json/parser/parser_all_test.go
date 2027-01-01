@@ -66,7 +66,7 @@ func TestParser_ParseAll(t *testing.T) {
 				schematest.New("integer", schematest.WithMaximum(11)),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/1/maximum: integer 12 exceeds maximum value of 11")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /: integer 12 exceeds maximum value of 11 (maximum)")
 			},
 		},
 		{
@@ -77,7 +77,7 @@ func TestParser_ParseAll(t *testing.T) {
 				schematest.New("string"),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/1/type: invalid type, expected string but got integer")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /: invalid type, expected string but got integer (type)")
 			},
 		},
 		{
@@ -112,7 +112,7 @@ func TestParser_ParseAll(t *testing.T) {
 				schematest.New("object", schematest.WithProperty("foo", schematest.New("string"))),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/0/type: invalid type, expected integer but got object")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /: invalid type, expected integer but got object (type)")
 			},
 		},
 		{
@@ -156,7 +156,7 @@ func TestParser_ParseAll(t *testing.T) {
 				schematest.New("object", schematest.WithProperty("age", schematest.New("integer")), schematest.WithFreeForm(false)),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 3:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/0/additionalProperties: property 'age' not defined and the schema does not allow additional properties\n\t\t- #/allOf/1/additionalProperties: property 'name' not defined and the schema does not allow additional properties")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /age: property 'age' not defined and the schema does not allow additional properties (additionalProperties)\n\t\t- /name: property 'name' not defined and the schema does not allow additional properties (additionalProperties)")
 			},
 		},
 		{
@@ -170,7 +170,7 @@ func TestParser_ParseAll(t *testing.T) {
 				schematest.New("object", schematest.WithProperty("age", schematest.New("integer")), schematest.WithFreeForm(false)),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 5:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/0/name/type: invalid type, expected string but got integer\n\t\t- #/allOf/0/additionalProperties: property 'age' not defined and the schema does not allow additional properties\n\t\t- #/allOf/1/age/type: invalid type, expected integer but got string\n\t\t- #/allOf/1/additionalProperties: property 'name' not defined and the schema does not allow additional properties")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /name: invalid type, expected string but got integer (type)\n\t\t- /age: property 'age' not defined and the schema does not allow additional properties (additionalProperties)\n\t\t- /age: invalid type, expected integer but got string (type)\n\t\t- /name: property 'name' not defined and the schema does not allow additional properties (additionalProperties)")
 			},
 		},
 		{
@@ -187,7 +187,7 @@ func TestParser_ParseAll(t *testing.T) {
 				schematest.New("object", schematest.WithProperty("age", schematest.New("integer"))),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/0/unevaluatedProperties: property age not successfully evaluated and schema does not allow unevaluated properties")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /age: property age not successfully evaluated and schema does not allow unevaluated properties (unevaluatedProperties)")
 			},
 		},
 		{
@@ -212,7 +212,7 @@ func TestParser_ParseAll(t *testing.T) {
 				"type":           "business",
 			},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/0/additionalProperties: property 'type' not defined and the schema does not allow additional properties")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /type: property 'type' not defined and the schema does not allow additional properties (additionalProperties)")
 			},
 		},
 		{
@@ -238,7 +238,7 @@ func TestParser_ParseAll(t *testing.T) {
 				"something that doesn't belong": "hi!",
 			},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/unevaluatedProperties: property something that doesn't belong not successfully evaluated and schema does not allow unevaluated properties")
+				require.EqualError(t, err, "1 validation error:\n\t- /something that doesn't belong: property something that doesn't belong not successfully evaluated and schema does not allow unevaluated properties (unevaluatedProperties)")
 			},
 		},
 		{
@@ -315,7 +315,7 @@ func TestParser_ParseAll(t *testing.T) {
 				"type":           "residential",
 			},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/0/additionalProperties: property 'type' not defined and the schema does not allow additional properties")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /type: property 'type' not defined and the schema does not allow additional properties (additionalProperties)")
 			},
 		},
 		{
@@ -368,7 +368,7 @@ func TestParser_ParseAll(t *testing.T) {
 			},
 			test: func(t *testing.T, v any, err error) {
 				require.Error(t, err)
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/1/oneOf/0/output/array/minItems: item count 0 is less than minimum count of 1")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /: valid against no schemas (oneOf)\n\t\t\t- /output/array: item count 0 is less than minimum count of 1 (minItems)")
 			},
 		},
 	}
@@ -467,7 +467,7 @@ func TestParser_AllOf_If_Then(t *testing.T) {
 				"postal_code":    "10000",
 			},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/1/then/postal_code/pattern: does not match schema: string '10000' does not match regex pattern '[A-Z][0-9][A-Z] [0-9][A-Z][0-9]'")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /postal_code: does not match schema: string '10000' does not match regex pattern '[A-Z][0-9][A-Z] [0-9][A-Z][0-9]' (pattern)")
 			},
 		},
 		{
@@ -488,7 +488,7 @@ func TestParser_AllOf_If_Then(t *testing.T) {
 				"postal_code":    "K1M 1M4",
 			},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/0/then/postal_code/pattern: does not match schema: string 'K1M 1M4' does not match regex pattern '[0-9]{5}(-[0-9]{4})?'")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /postal_code: does not match schema: string 'K1M 1M4' does not match regex pattern '[0-9]{5}(-[0-9]{4})?' (pattern)")
 			},
 		},
 	}

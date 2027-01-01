@@ -31,6 +31,8 @@ type KafkaMessageLog struct {
 	Actions        []*common.Action     `json:"actions"`
 	// Error is why the record was rejected. A rejected record is not stored and has no offset.
 	Error string `json:"error,omitempty"`
+	// Validation are the violations if the value, the key or a header was rejected
+	events.Validation
 }
 
 type KafkaMessageInfo struct {
@@ -63,7 +65,7 @@ func (l *KafkaMessageLog) Size() int {
 	for key, header := range l.Headers {
 		n += len(key) + header.Size()
 	}
-	return n + common.ActionsSize(l.Actions)
+	return n + common.ActionsSize(l.Actions) + l.ValidationSize()
 }
 
 // Size is the estimate of the bytes of a value, 0 for nil.

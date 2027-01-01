@@ -442,6 +442,56 @@ test.describe('HTTP request log: detail panel', () => {
     })
 })
 
+// id(7) is the request of the Books API that was rejected for its body
+test.describe('HTTP request log: validation errors', () => {
+    test('a failed request opens on Errors and a picked tab stays for the next entry', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        await page.goto(serviceLog)
+
+        await log.cell(log.row(id(7)), 'Time').click()
+
+        await expect(log.panel.element.locator('.problem-why')).toContainText('2 validation errors in the request body')
+        await expect(log.panel.tabs.filter({ hasText: 'Errors' })).toHaveText(/^\s*Errors\s*2\s*$/)
+        await expect(log.panel.element.getByRole('tab', { name: 'Errors' })).toHaveAttribute('aria-selected', 'true')
+        const table = log.panel.content.getByRole('table', { name: 'Validation errors, Request body' })
+        // a header row and a row per violation
+        await expect(table.getByRole('row')).toHaveCount(3)
+
+        await log.panel.tab('Headers').click()
+        await log.cell(log.row(id(11)), 'Time').click()
+
+        await expect(log.panel.tab('Headers')).toHaveAttribute('aria-selected', 'true')
+        await log.cell(log.row(id(7)), 'Time').click()
+        await expect(log.panel.tab('Headers')).toHaveAttribute('aria-selected', 'true')
+    })
+
+    test('in a narrow panel the keyword is below the message and nothing scrolls sideways', async ({ page }) => {
+        const { log } = useRequestLog(page)
+        const longName = 'verylongsegment'.repeat(20)
+        await page.route(`**/api/events/${id(7)}`, async route => {
+            const event = await (await route.fetch()).json()
+            event.data.validationErrors[0] = { location: 'request.body', path: `/${longName}`, keyword: 'type', message: `unknown value ${longName}` }
+            await route.fulfill({ json: event })
+        })
+        await page.setViewportSize({ width: 420, height: 800 })
+        await page.goto(`${serviceLog}?request=${id(7)}`)
+
+        const table = log.panel.content.getByRole('table', { name: 'Validation errors, Request body' })
+        await expect(table.getByRole('columnheader', { name: 'Keyword' })).toBeHidden()
+        const row = table.getByRole('row').nth(1)
+        const keyword = row.locator('.keyword-below')
+        await expect(keyword).toHaveText('type')
+        await expect(keyword).toBeVisible()
+        // in the column of the message, on a line after it
+        const cell = await boxOf(row.getByRole('cell').nth(1))
+        const below = await boxOf(keyword)
+        expect(below.x).toBeCloseTo(cell.x, 0)
+        expect(below.y).toBeGreaterThanOrEqual(cell.y + below.height)
+        await expectNoHorizontalScrolling(page)
+        expect(await log.panel.content.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    })
+})
+
 test.describe('HTTP request log: filter chips', () => {
     test('a filter added through Add filter becomes a chip and filters the log', async ({ page }) => {
         const { log } = useRequestLog(page)
@@ -714,8 +764,8 @@ test.describe('HTTP request log: layout', () => {
         expect(panel.y).toBeCloseTo(view.y, 0)
         expect(panel.height).toBeCloseTo(view.height, 0)
         expect((await boxOf(log.table)).width).toBeLessThan(closed.width - 400)
-        const overflows = await log.panel.element.evaluate(el => el.scrollHeight > el.clientHeight)
-        expect(overflows).toBe(true)
+        // the panel overflows once its event is loaded
+        await expect.poll(() => log.panel.element.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
         await log.panel.element.evaluate(el => { el.scrollTop = 100 })
         expect(await dashboardView(page).evaluate(el => el.scrollTop)).toBe(0)
 

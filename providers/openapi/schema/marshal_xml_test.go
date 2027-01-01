@@ -265,7 +265,7 @@ func TestMarshal_Xml(t *testing.T) {
 					Wrapped: new(true),
 				})),
 			test: func(t *testing.T, s string, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- expected array but got: 4")
+				require.EqualError(t, err, "1 validation error:\n\t- /: expected array but got: 4 (type)")
 			},
 		},
 		{

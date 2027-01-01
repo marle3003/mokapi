@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadMqttDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { region, text } from '@/test-support/dom-queries'
+import { labelled, region, tableRows, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
@@ -29,6 +29,15 @@ describe('Message', () => {
     const view = await mountMessage(api.rejected.id)
 
     expect(text(region(view, 'Error'))).toContain(api.rejected.data.error)
+  })
+
+  it('shows the violations of a message rejected by its schema instead of the error text', async () => {
+    const view = await mountMessage('3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a0b')
+
+    const errors = region(view, '2 validation errors')
+    expect(tableRows(errors.querySelector('table')!).map(cells => cells[0])).toEqual(['/temp', '/timestamp'])
+    expect(labelled(view, 'Error')).toBeUndefined()
+    expect(errors.compareDocumentPosition(region(view, 'Value'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('shows the unknown topic of a rejected message in the breadcrumb without a link', async () => {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"mokapi/mqtt"
 	"mokapi/providers/asyncapi3"
+	"mokapi/runtime/events"
 	"unicode/utf8"
 )
 
@@ -31,7 +32,7 @@ func checkPublish(ch *asyncapi3.Channel, payload []byte, qos byte, retain bool, 
 
 	msg, err := ch.GetMessageByPayload(payload)
 	if err != nil {
-		return &rejection[mqtt.PublishReason]{Reason: mqtt.PayloadFormatInvalid, Err: schemaError(err)}
+		return &rejection[mqtt.PublishReason]{Reason: mqtt.PayloadFormatInvalid, Err: &payloadError{schemaError(err)}}
 	}
 	messageId := ch.MessageId(msg)
 	rejectMessage := func(reason mqtt.PublishReason, format string, args ...any) *rejection[mqtt.PublishReason] {
@@ -72,6 +73,22 @@ func schemaError(err error) error {
 		return inner
 	}
 	return err
+}
+
+// payloadError is why the payload matches no message of the channel. Unlike a violated binding
+// it has violations for the event.
+type payloadError struct {
+	error
+}
+
+// violationsOf returns the violations for the event of a rejected message, none if err isn't
+// from the check of the payload.
+func violationsOf(err error) events.Validation {
+	var invalid *payloadError
+	if !errors.As(err, &invalid) {
+		return events.Validation{}
+	}
+	return events.NewValidation(events.LocatedError{Err: invalid.error})
 }
 
 // operationName returns the key of the operation in the document, or the channel name

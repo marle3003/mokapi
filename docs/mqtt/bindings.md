@@ -217,7 +217,7 @@ payload is not valid UTF-8 (payloadFormatIndicator 1 of message reading)
 ```
 
 A schema error carries the validation message, for example
-`Validation error count 1: #/celsius/type: invalid type, expected number but got string`.
+`1 validation error: /celsius: invalid type, expected number but got string (type)`.
 
 ### Last will
 

@@ -2,19 +2,20 @@
 import { watch, reactive, useId, ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue'
 import '../../plugins/ace-editor/ace-config';
 import SourceView from './SourceView.vue'
-import ValidationResult from './ValidationResult.vue'
+import ValidationErrors from './ValidationErrors.vue'
 import { transformPath } from '@/composables/site-base'
 import { usePrettyLanguage } from '@/composables/usePrettyLanguage';
 import { useDashboard } from '@/composables/dashboard';
 import { useConnection } from '@/composables/connection';
 import type { Example } from '@/types/dashboard';
+import { validationTitle } from '@/composables/validation-errors';
 
 declare interface State {
     source: { preview: Data | undefined, binary: Data | undefined }
     // the example could not be generated, says nothing about the content in the editor
     exampleError: string
     errors: string
-    result: unknown
+    result: ValidationError[] | null
     validated: boolean
     validating: boolean
     // a click on "Example" that waits for the example to arrive
@@ -202,7 +203,8 @@ async function validate() {
         if (run !== validationRun) return
         state.validated = true
 
-        if (res.status === 400) {
+        // a 400 with plain text is not about the data
+        if (res.status === 400 && Array.isArray(data)) {
             state.errors = ''
             state.result = data
             return
@@ -248,15 +250,6 @@ function update(event: { content: string, type: string }) {
 function switchSource(e: 'preview' | 'binary') {
     state.view = e
 }
-
-// nested errors are the reason of their parent, only the errors without nested ones are counted
-function countViolations(result: unknown): number {
-    if (Array.isArray(result)) {
-        return result.reduce((sum: number, item) => sum + countViolations(item), 0)
-    }
-    const errors = (result as { errors?: unknown } | null)?.errors
-    return Array.isArray(errors) ? countViolations(errors) : 1
-}
 </script>
 
 <template>
@@ -274,8 +267,10 @@ function countViolations(result: unknown): number {
                         <div class="modal-body">
                             <div class="alert alert-danger errors" role="alert" v-if="state.exampleError">{{ state.exampleError }}</div>
                             <div class="alert alert-danger errors" role="alert" v-if="state.errors.length > 0">{{ state.errors }}</div>
-                            <div class="alert alert-danger" role="alert" v-if="state.result">
-                                <div>error count {{ countViolations(state.result) }}: <validation-result :result="state.result" /></div>
+                            <!-- scrolls by itself, so the editor below stays visible -->
+                            <div class="problem-why error validation-result" role="alert" tabindex="0" v-if="state.result">
+                                <strong>{{ validationTitle(state.result, 'Validation failed') }}</strong>
+                                <validation-errors :errors="state.result" />
                             </div>
                             <source-view :filename="source?.filename" v-model:source="state.source" :readonly="false" @update="update" @switch="switchSource" />
                         </div>
@@ -302,6 +297,12 @@ function countViolations(result: unknown): number {
 <style>
 .modal-body .errors {
     white-space: pre-line;
+}
+/* not shrunk by the flex layout of the dialog body, and low enough that most of the editor stays in view */
+.modal-body .validation-result {
+    flex-shrink: 0;
+    max-height: 30vh;
+    overflow-y: auto;
 }
 .modal-footer button {
     margin-left: 15px;

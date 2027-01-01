@@ -10,3 +10,6 @@ func NewClientOnChannel(c *Channel) (reason string, closedByServer bool) {
 	c.addClient(client)
 	return client.serverCloseReason()
 }
+
+// SetValidationErrors sets why a message matched none of the messages, like the channel does.
+func SetValidationErrors(l *MessageLog, errs map[string]error) { l.setValidationErrors(errs) }

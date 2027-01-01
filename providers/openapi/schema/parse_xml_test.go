@@ -149,7 +149,7 @@ func TestParseXML(t *testing.T) {
 				schematest.WithProperty("id", schematest.New("integer")),
 				schematest.WithFreeForm(false)),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/additionalProperties: property 'extra' not defined and the schema does not allow additional properties")
+				require.EqualError(t, err, "1 validation error:\n\t- /extra: property 'extra' not defined and the schema does not allow additional properties (additionalProperties)")
 			},
 		},
 		{
@@ -185,7 +185,7 @@ func TestParseXML(t *testing.T) {
 				schematest.WithRequired("id"),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/required: required properties are missing: id")
+				require.EqualError(t, err, "1 validation error:\n\t- /: required properties are missing: id (required)")
 			},
 		},
 		{
@@ -269,7 +269,7 @@ func TestParseXML(t *testing.T) {
 				schematest.WithRequired("id"),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/required: required properties are missing: id")
+				require.EqualError(t, err, "1 validation error:\n\t- /: required properties are missing: id (required)")
 			},
 		},
 		{

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 import { formatDateTime } from '../../../../../e2e/tests/helpers/format'
 import { loadKafkaDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { content, hasElementWithText, labelled, openTab, selectedTab, tabNames, text } from '@/test-support/dom-queries'
+import { content, hasElementWithText, labelled, openTab, selectedTab, tableRows, tabNames, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the Event Handlers label is part of the panel, the list below it needs source view and ace
@@ -138,5 +139,63 @@ describe('KafkaMessageDetailPanel', () => {
     const { panel } = await mountPanel(newId(1))
 
     expect(panel.find('.problem-why').exists()).toBe(false)
+  })
+
+  // rejected by their schema, one for the value and one for the key
+  const rejectedValue = 'a0000000-0000-4000-8000-000000000010'
+  const rejectedKey = 'a0000000-0000-4000-8000-000000000011'
+
+  it('says how many errors a rejected message has in the box and opens on them', async () => {
+    const { panel } = await mountPanel(rejectedValue)
+
+    const why = panel.element.querySelector('.problem-why')!
+    expect([...why.children].map(e => text(e))).toEqual(['Rejected', '2 validation errors'])
+    expect(tabNames(panel)).toEqual(['Value', 'Headers', 'Details', 'Errors 2'])
+    expect(selectedTab(panel)).toEqual(['Errors 2'])
+    expect(tableRows(content(panel).querySelector('table')!).map(cells => cells[0])).toEqual(['/userId', '/userEmail'])
+    expect(content(panel).querySelector('.validation-heading')).toBeNull()
+  })
+
+  it('names the key above its errors', async () => {
+    const { panel } = await mountPanel(rejectedKey)
+
+    expect(text(content(panel).querySelector('.validation-heading'))).toBe('Key 1 validation error')
+    expect(content(panel).querySelector('table')!.getAttribute('aria-label')).toBe('Validation errors, Key')
+  })
+
+  it('names a header above its errors', async () => {
+    const message = api.events.find(e => e.id === rejectedKey)!
+    const validationErrors = [{ location: 'message.header.traceId', path: '', keyword: 'type', message: 'invalid type' }]
+    api.stubDashboardFetch([{ ...message, data: { ...message.data, validationErrors } }])
+
+    const { panel } = await mountPanel(rejectedKey)
+
+    expect(text(content(panel).querySelector('.validation-heading'))).toBe('Header traceId 1 validation error')
+  })
+
+  it('keeps the tab the user picked for the next message', async () => {
+    const { panel } = await mountPanel(rejectedValue)
+    await openTab(panel, 'Headers')
+
+    await panel.setProps({ messageId: rejectedKey })
+    await flushPromises()
+
+    expect(selectedTab(panel)).toEqual(['Headers'])
+  })
+
+  it('opens a valid message on its value after a rejected one', async () => {
+    const { panel } = await mountPanel(rejectedValue)
+
+    await panel.setProps({ messageId: products0827 })
+    await flushPromises()
+
+    expect(tabNames(panel)).toEqual(['Value', 'Headers', 'Details'])
+    expect(selectedTab(panel)).toEqual(['Value'])
+  })
+
+  it('has no tab for a message rejected without a validation error', async () => {
+    const { panel } = await mountPanel('a0000000-0000-4000-8000-000000000009')
+
+    expect(tabNames(panel)).toEqual(['Value', 'Headers', 'Details'])
   })
 })

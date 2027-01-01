@@ -12,6 +12,8 @@ type HttpError struct {
 	Message    string
 
 	Traits events.Traits
+	// Validation are the violations for the event of the request, Message only has their text
+	events.Validation
 	// Trace is the trace of the request up to the failing step, for errors that happen before
 	// the request has a log.
 	Trace []TraceStep
@@ -53,6 +55,12 @@ func newInvalidRequestErrorf(format string, args ...interface{}) *HttpError {
 	e := newHttpErrorf(http.StatusInternalServerError, format, args...)
 	e.invalidRequest = true
 	return e
+}
+
+// WithValidation sets the violations of the checks that failed.
+func (h *HttpError) WithValidation(errs ...events.LocatedError) *HttpError {
+	h.Validation = events.NewValidation(errs...)
+	return h
 }
 
 func (h *HttpError) WithTraits(t events.Traits) *HttpError {

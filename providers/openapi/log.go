@@ -43,6 +43,8 @@ type HttpLog struct {
 	// Error is why the request failed: the error Mokapi answered with, or why a webhook or script
 	// request failed after it was sent
 	Error string `json:"error,omitempty"`
+	// Validation are the violations if Mokapi rejected the request or the response
+	events.Validation
 	// Trace is how the response came about, in the order of the steps. A request without
 	// operation, like a webhook call, has none.
 	Trace []TraceStep `json:"trace,omitempty"`
@@ -236,6 +238,7 @@ func (l *HttpLog) Snapshot() *HttpLog {
 		ClientIP:   l.ClientIP,
 		Script:     l.Script,
 		Error:      l.Error,
+		Validation: l.Validation,
 	}
 	if l.Response != nil {
 		response := *l.Response
@@ -333,7 +336,7 @@ func (l *HttpLog) Title() string {
 func (l *HttpLog) Size() int {
 	s := l.Snapshot()
 	n := len(s.Api) + len(s.Path) + len(s.ClientIP) + len(s.Script) + len(s.Error)
-	n += s.Request.size() + s.Response.size() + common.ActionsSize(s.Actions)
+	n += s.Request.size() + s.Response.size() + common.ActionsSize(s.Actions) + s.ValidationSize()
 	for _, step := range s.Trace {
 		n += step.size()
 	}

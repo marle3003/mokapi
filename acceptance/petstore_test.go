@@ -72,7 +72,7 @@ func (suite *PetStoreSuite) TestJsHttpHandler() {
 	try.GetRequest(suite.T(), suite.httpUrl+"/pet/4",
 		map[string]string{"Accept": "application/json", "api_key": "123"},
 		try.HasStatusCode(http.StatusInternalServerError),
-		try.HasBody("HTTP body marshalling failed.\n\nBody: {}\n\nValidation error count 1:\n\t- #/required: required properties are missing: name, photoUrls\n"))
+		try.HasBody("HTTP body marshalling failed.\n\nBody: {}\n\n1 validation error:\n\t- /: required properties are missing: name, photoUrls (required)\n"))
 
 	// use generated data but change pet's name
 	try.GetRequest(suite.T(), suite.httpUrl+"/pet/5",
@@ -142,6 +142,33 @@ func (suite *PetStoreSuite) TestInvalidRequestAnswersServerError() {
 			try.HasStatusCode(http.StatusInternalServerError),
 			try.BodyContains("none of requests content type(s) are supported"))
 	})
+}
+
+func (suite *PetStoreSuite) TestInvalidRequestReportsViolations() {
+	const body = `{"name":"Cat","photoUrls":[1]}`
+	try.Request(suite.T(), http.MethodPost, suite.httpUrl+"/pet",
+		map[string]string{"Content-Type": "application/json"},
+		strings.NewReader(body),
+		try.HasStatusCode(http.StatusInternalServerError),
+		try.HasHeader("Content-Type", "text/plain; charset=utf-8"),
+		try.BodyContains("1 validation error:\n\t- /photoUrls/0: invalid type, expected string but got number (type)"))
+
+	var violations any
+	require.Eventually(suite.T(), func() bool {
+		for _, e := range fetchEvents(suite.T(), suite.cfg.Api.Port, map[string]string{"namespace": "http", "name": "Swagger Petstore", "path": "/pet"}) {
+			if request, ok := e.Data["request"].(map[string]any); ok && request["body"] == body {
+				violations = e.Data["validationErrors"]
+				return true
+			}
+		}
+		return false
+	}, 5*time.Second, 50*time.Millisecond)
+	require.Equal(suite.T(), []any{map[string]any{
+		"location": "request.body",
+		"path":     "/photoUrls/0",
+		"keyword":  "type",
+		"message":  "invalid type, expected string but got number",
+	}}, violations)
 }
 
 func (suite *PetStoreSuite) TestTls() {

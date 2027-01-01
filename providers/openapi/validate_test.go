@@ -1,10 +1,15 @@
 package openapi_test
 
 import (
+	"encoding/json"
+	"errors"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
 	"mokapi/providers/openapi/schema"
 	"mokapi/providers/openapi/schema/schematest"
+	"mokapi/schema/json/parser"
+	jsonSchema "mokapi/schema/json/schema"
+	jsonSchematest "mokapi/schema/json/schema/schematest"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -309,6 +314,8 @@ func TestOperationMatch_ValidateRequest(t *testing.T) {
 				require.Len(t, errs, 1)
 				require.Equal(t, "request.query.limit", errs[0].Location)
 				require.Equal(t, "#/type", errs[0].Schema)
+				require.Equal(t, pointerTo(""), errs[0].Path)
+				require.Equal(t, "type", errs[0].Keyword)
 			},
 		},
 		{
@@ -377,7 +384,7 @@ func TestOperationMatch_ValidateRequest(t *testing.T) {
 			body:    `{}`,
 			test: func(t *testing.T, errs []openapi.ValidationError) {
 				require.Equal(t, []openapi.ValidationError{
-					{Location: "request.body", Schema: "#/required", Message: "required properties are missing: name"},
+					{Location: "request.body", Schema: "#/required", Path: pointerTo(""), Keyword: "required", Message: "required properties are missing: name"},
 				}, errs)
 			},
 		},
@@ -512,6 +519,8 @@ func TestOperationMatch_ValidateResponse(t *testing.T) {
 				require.Len(t, errs, 1)
 				require.Equal(t, "response.header.X-Total", errs[0].Location)
 				require.Equal(t, "#/type", errs[0].Schema)
+				require.Equal(t, pointerTo(""), errs[0].Path)
+				require.Equal(t, "type", errs[0].Keyword)
 			},
 		},
 		{
@@ -550,7 +559,7 @@ func TestOperationMatch_ValidateResponse(t *testing.T) {
 			status: 200, headers: jsonHeaders, body: `{}`,
 			test: func(t *testing.T, errs []openapi.ValidationError) {
 				require.Equal(t, []openapi.ValidationError{
-					{Location: "response.body", Schema: "#/required", Message: "required properties are missing: name"},
+					{Location: "response.body", Schema: "#/required", Path: pointerTo(""), Keyword: "required", Message: "required properties are missing: name"},
 				}, errs)
 			},
 		},
@@ -697,7 +706,7 @@ func TestOperationMatch_ValidateResponse(t *testing.T) {
 			status: 200, body: `{}`,
 			test: func(t *testing.T, errs []openapi.ValidationError) {
 				require.Equal(t, []openapi.ValidationError{
-					{Location: "response.body", Schema: "#/required", Message: "required properties are missing: name"},
+					{Location: "response.body", Schema: "#/required", Path: pointerTo(""), Keyword: "required", Message: "required properties are missing: name"},
 				}, errs)
 			},
 		},
@@ -821,8 +830,8 @@ func TestOperationMatch_ValidateResponse(t *testing.T) {
 			status: 200, headers: jsonHeaders, body: `{"id":"a\"b","age":"old"}`,
 			test: func(t *testing.T, errs []openapi.ValidationError) {
 				require.ElementsMatch(t, []openapi.ValidationError{
-					{Location: "response.body", Schema: "#/id/pattern", Message: `string 'a"b' does not match regex pattern '^\d+$'`},
-					{Location: "response.body", Schema: "#/age/type", Message: "invalid type, expected integer but got string"},
+					{Location: "response.body", Schema: "#/id/pattern", Path: pointerTo("/id"), Keyword: "pattern", Message: `string 'a"b' does not match regex pattern '^\d+$'`},
+					{Location: "response.body", Schema: "#/age/type", Path: pointerTo("/age"), Keyword: "type", Message: "invalid type, expected integer but got string"},
 				}, errs)
 			},
 		},
@@ -860,4 +869,53 @@ func withRequiredResponseHeader(name string, required bool, s *schema.Schema) op
 	return openapitest.UseResponseHeaderRef(name, &openapi.HeaderRef{Value: &openapi.Header{
 		Parameter: openapi.Parameter{Name: name, Required: &required, Schema: s},
 	}})
+}
+
+func pointerTo(s string) *string { return &s }
+
+func TestNewValidationErrors(t *testing.T) {
+	t.Run("a failed composition has an entry of its own and one per reason", func(t *testing.T) {
+		s := &jsonSchema.Schema{AnyOf: []*jsonSchema.Schema{
+			jsonSchematest.New("string"),
+			jsonSchematest.New("integer"),
+		}}
+		_, err := (&parser.Parser{}).ParseWith(true, s)
+
+		require.Equal(t, []openapi.ValidationError{
+			{Location: "request.body", Schema: "#/anyOf", Path: pointerTo(""), Keyword: "anyOf", Message: "does not match any schemas"},
+			{Location: "request.body", Schema: "#/anyOf/0/type", Path: pointerTo(""), Keyword: "type", Message: "invalid type, expected string but got boolean"},
+			{Location: "request.body", Schema: "#/anyOf/1/type", Path: pointerTo(""), Keyword: "type", Message: "invalid type, expected integer but got boolean"},
+		}, openapi.NewValidationErrors("request.body", err))
+	})
+	t.Run("the path of the whole document is empty in JSON", func(t *testing.T) {
+		_, err := (&parser.Parser{}).ParseWith(true, jsonSchematest.New("string"))
+
+		b, errJson := json.Marshal(openapi.NewValidationErrors("request.body", err))
+
+		require.NoError(t, errJson)
+		require.JSONEq(t, `[{"location":"request.body","schema":"#/type","path":"","keyword":"type","message":"invalid type, expected string but got boolean"}]`, string(b))
+	})
+	t.Run("an error without a position has only a message", func(t *testing.T) {
+		b, errJson := json.Marshal(openapi.NewValidationErrors("request.body", errors.New("unexpected EOF")))
+
+		require.NoError(t, errJson)
+		require.JSONEq(t, `[{"location":"request.body","message":"unexpected EOF"}]`, string(b))
+	})
+}
+
+// The mock and this endpoint parse parameters with the same code.
+func TestOperationMatch_ValidateRequest_ParameterParts(t *testing.T) {
+	integer := openapitest.WithParamSchema(schematest.New("integer"))
+	config := openapitest.NewConfig("3.0",
+		openapitest.WithPath("/files/{x},{y}", openapitest.WithOperation("get",
+			openapitest.WithOperationParam("x", true, integer),
+			openapitest.WithOperationParam("y", true, integer),
+			openapitest.WithHeaderParam("filter", false, openapitest.WithParamSchema(
+				schematest.New("object", schematest.WithProperty("age", schematest.New("integer"))))),
+		)))
+
+	errs := validateRequest(t, config, "GET", "/files/a,1", map[string]string{"filter": "age,b"}, "")
+
+	require.Equal(t, []string{"request.header.filter", "request.path.x"}, locations(errs))
+	require.Equal(t, "/age", *errs[0].Path)
 }

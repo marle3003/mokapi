@@ -38,17 +38,24 @@ declare interface WebsocketServer {
 
 declare type WebsocketEventInfo =  WebsocketMessageInfo | WebsocketConnectionLog
 
-declare interface WebsocketMessageInfo {
+// The violations of a message that matches none of the messages of its channel
+declare interface WebsocketValidationDetails {
+  // by message id
+  validationErrors?: Record<string, ValidationError[]>
+  // by message id, only for the ids whose list was cut
+  validationErrorCount?: Record<string, number>
+}
+
+declare interface WebsocketMessageInfo extends WebsocketValidationDetails {
   channel: string
   message: WebsocketMessage;
   direction: string
   client: WebsocketClientLog
-  validationErrors?: Record<string, string>
 }
 
 declare type WebsocketEventData = WebsocketMessageData | WebsocketConnectionLog
 
-declare interface WebsocketMessageData {
+declare interface WebsocketMessageData extends WebsocketValidationDetails {
   api: string
   channel: string
   message: WebsocketMessage;
@@ -57,7 +64,6 @@ declare interface WebsocketMessageData {
   client: WebsocketClientLog
   actions: Action[]
   script?: string
-  validationErrors?: Record<string, string>
 }
 
 declare interface WebsocketMessage extends BaseMessage {

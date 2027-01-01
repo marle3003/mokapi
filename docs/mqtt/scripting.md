@@ -444,7 +444,7 @@ The PUBACK (QoS 1) or PUBREC (QoS 2) carries the reason code 153 (Payload format
 
 ```
 Warning: Publish 1 failed: Payload format invalid.
-Validation error count 1: #/level/type: invalid type, expected integer but got string
+1 validation error: /level: invalid type, expected integer but got string (type)
 ```
 
 A client sees a rejection only with QoS 1 or 2 and MQTT 5. With QoS 0 there is no acknowledgement, and MQTT 3.1.1 has no

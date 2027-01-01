@@ -99,7 +99,7 @@ func (suite *HttpValidateSuite) TestInvalidResponseBody() {
 				"valid": false,
 				"operation": { "api": "Profile API", "method": "GET", "path": "/profile" },
 				"errors": [
-					{ "location": "response.body", "schema": "#/required", "message": "required properties are missing: email" }
+					{ "location": "response.body", "schema": "#/required", "path": "", "keyword": "required", "message": "required properties are missing: email" }
 				]
 			}`, body)
 		}))

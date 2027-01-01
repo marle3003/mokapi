@@ -67,7 +67,7 @@ func (c *Client) sendMessage(message any, scriptFile, causedBy string) error {
 	var err error
 	var data []byte
 	var messageId string
-	validationErrors := make(map[string]string)
+	validationErrors := make(map[string]error)
 	cfg := c.channel.Config()
 	for id, m := range cfg.Messages {
 		if m.Value == nil || m.Value.Payload == nil || m.Value.Payload.Value == nil {
@@ -79,7 +79,7 @@ func (c *Client) sendMessage(message any, scriptFile, causedBy string) error {
 			messageId = id
 			break
 		}
-		validationErrors[id] = err.Error()
+		validationErrors[id] = err
 	}
 
 	l := messageLog(c.channel, data, messageId, c, Receive)
@@ -90,7 +90,7 @@ func (c *Client) sendMessage(message any, scriptFile, causedBy string) error {
 			Value:  string(b),
 			Binary: b,
 		}
-		l.ValidationErrors = validationErrors
+		l.setValidationErrors(validationErrors)
 	}
 
 	channelName := cfg.ResolveAddress()

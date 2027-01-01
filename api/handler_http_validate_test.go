@@ -68,7 +68,7 @@ func TestHandler_Http_Validate(t *testing.T) {
 			status: 200,
 			result: `{"valid":false,"operation":{"api":"Profile API","method":"GET","path":"/profile"},"errors":[
 				{"location":"request.query.id","message":"parameter is required"},
-				{"location":"response.body","schema":"#/required","message":"required properties are missing: email"}
+				{"location":"response.body","schema":"#/required","path":"","keyword":"required","message":"required properties are missing: email"}
 			]}`,
 		},
 		{
@@ -232,7 +232,7 @@ func TestHandler_Http_Validate(t *testing.T) {
 			}`,
 			status: 200,
 			result: `{"valid":false,"partialResponse":true,"operation":{"api":"Profile API","method":"GET","path":"/profile"},"errors":[
-				{"location":"response.body","schema":"#/name/type","message":"invalid type, expected string but got number"}
+				{"location":"response.body","schema":"#/name/type","path":"/name","keyword":"type","message":"invalid type, expected string but got number"}
 			]}`,
 		},
 		{
@@ -287,7 +287,7 @@ func TestHandler_Http_Validate(t *testing.T) {
 			}`,
 			status: 200,
 			result: `{"valid":false,"operation":{"api":"Profile API","method":"GET","path":"/profile"},"errors":[
-				{"location":"response.body","schema":"#/required","message":"required properties are missing: email"}
+				{"location":"response.body","schema":"#/required","path":"","keyword":"required","message":"required properties are missing: email"}
 			]}`,
 		},
 		{

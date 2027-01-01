@@ -84,7 +84,7 @@ describe('WebsocketMessages', () => {
     const { rows, row } = await mountMessages()
 
     const reason = row(invalid).querySelector('.log-reason')!
-    expect(text(reason)).toMatch(/^Invalid message: Validation error count 1:/)
+    expect(text(reason)).toBe('Invalid message: ChatMessage: invalid type, expected object but got string')
     expect(row(invalid).querySelector('.log-detail')).toBeNull()
     expect(rows().flatMap(r => [...r.querySelectorAll('[role="img"], .badge')])).toEqual([])
   })

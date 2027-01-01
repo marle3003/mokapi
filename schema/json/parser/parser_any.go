@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"fmt"
 	"maps"
 	"mokapi/schema/json/schema"
 	"mokapi/sortedmap"
@@ -14,30 +13,26 @@ func (p *Parser) ParseAny(s *schema.Schema, data any, evaluated map[string]bool)
 		return p2.parseAnyObject(m, s, evaluated)
 	}
 
-	var result any
-	var err error
-	for _, one := range s.AnyOf {
+	var reasons ErrorList
+	for i, one := range s.AnyOf {
 		if p.isApplying(one) {
 			continue
 		}
-		result, err = p.parseSame(data, one)
+		result, err := p.parseSame(data, one)
 		if err == nil {
 			return result, nil
 		}
+		reasons = append(reasons, errOfEntry(i, err))
 	}
 
-	return nil, &ErrorDetail{
-		Message: "does not match any schemas",
-		Field:   "anyOf",
-	}
+	return nil, errMatchesNoneOfAny(reasons)
 }
 
 func (p *Parser) parseAnyObject(m *sortedmap.LinkedHashMap[string, any], s *schema.Schema, evaluated map[string]bool) (any, error) {
 	var result *sortedmap.LinkedHashMap[string, any]
 	p2 := *p
 	p2.ValidateAdditionalProperties = true
-	var err error
-	index := 0
+	var reasons ErrorList
 
 	for i, one := range s.AnyOf {
 		if one == nil {
@@ -47,18 +42,17 @@ func (p *Parser) parseAnyObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 		if p.isApplying(one) {
 			continue
 		}
-		index = i
 
 		eval := map[string]bool{}
-		var obj *sortedmap.LinkedHashMap[string, any]
-		obj, err = p2.within(one, p.applying).parseObjectWithComposition(m, one, eval)
+		obj, err := p2.within(one, p.applying).parseObjectWithComposition(m, one, eval)
 		if err != nil {
+			reasons = append(reasons, errOfEntry(i, err))
 			continue
 		}
 
-		var v any
-		v, err = p.evaluateUnevaluatedProperties(obj, one, eval)
+		v, err := p.evaluateUnevaluatedProperties(obj, one, eval)
 		if err != nil {
+			reasons = append(reasons, errOfEntry(i, err))
 			continue
 		}
 		obj = v.(*sortedmap.LinkedHashMap[string, any])
@@ -79,11 +73,16 @@ func (p *Parser) parseAnyObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 	}
 
 	if result == nil {
-		return nil, wrapErrorDetail(err, &ErrorDetail{
-			Message: "does not match any schemas",
-			Field:   fmt.Sprintf("anyOf/%d", index),
-		})
+		return nil, errMatchesNoneOfAny(reasons)
 	}
 
 	return result, nil
+}
+
+func errMatchesNoneOfAny(reasons ErrorList) error {
+	return &ErrorDetail{
+		Message: "does not match any schemas",
+		Field:   "anyOf",
+		Errors:  reasons,
+	}
 }

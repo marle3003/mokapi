@@ -41,7 +41,7 @@ func TestRef_Marshal_Json(t *testing.T) {
 			schema: schematest.New("number"),
 			data:   nil,
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/type: invalid type, expected number but got null")
+				require.EqualError(t, err, "1 validation error:\n\t- /: invalid type, expected number but got null (type)")
 			},
 		},
 		{
@@ -94,7 +94,7 @@ func TestRef_Marshal_Json(t *testing.T) {
 			schema: schematest.New("integer"),
 			data:   "12",
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/type: invalid type, expected integer but got string")
+				require.EqualError(t, err, "1 validation error:\n\t- /: invalid type, expected integer but got string (type)")
 			},
 		},
 		{
@@ -138,7 +138,7 @@ func TestRef_Marshal_Json(t *testing.T) {
 			schema: schematest.New("string", schematest.And("number")),
 			data:   true,
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/type: invalid type, expected number but got boolean")
+				require.EqualError(t, err, "1 validation error:\n\t- /: invalid type, expected number but got boolean (type)")
 			},
 		},
 	}
@@ -169,7 +169,7 @@ func TestRef_Marshal_Json_Object(t *testing.T) {
 				schematest.WithProperty("value", schematest.New("integer"))),
 			data: 12,
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/type: invalid type, expected object but got integer")
+				require.EqualError(t, err, "1 validation error:\n\t- /: invalid type, expected object but got integer (type)")
 				require.Len(t, result, 0)
 			},
 		},
@@ -390,7 +390,7 @@ func TestRef_Marshal_Json_AnyOf(t *testing.T) {
 			),
 			data: map[string]interface{}{"foo": "foo", "bar": "bar", "value": "test"},
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/anyOf/1/additionalProperties: does not match any schemas: property 'foo' not defined and the schema does not allow additional properties\n\t- #/anyOf/1/additionalProperties: does not match any schemas: property 'value' not defined and the schema does not allow additional properties")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match any schemas (anyOf)\n\t\t- /bar: property 'bar' not defined and the schema does not allow additional properties (additionalProperties)\n\t\t- /value: property 'value' not defined and the schema does not allow additional properties (additionalProperties)\n\t\t- /foo: property 'foo' not defined and the schema does not allow additional properties (additionalProperties)\n\t\t- /value: property 'value' not defined and the schema does not allow additional properties (additionalProperties)")
 			},
 		},
 		{
@@ -446,7 +446,7 @@ func TestRef_Marshal_Json_OneOf(t *testing.T) {
 			),
 			data: map[string]interface{}{"bark": true, "breed": "Dingo"},
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/oneOf: valid against more than one schema: valid schema indexes: 0, 1")
+				require.EqualError(t, err, "1 validation error:\n\t- /: valid against more than one schema: valid schema indexes: 0, 1 (oneOf)")
 				require.Len(t, result, 0)
 			},
 		},
@@ -485,7 +485,7 @@ func TestRef_Marshal_Json_OneOf(t *testing.T) {
 			),
 			data: map[string]interface{}{"bark": true, "breed": "Dingo"},
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/oneOf: valid against more than one schema: valid schema indexes: 0, 1")
+				require.EqualError(t, err, "1 validation error:\n\t- /: valid against more than one schema: valid schema indexes: 0, 1 (oneOf)")
 				require.Len(t, result, 0)
 			},
 		},
@@ -502,7 +502,7 @@ func TestRef_Marshal_Json_OneOf(t *testing.T) {
 			),
 			data: map[string]interface{}{"bark": true, "breed": "Dingo"},
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/oneOf: valid against more than one schema: valid schema indexes: 0, 1")
+				require.EqualError(t, err, "1 validation error:\n\t- /: valid against more than one schema: valid schema indexes: 0, 1 (oneOf)")
 				require.Len(t, result, 0)
 			},
 		},
@@ -587,7 +587,7 @@ func TestRef_Marshal_Json_AllOf(t *testing.T) {
 				return map[string]interface{}{"bar": "bar"}
 			},
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/0/required: required properties are missing: foo")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /: required properties are missing: foo (required)")
 				require.Len(t, result, 0)
 			},
 		},
@@ -601,7 +601,7 @@ func TestRef_Marshal_Json_AllOf(t *testing.T) {
 				return map[string]interface{}{"bar": "bar"}
 			},
 			test: func(t *testing.T, result string, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/1/type: invalid type, expected integer but got object")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /: invalid type, expected integer but got object (type)")
 				require.Len(t, result, 0)
 			},
 		},
@@ -645,25 +645,25 @@ func TestRef_Marshal_Json_Invalid(t *testing.T) {
 			name:   "number",
 			schema: schematest.New("number"),
 			data:   "foo",
-			exp:    "Validation error count 1:\n\t- #/type: invalid type, expected number but got string",
+			exp:    "1 validation error:\n\t- /: invalid type, expected number but got string (type)",
 		},
 		{
 			name:   "exclusiveMinimum",
 			schema: schematest.New("integer", schematest.WithExclusiveMinimum(3)),
 			data:   3,
-			exp:    "Validation error count 1:\n\t- #/exclusiveMinimum: integer 3 equals minimum value of 3",
+			exp:    "1 validation error:\n\t- /: integer 3 equals minimum value of 3 (exclusiveMinimum)",
 		},
 		{
 			name:   "min array",
 			schema: schematest.New("array", schematest.WithItems("integer"), schematest.WithMinItems(3)),
 			data:   []interface{}{12, 13},
-			exp:    "Validation error count 1:\n\t- #/minItems: item count 2 is less than minimum count of 3",
+			exp:    "1 validation error:\n\t- /: item count 2 is less than minimum count of 3 (minItems)",
 		},
 		{
 			name:   "max array",
 			schema: schematest.New("array", schematest.WithItems("integer"), schematest.WithMaxItems(1)),
 			data:   []interface{}{12, 13},
-			exp:    "Validation error count 1:\n\t- #/maxItems: item count 2 exceeds maximum count of 1",
+			exp:    "1 validation error:\n\t- /: item count 2 exceeds maximum count of 1 (maxItems)",
 		},
 		{
 			name: "map missing required property",
@@ -673,7 +673,7 @@ func TestRef_Marshal_Json_Invalid(t *testing.T) {
 				schematest.WithRequired("value"),
 			),
 			data: map[interface{}]interface{}{"name": "foo"},
-			exp:  "Validation error count 1:\n\t- #/required: required properties are missing: value",
+			exp:  "1 validation error:\n\t- /: required properties are missing: value (required)",
 		},
 	}
 

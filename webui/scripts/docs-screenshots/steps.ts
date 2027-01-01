@@ -85,14 +85,6 @@ export async function selectJson(page: Page) {
   await page.getByRole('combobox').first().selectOption('application/json')
 }
 
-// The validation errors of a WebSocket message are collapsed, a click shows the error text.
-export async function expandValidationError(page: Page, panel: Locator, messageId: string) {
-  const entry = panel.getByRole('table', { name: 'Validation Errors' }).getByRole('row').filter({ hasText: messageId })
-  await entry.click()
-  await page.getByText('invalid type, expected string but got number').first().waitFor()
-  await page.waitForTimeout(600) // the entry unfolds
-}
-
 // Saves a demo file with a change that Mokapi can't apply, runs `capture` and puts the file back, also when the
 // run is stopped. A page that was loaded meanwhile keeps showing the failure: it doesn't refresh on its own.
 export async function withBrokenDemoFile(name: string, broken: (content: string) => string, capture: () => Promise<void>) {

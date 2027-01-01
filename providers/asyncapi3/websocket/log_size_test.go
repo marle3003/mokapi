@@ -1,6 +1,7 @@
 package websocket_test
 
 import (
+	"errors"
 	"mokapi/engine/common"
 	"mokapi/providers/asyncapi3/websocket"
 	"sync"
@@ -12,17 +13,18 @@ import (
 func TestMessageLog_Size(t *testing.T) {
 	t.Run("message, client, validation errors and handler logs", func(t *testing.T) {
 		l := &websocket.MessageLog{
-			Channel:          "chat",                                                                             // 4
-			Message:          &websocket.LogValue{Value: "hello", Binary: []byte("hello")},                       // 10
-			MessageId:        "m1",                                                                               // 2
-			Direction:        websocket.Receive,                                                                  // 7
-			Client:           websocket.ClientLog{Id: "c1", Query: map[string]any{"a": "b"}, Address: "1.2.3.4"}, // 2+2+7
-			Api:              "Chat",                                                                             // 4
-			ValidationErrors: map[string]string{"m1": "invalid"},                                                 // 2+7
-			Script:           "chat.js",                                                                          // 7
+			Channel:   "chat",                                                                             // 4
+			Message:   &websocket.LogValue{Value: "hello", Binary: []byte("hello")},                       // 10
+			MessageId: "m1",                                                                               // 2
+			Direction: websocket.Receive,                                                                  // 7
+			Client:    websocket.ClientLog{Id: "c1", Query: map[string]any{"a": "b"}, Address: "1.2.3.4"}, // 2+2+7
+			Api:       "Chat",                                                                             // 4
+			Script:    "chat.js",                                                                          // 7
 		}
 		l.SetActions([]*common.Action{{Error: &common.Error{Message: "boom"}}}) // 4
-		require.Equal(t, 4+10+2+7+11+4+9+7+4, l.Size())
+		// the reason and the violation of it
+		websocket.SetValidationErrors(l, map[string]error{"m1": errors.New("invalid")}) // 2+7 and 7
+		require.Equal(t, 4+10+2+7+11+4+9+7+7+4, l.Size())
 	})
 
 	t.Run("message without payload", func(t *testing.T) {

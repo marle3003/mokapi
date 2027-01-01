@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useId, useTemplateRef, watch, nextTick } from 'vue'
 import type { Neighbour, Neighbours } from '@/composables/log-selection'
-import { failedStatusTone, failureReason, failureTone } from '@/composables/event-failure'
+import { failedStatusTone, failureReason, failureTone, rowFailure } from '@/composables/event-failure'
 import { chainEvents, formatTime, missingCauseNote, type TimelineChain, type TimelineRow } from '@/composables/timeline'
 import { fullViewLocation } from '@/composables/use-timeline'
 import LogReason from '../log/LogReason.vue'
@@ -35,7 +35,7 @@ const facts = computed(() => [formatTime(props.chain.root.event.time), props.cha
     .filter(Boolean).join(' · '))
 
 const rows = computed(() => chainEvents(props.chain).map(row => {
-    const failure = row.event.failure
+    const failure = rowFailure(row.event)
     // the status stands in its own place: a failure only adds what it says beyond it
     const reason = failure && failureReason(failure, true)
     return {

@@ -86,7 +86,7 @@ test('Visit MQTT overview', async ({ page }) => {
 
                     const messages = page.getByRole('table', { name: 'Messages' });
                     const rows = messages.locator('tbody tr');
-                    await expect(rows).toHaveCount(6);
+                    await expect(rows).toHaveCount(7);
 
                     await openFullView(rows.nth(0))
 
@@ -117,7 +117,7 @@ test('Visit MQTT overview', async ({ page }) => {
 
             const messages = page.getByRole('table', { name: 'Messages' });
             const rows = messages.locator('tbody tr');
-            await expect(rows).toHaveCount(6);
+            await expect(rows).toHaveCount(7);
             await expect(rows.nth(0).getByRole('link')).toHaveText('sensors/123/data');
             await expect(rows.nth(0).locator('.log-detail')).toHaveText('{"temp":33,"timestamp":"2026-02-14T09:49:25.482366+01:00"}');
 

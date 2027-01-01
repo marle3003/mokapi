@@ -207,7 +207,7 @@ func TestPartition_Write_Value_Validator(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, wr.Records, 1)
 	require.Equal(t, int32(0), wr.Records[0].BatchIndex)
-	require.Equal(t, "Validation error count 1:\n\t- #/type: invalid type, expected string but got number", wr.Records[0].BatchIndexErrorMessage)
+	require.Equal(t, "1 validation error:\n\t- /: invalid type, expected string but got number (type)", wr.Records[0].BatchIndexErrorMessage)
 	require.Equal(t, int64(0), wr.BaseOffset)
 	require.Equal(t, int64(0), p.Offset())
 	require.Equal(t, int64(0), p.StartOffset())
@@ -607,7 +607,13 @@ func valueRecord(value string) *kafka.Record {
 	return &kafka.Record{Key: kafka.NewBytes([]byte("key")), Value: kafka.NewBytes([]byte(value))}
 }
 
-const notAString = "Validation error count 1:\n\t- #/type: invalid type, expected string but got number"
+const notAString = "1 validation error:\n\t- /: invalid type, expected string but got number (type)"
+
+func notAStringViolations() events.Validation {
+	return events.Validation{ValidationErrors: []events.ValidationError{{
+		Path: new(""), Keyword: "type", Message: "invalid type, expected string but got number",
+	}}}
+}
 
 func TestPartition_Write_LogsRejectedRecord(t *testing.T) {
 	p, logs, _ := newLoggingPartition(nil)
@@ -625,6 +631,7 @@ func TestPartition_Write_LogsRejectedRecord(t *testing.T) {
 		Message:    &LogValue{Binary: []byte("12")},
 		Headers:    map[string]*LogValue{},
 		Error:      notAString,
+		Validation: notAStringViolations(),
 		ClientId:   "client",
 		ScriptFile: "script.js",
 	}, got.log)
@@ -650,6 +657,7 @@ func TestPartition_Write_RejectedAfterHandlersKeepsIdAndActions(t *testing.T) {
 	require.Equal(t, eventId, got.origin.Id)
 	require.Equal(t, actions, got.log.Actions)
 	require.Equal(t, notAString, got.log.Error)
+	require.Equal(t, notAStringViolations(), got.log.Validation)
 	require.Equal(t, []byte("12"), got.log.Message.Binary, "the value that was refused")
 }
 

@@ -126,6 +126,47 @@ keeps:
 curl -g "http://localhost:8080/api/events?traits[namespace]=http&traits[name]=Petstore&failed=true&order=oldest&page=1&size=10"
 ```
 
+### Validation errors
+
+If an event failed because data doesn't match its schema, `data` has `validationErrors` with one entry per
+violation:
+
+```json
+{
+  "validationErrors": [
+    {
+      "location": "request.body",
+      "path": "/photoUrls/0",
+      "keyword": "type",
+      "message": "invalid type, expected string but got number"
+    }
+  ]
+}
+```
+
+| Field      | Description                                                                                          |
+|------------|------------------------------------------------------------------------------------------------------|
+| location   | The checked part. HTTP: `request.body`, `response.body` or a parameter such as `request.query.limit`. Kafka: `message.key` or `message.header.<name>`, missing for the value. MQTT and WebSocket have none. |
+| path       | JSON pointer into the data, `""` for the whole of it. Missing for an error without a position, such as malformed JSON. |
+| keyword    | The violated schema keyword, missing for errors that aren't from a keyword                           |
+| message    | What is wrong                                                                                        |
+| errors     | The reasons of `oneOf`, `anyOf` or `allOf`, in the same format without `location`                    |
+| errorCount | The full number of reasons, only if `errors` was cut                                                 |
+
+Mokapi keeps at most 20 violations per level. If it cut the list, `validationErrorCount` has the full number.
+For a WebSocket message, `validationErrors` is an object with a list per message id, and
+`validationErrorCount` an object with the number for each id whose list was cut:
+
+```json
+{
+  "validationErrors": {
+    "ChatMessage": [
+      { "path": "", "keyword": "required", "message": "required properties are missing: text" }
+    ]
+  }
+}
+```
+
 ## Search
 
 `GET /api/search/query` searches what your services define, your configuration files and the events
@@ -596,6 +637,8 @@ If the request is well-formed, Mokapi answers with status `200`, even if the val
     {
       "location": "request.body",
       "schema": "#/required",
+      "path": "",
+      "keyword": "required",
       "message": "required properties are missing: email"
     }
   ]
@@ -609,8 +652,16 @@ If the request is well-formed, Mokapi answers with status `200`, even if the val
 | operation | The matched operation: `api`, `method` in uppercase and `path` as written in the contract. Missing if no operation matches. |
 | errors    | List of violations, an empty array if the request and response are valid             |
 
-Each error has a `location`, a `message` and, for schema violations, a `schema` with the
-JSON pointer to the failed schema keyword.
+Each error has a `location` and a `message`. A schema violation also has:
+
+| Field   | Description                                                                              |
+|---------|------------------------------------------------------------------------------------------|
+| schema  | JSON pointer to the failed keyword in the schema                                         |
+| path    | JSON pointer to the value in the checked data, `""` for the whole of it                  |
+| keyword | The violated schema keyword, for example `required` or `type`                            |
+
+A failed `oneOf`, `anyOf` or `allOf` has an entry of its own, followed by one entry for each of its reasons.
+The list isn't limited.
 
 | Location                  | Checks                                              |
 |---------------------------|-----------------------------------------------------|
@@ -796,6 +847,8 @@ If the request is well-formed, Mokapi answers with status `200`, even if the val
     {
       "location": "message.payload",
       "schema": "#/required",
+      "path": "",
+      "keyword": "required",
       "message": "required properties are missing: text"
     }
   ]
@@ -808,8 +861,8 @@ If the request is well-formed, Mokapi answers with status `200`, even if the val
 | operation | The matched message: `api`, `channel` as written in the contract, `operation` (the operation's name, empty for a channel without operations) and `message`. Missing if no channel or operation matches. |
 | errors    | List of violations, an empty array if the message is valid                           |
 
-Each error has a `location`, a `message` and, for schema violations, a `schema` with the JSON
-pointer to the failed schema keyword.
+Each error has a `location` and a `message`. A schema violation also has `schema`, `path` and `keyword`, as
+in the [result of the HTTP validation](#result).
 
 | Location        | Checks                                                                  |
 |-----------------|-------------------------------------------------------------------------|

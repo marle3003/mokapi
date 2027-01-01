@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { failedStatusTone, failureReason, failureTone, reasonLine, scriptErrorStatus } from './event-failure'
+import { failedStatusTone, failureReason, failureTone, reasonLine, rowFailure, scriptErrorStatus } from './event-failure'
 
 const failure = (status: string, reason = 'something is wrong'): EventFailure => ({ status, reason })
 
@@ -50,8 +50,8 @@ describe('failureReason', () => {
   })
 
   it('keeps all lines of a reason, the row cuts them off and the tooltip shows them', () => {
-    expect(failureReason(failure('Rejected', 'error count 2:\n\t#/id: missing'), false)?.text)
-      .toBe('error count 2:\n\t#/id: missing')
+    expect(failureReason(failure('Rejected', '2 validation errors:\n\t- /id: missing'), false)?.text)
+      .toBe('2 validation errors:\n\t- /id: missing')
   })
 })
 
@@ -81,5 +81,24 @@ describe('failedStatusTone', () => {
   it('leaves the status alone after a script error, or without a failure', () => {
     expect(failedStatusTone(failure(scriptErrorStatus))).toBeUndefined()
     expect(failedStatusTone(undefined)).toBeUndefined()
+  })
+})
+
+describe('rowFailure', () => {
+  const event = (data: object, failure?: EventFailure) => ({ data, failure }) as unknown as ServiceEvent
+  const rejected = { status: 'Rejected', reason: '1 validation error:\n\t- /a: invalid type (type)' }
+
+  it('has the first violation as the reason, and keeps the status', () => {
+    const data = { validationErrors: [{ path: '/a', message: 'invalid type' }] }
+
+    expect(rowFailure(event(data, rejected))).toEqual({ status: 'Rejected', reason: '/a: invalid type' })
+  })
+
+  it('is the failure as it is without violations', () => {
+    expect(rowFailure(event({}, rejected))).toBe(rejected)
+  })
+
+  it('is none for an event that did not fail, also with violations', () => {
+    expect(rowFailure(event({ validationErrors: [{ message: 'x' }] }))).toBeUndefined()
   })
 })

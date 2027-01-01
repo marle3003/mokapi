@@ -73,6 +73,24 @@ describe('Message', () => {
     expect(text(region(view, 'Value'))).toContain('"orderId":"b1b2c3d4"')
   })
 
+  it('shows the violations of a message rejected by its schema instead of the error text', async () => {
+    const { view } = await mountMessage('a0000000-0000-4000-8000-000000000010')
+
+    const errors = region(view, '2 validation errors')
+    expect(tableRows(errors.querySelector('table')!).map(cells => cells[0])).toEqual(['/userId', '/userEmail'])
+    expect(labelled(view, 'Error')).toBeUndefined()
+    expect(errors.compareDocumentPosition(region(view, 'Value'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('titles a rejected message whose error has no position Error', async () => {
+    const message = api.events.find(e => e.id === rejected)!
+    api.stubDashboardFetch([{ ...message, data: { ...message.data, validationErrors: [{ message: 'unexpected end of JSON input' }] } }])
+
+    const { view } = await mountMessage(rejected)
+
+    expect(tableRows(region(view, 'Error').querySelector('table')!)).toEqual([['none', 'unexpected end of JSON input', '']])
+  })
+
   it('says that a message has no headers instead of showing an empty table', async () => {
     const { view } = await mountMessage(rejected)
 

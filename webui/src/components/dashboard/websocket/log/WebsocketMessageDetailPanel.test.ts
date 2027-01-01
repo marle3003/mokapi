@@ -1,16 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { mount } from '@vue/test-utils'
+import { flushPromises, type mount } from '@vue/test-utils'
 import { formatDateTime } from '../../../../../e2e/tests/helpers/format'
 import { loadWebsocketDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { content, hasElementWithText, labelled, openTab, selectedTab, tabNames, text } from '@/test-support/dom-queries'
+import { content, hasElementWithText, labelled, openTab, selectedTab, tableRows, tabNames, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the Event Handlers label is part of the panel, the list below it needs source view and ace
 vi.mock('@/components/dashboard/Actions.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/dashboard/SourceView.vue', () => import('@/test-support/source-view-stub'))
-// the Validation tab: expanding and validating a schema pull in ace and the connection
-vi.mock('@/components/dashboard/SchemaExpand.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/components/dashboard/SchemaValidate.vue', () => ({ default: { render: () => null } }))
+// validating a schema pulls in ace and the connection, the stub keeps its button
+vi.mock('@/components/dashboard/SchemaValidate.vue', () => import('@/test-support/schema-validate-stub'))
 
 let api: typeof import('@/test-support/websocket-dashboard-api')
 let WebsocketMessageDetailPanel: typeof import('./WebsocketMessageDetailPanel.vue').default
@@ -30,7 +29,6 @@ const client0 = '67bab4de-e477-4afe-8696-df3102f7a8d8'
 const client0Address = '127.0.0.1:53211'
 const serverAddress = 'localhost:8080'
 
-// ValidationErrorsTable adds a click listener to the window: a panel that stays mounted keeps it
 const mounted: ReturnType<typeof mount>[] = []
 
 async function mountPanel(messageId: string) {
@@ -100,7 +98,7 @@ describe('WebsocketMessageDetailPanel', () => {
 
     const why = panel.element.querySelector('.problem-why')!
     expect(text(why.querySelector('strong'))).toBe('Invalid message')
-    expect(text(why.querySelector('p'))).toContain('required properties are missing: foo')
+    expect(text(why.querySelector('p'))).toBe('Matches none of the 2 messages of /chats/{chatId}')
     expect(why.nextElementSibling!.querySelector('#message-channel')).not.toBeNull()
     expect(labelled(panel.element, 'Invalid')).toBeUndefined()
   })
@@ -174,32 +172,87 @@ describe('WebsocketMessageDetailPanel', () => {
     expect(labelled(content(panel), 'Script')).toBeUndefined()
   })
 
-  it('has no Validation tab for a valid message', async () => {
+  const messageTables = (panel: Awaited<ReturnType<typeof mountPanel>>['panel']) =>
+    [...content(panel).querySelectorAll('table')].map(table => ({ name: table.getAttribute('aria-label'), rows: tableRows(table) }))
+
+  const withErrors = (validationErrors: Record<string, ValidationError[]>, validationErrorCount?: Record<string, number>) => {
+    const message = api.events.find(e => e.id === invalid)!
+    api.stubDashboardFetch([{ ...message, data: { ...message.data, validationErrors, validationErrorCount } }])
+  }
+
+  it('has no Errors tab for a valid message', async () => {
     const { panel } = await mountPanel(carol)
 
     expect(tabNames(panel)).toEqual(['Value', 'Details'])
   })
 
-  it('has the Validation tab with the errors of an invalid message', async () => {
+  it('opens an invalid message on the Errors tab, which has no number', async () => {
     const { panel } = await mountPanel(invalid)
 
-    expect(tabNames(panel)).toEqual(['Value', 'Details', 'Validation'])
-    await openTab(panel, 'Validation')
+    expect(tabNames(panel)).toEqual(['Value', 'Details', 'Errors'])
+    expect(selectedTab(panel)).toEqual(['Errors'])
+  })
 
-    expect(selectedTab(panel)).toEqual(['Validation'])
-    const table = content(panel).querySelector('[role="table"][aria-label="Validation Errors"]')!
-    const errors = [...table.querySelectorAll('[role="rowgroup"]')]
-      .map(group => [...group.querySelectorAll('[role="cell"]')].slice(0, 2).map(cell => text(cell)))
-    expect(errors).toEqual([
-      ['ChatMessage', 'Validation error count 1'],
-      ['Foo', 'Validation error count 2'],
+  it('shows all message ids open, each with its table and the buttons Schema and Validate', async () => {
+    const { panel } = await mountPanel(invalid)
+
+    expect(messageTables(panel).map(t => [t.name, t.rows.map(cells => cells[0])])).toEqual([
+      ['Validation errors, ChatMessage', ['/ whole document']],
+      ['Validation errors, Foo', ['/bar', '/ whole document']],
     ])
-    const headings = [...content(panel).querySelectorAll('h1, h2, h3, h4, h5, h6')].map(h => text(h))
-    expect(headings).not.toContain('Validation Errors')
+    const headings = [...content(panel).querySelectorAll('.validation-heading')]
+    expect(headings.map(h => [text(h.querySelector('strong')), text(h.querySelector('.validation-count'))]))
+      .toEqual([['ChatMessage', '1 validation error'], ['Foo', '2 validation errors']])
+    for (const heading of headings) {
+      expect([...heading.querySelectorAll('button')].map(b => text(b))).toEqual(['Schema', 'Validate'])
+    }
+  })
+
+  it('has the expected schema only in its dialog', async () => {
+    const { panel } = await mountPanel(invalid)
+
+    expect(content(panel).querySelector('pre')).toBeNull()
+  })
+
+  it('says that malformed JSON is no position in the data, for every message id', async () => {
+    const json = [{ message: 'invalid json format: unexpected p' }]
+    withErrors({ ChatMessage: json, Foo: json })
+
+    const { panel } = await mountPanel(invalid)
+
+    expect(text(panel.element.querySelector('.problem-why p'))).toBe('invalid json format: unexpected p')
+    expect(messageTables(panel).map(t => t.rows)).toEqual([
+      [['none', 'invalid json format: unexpected p', '']],
+      [['none', 'invalid json format: unexpected p', '']],
+    ])
+  })
+
+  it('says per message id how many errors of a cut list are missing', async () => {
+    const violation = { path: '/a', keyword: 'type', message: 'invalid type' }
+    withErrors({ ChatMessage: [violation], Foo: [violation] }, { Foo: 4981 })
+
+    const { panel } = await mountPanel(invalid)
+
+    expect([...content(panel).querySelectorAll('.validation-count')].map(c => text(c))).toEqual(['1 validation error', '4981 validation errors'])
+    expect([...content(panel).querySelectorAll('.validation-cut')].map(c => text(c)))
+      .toEqual(['4980 more are not recorded. An event keeps the first 1.'])
+  })
+
+  it('keeps the tab the user picked for the next message', async () => {
+    const { panel } = await mountPanel(invalid)
+    await openTab(panel, 'Details')
+
+    await panel.setProps({ messageId: first })
+    await flushPromises()
+    await panel.setProps({ messageId: invalid })
+    await flushPromises()
+
+    expect(selectedTab(panel)).toEqual(['Details'])
   })
 
   it('shows the raw value of an invalid message and has no content type in Details', async () => {
     const { panel } = await mountPanel(invalid)
+    await openTab(panel, 'Value')
 
     expect(text(content(panel))).toContain('{"bar": "not a number"}')
 

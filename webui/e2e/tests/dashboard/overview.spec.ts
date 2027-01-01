@@ -56,11 +56,11 @@ test.describe('Overview: problems', () => {
     test('lists the failed events of all protocols, 5 rows until all are asked for', async ({ page }) => {
         const overview = await openOverview(page)
 
-        await expect(overview.heading).toHaveText('14 problems')
+        await expect(overview.heading).toHaveText('17 problems')
         await expect(overview.rows).toHaveCount(5)
 
         await overview.showAll.click()
-        await expect(overview.rows).toHaveCount(14)
+        await expect(overview.rows).toHaveCount(17)
         await expect(overview.table).toContainText('unknown topic mokapi.shop.payments')
 
         await overview.showLatest.click()

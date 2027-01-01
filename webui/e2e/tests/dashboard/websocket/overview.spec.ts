@@ -1,6 +1,6 @@
 import dayjs from 'dayjs'
 import { test, expect } from '../../models/fixture-dashboard'
-import { getCellByColumnName, getCellByName } from '../../helpers/table'
+import { getCellByColumnName } from '../../helpers/table'
 import { useWebsocketMessages } from '../../components/websocket'
 import { formatDateTime, formatTimestamp } from '../../helpers/format'
 import { EntryListModel, ServiceSidesModel } from '../../models/entry-list'
@@ -184,28 +184,22 @@ test('Visit Websocket overview', async ({ page }) => {
 
                 await openFullView(rows.nth(1));
 
-                const validationErrors = page.getByRole('region', { name: 'Validation Errors' })
+                const validationErrors = page.getByRole('region', { name: 'Validation errors' })
 
-                const table = validationErrors.getByRole('table', { name: 'Validation Errors' });
-                const errors = table.getByRole('rowgroup');
-                await expect(errors).toHaveCount(2);
-                await expect(await getCellByName(table, 'Message Id', errors.nth(0))).toHaveText('ChatMessage');
-                await expect(await getCellByName(table, 'Error', errors.nth(0))).toHaveText('Validation error count 1');
+                const chatMessage = validationErrors.getByRole('table', { name: 'Validation errors, ChatMessage' });
+                await expect(chatMessage.getByRole('row')).toHaveCount(2);
+                await expect(chatMessage.getByRole('row').nth(1)).toContainText('invalid type, expected object but got string');
+                const foo = validationErrors.getByRole('table', { name: 'Validation errors, Foo' });
+                await expect(foo.getByRole('row')).toHaveCount(3);
+                await expect(foo.getByRole('row').nth(2)).toContainText('required properties are missing: foo');
 
-                await expect(await getCellByName(table, 'Message Id', errors.nth(1))).toHaveText('Foo');
-                await expect(await getCellByName(table, 'Error', errors.nth(1))).toHaveText('Validation error count 2');
-
-                await test.step('check first validation error', async () => {
-                    await (await getCellByName(table, 'Message Id', errors.nth(0))).click()
-                    const list = page.getByRole('list', { name: 'Validation error' })
-                    await expect(list.getByRole('listitem')).toHaveCount(1)
-                    await page.getByRole('button', { name: 'Validate'}).click()
+                await test.step('validate against the first message', async () => {
+                    await validationErrors.getByRole('button', { name: 'Validate' }).first().click()
                     const dialog = page.getByRole('dialog')
                     await expect(dialog.getByRole('region', { name: 'Content' })).toContainText('{"bar": "not a number"}')
                     await dialog.getByRole('button', { name: 'Close' }).click()
                 })
 
-                
                 const meta = page.getByRole('region', { name: 'Meta' })
                 await expect(meta.getByLabel('Path')).toHaveText('/chats/1234');
                 await expect(meta.getByLabel('Time')).not.toBeEmpty();

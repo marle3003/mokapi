@@ -62,3 +62,17 @@ func TestKafkaLog_ErrorInJson(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(b), `"error"`)
 }
+
+func TestKafkaLog_ValidationErrorsInJson(t *testing.T) {
+	path := "/a"
+	b, err := json.Marshal(&store.KafkaMessageLog{Validation: events.Validation{
+		ValidationErrors:     []events.ValidationError{{Location: "message.key", Path: &path, Keyword: "type", Message: "no"}},
+		ValidationErrorCount: 21,
+	}})
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"validationErrors":[{"location":"message.key","path":"/a","keyword":"type","message":"no"}],"validationErrorCount":21`)
+
+	b, err = json.Marshal(&store.KafkaMessageLog{})
+	require.NoError(t, err)
+	require.NotContains(t, string(b), `"validationError`)
+}

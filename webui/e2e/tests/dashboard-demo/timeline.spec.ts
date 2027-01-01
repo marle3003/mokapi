@@ -14,7 +14,8 @@ test.describe('Timeline in the demo dashboard', () => {
         const timeline = new TimelineModel(page)
 
         // POST /store/order of the Petstore script produces to order-topic and, after 2 s, to shipments.eu.updates
-        const entry = timeline.entries.filter({ hasText: 'POST /store/order' })
+        // the other POST /store/order was rejected by its schema and caused nothing
+        const entry = timeline.entries.filter({ hasText: 'POST /store/order' }).filter({ hasText: '→ Kafka' })
         await expect(entry).toHaveCount(1)
         await expect(timeline.secondLine(entry)).toHaveText('→ Kafka 2')
 

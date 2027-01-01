@@ -2,6 +2,7 @@ package websocket_test
 
 import (
 	"encoding/json"
+	"errors"
 	"mokapi/engine/common"
 	"mokapi/providers/asyncapi3/websocket"
 	"mokapi/runtime/events"
@@ -46,14 +47,15 @@ func TestMessageLog_MarshalJSON(t *testing.T) {
 			name: "with actions and validation errors",
 			log: func() *websocket.MessageLog {
 				l := &websocket.MessageLog{
-					Channel:          "chat",
-					Message:          &websocket.LogValue{Value: "hi"},
-					ValidationErrors: map[string]string{"m": "err"},
+					Channel: "chat",
+					Message: &websocket.LogValue{Value: "hi"},
 				}
+				websocket.SetValidationErrors(l, map[string]error{"m": errors.New("err")})
+				l.ValidationErrorCount = map[string]int{"m": 21}
 				l.SetActions([]*common.Action{{Duration: 2}})
 				return l
 			},
-			json: `{"channel":"chat","message":{"value":"hi","binary":null},"messageId":"","direction":"","client":{"id":"","query":null,"header":null,"address":"","server":""},"api":"","actions":[{"duration":2,"tags":null,"parameters":null,"logs":null,"error":null}],"validationErrors":{"m":"err"}}`,
+			json: `{"channel":"chat","message":{"value":"hi","binary":null},"messageId":"","direction":"","client":{"id":"","query":null,"header":null,"address":"","server":""},"api":"","actions":[{"duration":2,"tags":null,"parameters":null,"logs":null,"error":null}],"validationErrors":{"m":[{"message":"err"}]},"validationErrorCount":{"m":21}}`,
 		},
 		{
 			name: "with script",
@@ -109,8 +111,13 @@ func TestLog_ConcurrentSetActionsAndMarshalJSON(t *testing.T) {
 func TestLog_Failure(t *testing.T) {
 	failedHandler := []*common.Action{{}, {Error: &common.Error{Message: "boom"}}}
 	scriptError := &events.Failure{Status: "Script error", Reason: "boom"}
-	message := func(validationErrors map[string]string, actions []*common.Action) *websocket.MessageLog {
-		l := &websocket.MessageLog{ValidationErrors: validationErrors}
+	message := func(reasons map[string]string, actions []*common.Action) *websocket.MessageLog {
+		l := &websocket.MessageLog{}
+		errs := map[string]error{}
+		for id, reason := range reasons {
+			errs[id] = errors.New(reason)
+		}
+		websocket.SetValidationErrors(l, errs)
 		l.SetActions(actions)
 		return l
 	}

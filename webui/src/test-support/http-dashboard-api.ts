@@ -1,13 +1,13 @@
 import type { Component } from 'vue'
 import type { RouteLocationRaw, RouterHistory } from 'vue-router'
-import { apps, configs, events } from '../../e2e/mocks/http'
+import { apps, configs, events, eventsById } from '../../e2e/mocks/http'
 import { max, sum } from '../../e2e/mocks/metrics'
 import { streamFormat } from '../../lib/http-stream'
 import { describeConfig } from '../../e2e/mocks/helpers'
 import { json, mountWithRoutes, notFound, stubFetch, viewlessRoutes, type MockEvent } from './dashboard-api'
 
 // The HTTP data of the mock dashboard API (e2e/mocks/http.ts) for component tests.
-export { apps, events }
+export { apps, events, eventsById }
 
 // Same answer as the operation `httpWebhooks` of e2e/mocks/http.ts (that handler isn't exported):
 // the operations of the webhooks of an API, filtered by `name` and `method`. Keep the two in line.

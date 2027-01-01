@@ -6,14 +6,16 @@ import { KafkaMessageLogModel } from '../../models/kafka'
 import { pauseClock } from '../../helpers/clock'
 import { boxOf, dashboardView, expectNoHorizontalScrolling, patchList, setLogWidth } from '../../helpers/log-layout'
 
-// The twelve message events of the Kafka mock (e2e/mocks/kafka.ts), in this order: the four
+// The fourteen message events of the Kafka mock (e2e/mocks/kafka.ts), in this order: the four
 // original ones, then the eight added for the log. The first six of the new ones are on
 // mokapi.shop.products (partitions 0, 0, 1, 2, 2, 2), the last two on the template topic
-// orders.{region}.{eventType}. Clients alternate between consumer-1 (odd) and consumer-2 (even).
+// orders.{region}.{eventType}. Clients alternate between consumer-1 (odd) and consumer-2 (even). newId(10) and newId(11) are
+// messages of producer-1 that mokapi.shop.userSignedUp rejected by its schema, for the value and for the key.
 const newId = (n: number) => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const products0827 = '5d549ffe-97cd-477d-8db6-27ed4963c08d'
-// the only message of the mock that failed
+// a message of the mock that failed without a validation error: its topic is unknown
 const rejected = newId(9)
+const invalidValue = newId(10)
 
 const serviceLog = '/dashboard/kafka/log/Kafka%20World'
 const allClustersLog = '/dashboard/kafka/log'
@@ -22,7 +24,7 @@ function useMessageLog(page: Page) {
     return { ...layoutLocators(page), log: new KafkaMessageLogModel(page) }
 }
 
-// More than one page: 10 rows per page, the log has 13 messages.
+// More than one page: 10 rows per page, the log has 15 messages.
 async function usePageSize10(page: Page) {
     await page.addInitScript(() => localStorage.setItem('page_size', '10'))
 }
@@ -33,7 +35,7 @@ test.describe('Kafka message log: routes', () => {
         await page.goto(serviceLog)
 
         await expect(tabs).toHaveText(['Kafka World messages'])
-        await expect(log.rows).toHaveCount(13)
+        await expect(log.rows).toHaveCount(15)
         await expect(log.row(products0827)).toHaveCount(1)
     })
 
@@ -72,7 +74,7 @@ test.describe('Kafka message log: Messages sub tab', () => {
 
         await test.step('the tab Messages shows the log with a link to open it as a tab', async () => {
             await expect(page).toHaveURL(/#tab-messages$/)
-            await expect(log.rows).toHaveCount(13)
+            await expect(log.rows).toHaveCount(15)
             await expect(page.getByRole('link', { name: 'Open as tab' })).toHaveAttribute('href', /\/dashboard\/kafka\/log\/Kafka%20World$/)
         })
 
@@ -132,7 +134,7 @@ test.describe('Kafka message log: embedded logs keep the panel', () => {
     test('Kafka page shows the log with the detail panel', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto('/dashboard/kafka')
-        await expect(log.rows).toHaveCount(13)
+        await expect(log.rows).toHaveCount(15)
 
         await log.time(log.rows.first()).click()
 
@@ -177,6 +179,34 @@ test.describe('Kafka message log: detail panel', () => {
 
         await expect(tabs).toHaveText(['Kafka Message'])
         await expect(page).toHaveURL(new RegExp(`/dashboard/kafka/messages/${newId(1)}$`))
+    })
+})
+
+test.describe('Kafka message log: validation errors', () => {
+    test('a message rejected by its schema shows the violation in its row, the panel and the full view', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        await page.goto(serviceLog)
+        await expect(log.reason(log.row(invalidValue))).toHaveText('Rejected: /userId: integer 0 is less than minimum value of 1 (+1 more)')
+
+        await log.time(log.row(invalidValue)).click()
+
+        await test.step('the panel opens on Errors, the box says how many there are', async () => {
+            await expect(log.panel.element.locator('.problem-why')).toContainText('2 validation errors')
+            await expect(log.panel.tabs).toHaveText(['Value', 'Headers', 'Details', /^\s*Errors\s*2\s*$/])
+            await expect(log.panel.element.getByRole('tab', { name: 'Errors' })).toHaveAttribute('aria-selected', 'true')
+            const table = log.panel.content.getByRole('table', { name: 'Validation errors' })
+            await expect(table.getByRole('row')).toHaveCount(3)
+            await expect(table.getByRole('row').nth(1)).toContainText('/userId')
+            await expect(table.getByRole('row').nth(1)).toContainText('minimum')
+        })
+
+        await log.panel.fullDetails.click()
+
+        await test.step('the full view shows the same table', async () => {
+            const errors = page.getByRole('region', { name: '2 validation errors' })
+            await expect(errors.getByRole('table', { name: 'Validation errors' }).getByRole('row')).toHaveCount(3)
+            await expect(errors).toContainText("string 'alice' does not match format 'email'")
+        })
     })
 })
 
@@ -247,7 +277,7 @@ test.describe('Kafka message log: Pause', () => {
         const events = await serveArrivingMessage(page)
         await page.clock.install()
         await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(13)
+        await expect(log.rows).toHaveCount(15)
         await pauseClock(page)
         return { log, events }
     }
@@ -265,7 +295,7 @@ test.describe('Kafka message log: Pause', () => {
         events.arrive()
         await page.clock.runFor(3000)
         expect(events.loads()).toBe(before)
-        await expect(log.rows).toHaveCount(13)
+        await expect(log.rows).toHaveCount(15)
     })
 })
 
@@ -308,7 +338,7 @@ test.describe('Kafka message log: layout', () => {
         await page.setViewportSize({ width: 1400, height: 900 })
         await patchLongTexts(page)
         await page.goto(allClustersLog)
-        await expect(log.rows).toHaveCount(13)
+        await expect(log.rows).toHaveCount(15)
         await expectTwoLines(log)
         await expectNoHorizontalScrolling(page)
 
@@ -356,7 +386,7 @@ test.describe('Kafka message log: layout', () => {
             await page.setViewportSize({ width: 1400, height: 900 })
             await patchLongTexts(page)
             await page.goto(allClustersLog)
-            await expect(log.rows).toHaveCount(13)
+            await expect(log.rows).toHaveCount(15)
 
             await test.step(`at ${width} px`, () => expectLogOfWidth(page, log, width))
 
@@ -371,7 +401,7 @@ test.describe('Kafka message log: layout', () => {
     test('the keyboard opens a row, moves with the arrow keys and closes with Escape', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
-        await expect(log.rows).toHaveCount(13)
+        await expect(log.rows).toHaveCount(15)
         const first = log.rows.nth(0)
 
         await log.entry(first).focus()
@@ -390,7 +420,7 @@ test.describe('Kafka message log: layout', () => {
 
         await log.onlyFailed.focus()
         await page.keyboard.press('Space')
-        await expect(log.rows).toHaveCount(1)
+        await expect(log.rows).toHaveCount(3)
         await expect(log.entry(log.rows.first())).toHaveAccessibleDescription('Rejected: unknown topic mokapi.shop.payments')
     })
 
@@ -400,7 +430,7 @@ test.describe('Kafka message log: layout', () => {
         await page.setViewportSize({ width: 1400, height: 420 })
         await page.clock.install()
         await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(13)
+        await expect(log.rows).toHaveCount(15)
         await log.time(log.row(newId(3))).click()
         await log.panel.tab('Headers').click()
         // only now: Vue ignores a click on an element rendered while the clock is frozen
@@ -411,7 +441,7 @@ test.describe('Kafka message log: layout', () => {
         events.arrive()
         await page.clock.runFor(1000)
 
-        await expect(log.rows).toHaveCount(14)
+        await expect(log.rows).toHaveCount(16)
         await expect(log.panel.tab('Headers')).toHaveAttribute('aria-selected', 'true')
         await expect(log.row(newId(3))).toHaveAttribute('aria-selected', 'true')
         expect(Math.abs((await boxOf(log.row(newId(3)))).y - before)).toBeLessThanOrEqual(2)

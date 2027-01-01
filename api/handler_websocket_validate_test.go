@@ -9,6 +9,7 @@ import (
 	"mokapi/runtime/events"
 	"mokapi/runtime/metrics"
 	"mokapi/runtime/runtimetest"
+	jsonSchema "mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
 	"mokapi/try"
 	"net/http"
@@ -77,6 +78,32 @@ func candidatesApi() *asyncapi3.Config {
 	)
 }
 
+// compositionApi has the channel /compose whose "send" operation lists a message with two wrong
+// properties for {"b":1,"c":2} and then one with a single failed anyOf that has two reasons.
+func compositionApi() *asyncapi3.Config {
+	twoViolations := chatMessage("b", "c")
+	oneReason := asyncapi3test.NewMessage(
+		asyncapi3test.WithContentType("application/json"),
+		asyncapi3test.WithPayload(&jsonSchema.Schema{AnyOf: []*jsonSchema.Schema{
+			schematest.New("object", schematest.WithRequired("x")),
+			schematest.New("object", schematest.WithRequired("y")),
+		}}),
+	)
+	ch := asyncapi3test.NewChannel(
+		asyncapi3test.UseMessage("twoViolations", &asyncapi3.MessageRef{Value: twoViolations}),
+		asyncapi3test.UseMessage("oneReason", &asyncapi3.MessageRef{Value: oneReason}),
+	)
+	return asyncapi3test.NewConfig(
+		asyncapi3test.WithTitle("Compose API"),
+		asyncapi3test.AddChannel("/compose", ch),
+		asyncapi3test.WithOperation("sendCompose",
+			asyncapi3test.WithOperationAction("send"),
+			asyncapi3test.WithOperationChannel(ch),
+			asyncapi3test.UseOperationMessage(twoViolations),
+			asyncapi3test.UseOperationMessage(oneReason)),
+	)
+}
+
 func TestHandler_Websocket_Validate(t *testing.T) {
 	jsonHeader := map[string]string{"Content-Type": "application/json"}
 
@@ -112,7 +139,7 @@ func TestHandler_Websocket_Validate(t *testing.T) {
 			body:   `{"url":"/rooms/room1?user=jane","direction":"receive","data":"{\"text\":42}"}`,
 			status: 200,
 			result: `{"valid":false,"operation":` + chatOperation("receiveSay", "say") + `,"errors":[
-				{"location":"message.payload","schema":"#/text/type","message":"invalid type, expected string but got number"}
+				{"location":"message.payload","schema":"#/text/type","path":"/text","keyword":"type","message":"invalid type, expected string but got number"}
 			]}`,
 		},
 		{
@@ -180,7 +207,7 @@ func TestHandler_Websocket_Validate(t *testing.T) {
 			body:   `{"url":"/pick","direction":"send","data":"{\"a\":1,\"d\":2}"}`,
 			status: 200,
 			result: `{"valid":false,"operation":{"api":"Pick API","channel":"/pick","operation":"sendPick","message":"b"},"errors":[
-				{"location":"message.payload","schema":"#/required","message":"required properties are missing: b, c"}
+				{"location":"message.payload","schema":"#/required","path":"","keyword":"required","message":"required properties are missing: b, c"}
 			]}`,
 		},
 		{
@@ -191,7 +218,20 @@ func TestHandler_Websocket_Validate(t *testing.T) {
 			body:   `{"url":"/pick","direction":"send","data":"{}"}`,
 			status: 200,
 			result: `{"valid":false,"operation":{"api":"Pick API","channel":"/pick","operation":"sendPick","message":"a"},"errors":[
-				{"location":"message.payload","schema":"#/required","message":"required properties are missing: a, d"}
+				{"location":"message.payload","schema":"#/required","path":"","keyword":"required","message":"required properties are missing: a, d"}
+			]}`,
+		},
+		{
+			name: "the closest candidate has the fewest violations, nested reasons don't count",
+			app: func() *runtime.App {
+				return runtimetest.NewApp(runtimetest.WithWebsocket(compositionApi()))
+			},
+			body:   `{"url":"/compose","direction":"send","data":"{\"b\":1,\"c\":2}"}`,
+			status: 200,
+			result: `{"valid":false,"operation":{"api":"Compose API","channel":"/compose","operation":"sendCompose","message":"oneReason"},"errors":[
+				{"location":"message.payload","schema":"#/anyOf","path":"","keyword":"anyOf","message":"does not match any schemas"},
+				{"location":"message.payload","schema":"#/anyOf/0/required","path":"","keyword":"required","message":"required properties are missing: x"},
+				{"location":"message.payload","schema":"#/anyOf/1/required","path":"","keyword":"required","message":"required properties are missing: y"}
 			]}`,
 		},
 		{

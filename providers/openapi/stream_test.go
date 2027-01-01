@@ -140,14 +140,14 @@ func TestEncodeStreamItem_Invalid(t *testing.T) {
 			contentType: "application/jsonl",
 			schema:      chunk,
 			item:        map[string]any{"index": "foo"},
-			exp:         "HTTP body marshalling failed.\n\nBody: {\n  \"index\": \"foo\"\n}\n\nValidation error count 1:\n\t- #/index/type: invalid type, expected integer but got string",
+			exp:         "HTTP body marshalling failed.\n\nBody: {\n  \"index\": \"foo\"\n}\n\n1 validation error:\n\t- /index: invalid type, expected integer but got string (type)",
 		},
 		{
 			name:        "sse",
 			contentType: "text/event-stream",
 			schema:      sseEvent,
 			item:        map[string]any{"event": 12},
-			exp:         "HTTP body marshalling failed.\n\nBody: {\n  \"event\": 12\n}\n\nValidation error count 1:\n\t- #/event/type: invalid type, expected string but got integer",
+			exp:         "HTTP body marshalling failed.\n\nBody: {\n  \"event\": 12\n}\n\n1 validation error:\n\t- /event: invalid type, expected string but got integer (type)",
 		},
 	}
 
@@ -207,7 +207,7 @@ func TestEncodeStreamItem_ContentSchema(t *testing.T) {
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "HTTP body marshalling failed.")
 		require.Contains(t, err.Error(), `"index": "foo"`)
-		require.Contains(t, err.Error(), "Validation error count")
+		require.Contains(t, err.Error(), "2 validation errors:")
 	})
 
 	t.Run("JSON text must satisfy the keywords of the string", func(t *testing.T) {

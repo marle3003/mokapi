@@ -8,6 +8,7 @@ import { describeEventOverride } from '@/composables/http-override'
 import { shortDuration, statusTone } from '@/composables/http-request-row'
 import { responseSentence } from '@/composables/http-trace'
 import { scriptErrorStatus } from '@/composables/event-failure'
+import { summarizedFailure } from '@/composables/validation-errors'
 import ScriptName from '../../ScriptName.vue'
 import FailureBox from '../../log/FailureBox.vue'
 
@@ -54,7 +55,7 @@ const hasLinks = computed(() => !!(apiRoute.value || operationRoute.value || web
             <span v-if="!isWebhook && data.clientIP" title="Client IP">from {{ data.clientIP }}</span>
         </p>
 
-        <failure-box v-if="failure" :failure="failure" />
+        <failure-box v-if="failure" :failure="summarizedFailure(event)!" />
         <p v-else-if="sentence" class="request-how">{{ sentence }}</p>
 
         <dl v-if="hasLinks" class="problem-facts request-links">

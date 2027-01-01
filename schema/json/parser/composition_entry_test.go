@@ -138,3 +138,19 @@ func TestParser_ConstWithANumberFromYaml(t *testing.T) {
 		require.Error(t, err, "%T", other)
 	}
 }
+
+// An entry that doesn't accept the type of a value says so as a reason, next to the reasons of the other entries.
+func TestParser_ReasonsOfEntriesOfAnotherKind(t *testing.T) {
+	for _, keyword := range []string{"anyOf", "oneOf"} {
+		t.Run(keyword, func(t *testing.T) {
+			violations := violationsOf(t, `{"`+keyword+`": [false, {"type": "string"}, {"required": ["a"]}]}`, `{}`)
+
+			require.Len(t, violations, 1)
+			require.Equal(t, []parser.Violation{
+				{Path: at(""), Schema: "#/" + keyword + "/0/valid", Message: "schema always fails validation"},
+				{Path: at(""), Keyword: "type", Schema: "#/" + keyword + "/1/type", Message: "invalid type, expected string but got object"},
+				{Path: at(""), Keyword: "required", Schema: "#/" + keyword + "/2/required", Message: "required properties are missing: a"},
+			}, violations[0].Errors)
+		})
+	}
+}

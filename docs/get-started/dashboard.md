@@ -102,7 +102,8 @@ listed either.
 Each row shows the method or protocol, what was requested and, below it, the status and the reason.
 **Service** is the API or job, **Times** how often it happened and **Last** the time of the latest
 one. Events with the same service, endpoint or topic, status and reason share a row. A reason that
-contains a value, such as the URL of an unknown endpoint, gives each value its own row.
+contains a value, such as the URL of an unknown endpoint, gives each value its own row. For a validation
+error, the row shows the [first violation](#validation-errors) and how many more there are.
 
 The row with the latest event comes first. The list shows 5 rows, **Show all 9 problems** shows the
 rest. It only contains events that Mokapi still keeps, 100 per API by default, see
@@ -111,7 +112,8 @@ groups at most the latest 1000 failed events.
 
 Click a row to open its details in the [detail panel](#detail-panel). The
 panel shows the status, the reason, the service, the key of a Kafka message, the time, the duration
-and the request body or message value, if there are any. If a problem happened more than once, click
+and the request body or message value, if there are any. A validation error also has the
+[table of violations](#validation-errors). If a problem happened more than once, click
 one of the times to see that event. **Full details** opens the full view, which a rejected mail
 doesn't have. Ctrl+click, Cmd+click or middle click on the title of a row opens the full view in a
 new tab. The arrow keys up and down select another row and `Escape` closes the panel. If the panel
@@ -351,6 +353,28 @@ Only one panel is open per view. If a view has two logs, for example a Kafka cli
 its requests, selecting a row in one log closes the panel of the other. The panel belongs to its view: if you
 switch to another sub tab, tab or view, it closes. The address holds the selected row (for example
 `?request=<id>`), so a reload or a shared link opens the panel again.
+
+### Validation errors
+
+If a request or message doesn't match its schema, the dashboard lists each violation in a table:
+
+| Column  | Content                                                                                              |
+|---------|------------------------------------------------------------------------------------------------------|
+| Path    | Where the value is, as a JSON Pointer such as `/items/2/price`. `/` with `whole document` is the whole body, `whole value` a whole parameter, key or header, and `none` an error without a position, such as malformed JSON. |
+| Error   | What is wrong                                                                                        |
+| Keyword | The violated schema keyword, such as `type` or `required`. In a narrow panel it moves below the message. |
+
+The reasons of `oneOf`, `anyOf` and `allOf` are indented rows below their violation. A heading such as
+**Request body** or **Query parameter limit** says what was checked. An event keeps the first 20 violations,
+also for the reasons of one violation, and the table says how many more there are.
+If there is only one error and it has no position, the box above the table shows its message instead of a
+number.
+
+The same table appears in the detail panel and full view of an HTTP request and of a Kafka, MQTT or WebSocket
+message, and in the [validator](#validate-data). Logs, **Failed last**, the [Timeline](#timeline) and the
+[search](#search) show only the first violation and the number of the others, for example
+`/items/2/price: invalid type, expected number but got string (+1 more)`. WebSocket names the message id in
+front and shows no number.
 
 ### Detail views
 
@@ -1127,8 +1151,9 @@ it.
 ### Validate data
 
 Paste or edit data in the same dialog and click **Validate** to check it against the schema. The
-footer shows **Valid** or **Failed**, and the violations appear above the editor, for example a
-missing required property in a request body.
+footer shows **Valid** or **Failed**. The number of violations and their
+[table](#validation-errors) appear above the editor, for example for a missing required property in a request
+body. A long list scrolls by itself, so the editor stays visible. The validator shows all violations.
 
 <img src="/docs/get-started/dashboard-validate-error.png" width="700" alt="The Data Validator dialog showing a validation error for a request body" />
 

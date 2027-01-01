@@ -20,6 +20,8 @@ type LogMessage struct {
 	ScriptFile string           `json:"script"`
 	Actions    []*engine.Action `json:"actions"`
 	Error      string           `json:"error,omitempty"`
+	// Validation are the violations if the payload was rejected
+	events.Validation
 }
 
 // LogProperties are the MQTT 5 properties of a message. CorrelationData is
@@ -72,7 +74,7 @@ func (l *LogMessage) Title() string {
 func (l *LogMessage) Size() int {
 	n := len(l.Topic) + len(l.MessageId) + len(l.Api) + len(l.ClientId) + len(l.ScriptFile) + len(l.Error)
 	n += l.Message.Size() + l.Properties.size()
-	return n + engine.ActionsSize(l.Actions)
+	return n + engine.ActionsSize(l.Actions) + l.ValidationSize()
 }
 
 // Size is the estimate of the bytes of a value, 0 for nil.

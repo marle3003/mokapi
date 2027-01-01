@@ -26,7 +26,7 @@ export interface HttpRequestLogOptions {
 }
 
 // A sub tab of the detail panel
-export type RequestTab = 'Response' | 'Request' | 'Headers' | 'Trace'
+export type RequestTab = 'Response' | 'Request' | 'Headers' | 'Trace' | 'Errors'
 
 // The labels of every HTTP request. The type keeps the messages of a stream, which are events of
 // the same namespace, out of the log.

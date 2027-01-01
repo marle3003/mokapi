@@ -145,7 +145,7 @@ func TestFromRequest_Cookie(t *testing.T) {
 				return r
 			},
 			test: func(t *testing.T, result *openapi.RequestParameters, err error) {
-				require.EqualError(t, err, "parse cookie parameter 'debug' failed: Validation error count 1:\n\t- #/type: invalid type, expected integer but got string")
+				require.EqualError(t, err, "parse cookie parameter 'debug' failed: 1 validation error:\n\t- /: invalid type, expected integer but got string (type)")
 			},
 		},
 		{
@@ -186,7 +186,7 @@ func TestFromRequest_Cookie(t *testing.T) {
 				return r
 			},
 			test: func(t *testing.T, result *openapi.RequestParameters, err error) {
-				require.EqualError(t, err, "parse cookie parameter 'foo' failed: Validation error count 1:\n\t- #/items/1/type: invalid type, expected integer but got string")
+				require.EqualError(t, err, "parse cookie parameter 'foo' failed: 1 validation error:\n\t- /1: invalid type, expected integer but got string (type)")
 			},
 		},
 		{
@@ -279,7 +279,7 @@ func TestFromRequest_Cookie(t *testing.T) {
 				return r
 			},
 			test: func(t *testing.T, result *openapi.RequestParameters, err error) {
-				require.EqualError(t, err, "parse cookie parameter 'foo' failed: parse property 'age' failed: Validation error count 1:\n\t- #/type: invalid type, expected number but got string")
+				require.EqualError(t, err, "parse cookie parameter 'foo' failed: parse property 'age' failed: 1 validation error:\n\t- /age: invalid type, expected number but got string (type)")
 			},
 		},
 	}

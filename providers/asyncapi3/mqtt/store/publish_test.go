@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"io"
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/engine/common"
 	"mokapi/engine/enginetest"
 	"mokapi/mqtt"
@@ -18,6 +20,7 @@ import (
 	"mokapi/schema/json/schema/schematest"
 	"net"
 	"os"
+	"strings"
 	"testing"
 	"time"
 	"unicode"
@@ -577,6 +580,114 @@ func TestPublish(t *testing.T) {
 	}
 }
 
+func TestPublish_ValidationErrors(t *testing.T) {
+	price := "/price"
+	typeViolation := []events.ValidationError{{Path: &price, Keyword: "type", Message: "invalid type, expected number but got string"}}
+	schemaOfPrice := schematest.New("object", schematest.WithProperty("price", schematest.New("number")))
+
+	manyProperties := schematest.New("object")
+	var many []string
+	for i := range 21 {
+		name := fmt.Sprintf("p%02d", i)
+		schematest.WithProperty(name, schematest.New("number"))(manyProperties)
+		many = append(many, fmt.Sprintf(`"%s":"x"`, name))
+	}
+
+	// publishFunc sends the message the way a client or a script does
+	type publishFunc func(t *testing.T, s *store.Store, topic string, data []byte, qos byte)
+	client := publishFunc(func(_ *testing.T, s *store.Store, topic string, data []byte, qos byte) {
+		publisher := newClient("publisher", s)
+		defer publisher.close()
+		publisher.connect()
+		publisher.send(&mqtt.Message{
+			Header:  &mqtt.Header{QoS: qos},
+			Payload: &mqtt.PublishRequest{MessageId: 1, Topic: topic, Data: data},
+			Context: publisher.ctx,
+		})
+	})
+	script := publishFunc(func(_ *testing.T, s *store.Store, topic string, data []byte, qos byte) {
+		_, _ = s.Publish(&mqtt.PublishRequest{Topic: topic, Data: data}, store.PublishArgs{QoS: qos, ScriptFile: "script.js"})
+	})
+
+	testcases := []struct {
+		name       string
+		schema     *schema.Schema
+		emitter    common.EventEmitter
+		publish    publishFunc
+		topic      string
+		data       string
+		violations []events.ValidationError
+		count      int
+		// length is the number of violations, if they aren't compared one by one
+		length int
+	}{
+		{name: "client", publish: client, data: `{"price":"1"}`, violations: typeViolation},
+		{name: "script", publish: script, data: `{"price":"1"}`, violations: typeViolation},
+		{name: "value changed by a handler", emitter: changeValue(`{"price":"1"}`), publish: client, data: `{"price":1}`, violations: typeViolation},
+		{
+			name:    "malformed JSON",
+			publish: client,
+			data:    `hello`,
+			violations: []events.ValidationError{{
+				Message: "invalid json format: invalid character 'h' looking for beginning of value",
+			}},
+		},
+		{name: "cut list", schema: manyProperties, publish: client, data: "{" + strings.Join(many, ",") + "}", length: 20, count: 21},
+		{name: "unknown topic", publish: client, topic: "/unknown", data: `{"price":"1"}`},
+		{name: "binding", publish: client, data: `{"price":1}`},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.schema == nil {
+				tc.schema = schemaOfPrice
+			}
+			if tc.emitter == nil {
+				tc.emitter = enginetest.NewEngine()
+			}
+			if tc.topic == "" {
+				tc.topic = "/foo"
+			}
+			cfg := asyncapi3test.NewConfig(
+				asyncapi3test.WithInfo("test-server", "", ""),
+				asyncapi3test.WithChannel("/foo",
+					asyncapi3test.WithMessage("foo",
+						asyncapi3test.WithContentType("application/json"),
+						asyncapi3test.WithPayload(tc.schema),
+					),
+				),
+			)
+			var qos byte = 1
+			if tc.name == "binding" {
+				ch := cfg.Channels["/foo"]
+				asyncapi3test.WithOperation("send",
+					asyncapi3test.WithOperationAction("send"),
+					asyncapi3test.WithOperationChannel(ch.Value),
+				)(cfg)
+				cfg.Operations["send"].Value.Bindings = &asyncapi3.OperationBindings{Mqtt: asyncapi3.MqttOperationBindings{Qos: new(0)}}
+				require.NoError(t, cfg.Parse(dynamictest.NewConfig(cfg), &dynamictest.Reader{}))
+			}
+			eh := &eventstest.Handler{}
+			s := store.New(cfg, tc.emitter, eh, monitor.NewMqtt())
+			defer s.Close()
+
+			tc.publish(t, s, tc.topic, []byte(tc.data), qos)
+
+			evts := eh.GetEvents(events.NewTraits().WithNamespace("mqtt").With("type", "message"))
+			require.Len(t, evts, 1)
+			l := evts[0].Data.(*store.LogMessage)
+			require.NotEmpty(t, l.Error)
+			requireNoControlCharacters(t, l.Error)
+			require.Equal(t, tc.count, l.ValidationErrorCount)
+			if tc.length > 0 {
+				require.Len(t, l.ValidationErrors, tc.length)
+			} else {
+				require.Equal(t, tc.violations, l.ValidationErrors)
+			}
+		})
+	}
+}
+
 // MQTT 5 (1.5.4) forbids control characters in UTF-8 strings. Clients such as
 // mosquitto_pub reject the whole PUBACK as malformed otherwise and never see the reason code.
 func TestPublish_QoS1ReasonString(t *testing.T) {
@@ -616,7 +727,7 @@ func TestPublish_QoS1ReasonString(t *testing.T) {
 		res := publishQoS1(t, enginetest.NewEngine(), schematest.New("integer"), `"hello world"`)
 
 		require.Equal(t,
-			"Validation error count 1: #/type: invalid type, expected integer but got string",
+			"1 validation error: /: invalid type, expected integer but got string (type)",
 			res.Properties.ReasonString())
 	})
 
@@ -628,9 +739,9 @@ func TestPublish_QoS1ReasonString(t *testing.T) {
 		res := publishQoS1(t, enginetest.NewEngine(), payload, `{"a": "x", "b": "y"}`)
 
 		reason := res.Properties.ReasonString()
-		require.Contains(t, reason, "Validation error count 2: ")
-		require.Contains(t, reason, "#/a/type: invalid type, expected integer but got string")
-		require.Contains(t, reason, "; #/b/type: invalid type, expected integer but got string")
+		require.Contains(t, reason, "2 validation errors: ")
+		require.Contains(t, reason, "/a: invalid type, expected integer but got string (type)")
+		require.Contains(t, reason, "; /b: invalid type, expected integer but got string (type)")
 		requireNoControlCharacters(t, reason)
 	})
 
@@ -638,7 +749,7 @@ func TestPublish_QoS1ReasonString(t *testing.T) {
 		res := publishQoS1(t, changeValue(`"hello world"`), schematest.New("integer"), `1`)
 
 		require.Equal(t,
-			"Validation error count 1: #/type: invalid type, expected integer but got string",
+			"1 validation error: /: invalid type, expected integer but got string (type)",
 			res.Properties.ReasonString())
 	})
 }

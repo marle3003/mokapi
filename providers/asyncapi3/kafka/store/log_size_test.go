@@ -3,6 +3,7 @@ package store_test
 import (
 	"mokapi/engine/common"
 	"mokapi/providers/asyncapi3/kafka/store"
+	"mokapi/runtime/events"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,17 +12,18 @@ import (
 func TestKafkaMessageLog_Size(t *testing.T) {
 	t.Run("key, value, headers and handler logs", func(t *testing.T) {
 		l := &store.KafkaMessageLog{
-			Topic:     "orders",                                                                 // 6
-			Key:       &store.LogValue{Value: "k1", Binary: []byte("k1")},                       // 4
-			Message:   &store.LogValue{Value: "hello", Binary: []byte("hello")},                 // 10
-			MessageId: "m-1",                                                                    // 3
-			Headers:   map[string]*store.LogValue{"trace": {Binary: []byte("abc")}, "nil": nil}, // 5+3+3
-			Api:       "Shop",                                                                   // 4
-			ClientId:  "client",                                                                 // 6
-			Actions:   []*common.Action{{Error: &common.Error{Message: "boom"}}},                // 4
-			Error:     "rejected",                                                               // 8
+			Topic:      "orders",                                                                                                // 6
+			Key:        &store.LogValue{Value: "k1", Binary: []byte("k1")},                                                      // 4
+			Message:    &store.LogValue{Value: "hello", Binary: []byte("hello")},                                                // 10
+			MessageId:  "m-1",                                                                                                   // 3
+			Headers:    map[string]*store.LogValue{"trace": {Binary: []byte("abc")}, "nil": nil},                                // 5+3+3
+			Api:        "Shop",                                                                                                  // 4
+			ClientId:   "client",                                                                                                // 6
+			Actions:    []*common.Action{{Error: &common.Error{Message: "boom"}}},                                               // 4
+			Error:      "rejected",                                                                                              // 8
+			Validation: events.Validation{ValidationErrors: []events.ValidationError{{Location: "message.key", Message: "no"}}}, // 11+2
 		}
-		require.Equal(t, 6+4+10+3+11+4+6+4+8, l.Size())
+		require.Equal(t, 6+4+10+3+11+4+6+4+8+13, l.Size())
 	})
 
 	t.Run("record without key, value and headers", func(t *testing.T) {

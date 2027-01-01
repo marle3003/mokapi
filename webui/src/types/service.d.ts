@@ -20,6 +20,26 @@ declare interface ServiceItem {
 
 declare type ServiceType = 'http' | 'kafka' | 'mqtt' | 'websocket' | 'mail' | 'ldap'
 
+// A violation of a schema, see `ValidationError` in Go (runtime/events)
+declare interface ValidationError {
+    // the checked part, e.g. `request.body` or `message.key`. Nested reasons have none
+    location?: string
+    // JSON Pointer into the validated data, empty for the whole of it, missing if the error has no position
+    path?: string
+    keyword?: string
+    message: string
+    // nested reasons, of `anyOf`, `oneOf` and `allOf`
+    errors?: ValidationError[]
+    // the number of nested reasons, only set if `errors` was cut
+    errorCount?: number
+}
+
+declare interface ValidationDetails {
+    validationErrors?: ValidationError[]
+    // the number of violations, only set if `validationErrors` was cut
+    validationErrorCount?: number
+}
+
 declare interface Contact {
     name: string
     url: string

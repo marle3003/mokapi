@@ -89,7 +89,7 @@ describe('KafkaMessages', () => {
     expect(rejected.querySelector('.log-detail')).toBeNull()
     expect(text(rejected.querySelector('.log-sub'))).toBe('PAY-1001')
     expect(rows().flatMap(r => [...r.querySelectorAll('.badge')])).toEqual([])
-    expect(rows().flatMap(r => [...r.querySelectorAll('.log-reason')])).toHaveLength(1)
+    expect(rows().flatMap(r => [...r.querySelectorAll('.log-reason')])).toHaveLength(3)
   })
 
   it('names a script error of an accepted message', async () => {
@@ -120,15 +120,23 @@ describe('KafkaMessages', () => {
     expect(row(newId(1)).classList).toContain('deleted')
   })
 
+  it('shows the first violation of a message rejected by its schema in one line', async () => {
+    const { row } = await mountMessages()
+
+    const reason = (id: string) => text(row(id).querySelector('.log-reason'))
+    expect(reason('a0000000-0000-4000-8000-000000000010')).toBe('Rejected: /userId: integer 0 is less than minimum value of 1 (+1 more)')
+    expect(reason('a0000000-0000-4000-8000-000000000011')).toBe("Rejected: key: string 'alice' does not match regex pattern '^user-[0-9]+$'")
+  })
+
   it('counts the failed messages and leaves only them with Only failed', async () => {
     const { messages, rows } = await mountMessages()
     const onlyFailed = messages.get('button.only-failed')
-    expect(text(onlyFailed.element)).toBe('Only failed 1')
+    expect(text(onlyFailed.element)).toBe('Only failed 3')
 
     await onlyFailed.trigger('click')
     await flushPromises()
 
-    expect(rows().map(r => r.getAttribute('data-event-id'))).toEqual([newId(9)])
+    expect(rows().map(r => r.getAttribute('data-event-id'))).toEqual(['09', '10', '11'].map(n => `a0000000-0000-4000-8000-0000000000${n}`))
   })
 
   it('says what fills a log without messages', async () => {
@@ -195,7 +203,7 @@ describe('KafkaMessages', () => {
     expect(panelText).toContain('Kafka message not found')
     expect(panelText).toContain('Event store size')
     expect(panelText).not.toContain('Full details')
-    expect(rows()).toHaveLength(13)
+    expect(rows()).toHaveLength(15)
   })
 
   it('opens the panel with the message of the address', async () => {
@@ -250,7 +258,7 @@ describe('KafkaMessages', () => {
     await filterBy(messages, 'Cluster', 'Kafka World')
 
     expect(messages.findAll('.filter-chip-label').map(chip => chip.text())).toEqual(['Cluster: Kafka World'])
-    expect(rows()).toHaveLength(13)
+    expect(rows()).toHaveLength(15)
   })
 
   it.each([

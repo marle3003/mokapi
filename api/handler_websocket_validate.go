@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"mokapi/providers/asyncapi3"
 	"mokapi/providers/openapi"
+	"mokapi/schema/json/parser"
 	"net/http"
 	"net/url"
 	"slices"
@@ -132,7 +133,8 @@ func findChannels(apis []*asyncapi3.Config, path string) []websocketChannelMatch
 
 // validateWebsocketData validates data against the messages the operations of the direction
 // allow. The first message that accepts it makes the result valid, otherwise the result names
-// the message with the fewest errors, the first one if several are equally close.
+// the message with the fewest violations, the first one if several are equally close. Nested
+// reasons don't count.
 func validateWebsocketData(m websocketChannelMatch, direction, data string) websocketValidateResult {
 	address := m.channel.ResolveAddress()
 	candidates := m.channel.MessageCandidates(direction)
@@ -143,15 +145,18 @@ func validateWebsocketData(m websocketChannelMatch, direction, data string) webs
 
 	var closest *asyncapi3.MessageCandidate
 	var closestErrors []openapi.ValidationError
+	var closestCount int
 	for i, c := range candidates {
 		var errs []openapi.ValidationError
+		var count int
 		if err := c.Message.ValidatePayload([]byte(data)); err != nil {
 			errs = openapi.NewValidationErrors("message.payload", err)
+			count = len(parser.ViolationsOf(err))
 		}
-		if closest == nil || len(errs) < len(closestErrors) {
-			closest, closestErrors = &candidates[i], errs
+		if closest == nil || count < closestCount {
+			closest, closestErrors, closestCount = &candidates[i], errs, count
 		}
-		if len(errs) == 0 {
+		if count == 0 {
 			break
 		}
 	}

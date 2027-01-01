@@ -53,9 +53,9 @@ test.describe('WebSocket message log in the demo dashboard', () => {
         await expect(log.reason(invalid)).toContainText('expected string but got number')
         await log.time(invalid).click()
 
-        await expect(log.panel.tabs).toContainText(['Validation'])
-        await log.panel.tab('Validation').click()
-        await expect(log.panel.content).toContainText('expected string but got number')
+        await expect(log.panel.tab('Errors')).toHaveAttribute('aria-selected', 'true')
+        await expect(log.panel.content.getByRole('table', { name: 'Validation errors, incoming' }))
+            .toContainText('expected string but got number')
     })
 
     test('an unknown message id shows that the message is not found', async ({ page }) => {

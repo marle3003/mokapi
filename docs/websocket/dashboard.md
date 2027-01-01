@@ -101,8 +101,10 @@ the [message details](#message-details).
 
 A failed message shows why in place of its value, in red. The line starts with `Invalid message:` if
 the message doesn't match the specification and with `Script error:` if an event handler threw an
-error. Hover over the line to read a reason that is cut off. The
-[overview](/docs/get-started/dashboard.md#what-counts-as-a-problem) counts problems the same way.
+error. For a validation error, the line shows the message id and its
+[first violation](/docs/get-started/dashboard.md#validation-errors), for example
+`Invalid message: ChatMessage: required properties are missing: text`. Hover over the line to read a reason
+that is cut off. The [overview](/docs/get-started/dashboard.md#what-counts-as-a-problem) counts problems the same way.
 
 Until the first message arrives, the log shows **No messages yet**. If the log can't be loaded, it
 shows the reason and a **Try again** button.
@@ -136,7 +138,10 @@ services and "`<service>` messages" for one service.
 Click a row to show the message on the right, see
 [Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service). The selected row is
 highlighted. A failed
-message has a box with status and full reason at the top. Below it, the details show:
+message has a box with status and full reason at the top. For a validation error, the box says that the
+message matches none of the messages of the channel, for example
+`Matches none of the 2 messages of /chats/{roomId}`, or for a channel with one message
+`Does not match the message of /chat`. Below it, the details show:
 
 - the path (a link to the channel)
 - the time
@@ -148,18 +153,22 @@ Below the head, the message has these sub tabs:
 |------------|----------------------------------------------------------------------------------------------|
 | Value      | The value of the message. This is the default.                                               |
 | Details    | Client, source, destination and content type, plus the event handlers that ran for the message. |
-| Validation | The validation errors of the message. Only shown for invalid messages.                       |
+| Errors     | The [validation errors](/docs/get-started/dashboard.md#validation-errors), one table per message id. Only shown for invalid messages, which open on this sub tab until you pick another one. |
 
 The Details sub tab also shows a **Script** field for messages that a script sent with
 `mokapi.websocket(...).send()`. It links to the script. Messages that an event handler sent with
 `client.send`, `reply` or `broadcast` have no Script field. The Event Handlers section only appears
 if a handler ran for the message.
 
+Mokapi checks a message against every message of its channel, so the **Errors** sub tab has a table for each
+message id. Each one has the buttons **Schema**, which opens the expected schema, and **Validate**, which
+opens the validator with the received value.
+
 Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. The full view has a header with the path, the time,
-the client, the content type and the **Script** of a message that a script sent. Below it are the validation
-errors of an invalid message and the sections **Event Handlers** (if a handler ran) and **Value**.
+the client, the content type and the **Script** of a message that a script sent. Below it are the section
+**Validation errors** of an invalid message, with the same tables, and the sections **Event Handlers** (if a handler ran) and **Value**.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
 the current page. The buttons are disabled at the first and last message of the page. Press
@@ -177,7 +186,7 @@ and moves the time below the message. The log of all services, the log of a clie
 the message in the [detail panel](/docs/get-started/dashboard.md#detail-panel) beside the log.
 
 <img src="/docs/websocket/dashboard-message-log-panel.png" width="700" alt="The WebSocket message log with the detail panel open on the Value sub tab" />
-<img src="/docs/websocket/dashboard-message-validation.png" width="700" alt="The detail panel of an invalid WebSocket message on the Validation sub tab" />
+<img src="/docs/websocket/dashboard-message-validation.png" width="700" alt="The detail panel of an invalid WebSocket message on the Errors sub tab" />
 
 ### Filter messages
 

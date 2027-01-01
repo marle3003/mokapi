@@ -390,7 +390,7 @@ func TestParser_CircularComposition(t *testing.T) {
 			name:        "oneOf lists only itself",
 			definitions: "    S0: {oneOf: [" + circleRef("S0") + "]}\n",
 			// no branch can make a value valid
-			values: invalid("#/oneOf: valid against no schemas", `{}`, `"x"`, `1`),
+			values: invalid("/: valid against no schemas (oneOf)", `{}`, `"x"`, `1`),
 		},
 		{
 			name: "two schemas that list only each other in oneOf",
@@ -730,7 +730,7 @@ func TestParser_ErrorBesideACircularEntry(t *testing.T) {
 
 	_, err := (&parser.Parser{}).ParseWith(map[string]any{"id": "x"}, s)
 
-	require.EqualError(t, err, "Validation error count 2:\n\t- #/allOf: does not match all schema\n\t\t- #/allOf/0/id/type: invalid type, expected integer but got string")
+	require.EqualError(t, err, "1 validation error:\n\t- /: does not match all schema (allOf)\n\t\t- /id: invalid type, expected integer but got string (type)")
 }
 
 // A property with a $ref to the schema and an entry with a $ref to an alias of it have another target, but they are
@@ -767,7 +767,7 @@ func TestParser_PathOfTheErrorBesideACircularEntry(t *testing.T) {
 
 			_, err := (&parser.Parser{}).ParseWith(map[string]any{"id": "x"}, s)
 
-			require.ErrorContains(t, err, "#/"+keyword+"/0/id/type")
+			require.ErrorContains(t, err, "/id: invalid type, expected integer but got string (type)")
 		})
 	}
 }

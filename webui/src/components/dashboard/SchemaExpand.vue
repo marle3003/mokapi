@@ -3,13 +3,17 @@ import { useId } from 'vue';
 import SourceView from './SourceView.vue'
 import { usePrettyLanguage } from '@/composables/usePrettyLanguage';
 
-defineProps<{
+withDefaults(defineProps<{
     schema: Schema | SchemaFormat
+    // of the button that opens the dialog
+    label?: string
     title?: string
     source?: {
         filename: string
     }
-}>()
+}>(), {
+    label: 'Expand'
+})
 
 const { formatSchema } = usePrettyLanguage()
 const id = useId()
@@ -17,7 +21,7 @@ const id = useId()
 
 <template>
     <div data-testid="expand">
-        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" :data-bs-target="'#'+id">Expand</button>
+        <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" :data-bs-target="'#'+id">{{ label }}</button>
         <!-- in the body: inside a detail panel (own stacking context) the modal would be below its backdrop -->
         <teleport to="body">
             <div class="modal fade" :id="id" tabindex="-1" aria-hidden="true" :aria-labelledby="id+'title'">

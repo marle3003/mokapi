@@ -1,6 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
 import {
-  expandValidationError,
   fillFilter,
   filterWithChip,
   logOf,
@@ -431,8 +430,8 @@ const websocket: Shot[] = [
     viewport: { width: 1600, height: 1000 },
     steps: async (page) => {
       const { panel } = await openRow(page, messageLog, (rows) => rows.filter({ hasText: 'Invalid message:' }), 0)
-      await panel.getByRole('tab', { name: 'Validation', exact: true }).click()
-      await expandValidationError(page, panel, 'incoming')
+      // the tab opens first for an invalid message, every message id has its table
+      await panel.getByRole('tabpanel').getByRole('table', { name: /^Validation errors/ }).first().waitFor()
     },
   },
   {

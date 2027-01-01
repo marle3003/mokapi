@@ -536,8 +536,8 @@ t`,
 				)
 				require.EqualError(t, err, `message validation failed:
 
-Validation error count 1:
-	- #/foo/type: invalid type, expected string but got integer
+1 validation error:
+	- /foo: invalid type, expected string but got integer (type)
 
 To create a valid payload:
 1. Select a message from operation.messages

@@ -102,7 +102,7 @@ declare interface KafkaMember {
 
 declare type KafkaEventData = KafkaMessageData | KafkaRequestLog
 
-declare interface KafkaMessageData {
+declare interface KafkaMessageData extends ValidationDetails {
   topic: string;
   offset: number;
   key: KafkaValue;

@@ -1,6 +1,6 @@
 import dayjs from 'dayjs'
 import { configLabel } from '@/composables/breadcrumb'
-import { failedStatusTone, type Tone } from '@/composables/event-failure'
+import { failedStatusTone, rowFailure, type Tone } from '@/composables/event-failure'
 import { requestTarget } from '@/composables/http-request-row'
 import { formatScriptName, isPlaygroundScript } from '@/composables/playground-script'
 import { jobStatus } from '@/composables/job'
@@ -140,7 +140,7 @@ export const missingCauseNote = 'caused by an event that is no longer kept'
 // and not the root (the label of its protocol).
 export function chainFailure(chain: TimelineChain): { failure: EventFailure, failedIn?: string } | undefined {
     const failed = firstFailed(chain)
-    return failed && { failure: failed.event.failure!, failedIn: failed === chain.root ? undefined : failed.label }
+    return failed && { failure: rowFailure(failed.event)!, failedIn: failed === chain.root ? undefined : failed.label }
 }
 
 // The chain that has the event, a root or an effect.

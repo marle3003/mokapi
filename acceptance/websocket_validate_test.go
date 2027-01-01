@@ -112,7 +112,7 @@ func (suite *WebsocketValidateSuite) TestInvalidClientMessage() {
 				"valid": false,
 				"operation": { "api": "Chat API", "channel": "/rooms/{room}", "operation": "receiveSay", "message": "say" },
 				"errors": [
-					{ "location": "message.payload", "schema": "#/text/type", "message": "invalid type, expected string but got number" }
+					{ "location": "message.payload", "schema": "#/text/type", "path": "/text", "keyword": "type", "message": "invalid type, expected string but got number" }
 				]
 			}`, body)
 		}))

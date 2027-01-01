@@ -59,7 +59,7 @@ describe('KafkaService', () => {
   describe('the sub tabs', () => {
     it('drops the selected message when another tab is shown', async () => {
       const { router, tab, logRows } = await mountService(`${service}?message=${newId(1)}#tab-messages`)
-      expect(logRows()).toHaveLength(13)
+      expect(logRows()).toHaveLength(15)
       expect(router.currentRoute.value.query.message).toBe(newId(1))
 
       await click(tab('Topics'))
@@ -84,7 +84,7 @@ describe('KafkaService', () => {
 
       await click(tab('Messages'))
 
-      expect(logRows()).toHaveLength(13)
+      expect(logRows()).toHaveLength(15)
     })
   })
 
@@ -136,7 +136,7 @@ describe('KafkaService', () => {
 
       await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(`${service}?message=${id}#tab-messages`))
       expect(chips()).toEqual([])
-      expect(logRows()).toHaveLength(13)
+      expect(logRows()).toHaveLength(15)
       expect(selectedRows()).toEqual([id])
       expect(panel()).not.toBeNull()
     })

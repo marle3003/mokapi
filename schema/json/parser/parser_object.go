@@ -3,12 +3,13 @@ package parser
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"mokapi/schema/json/schema"
 	"mokapi/sortedmap"
 	"reflect"
 	"regexp"
 	"regexp/syntax"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -57,9 +58,7 @@ func (p *Parser) parseLinkedMap(m *sortedmap.LinkedHashMap[string, any], s *sche
 
 			d, valErr := p.parse(v, prop)
 			if valErr != nil {
-				err = append(err, wrapErrorDetail(valErr, &ErrorDetail{
-					Field: name,
-				}))
+				err = append(err, &locatedError{data: []string{name}, schema: name, err: valErr})
 			}
 			obj.Set(name, d)
 			evaluated[name] = true
@@ -71,9 +70,7 @@ func (p *Parser) parseLinkedMap(m *sortedmap.LinkedHashMap[string, any], s *sche
 			key := it.Key()
 			value := it.Value()
 			if match, pErr := p.ValidatePatternProperty(key, value, s.PatternProperties); pErr != nil {
-				err = append(err, wrapErrorDetail(pErr, &ErrorDetail{
-					Field: "patternProperties",
-				}))
+				err = append(err, &locatedError{schema: "patternProperties", err: pErr})
 			} else if match {
 				obj.Set(key, value)
 				evaluated[key] = true
@@ -96,22 +93,15 @@ func (p *Parser) parseLinkedMap(m *sortedmap.LinkedHashMap[string, any], s *sche
 
 				d, valErr := p.parse(it.Value(), s.AdditionalProperties)
 				if valErr != nil {
-					err = append(err, wrapErrorDetail(valErr, &ErrorDetail{
-						Field: fmt.Sprintf("additionalProperties/%s", name),
-					}))
+					err = append(err, &locatedError{data: []string{name}, schema: "additionalProperties/" + name, err: valErr})
 				}
 				obj.Set(name, d)
 				evaluated[name] = true
 			}
 		}
 		if len(additionalProps) > 0 {
-			sort.Strings(additionalProps)
 			for _, prop := range additionalProps {
-				err = append(err,
-					&ErrorDetail{
-						Field:   "additionalProperties",
-						Message: fmt.Sprintf("property '%s' not defined and the schema does not allow additional properties", prop),
-					})
+				err = append(err, errAdditionalProperty(prop))
 			}
 		}
 	} else {
@@ -153,7 +143,7 @@ func (p *Parser) parseStruct(v reflect.Value, s *schema.Schema, evaluated map[st
 		if prop := s.Properties.Get(name); prop != nil || s.IsFreeForm() {
 			d, err := p.parse(val.Interface(), prop)
 			if err != nil {
-				return nil, err
+				return nil, &locatedError{data: []string{name}, err: err}
 			}
 			obj.Set(name, d)
 			evaluated[name] = true
@@ -186,9 +176,7 @@ func (p *Parser) parseStringMap(v map[string]any, s *schema.Schema, evaluated ma
 			}
 			d, valErr := p.parse(o, prop)
 			if valErr != nil {
-				err = append(err, wrapErrorDetail(valErr, &ErrorDetail{
-					Field: name,
-				}))
+				err = append(err, &locatedError{data: []string{name}, schema: name, err: valErr})
 			}
 			obj.Set(name, d)
 			evaluated[name] = true
@@ -196,11 +184,10 @@ func (p *Parser) parseStringMap(v map[string]any, s *schema.Schema, evaluated ma
 	}
 
 	if len(s.PatternProperties) > 0 {
-		for key, value := range v {
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			value := v[key]
 			if match, pErr := p.ValidatePatternProperty(key, value, s.PatternProperties); pErr != nil {
-				err = append(err, wrapErrorDetail(pErr, &ErrorDetail{
-					Field: "patternProperties",
-				}))
+				err = append(err, &locatedError{schema: "patternProperties", err: pErr})
 			} else if match {
 				obj.Set(key, value)
 				evaluated[key] = true
@@ -210,7 +197,8 @@ func (p *Parser) parseStringMap(v map[string]any, s *schema.Schema, evaluated ma
 
 	if !s.IsFreeForm() {
 		var additionalProps []string
-		for name, o := range v {
+		for _, name := range slices.Sorted(maps.Keys(v)) {
+			o := v[name]
 			if _, found := obj.Get(name); !found {
 				if s.AdditionalProperties.IsFalse() {
 					if !p.ValidateAdditionalProperties {
@@ -222,26 +210,20 @@ func (p *Parser) parseStringMap(v map[string]any, s *schema.Schema, evaluated ma
 
 				d, valErr := p.parse(o, s.AdditionalProperties)
 				if valErr != nil {
-					err = append(err, wrapErrorDetail(valErr, &ErrorDetail{
-						Field: fmt.Sprintf("additionalProperties/%s", name),
-					}))
+					err = append(err, &locatedError{data: []string{name}, schema: "additionalProperties/" + name, err: valErr})
 				}
 				obj.Set(name, d)
 				evaluated[name] = true
 			}
 		}
 		if len(additionalProps) > 0 {
-			sort.Strings(additionalProps)
 			for _, prop := range additionalProps {
-				err = append(err,
-					&ErrorDetail{
-						Field:   "additionalProperties",
-						Message: fmt.Sprintf("property '%s' not defined and the schema does not allow additional properties", prop),
-					})
+				err = append(err, errAdditionalProperty(prop))
 			}
 		}
 	} else {
-		for name, val := range v {
+		for _, name := range slices.Sorted(maps.Keys(v)) {
+			val := v[name]
 			if _, found := obj.Get(name); !found {
 				if e, ok := val.(Exportable); ok {
 					val = e.Export()
@@ -281,9 +263,7 @@ func (p *Parser) parseMap(v reflect.Value, s *schema.Schema, evaluated map[strin
 			}
 			d, valErr := p.parse(o.Interface(), prop)
 			if valErr != nil {
-				err = append(err, wrapErrorDetail(valErr, &ErrorDetail{
-					Field: name,
-				}))
+				err = append(err, &locatedError{data: []string{name}, schema: name, err: valErr})
 			}
 			obj.Set(name, d)
 			evaluated[name] = true
@@ -291,13 +271,11 @@ func (p *Parser) parseMap(v reflect.Value, s *schema.Schema, evaluated map[strin
 	}
 
 	if len(s.PatternProperties) > 0 {
-		for _, vk := range v.MapKeys() {
+		for _, vk := range sortedKeys(v) {
 			key := vk.String()
 			value := v.MapIndex(vk).Interface()
 			if match, pErr := p.ValidatePatternProperty(key, value, s.PatternProperties); pErr != nil {
-				err = append(err, wrapErrorDetail(pErr, &ErrorDetail{
-					Field: "patternProperties",
-				}))
+				err = append(err, &locatedError{schema: "patternProperties", err: pErr})
 			} else if match {
 				obj.Set(key, value)
 				evaluated[key] = true
@@ -307,7 +285,7 @@ func (p *Parser) parseMap(v reflect.Value, s *schema.Schema, evaluated map[strin
 
 	if !s.IsFreeForm() {
 		var additionalProps []string
-		for _, k := range v.MapKeys() {
+		for _, k := range sortedKeys(v) {
 			name := fmt.Sprintf("%v", k.Interface())
 			if _, found := obj.Get(name); !found {
 				if s.AdditionalProperties.IsFalse() {
@@ -321,26 +299,19 @@ func (p *Parser) parseMap(v reflect.Value, s *schema.Schema, evaluated map[strin
 				o := v.MapIndex(k)
 				d, valErr := p.parse(o.Interface(), s.AdditionalProperties)
 				if valErr != nil {
-					err = append(err, wrapErrorDetail(valErr, &ErrorDetail{
-						Field: fmt.Sprintf("additionalProperties/%s", name),
-					}))
+					err = append(err, &locatedError{data: []string{name}, schema: "additionalProperties/" + name, err: valErr})
 				}
 				obj.Set(name, d)
 				evaluated[name] = true
 			}
 		}
 		if len(additionalProps) > 0 {
-			sort.Strings(additionalProps)
 			for _, prop := range additionalProps {
-				err = append(err,
-					&ErrorDetail{
-						Field:   "additionalProperties",
-						Message: fmt.Sprintf("property '%s' not defined and the schema does not allow additional properties", prop),
-					})
+				err = append(err, errAdditionalProperty(prop))
 			}
 		}
 	} else {
-		for _, k := range v.MapKeys() {
+		for _, k := range sortedKeys(v) {
 			name := fmt.Sprintf("%v", k.Interface())
 			if _, found := obj.Get(name); !found {
 				o := v.MapIndex(k)
@@ -401,14 +372,14 @@ func (p *Parser) validateObject(obj *sortedmap.LinkedHashMap[string, any], s *sc
 			name := it.Key()
 			_, propErr := p.parse(name, s.PropertyNames)
 			if propErr != nil {
-				err = append(err, wrapErrorDetail(propErr, &ErrorDetail{
-					Field: "propertyNames",
-				}))
+				err = append(err, &locatedError{data: []string{name}, schema: "propertyNames", propertyName: name, err: propErr})
 			}
 		}
 	}
 
-	for k, required := range p.dependentRequired(s) {
+	dependentRequired := p.dependentRequired(s)
+	for _, k := range slices.Sorted(maps.Keys(dependentRequired)) {
+		required := dependentRequired[k]
 		if _, found := obj.Get(k); found {
 			var missing []string
 			for _, req := range required {
@@ -425,14 +396,12 @@ func (p *Parser) validateObject(obj *sortedmap.LinkedHashMap[string, any], s *sc
 		}
 	}
 
-	for k, required := range s.DependentSchemas {
+	for _, k := range slices.Sorted(maps.Keys(s.DependentSchemas)) {
+		required := s.DependentSchemas[k]
 		if _, found := obj.Get(k); found && !p.isApplying(required) {
 			_, reqErr := p.parseSame(obj, required)
 			if reqErr != nil {
-				propErr := wrapErrorDetail(reqErr, &ErrorDetail{
-					Field: fmt.Sprintf("dependentSchemas/%s", k),
-				})
-				err = append(err, propErr)
+				err = append(err, &locatedError{schema: "dependentSchemas/" + k, err: reqErr})
 			}
 		}
 	}
@@ -441,18 +410,12 @@ func (p *Parser) validateObject(obj *sortedmap.LinkedHashMap[string, any], s *sc
 		if _, ifErr := p.withStrictRequired().parseSame(obj, s.If); ifErr == nil {
 			if s.Then != nil && !p.isApplying(s.Then) {
 				if _, thenErr := p.parseSame(obj, s.Then); thenErr != nil {
-					err = append(err, wrapErrorDetail(thenErr, &ErrorDetail{
-						Message: "does not match schema",
-						Field:   "then",
-					}))
+					err = append(err, &locatedError{schema: "then", message: "does not match schema", err: thenErr})
 				}
 			}
 		} else if s.Else != nil && !p.isApplying(s.Else) {
 			if _, elseErr := p.parseSame(obj, s.Else); elseErr != nil {
-				err = append(err, wrapErrorDetail(elseErr, &ErrorDetail{
-					Message: "does not match schema",
-					Field:   "else",
-				}))
+				err = append(err, &locatedError{schema: "else", message: "does not match schema", err: elseErr})
 			}
 		}
 	}
@@ -471,7 +434,8 @@ func (p *Parser) validateObject(obj *sortedmap.LinkedHashMap[string, any], s *sc
 }
 
 func (p *Parser) ValidatePatternProperty(name string, value any, patternProperties map[string]*schema.Schema) (bool, error) {
-	for pattern, s := range patternProperties {
+	for _, pattern := range slices.Sorted(maps.Keys(patternProperties)) {
+		s := patternProperties[pattern]
 		regex, err := regexp.Compile(pattern)
 		if err != nil {
 			var sErr *syntax.Error
@@ -484,18 +448,32 @@ func (p *Parser) ValidatePatternProperty(name string, value any, patternProperti
 			return false, &ErrorDetail{
 				Message: fmt.Sprintf("validate string %s with regex pattern '%s' failed: error parsing regex: %s", strconv.Quote(name), pattern, msg),
 				Field:   pattern,
+				keyword: "patternProperties",
 			}
 		}
 		if regex.MatchString(name) {
 			if _, err := p.parse(value, s); err != nil {
-				return true, wrapErrorDetail(err, &ErrorDetail{
-					Field: pattern,
-				})
+				return true, &locatedError{data: []string{name}, schema: pattern, err: err}
 			}
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+func errAdditionalProperty(name string) error {
+	return &locatedError{data: []string{name}, err: &ErrorDetail{
+		Message: fmt.Sprintf("property '%s' not defined and the schema does not allow additional properties", name),
+		Field:   "additionalProperties",
+	}}
+}
+
+func sortedKeys(m reflect.Value) []reflect.Value {
+	keys := m.MapKeys()
+	slices.SortFunc(keys, func(a, b reflect.Value) int {
+		return strings.Compare(fmt.Sprint(a.Interface()), fmt.Sprint(b.Interface()))
+	})
+	return keys
 }
 
 // parseObjectWithComposition validates an object against s, an entry of allOf, anyOf or oneOf. It does what parse does

@@ -1254,7 +1254,7 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
   .source-view .header .info span {
     white-space: pre;
   }
-  /* the four tabs of the panel stay in one line */
+  /* the tabs of the panel stay in one line */
   .card-tabs button {
     padding-inline: 0.35rem;
   }
@@ -1630,7 +1630,7 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
   padding: 0.1rem 0 0.1rem 0.6rem;
   border-left: 3px solid currentColor;
 }
-/* validation errors have several lines */
+/* some reasons have several lines, e.g. the item of a stream that does not match its schema */
 .problem-why p {
   margin: 0;
   color: var(--color-text);
@@ -1642,6 +1642,10 @@ main:has(.dashboard-layout-tabbed) .connection-lost-region {
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem 1rem;
   margin-bottom: 0.8rem;
+}
+.validation-errors + .problem-facts,
+.message-validation-errors + .problem-facts {
+  margin-top: 0.9rem;
 }
 .problem-facts dt,
 .dashboard .log-detail-panel p.problem-label {

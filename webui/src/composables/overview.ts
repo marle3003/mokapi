@@ -1,4 +1,4 @@
-import { failureTone, type Tone } from '@/composables/event-failure'
+import { failureTone, rowFailure, type Tone } from '@/composables/event-failure'
 import { rawValue } from '@/composables/message-value'
 import { latestTimestamp, protocolMetrics, sumServiceMetric } from '@/composables/protocol-metrics'
 import { describeEvent, kafkaKey, panelKind, type TimelineProtocol } from '@/composables/timeline'
@@ -17,6 +17,7 @@ export interface Problem {
     // jobs have their name, requests without an endpoint and requests of a script have none
     service?: string
     status: string
+    // as a row shows it, of the newest event
     reason: string
     tone: Tone
     // newest first
@@ -50,7 +51,7 @@ export function groupProblems(events: ServiceEvent[]): Problem[] {
             title,
             service,
             status: failure.status,
-            reason: failure.reason,
+            reason: rowFailure(event)!.reason,
             tone: failureTone(failure.status),
             events: [event],
         })

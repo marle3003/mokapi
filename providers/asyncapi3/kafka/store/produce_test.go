@@ -219,7 +219,7 @@ func TestProduce(t *testing.T) {
 				require.True(t, ok)
 				require.Equal(t, "foo", res.Topics[0].Name)
 				require.Equal(t, kafka.InvalidRecord, res.Topics[0].Partitions[0].ErrorCode)
-				require.Equal(t, "Validation error count 1:\n\t- #/type: invalid type, expected integer but got string", res.Topics[0].Partitions[0].ErrorMessage)
+				require.Equal(t, "1 validation error:\n\t- /: invalid type, expected integer but got string (type)", res.Topics[0].Partitions[0].ErrorMessage)
 				require.Equal(t, int64(0), res.Topics[0].Partitions[0].BaseOffset)
 			},
 		},
@@ -268,11 +268,11 @@ func TestProduce(t *testing.T) {
 				require.Equal(t, "foo", res.Topics[0].Name)
 				require.Equal(t, kafka.UnknownServerError, res.Topics[0].Partitions[0].ErrorCode, "expected kafka error UnknownServerError")
 				require.Equal(t, int64(0), res.Topics[0].Partitions[0].BaseOffset)
-				require.Equal(t, "invalid producer clientId 'kafkatest' for topic foo: Validation error count 1:\n\t- #/pattern: string 'kafkatest' does not match regex pattern '^[A-Z]{10}[0-5]$'", res.Topics[0].Partitions[0].ErrorMessage)
+				require.Equal(t, "invalid producer clientId 'kafkatest' for topic foo: 1 validation error:\n\t- /: string 'kafkatest' does not match regex pattern '^[A-Z]{10}[0-5]$' (pattern)", res.Topics[0].Partitions[0].ErrorMessage)
 
 				require.Equal(t, 1, len(hook.AllEntries()))
 				require.Equal(t, logrus.ErrorLevel, hook.LastEntry().Level)
-				require.Equal(t, "kafka: failed to write to topic 'foo': invalid producer clientId 'kafkatest' for topic foo: Validation error count 1:\n\t- #/pattern: string 'kafkatest' does not match regex pattern '^[A-Z]{10}[0-5]$'", hook.LastEntry().Message)
+				require.Equal(t, "kafka: failed to write to topic 'foo': invalid producer clientId 'kafkatest' for topic foo: 1 validation error:\n\t- /: string 'kafkatest' does not match regex pattern '^[A-Z]{10}[0-5]$' (pattern)", hook.LastEntry().Message)
 			},
 		},
 		{
@@ -654,7 +654,7 @@ func TestProduce(t *testing.T) {
 						name:   "invalid client id",
 						topic:  "foo",
 						traits: "namespace=kafka, name=test, clientId=kafkatest, partition=0, topic=foo, type=message",
-						reason: "invalid producer clientId 'kafkatest' for topic foo: Validation error count 1:\n\t- #/pattern: string 'kafkatest' does not match regex pattern '^[A-Z]+$'",
+						reason: "invalid producer clientId 'kafkatest' for topic foo: 1 validation error:\n\t- /: string 'kafkatest' does not match regex pattern '^[A-Z]+$' (pattern)",
 					},
 				}
 
@@ -674,6 +674,7 @@ func TestProduce(t *testing.T) {
 						require.Equal(t, tc.traits, logs[0].Traits.String())
 						data := logs[0].Data.(*store.KafkaMessageLog)
 						require.Equal(t, tc.reason, data.Error)
+						require.Empty(t, data.ValidationErrors, "no check of the value, key or a header")
 						require.Equal(t, "first", string(data.Key.Binary))
 						require.Equal(t, int64(-1), data.Offset)
 						require.Equal(t, tc.topic, data.Topic)

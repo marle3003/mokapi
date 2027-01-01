@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
 import LogTabs from '../../log/LogTabs.vue'
 import SourceView from '../../SourceView.vue'
 import Actions from '../../Actions.vue'
 import MessageSummary from '../message/MessageSummary.vue'
 import MessageDetails from '../message/MessageDetails.vue'
-import ValidationErrorsTable from '../message/ValidationErrorsTable.vue'
+import MessageValidationErrors from '../message/MessageValidationErrors.vue'
 import FailureBox from '../../log/FailureBox.vue'
 import { getRouteName } from '@/composables/dashboard'
+import { useMessageTabs } from '@/composables/message-tabs'
+import { summarizedFailure } from '@/composables/validation-errors'
 import { useWebsocketMessageEvent } from '@/composables/websocket-message-event'
 
 const props = defineProps<{ messageId: string }>()
@@ -16,15 +17,7 @@ defineEmits<{ close: [] }>()
 
 const { event, data, state, retry, channel, message: messageConfig, value, hasActions, isClientAvailable } = useWebsocketMessageEvent(() => props.messageId)
 
-type Tab = 'Value' | 'Details' | 'Validation'
-// Only an invalid message has validation errors.
-const tabs = computed<Tab[]>(() => data.value?.validationErrors ? ['Value', 'Details', 'Validation'] : ['Value', 'Details'])
-// The sub tab belongs to the panel, not to the message: the next message opens on the same tab.
-const selectedTab = ref<Tab>('Value')
-const activeTab = computed({
-    get: () => tabs.value.includes(selectedTab.value) ? selectedTab.value : 'Value',
-    set: (tab: Tab) => { selectedTab.value = tab }
-})
+const { tabs, activeTab } = useMessageTabs(['Value', 'Details'], () => !!data.value?.validationErrors)
 </script>
 
 <template>
@@ -32,7 +25,7 @@ const activeTab = computed({
         :state="state" subject="WebSocket message" :has-data="!!event" @retry="retry"
         @close="$emit('close')">
         <template v-if="event && data">
-            <failure-box v-if="event.failure" :failure="event.failure" />
+            <failure-box v-if="event.failure" :failure="summarizedFailure(event)!" />
 
             <div class="card">
                 <div class="card-body">
@@ -58,11 +51,8 @@ const activeTab = computed({
                         <actions :actions="data.actions" />
                     </template>
                 </template>
-                <div v-else-if="data.validationErrors" class="card">
-                    <div class="card-body">
-                        <validation-errors-table :channel="channel" :validation-errors="data.validationErrors" :value="data.message.value" />
-                    </div>
-                </div>
+                <message-validation-errors v-else-if="data.validationErrors" :errors="data.validationErrors"
+                    :counts="data.validationErrorCount" :channel="channel" :value="data.message.value" />
             </div>
         </template>
     </log-detail-panel>

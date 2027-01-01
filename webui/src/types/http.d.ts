@@ -87,7 +87,7 @@ declare interface HttpParameter {
     schema?: Schema
 }
 
-declare interface HttpEventData {
+declare interface HttpEventData extends ValidationDetails {
     request: HttpEventRequest
     // missing when a webhook receiver was unreachable or timed out
     response?: HttpEventResponse

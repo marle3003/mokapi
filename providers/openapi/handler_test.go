@@ -16,6 +16,7 @@ import (
 	"mokapi/providers/openapi/openapitest"
 	"mokapi/providers/openapi/schema/schematest"
 	"mokapi/runtime/events"
+	"mokapi/runtime/events/eventstest"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -283,7 +284,7 @@ func TestResolveEndpoint(t *testing.T) {
 				rr := httptest.NewRecorder()
 				h(rr, r)
 				require.Equal(t, 500, rr.Code)
-				require.Equal(t, "read request body 'application/json' failed: Validation error count 1:\n\t- #/minLength: string 'foo' is less than minimum of 4\n", rr.Body.String())
+				require.Equal(t, "read request body 'application/json' failed: 1 validation error:\n\t- /: string 'foo' is less than minimum of 4 (minLength)\n", rr.Body.String())
 			},
 		},
 		//
@@ -1167,7 +1168,7 @@ func TestHandler_Event(t *testing.T) {
 				rr := httptest.NewRecorder()
 				h(rr, r)
 				require.Equal(t, http.StatusInternalServerError, rr.Code)
-				require.Equal(t, "invalid header 'foo': Validation error count 1:\n\t- expected array but got: bar\n", rr.Body.String())
+				require.Equal(t, "invalid header 'foo': 1 validation error:\n\t- /: expected array but got: bar (type)\n", rr.Body.String())
 			},
 			event: func(request *common.HttpEventRequest, response *common.HttpEventResponse) []*common.Action {
 				response.Headers["foo"] = "bar"
@@ -1733,4 +1734,149 @@ func TestHandler_Event_IsReservedWhenTheRequestStarts(t *testing.T) {
 	require.Equal(t, []string{logs[0].Id}, emitter.ids, "handlers get the id the log is stored with")
 	require.Equal(t, start, logs[0].Time, "the event starts with the request")
 	require.Empty(t, logs[0].CausedBy)
+}
+
+func TestHandler_ValidationErrors(t *testing.T) {
+	jsonResponse := openapitest.WithResponse(http.StatusOK,
+		openapitest.WithContent("application/json", openapitest.WithSchema(schematest.New("string"))))
+	cfg := openapitest.NewConfig("3.0", openapitest.WithInfo("Pets", "", ""),
+		openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodPost,
+			openapitest.WithQueryParam("limit", false, openapitest.WithParamSchema(schematest.New("integer"))),
+			openapitest.WithRequestBody("", true, openapitest.WithRequestContent("application/json",
+				openapitest.WithSchema(schematest.New("object",
+					schematest.WithProperty("name", schematest.New("string")),
+					schematest.WithProperty("tags", schematest.New("array", schematest.WithItems("string"))),
+				)))),
+			jsonResponse)))
+	post := func(contentType, body string) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "http://localhost/pets", strings.NewReader(body))
+		r.Header.Set("Content-Type", contentType)
+		return r
+	}
+	serve := func(t *testing.T, r *http.Request, emit enginetest.HttpEventHandlerFunc) (*openapi.HttpLog, *openapi.HttpError) {
+		eh := &eventstest.Handler{}
+		err := openapi.NewHandler(cfg, emit, eh).ServeHTTP(httptest.NewRecorder(), r)
+		if len(eh.Events) == 0 {
+			return nil, err
+		}
+		return eh.Events[0].Data.(*openapi.HttpLog), err
+	}
+	at := func(path string) *string { return &path }
+
+	testcases := []struct {
+		name string
+		test func(t *testing.T)
+	}{
+		{
+			name: "invalid body",
+			test: func(t *testing.T) {
+				l, _ := serve(t, post("application/json", `{"tags": ["a", 1]}`), nil)
+
+				require.Equal(t, []events.ValidationError{{
+					Location: "request.body", Path: at("/tags/1"), Keyword: "type", Message: "invalid type, expected string but got number",
+				}}, l.ValidationErrors)
+				require.Equal(t, 0, l.ValidationErrorCount)
+				require.Equal(t, "read request body 'application/json' failed: 1 validation error:\n\t- /tags/1: invalid type, expected string but got number (type)", l.Error)
+			},
+		},
+		{
+			name: "more violations than an event keeps",
+			test: func(t *testing.T) {
+				body := `{"tags": [` + strings.TrimSuffix(strings.Repeat("1,", 21), ",") + `]}`
+
+				l, _ := serve(t, post("application/json", body), nil)
+
+				require.Len(t, l.ValidationErrors, 20)
+				require.Equal(t, 21, l.ValidationErrorCount)
+			},
+		},
+		{
+			name: "malformed body",
+			test: func(t *testing.T) {
+				l, _ := serve(t, post("application/json", `{`), nil)
+
+				require.Equal(t, []events.ValidationError{{
+					Location: "request.body", Message: "read request body 'application/json' failed: invalid json format: unexpected end of JSON input",
+				}}, l.ValidationErrors)
+			},
+		},
+		{
+			name: "missing body",
+			test: func(t *testing.T) {
+				l, _ := serve(t, post("application/json", ``), nil)
+
+				require.Equal(t, []events.ValidationError{{Location: "request.body", Message: "request body is required"}}, l.ValidationErrors)
+			},
+		},
+		{
+			name: "unsupported Content-Type",
+			test: func(t *testing.T) {
+				l, _ := serve(t, post("text/plain", `a`), nil)
+
+				require.Len(t, l.ValidationErrors, 1)
+				require.Equal(t, "request.body", l.ValidationErrors[0].Location)
+				require.Contains(t, l.ValidationErrors[0].Message, "Unsupported Content-Type")
+			},
+		},
+		{
+			name: "unsupported Accept has none",
+			test: func(t *testing.T) {
+				r := post("application/json", `{}`)
+				r.Header.Set("Accept", "text/csv")
+
+				l, _ := serve(t, r, nil)
+
+				require.NotEmpty(t, l.Error)
+				require.Empty(t, l.ValidationErrors)
+			},
+		},
+		{
+			name: "script error has none",
+			test: func(t *testing.T) {
+				l, _ := serve(t, post("application/json", `{}`), func(*common.HttpEventRequest, *common.HttpEventResponse) []*common.Action {
+					return []*common.Action{{Error: &common.Error{Message: "boom"}}}
+				})
+
+				require.NotNil(t, l.Failure())
+				require.Empty(t, l.ValidationErrors)
+			},
+		},
+		{
+			name: "an invalid parameter is the only one checked",
+			test: func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodPost, "http://localhost/pets?limit=a", strings.NewReader(`{"tags": [1]}`))
+				r.Header.Set("Content-Type", "application/json")
+
+				_, err := serve(t, r, nil)
+
+				require.Equal(t, http.StatusInternalServerError, err.StatusCode)
+				require.Equal(t, "parse query parameter 'limit' failed: 1 validation error:\n\t- /: invalid type, expected integer but got string (type)", err.Message)
+				require.Equal(t, []events.ValidationError{{
+					Location: "request.query.limit", Path: at(""), Keyword: "type", Message: "invalid type, expected integer but got string",
+				}}, err.ValidationErrors)
+				require.Equal(t, err.Message, err.Trace[1].Error)
+			},
+		},
+		{
+			name: "no matching endpoint has none",
+			test: func(t *testing.T) {
+				_, err := serve(t, httptest.NewRequest(http.MethodGet, "http://localhost/unknown", nil), nil)
+
+				require.Equal(t, http.StatusNotFound, err.StatusCode)
+				require.Empty(t, err.ValidationErrors)
+			},
+		},
+		{
+			name: "method not allowed has none",
+			test: func(t *testing.T) {
+				_, err := serve(t, httptest.NewRequest(http.MethodDelete, "http://localhost/pets", nil), nil)
+
+				require.Equal(t, http.StatusMethodNotAllowed, err.StatusCode)
+				require.Empty(t, err.ValidationErrors)
+			},
+		},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) { tc.test(t) })
+	}
 }

@@ -113,7 +113,7 @@ func TestStore(t *testing.T) {
 					}},
 				)
 				require.NoError(t, err)
-				require.Equal(t, "Validation error count 1:\n\t- #/type: invalid type, expected string but got number", wr.Records[0].BatchIndexErrorMessage)
+				require.Equal(t, "1 validation error:\n\t- /: invalid type, expected string but got number (type)", wr.Records[0].BatchIndexErrorMessage)
 			},
 		},
 		{

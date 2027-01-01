@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { answerBefore } from '@/test-support/dashboard-api'
 import { loadHttpDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { content, openTab, selectedTab, tabNames, text } from '@/test-support/dom-queries'
+import { content, openTab, selectedTab, tableRows, tabNames, text } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the response body is shown through SourceView, which pulls in ace
@@ -242,7 +242,7 @@ describe('http RequestDetailPanel response', () => {
 
       expect(stepTexts(panel)).toEqual([
         '1 Operation POST /books operationId addBook',
-        '2 Request invalid: parameter dryRun: expected boolean, got "maybe" → 500',
+        '2 Request invalid: 2 validation errors → 500',
       ])
       expect(steps(panel)[1].querySelector('.text-danger')).not.toBeNull()
     })
@@ -385,7 +385,7 @@ describe('http RequestDetailPanel summary', () => {
     const panel = await mountPanel(booksInvalid)
 
     expect(why(panel)!.querySelector('strong')!.textContent).toBe('500 Internal Server Error')
-    expect(why(panel)!.querySelector('p')!.textContent).toBe('parameter dryRun: expected boolean, got "maybe"')
+    expect(why(panel)!.querySelector('p')!.textContent).toBe('2 validation errors in the request body')
     expect(why(panel)!.classList).toContain('error')
     expect(facts(panel)[0]).toBe('15 ms')
     expect(panel.find('.request-how').exists()).toBe(false)
@@ -469,8 +469,9 @@ describe('http RequestDetailPanel summary', () => {
   })
 
   describe('tab', () => {
+    // rejected for something else than its data, e.g. a missing API key
     const rejectedWithBody = () => serve(booksInvalid, event => {
-      event.data.request.body = '{"title":1}'
+      delete event.data.validationErrors
     })
 
     it('opens on Request for a rejected request with a body', async () => {
@@ -481,6 +482,10 @@ describe('http RequestDetailPanel summary', () => {
     })
 
     it('opens on Response for a rejected request without a body', async () => {
+      serve(booksInvalid, event => {
+        delete event.data.validationErrors
+        delete event.data.request.body
+      })
       const panel = await mountPanel(booksInvalid)
 
       expect(selectedTab(panel)).toEqual(['Response'])
@@ -508,6 +513,90 @@ describe('http RequestDetailPanel summary', () => {
       const { wrapper } = await api.mountAt(RequestDetailPanel, { requestId: booksGet, pickedTab: 'Trace' }, '/http/log/Books API')
 
       expect(selectedTab(wrapper)).toEqual(['Response'])
+    })
+  })
+
+  describe('Errors', () => {
+    const petQuery = 'c0ffee00-0000-4000-8000-000000000002'
+    const violation = (path: string): ValidationError => ({ location: 'request.body', path, keyword: 'type', message: 'wrong' })
+    const errorsTab = (panel: Awaited<ReturnType<typeof mountPanel>>) => panel.findAll('[role="tab"]').find(tab => tab.text().startsWith('Errors'))
+    const tables = (panel: Awaited<ReturnType<typeof mountPanel>>) => [...content(panel).querySelectorAll('table')]
+
+    it('is the last tab with the number of violations, and opens first', async () => {
+      const panel = await mountPanel(booksInvalid)
+
+      expect(tabNames(panel)).toEqual(['Response', 'Request', 'Headers', 'Trace', 'Errors 2'])
+      expect(selectedTab(panel)).toEqual(['Errors 2'])
+      expect(tables(panel).map(t => t.getAttribute('aria-label'))).toEqual(['Validation errors, Request body'])
+      expect(tableRows(tables(panel)[0]).map(row => row[0])).toEqual(['/year', '/ whole document'])
+    })
+
+    it('is missing without violations', async () => {
+      const panel = await mountPanel(booksPost)
+
+      expect(errorsTab(panel)).toBeUndefined()
+    })
+
+    it('is missing for a failure that is not about the data, like 404', async () => {
+      serve(booksGet, event => {
+        event.failure = { status: '404 Not Found', reason: 'no matching endpoint found' }
+      })
+      const panel = await mountPanel(booksGet)
+
+      expect(errorsTab(panel)).toBeUndefined()
+      expect(why(panel)!.querySelector('p')!.textContent).toBe('no matching endpoint found')
+    })
+
+    it('has a table per parameter, and the box only the number', async () => {
+      api.stubDashboardFetch([...api.events, ...api.eventsById])
+      const panel = await mountPanel(petQuery)
+
+      expect(why(panel)!.querySelector('p')!.textContent).toBe('2 validation errors')
+      expect(tables(panel).map(t => t.getAttribute('aria-label')))
+        .toEqual(['Validation errors, Query parameter status', 'Validation errors, Query parameter limit'])
+    })
+
+    it('names the response body in the box', async () => {
+      serve(booksInvalid, event => {
+        event.data.validationErrors = [{ ...violation('/id'), location: 'response.body' }]
+      })
+      const panel = await mountPanel(booksInvalid)
+
+      expect(why(panel)!.querySelector('p')!.textContent).toBe('1 validation error in the response body')
+    })
+
+    it('shows 99+ and the full number for a cut list', async () => {
+      serve(booksInvalid, event => {
+        event.data.validationErrors = [violation('/0'), violation('/1')]
+        event.data.validationErrorCount = 5000
+      })
+      const panel = await mountPanel(booksInvalid)
+
+      expect(selectedTab(panel)).toEqual(['Errors 99+'])
+      expect(why(panel)!.querySelector('p')!.textContent).toBe('5000 validation errors in the request body')
+      expect(text(content(panel))).toContain('4998 more are not recorded.')
+    })
+
+    it('is left for the tab the user picked, also for the next request with violations', async () => {
+      const panel = await mountPanel(booksInvalid)
+      await openTab(panel, 'Request')
+
+      await panel.setProps({ requestId: booksPost })
+      await flushPromises()
+      await panel.setProps({ requestId: booksInvalid })
+      await flushPromises()
+
+      expect(selectedTab(panel)).toEqual(['Request'])
+    })
+
+    it('is not kept by a request without violations when it was picked', async () => {
+      const panel = await mountPanel(booksInvalid)
+      await openTab(panel, 'Errors 2')
+
+      await panel.setProps({ requestId: booksPost })
+      await flushPromises()
+
+      expect(selectedTab(panel)).toEqual(['Response'])
     })
   })
 

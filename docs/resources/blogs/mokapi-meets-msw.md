@@ -209,8 +209,8 @@ Body: {
   "fullName": "Jane Doe"
 }
 
-Validation error count 1:
-	- #/required: required properties are missing: name
+1 validation error:
+	- /: required properties are missing: name (required)
 ```
 
 The same handler would pass silently in the browser. In Mokapi, the drift becomes visible.

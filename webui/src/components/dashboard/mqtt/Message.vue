@@ -8,6 +8,7 @@ import Actions from '../Actions.vue'
 import MessageSummary from './message/MessageSummary.vue'
 import MessageDetails from './message/MessageDetails.vue'
 import MessageError from '../MessageError.vue'
+import ValidationErrorsSection from '../ValidationErrorsSection.vue'
 import { useMqttMessageEvent } from '@/composables/mqtt-message-event'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 
@@ -24,7 +25,9 @@ useBreadcrumb(() => event.value ? eventBreadcrumb('mqtt', event.value.traits, ro
       <message-details :event="event" :data="data" :content-type="message?.contentTypeTitle" />
     </detail-header>
 
-    <message-error v-if="data.error" :error="data.error" />
+    <!-- the violations of a message rejected by its schema say more than the text of the error -->
+    <validation-errors-section v-if="data.validationErrors" :errors="data.validationErrors" :total="data.validationErrorCount" />
+    <message-error v-else-if="data.error" :error="data.error" />
 
     <detail-section v-if="hasActions" title="Event Handlers">
       <actions :actions="data.actions" />

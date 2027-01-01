@@ -87,7 +87,7 @@ function actionOf(step: HttpTraceStep): Action | undefined {
                     </template>
                     <span v-if="stepParts(row.step).length > 0">{{ stepParts(row.step).join(' · ') }}</span>
                     <playground-badge v-if="row.step.kind === 'handler' && isPlaygroundScript(row.step.tags?.file)" />
-                    <span v-if="traceStepError(row.step)" class="text-danger">{{ traceStepError(row.step) }}</span>
+                    <span v-if="row.step.error" class="text-danger">{{ traceStepError(row.step, eventData) }}</span>
                     <span v-if="row.step.error && failedStatus" class="text-danger">→ {{ failedStatus }}</span>
                 </div>
 

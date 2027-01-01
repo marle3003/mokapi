@@ -130,7 +130,7 @@ describe('Requests log', () => {
 
     const failed = row(wrapper, invalid)
     const reason = failed.querySelector('.request-reason')!
-    expect(text(reason)).toBe('parameter dryRun: expected boolean, got "maybe"')
+    expect(text(reason)).toBe('/year: invalid type, expected integer but got string (+1 more)')
     expect(reason.classList).toContain('error')
     expect(failed.querySelector('a')!.getAttribute('aria-describedby')).toBe(reason.id)
     expect(failed.querySelector('.request-status span')!.classList).toContain('error')
@@ -331,7 +331,7 @@ describe('Requests log', () => {
 
       expect(onlyFailed(wrapper).attributes('aria-pressed')).toBe('true')
       // the one that is left is the request that failed, with its reason
-      expect(text(row(wrapper, invalid)?.querySelector('.request-reason'))).toBe('parameter dryRun: expected boolean, got "maybe"')
+      expect(text(row(wrapper, invalid)?.querySelector('.request-reason'))).toBe('/year: invalid type, expected integer but got string (+1 more)')
       expect(rows(wrapper)).toHaveLength(1)
       expect(onlyFailed(wrapper).text().replace(/\s+/g, ' ')).toBe('Only failed 1')
     })

@@ -1639,13 +1639,15 @@ const idleHandlersTrace: HttpTraceStep[] = [
     { kind: 'response', response: '201', contentTypeSource: 'negotiated', bodySource: 'data' }
 ]
 
+// Mokapi answered the request with its own error, which it also records as `error` of the event
+const invalidBook = `read request body 'application/json' failed: 2 validation errors:
+\t- /year: invalid type, expected integer but got string (type)
+\t- /: required properties are missing: author (required)`
+
 const invalidBookTrace: HttpTraceStep[] = [
     { kind: 'operation', method: 'POST', path: '/books', operationId: 'addBook' },
-    { kind: 'request', error: 'parameter dryRun: expected boolean, got "maybe"' }
+    { kind: 'request', error: invalidBook }
 ]
-
-// Mokapi answered the request with its own error, which it also records as `error` of the event
-const invalidDryRun = 'parameter dryRun: expected boolean, got "maybe"'
 
 const booksEvents = [
     booksEvent(12, 'GET', '/books', 200, 25),
@@ -1670,8 +1672,17 @@ const booksEvents = [
     booksEvent(9, 'GET', '/users', 200, 12),
     booksEvent(8, 'GET', '/books', 404, 8, '10.0.0.9'),
     booksEvent(7, 'POST', '/books', 500, 15, '10.0.0.5', {
-        data: { trace: invalidBookTrace, error: invalidDryRun },
-        failure: { status: '500 Internal Server Error', reason: invalidDryRun }
+        request: { contentType: 'application/json', body: '{"title":"The Pragmatic Programmer","year":"1999"}' },
+        response: { headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: invalidBook, size: invalidBook.length },
+        data: {
+            trace: invalidBookTrace,
+            error: invalidBook,
+            validationErrors: [
+                { location: 'request.body', path: '/year', keyword: 'type', message: 'invalid type, expected integer but got string' },
+                { location: 'request.body', path: '', keyword: 'required', message: 'required properties are missing: author' }
+            ]
+        },
+        failure: { status: '500 Internal Server Error', reason: invalidBook }
     }),
     booksEvent(6, 'GET', '/books', 200, 19),
     booksEvent(5, 'GET', '/users', 500, 230, '10.0.0.9'),
@@ -1839,7 +1850,39 @@ const webhookEvents = [
 // (500px), so it scrolls inside the editor. Only reachable by its id, so that it doesn't change
 // the counts of the event lists.
 const longBody = JSON.stringify(Array.from({ length: 148 }, (_, id) => id), null, 1)
+// Two invalid query parameters, each is checked and has its own violations
+const invalidPetQuery = `parse query parameter 'status' failed: 1 validation error:
+\t- /: value 'lost' does not match one in the enumeration [available, pending, sold] (enum)
+parse query parameter 'limit' failed: 1 validation error:
+\t- /: invalid type, expected integer but got string (type)`
+
 export const eventsById = [
+    {
+        id: 'c0ffee00-0000-4000-8000-000000000002',
+        traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', path: '/pet/findByStatus', method: 'GET' },
+        time: '2023-02-13T07:01:00.000000+01:00',
+        failure: { status: '500 Internal Server Error', reason: invalidPetQuery },
+        data: {
+            request: { method: 'GET', url: 'http://127.0.0.1:18080/pet/findByStatus?status=lost&limit=abc' },
+            response: {
+                statusCode: 500,
+                headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                body: invalidPetQuery,
+                size: invalidPetQuery.length
+            },
+            duration: 0,
+            clientIP: '127.0.0.1',
+            error: invalidPetQuery,
+            trace: [
+                { kind: 'operation', method: 'GET', path: '/pet/findByStatus', operationId: 'findPetsByStatus' },
+                { kind: 'request', error: invalidPetQuery }
+            ],
+            validationErrors: [
+                { location: 'request.query.status', path: '', keyword: 'enum', message: "value 'lost' does not match one in the enumeration [available, pending, sold]" },
+                { location: 'request.query.limit', path: '', keyword: 'type', message: 'invalid type, expected integer but got string' }
+            ]
+        }
+    },
     {
         id: 'c0ffee00-0000-4000-8000-000000000001',
         traits: { namespace: 'http', type: 'request', name: 'Swagger Petstore', path: '/pet/findByStatus', method: 'GET' },

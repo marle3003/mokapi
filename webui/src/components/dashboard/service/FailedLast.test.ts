@@ -160,7 +160,7 @@ describe('FailedLast of a message service', () => {
   it('shows the failed messages with their topic, no method badge, and a link to the tab of the messages', async () => {
     const { wrapper, router } = await mountFailedLast('kafka', 'Kafka World', kafka.mountAt)
 
-    expect(rows(wrapper)).toHaveLength(1)
+    expect(rows(wrapper)).toHaveLength(3)
     const row = rows(wrapper)[0]
     expect(row.find('.badge').exists()).toBe(false)
     expect(text(row.get('a').element)).toBe('mokapi.shop.payments')
@@ -169,6 +169,12 @@ describe('FailedLast of a message service', () => {
     expect(row.get('a').attributes('href')).toBe(router.resolve({
       name: 'kafkaService', params: { service: 'Kafka World' }, query: { message: 'a0000000-0000-4000-8000-000000000009' }, hash: '#tab-messages',
     }).href)
+  })
+
+  it('shows the first violation of a message rejected by its schema', async () => {
+    const { wrapper } = await mountFailedLast('kafka', 'Kafka World', kafka.mountAt)
+
+    expect(text(rows(wrapper)[1].get('.failed-reason').element)).toBe('/userId: integer 0 is less than minimum value of 1 (+1 more)')
   })
 
   it('names messages where there are none yet', async () => {

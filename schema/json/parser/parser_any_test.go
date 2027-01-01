@@ -1,6 +1,9 @@
 package parser_test
 
 import (
+	"encoding/json"
+	"errors"
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/schema/json/parser"
 	"mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
@@ -34,7 +37,7 @@ func TestParser_ParseAny(t *testing.T) {
 				schematest.New("string"),
 				schematest.New("integer")),
 			test: func(t *testing.T, i interface{}, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/anyOf: does not match any schemas")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match any schemas (anyOf)\n\t\t- /: invalid type, expected string but got number (type)\n\t\t- /: invalid type, expected integer but got number (type)")
 			},
 		},
 		{
@@ -44,7 +47,7 @@ func TestParser_ParseAny(t *testing.T) {
 				schematest.New("string"),
 				schematest.New("integer")),
 			test: func(t *testing.T, i interface{}, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/anyOf: does not match any schemas")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match any schemas (anyOf)\n\t\t- /: invalid type, expected string but got null (type)\n\t\t- /: invalid type, expected integer but got null (type)")
 			},
 		},
 		{
@@ -196,7 +199,7 @@ func TestParser_ParseAny(t *testing.T) {
 				),
 			),
 			test: func(t *testing.T, i interface{}, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/anyOf/0/unevaluatedProperties/type: does not match any schemas: invalid type, expected boolean but got string")
+				require.EqualError(t, err, "1 validation error:\n\t- /: does not match any schemas (anyOf)\n\t\t- /yuh: invalid type, expected boolean but got string (type)")
 			},
 		},
 		{
@@ -232,5 +235,71 @@ func TestParser_ParseAny(t *testing.T) {
 
 			tc.test(t, r, err)
 		})
+	}
+}
+
+func TestParser_AnyOfHasTheReasonsOfAllBranches(t *testing.T) {
+	testcases := []struct {
+		name   string
+		schema string
+		value  string
+		exp    []parser.Violation
+	}{
+		{
+			name:   "scalar",
+			schema: `{"anyOf": [{"type": "string"}, {"type": "boolean"}]}`, value: `1`,
+			exp: []parser.Violation{{Path: at(""), Keyword: "anyOf", Schema: "#/anyOf", Message: "does not match any schemas", Errors: []parser.Violation{
+				{Path: at(""), Keyword: "type", Schema: "#/anyOf/0/type", Message: "invalid type, expected string but got number"},
+				{Path: at(""), Keyword: "type", Schema: "#/anyOf/1/type", Message: "invalid type, expected boolean but got number"},
+			}}},
+		},
+		{
+			name:   "array below a property",
+			schema: `{"properties": {"a": {"anyOf": [{"minItems": 2}, {"items": {"type": "string"}}]}}}`, value: `{"a": [1]}`,
+			exp: []parser.Violation{{Path: at("/a"), Keyword: "anyOf", Schema: "#/a/anyOf", Message: "does not match any schemas", Errors: []parser.Violation{
+				{Path: at("/a"), Keyword: "minItems", Schema: "#/a/anyOf/0/minItems", Message: "item count 1 is less than minimum count of 2"},
+				{Path: at("/a/0"), Keyword: "type", Schema: "#/a/anyOf/1/items/0/type", Message: "invalid type, expected string but got number"},
+			}}},
+		},
+		{
+			name:   "object",
+			schema: `{"anyOf": [{"required": ["a"]}, {"properties": {"b": {"type": "string"}}}]}`, value: `{"b": 1}`,
+			exp: []parser.Violation{{Path: at(""), Keyword: "anyOf", Schema: "#/anyOf", Message: "does not match any schemas", Errors: []parser.Violation{
+				{Path: at(""), Keyword: "required", Schema: "#/anyOf/0/required", Message: "required properties are missing: a"},
+				{Path: at("/b"), Keyword: "type", Schema: "#/anyOf/1/b/type", Message: "invalid type, expected string but got number"},
+			}}},
+		},
+		{
+			name:   "object with unevaluated properties in a branch",
+			schema: `{"anyOf": [{"unevaluatedProperties": false}, {"required": ["a"]}]}`, value: `{"b": 1}`,
+			exp: []parser.Violation{{Path: at(""), Keyword: "anyOf", Schema: "#/anyOf", Message: "does not match any schemas", Errors: []parser.Violation{
+				{Path: at("/b"), Keyword: "unevaluatedProperties", Schema: "#/anyOf/0/unevaluatedProperties", Message: "property b not successfully evaluated and schema does not allow unevaluated properties"},
+				{Path: at(""), Keyword: "required", Schema: "#/anyOf/1/required", Message: "required properties are missing: a"},
+			}}},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.exp, violationsOf(t, tc.schema, tc.value))
+		})
+	}
+}
+
+// A branch that leads back to a schema that is already applied to the value is left out, it has no reason.
+func TestParser_AnyOfSkippedBranchHasNoReason(t *testing.T) {
+	for _, data := range []any{1, map[string]any{"b": 1}} {
+		var s *schema.Schema
+		require.NoError(t, json.Unmarshal([]byte(`{"$defs": {"a": {"anyOf": [{"$ref": "#/$defs/a"}, {"required": ["x"], "type": "object"}]}}, "$ref": "#/$defs/a"}`), &s))
+		require.NoError(t, s.Parse(dynamictest.NewConfig(s), &dynamictest.Reader{}))
+
+		_, err := (&parser.Parser{}).ParseWith(data, s)
+
+		var parseErr *parser.Error
+		require.True(t, errors.As(err, &parseErr))
+		violations := parseErr.Violations()
+		require.Len(t, violations, 1)
+		require.Len(t, violations[0].Errors, 1, "%v", data)
+		require.Equal(t, "#/anyOf/1/", violations[0].Errors[0].Schema[:len("#/anyOf/1/")])
 	}
 }

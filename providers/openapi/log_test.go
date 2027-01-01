@@ -401,3 +401,17 @@ func TestHttpLog_IndexFields_ScriptError(t *testing.T) {
 		})
 	}
 }
+
+func TestHttpLog_ValidationErrors(t *testing.T) {
+	path := "/a"
+	l := &openapi.HttpLog{Validation: events.Validation{
+		ValidationErrors:     []events.ValidationError{{Location: "request.body", Path: &path, Keyword: "type", Message: "no"}},
+		ValidationErrorCount: 21,
+	}}
+
+	require.Equal(t, l.Validation, l.Snapshot().Validation)
+	require.Equal(t, 12+2+4+2, l.Size())
+	b, err := json.Marshal(l)
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"validationErrors":[{"location":"request.body","path":"/a","keyword":"type","message":"no"}],"validationErrorCount":21`)
+}

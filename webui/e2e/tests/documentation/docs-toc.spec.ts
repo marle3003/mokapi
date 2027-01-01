@@ -65,6 +65,7 @@ test.describe('On this page', () => {
                 'Filter events',
                 'Runs of one job',
                 'Failed events',
+                'Validation errors',
                 'Search',
                 'LDAP entry',
                 'Configs',

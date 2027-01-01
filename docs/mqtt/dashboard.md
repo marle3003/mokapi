@@ -101,6 +101,9 @@ still keeps in memory.
 
 A failed message shows why in place of its value, in red. The line starts with `Rejected:` for a
 [rejected message](#rejected-messages) and with `Script error:` if an event handler threw an error.
+A message that doesn't match its schema shows the
+[first violation](/docs/get-started/dashboard.md#validation-errors), for example
+`Rejected: /celsius: invalid type, expected number but got string`.
 Hover over the line to read a reason that is cut off. The
 [overview](/docs/get-started/dashboard.md#what-counts-as-a-problem) counts problems the same way.
 
@@ -136,15 +139,17 @@ message log.
 Click a row to show the message on the right, see
 [Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service). The selected row is
 highlighted. A failed
-message has a box with status and full reason at the top. The details then show the topic
+message has a box with status and full reason at the top. For a validation error, the box only says how many
+there are. The details then show the topic
 (a link to the topic) and the time. Messages
 that were published with the retain flag also show a **Retained** badge. Below it are
-two sub tabs:
+the sub tabs:
 
 | Sub tab | Content                                                                      |
 |---------|------------------------------------------------------------------------------|
 | Value   | The value of the message. This is the default.                               |
 | Details | Client and content type, the MQTT 5 properties and the event handlers that ran for the message |
+| Errors  | The [validation errors](/docs/get-started/dashboard.md#validation-errors) with their number. Only shown for a message that failed validation, which then opens on this sub tab until you pick another one. |
 
 The top of the panel also shows the QoS of the message. The Details sub tab lists the MQTT 5
 properties that are set (`contentType`, `payloadFormatIndicator`, `responseTopic`, `correlationData` and
@@ -158,7 +163,7 @@ to the script file instead.
 Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. The full view has a header with the topic, QoS, Retain, the time, the client and the content type, a box
-with the reason of a failed message, and the sections **Event Handlers** (if a handler ran) and **Value**.
+with the reason of a failed message (or the tables of its validation errors), and the sections **Event Handlers** (if a handler ran) and **Value**.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of
 the current page. The buttons are disabled at the first and last message of the page. Press

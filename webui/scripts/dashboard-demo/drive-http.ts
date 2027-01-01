@@ -44,6 +44,21 @@ export async function driveHttp() {
   });
   
   await fetch('http://localhost/v2/store/order/1')
+  // rejected by the schema: quantity is not a number and there is no status "shipped", the dashboard
+  // shows both violations
+  await fetch('http://localhost/v2/store/order', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      id: 3,
+      petId: 14921,
+      quantity: 'two',
+      status: 'shipped'
+    })
+  })
   await fetch('http://localhost/v2/store/order', {
     method: 'POST',
     headers: {

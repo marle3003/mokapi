@@ -18,6 +18,7 @@ import (
 	"mokapi/runtime/events"
 	"mokapi/runtime/metrics"
 	"mokapi/runtime/runtimetest"
+	"mokapi/schema/json/schema"
 	"mokapi/schema/json/schema/schematest"
 	"mokapi/try"
 	"net"
@@ -205,7 +206,8 @@ func TestStore(t *testing.T) {
 				evt = evts[1]
 				m := evt.Data.(*websocket.MessageLog)
 				require.Equal(t, "message", evt.Traits.Get("type"))
-				require.Equal(t, map[string]string{"ChatMessage": "invalid json format: invalid character 'h' looking for beginning of value"}, m.ValidationErrors)
+				require.Equal(t, map[string][]events.ValidationError{"ChatMessage": {{Message: "invalid json format: invalid character 'h' looking for beginning of value"}}}, m.ValidationErrors)
+				require.Empty(t, m.ValidationErrorCount)
 			},
 		},
 		{
@@ -325,13 +327,13 @@ export default function() {
 				evt := evts[0]
 				d := evt.Data.(*websocket.MessageLog)
 				require.Len(t, d.GetActions(), 0)
-				require.Equal(t, map[string]string{"ChatMessage": "Validation error count 1:\n\t- #/required: required properties are missing: text"}, d.ValidationErrors)
+				require.Equal(t, textIsMissing(), d.ValidationErrors)
 
 				evt = evts[1]
 				d = evt.Data.(*websocket.MessageLog)
 				require.Len(t, d.GetActions(), 1)
 				require.NotNil(t, d.GetActions()[0].Error)
-				require.Contains(t, d.GetActions()[0].Error.Message, "Validation error count 1:\n\t- #/required: required properties are missing: text")
+				require.Contains(t, d.GetActions()[0].Error.Message, "1 validation error:\n\t- /: required properties are missing: text (required)")
 			},
 		},
 		{
@@ -755,7 +757,7 @@ export default function() {
 
 				err = store.Clients()[0].Send(map[string]any{"text2": "hello"})
 
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/required: required properties are missing: text")
+				require.EqualError(t, err, "1 validation error:\n\t- /: required properties are missing: text (required)")
 
 				// check events before the read below: its timeout closes the connection, which adds a close event
 				try.WaitFor(t, func() bool {
@@ -763,7 +765,7 @@ export default function() {
 				})
 				evts := app.Events.GetEvents(events.NewTraits().WithNamespace("websocket"))
 				d := evts[0].Data.(*websocket.MessageLog)
-				require.Equal(t, map[string]string{"ChatMessage": "Validation error count 1:\n\t- #/required: required properties are missing: text"}, d.ValidationErrors)
+				require.Equal(t, textIsMissing(), d.ValidationErrors)
 
 				readCtx, readCancel := context.WithTimeout(ctx, 300*time.Millisecond)
 				defer readCancel()
@@ -799,6 +801,52 @@ export default function() {
 			tc.test(t, s, serv.URL, app)
 		})
 	}
+}
+
+func textIsMissing() map[string][]events.ValidationError {
+	return map[string][]events.ValidationError{"ChatMessage": {{
+		Path: new(""), Keyword: "required", Message: "required properties are missing: text",
+	}}}
+}
+
+// the limit of an event applies to every message of the channel on its own
+func TestStore_ValidationErrorsAreCutPerMessage(t *testing.T) {
+	numbers := schematest.New("object")
+	value := map[string]any{"text": 1}
+	for i := range 21 {
+		name := fmt.Sprintf("p%02d", i)
+		schematest.WithProperty(name, schematest.New("number"))(numbers)
+		value[name] = "x"
+	}
+	message := func(s *schema.Schema) *asyncapi3.MessageRef {
+		return &asyncapi3.MessageRef{Value: asyncapi3test.NewMessage(
+			asyncapi3test.WithContentType("application/json"),
+			asyncapi3test.WithPayload(s),
+		)}
+	}
+	cfg := asyncapi3test.NewConfig(asyncapi3test.AddChannel("/chat", asyncapi3test.NewChannel(
+		asyncapi3test.UseMessage("Numbers", message(numbers)),
+		asyncapi3test.UseMessage("Text", message(schematest.New("object", schematest.WithProperty("text", schematest.New("string"))))),
+	)))
+	app := runtimetest.NewApp()
+	s := websocket.New(cfg, enginetest.NewEngine(), app.Events, app.Monitor.Websocket)
+	serv := httptest.NewServer(s)
+	defer serv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c, _, err := ws.Dial(ctx, serv.URL+"/chat", nil)
+	require.NoError(t, err)
+	defer func() { _ = c.CloseNow() }()
+	try.WaitFor(t, func() bool { return len(s.Clients()) == 1 })
+
+	require.Error(t, s.Clients()[0].Send(value))
+
+	evts := app.Events.GetEvents(events.NewTraits().WithNamespace("websocket").With("type", "message"))
+	require.Len(t, evts, 1)
+	l := evts[0].Data.(*websocket.MessageLog)
+	require.Len(t, l.ValidationErrors["Numbers"], 20)
+	require.Len(t, l.ValidationErrors["Text"], 1)
+	require.Equal(t, map[string]int{"Numbers": 21}, l.ValidationErrorCount)
 }
 
 // handlersFinished reports whether the script handlers of all message events have attached

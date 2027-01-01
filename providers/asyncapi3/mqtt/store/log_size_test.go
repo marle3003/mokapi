@@ -3,6 +3,7 @@ package store_test
 import (
 	engine "mokapi/engine/common"
 	"mokapi/providers/asyncapi3/mqtt/store"
+	"mokapi/runtime/events"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,8 +20,9 @@ func TestLogMessage_Size(t *testing.T) {
 			Properties: &store.LogProperties{ContentType: "text/plain", ResponseTopic: "reply", CorrelationData: "abc"}, // 10+5+3
 			Actions:    []*engine.Action{{Logs: []engine.Log{{Level: "info", Message: "hi"}}}},                          // 6
 			Error:      "no",                                                                                            // 2
+			Validation: events.Validation{ValidationErrors: []events.ValidationError{{Keyword: "type", Message: "no"}}}, // 4+2
 		}
-		require.Equal(t, 9+8+3+7+2+18+6+2, l.Size())
+		require.Equal(t, 9+8+3+7+2+18+6+2+6, l.Size())
 	})
 
 	t.Run("message without payload and properties", func(t *testing.T) {

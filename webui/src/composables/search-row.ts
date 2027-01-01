@@ -1,5 +1,5 @@
 import { configLabel } from './breadcrumb'
-import { failedStatusTone, failureReason, failureTone, reasonLine, type Tone } from './event-failure'
+import { failedStatusTone, failureReason, failureTone, reasonLine, rowFailure, type Tone } from './event-failure'
 import { protocolLabel, type SearchResultItem } from './search'
 import { searchKeyOf, searchTarget, type SearchTarget } from './search-key'
 import { describeEvent, eventProtocol, timelineProtocols } from './timeline'
@@ -72,14 +72,15 @@ function recordedParts(item: SearchResultItem, event: ServiceEvent): RowParts {
     const isRequest = row.protocol === 'http'
     const title = isRequest ? urlWithoutHost(item.title) : row.title || row.label
     const status = row.status && { text: row.status.text, tone: failedStatusTone(event.failure) }
-    const reason = event.failure && failureReason(event.failure, status !== undefined)
+    const failure = rowFailure(event)
+    const reason = failure && failureReason(failure, status !== undefined)
     return {
         badge: row.method ?? row.label,
         method: row.method,
         title,
         tooltip: isRequest ? item.title : title,
         status,
-        reason: event.failure && reason && { text: reasonLine(reason), tone: failureTone(event.failure.status) },
+        reason: failure && reason && { text: reasonLine(reason), tone: failureTone(failure.status) },
         service: row.service,
     }
 }

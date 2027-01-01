@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rowFailure } from '@/composables/event-failure'
 import { computed } from 'vue'
 import { getRouteName } from '@/composables/dashboard'
 import { messageKey } from '@/composables/kafka'
@@ -32,7 +33,7 @@ const rows = computed(() => events.value.map(event => {
         id: event.id,
         time: event.time,
         to: { name: getRouteName('kafkaMessage').value, params: { id: event.id } },
-        failure: event.failure,
+        failure: rowFailure(event),
         service: event.traits.name,
         deleted: data.deleted,
         topic: data.topic,

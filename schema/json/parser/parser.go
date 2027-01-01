@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"mokapi/schema/json/schema"
 	"mokapi/sortedmap"
+	"strconv"
 	"unicode"
 )
 
@@ -263,14 +264,14 @@ func (p *Parser) evaluateUnevaluatedProperties(data any, schema *schema.Schema, 
 			val := it.Value()
 			if _, evaluated := evaluatedProperties[name]; !evaluated {
 				if schema.UnevaluatedProperties.Boolean != nil && !*schema.UnevaluatedProperties.Boolean {
-					err = append(err, &ErrorDetail{
+					err = append(err, &locatedError{data: []string{name}, err: &ErrorDetail{
 						Message: fmt.Sprintf("property %s not successfully evaluated and schema does not allow unevaluated properties", name),
 						Field:   "unevaluatedProperties",
-					})
+					}})
 				} else {
 					v, evalErr := p.parse(val, schema.UnevaluatedProperties)
 					if evalErr != nil {
-						err = append(err, wrapErrorDetail(evalErr, &ErrorDetail{Field: "unevaluatedProperties"}))
+						err = append(err, &locatedError{data: []string{name}, schema: "unevaluatedProperties", err: evalErr})
 					} else {
 						object.Set(name, v)
 					}
@@ -296,20 +297,19 @@ func (p *Parser) evaluateUnevaluatedItems(data any, schema *schema.Schema, evalu
 		for i, val := range arr {
 			if _, evaluated := evaluatedItems[i]; !evaluated {
 				if schema.UnevaluatedItems.Boolean != nil && !*schema.UnevaluatedItems.Boolean {
-					err = append(err, &ErrorDetail{
+					err = append(err, &locatedError{data: []string{strconv.Itoa(i)}, err: &ErrorDetail{
 						Message: fmt.Sprintf("item at index %v has not been successfully evaluated and the schema does not allow unevaluated items", i),
 						Field:   "unevaluatedItems",
-					})
+					}})
 				} else {
 					v, evalErr := p.parse(val, schema.UnevaluatedItems)
 					if evalErr != nil {
-						err = append(err, wrapErrorDetail(
-							evalErr,
-							&ErrorDetail{
-								Message: fmt.Sprintf("item at index %v has not been successfully evaluated and the schema does not allow unevaluated items", i),
-								Field:   "unevaluatedItems",
-							},
-						))
+						err = append(err, &locatedError{
+							data:    []string{strconv.Itoa(i)},
+							schema:  "unevaluatedItems",
+							message: fmt.Sprintf("item at index %v has not been successfully evaluated and the schema does not allow unevaluated items", i),
+							err:     evalErr,
+						})
 					} else {
 						arr[i] = v
 					}

@@ -98,7 +98,7 @@ func (c *Channel) readLoop(ctx context.Context, conn *websocket.Conn, client *Cl
 
 		var msg any
 		var messageId string
-		validationErrors := make(map[string]string)
+		validationErrors := make(map[string]error)
 		cfg := c.Config()
 		for id, m := range cfg.Messages {
 			if m.Value == nil || m.Value.Payload == nil || m.Value.Payload.Value == nil {
@@ -115,7 +115,7 @@ func (c *Channel) readLoop(ctx context.Context, conn *websocket.Conn, client *Cl
 			if err == nil {
 				break
 			}
-			validationErrors[id] = err.Error()
+			validationErrors[id] = err
 		}
 		channelName := cfg.ResolveAddress()
 
@@ -123,7 +123,7 @@ func (c *Channel) readLoop(ctx context.Context, conn *websocket.Conn, client *Cl
 		origin := events.Begin("")
 		l := messageLog(c, data, messageId, client, Send)
 		if err != nil {
-			l.ValidationErrors = validationErrors
+			l.setValidationErrors(validationErrors)
 		}
 		traits := events.NewTraits().
 			With("channel", channelName).

@@ -11,12 +11,14 @@ import (
 	"mokapi/providers/openapi/schema"
 	"mokapi/providers/openapi/schema/schematest"
 	"mokapi/runtime/events"
+	"mokapi/runtime/events/eventstest"
 	"mokapi/schema/json/generator"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -107,7 +109,7 @@ func TestHandler_Response(t *testing.T) {
 			},
 			test: func(t *testing.T, rr *httptest.ResponseRecorder, eh events.Handler) {
 				require.Equal(t, http.StatusInternalServerError, rr.Code)
-				require.Equal(t, "HTTP body marshalling failed.\n\nBody: foo\n\nValidation error count 1:\n\t- #/format: string 'foo' does not match format 'date'\n", rr.Body.String())
+				require.Equal(t, "HTTP body marshalling failed.\n\nBody: foo\n\n1 validation error:\n\t- /: string 'foo' does not match format 'date' (format)\n", rr.Body.String())
 			},
 		},
 		{
@@ -718,4 +720,31 @@ func TestHandler_ResponseRebuild(t *testing.T) {
 
 		require.Equal(t, "content type 'text/plain' is not specified for HTTP status code 404", fmt.Sprint(recovered))
 	})
+}
+
+// A response of a script or an example that doesn't match its schema is a problem of the mock, so it
+// is logged at ERROR. The test uses the global logrus hook and therefore does not run in parallel.
+func TestHandler_Response_ValidationErrors(t *testing.T) {
+	cfg := openapitest.NewConfig("3.0", openapitest.WithInfo("Pets", "", ""),
+		openapitest.WithPath("/pets", openapitest.WithOperation(http.MethodGet,
+			openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json",
+				openapitest.WithSchema(schematest.New("array", schematest.WithItems("integer"))))))))
+	hook := test.NewGlobal()
+	defer hook.Reset()
+	eh := &eventstest.Handler{}
+	h := openapi.NewHandler(cfg, enginetest.HttpEventHandlerFunc(func(_ *common.HttpEventRequest, res *common.HttpEventResponse) []*common.Action {
+		res.Data = []any{1, "a"}
+		return nil
+	}), eh)
+	rr := httptest.NewRecorder()
+
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "http://localhost/pets", nil))
+
+	require.Equal(t, http.StatusInternalServerError, rr.Code)
+	require.Contains(t, rr.Body.String(), "HTTP body marshalling failed.")
+	path := "/1"
+	require.Equal(t, []events.ValidationError{{
+		Location: "response.body", Path: &path, Keyword: "type", Message: "invalid type, expected integer but got string",
+	}}, eh.Events[0].Data.(*openapi.HttpLog).ValidationErrors)
+	require.Equal(t, logrus.ErrorLevel, hook.LastEntry().Level)
 }

@@ -118,15 +118,15 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         const log = new HttpRequestLogModel(page)
         const rows = log.rows;
 
-        await expect(rows).toHaveCount(17);
+        await expect(rows).toHaveCount(18);
         const link = (n: number) => log.cell(rows.nth(n), 'Request').getByRole('link');
-        await expect(link(14).locator('.badge')).toHaveText('POST');
-        await expect(link(14)).toHaveAttribute('title', 'http://localhost/v2/pet');
-        await expect(log.cell(rows.nth(14), 'Status')).toHaveText('200 OK');
-
-        await expect(link(15).locator('.badge')).toHaveText('GET');
-        await expect(link(15)).toHaveAttribute('title', 'http://localhost/v2/pet/10');
+        await expect(link(15).locator('.badge')).toHaveText('POST');
+        await expect(link(15)).toHaveAttribute('title', 'http://localhost/v2/pet');
         await expect(log.cell(rows.nth(15), 'Status')).toHaveText('200 OK');
+
+        await expect(link(16).locator('.badge')).toHaveText('GET');
+        await expect(link(16)).toHaveAttribute('title', 'http://localhost/v2/pet/10');
+        await expect(log.cell(rows.nth(16), 'Status')).toHaveText('200 OK');
 
         let popover = await log.openAddFilter('Method')
         await popover.getByRole('combobox', { name: 'Method' }).selectOption('GET');
@@ -139,7 +139,7 @@ test('Visit Petstore Demo', async ({ page, baseURL }) => {
         await page.keyboard.press('Escape');
         await log.chips.getByRole('button', { name: /^Remove Method/ }).click();
         await expect(log.chips).toHaveCount(0);
-        await expect(rows).toHaveCount(17);
+        await expect(rows).toHaveCount(18);
 
         popover = await log.openAddFilter('URL');
         await popover.getByRole('textbox', { name: 'URL filter'}).fill('/pet/10');
@@ -331,8 +331,8 @@ test('A request of a path opens the log of the path in the Petstore demo', async
         const filtered = await log.rows.count()
         await log.removeEntry.click()
         await expect(log.entryChip).toHaveCount(0)
-        await expect(log.rows).toHaveCount(17)
-        expect(filtered).toBeLessThan(17)
+        await expect(log.rows).toHaveCount(18)
+        expect(filtered).toBeLessThan(18)
         await expect(log.panel.element).toBeVisible()
     })
 })
@@ -344,7 +344,7 @@ test('Failed last of the Petstore demo opens the failure in the log', async ({ p
 
     const log = new HttpRequestLogModel(page)
     await expect(page).toHaveURL(/\?request=[^#]+#tab-requests$/)
-    await expect(log.rows).toHaveCount(17)
+    await expect(log.rows).toHaveCount(18)
     await expect(log.selectedRow).toHaveCount(1)
     await expect(log.panel.element).toBeVisible()
 })
@@ -353,10 +353,10 @@ test('Metric tiles of the http page', async ({ page, baseURL }) => {
     await page.goto(`${demoDashboardPath(baseURL)}/http`)
     const { count, second, last } = new ProtocolMetricsModel(page, 'http')
 
-    // the login without a password counts as request and as error
-    await expect(count.value).toHaveText('17')
-    await expect(second.value).toHaveText('1')
-    await expect(second.additional).toHaveText('5.9 %')
+    // the login without a password and the order with an invalid body count as request and as error
+    await expect(count.value).toHaveText('18')
+    await expect(second.value).toHaveText('2')
+    await expect(second.additional).toHaveText('11.1 %')
     // the recording is renewed on every build, so only the format of the time is fixed
     await expect(last.value).toHaveText(/ ago$/)
     await expect(last.additional).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)

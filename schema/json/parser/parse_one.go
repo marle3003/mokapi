@@ -15,6 +15,7 @@ func (p *Parser) ParseOne(s *schema.Schema, data any, evaluated map[string]bool)
 	}
 
 	var result any
+	var reasons ErrorList
 	validIndex := -1
 	for index, one := range s.OneOf {
 		if p.isApplying(one) {
@@ -22,6 +23,7 @@ func (p *Parser) ParseOne(s *schema.Schema, data any, evaluated map[string]bool)
 		}
 		next, err := p.parseSame(data, one)
 		if err != nil {
+			reasons = append(reasons, errOfEntry(index, err))
 			continue
 		}
 		if result != nil {
@@ -35,25 +37,20 @@ func (p *Parser) ParseOne(s *schema.Schema, data any, evaluated map[string]bool)
 	}
 
 	if result == nil {
-		return nil, &ErrorDetail{
-			Message: "valid against no schemas",
-			Field:   "oneOf",
-		}
+		return nil, errMatchesNoneOfOne(reasons)
 	}
 	return result, nil
 }
 
 func (p *Parser) parseOneObject(m *sortedmap.LinkedHashMap[string, any], s *schema.Schema, evaluated map[string]bool) (any, error) {
 	var result any
-	var err error
+	var reasons ErrorList
 	validIndex := -1
-	index := 0
 
-	for i, one := range s.OneOf {
+	for index, one := range s.OneOf {
 		if p.isApplying(one) {
 			continue
 		}
-		index = i
 		if one == nil {
 			if result != nil {
 				return nil, errMatchesMoreThanOne(validIndex, index)
@@ -67,15 +64,15 @@ func (p *Parser) parseOneObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 		}
 
 		eval := map[string]bool{}
-		var next *sortedmap.LinkedHashMap[string, any]
-		next, err = p.within(one, p.applying).parseObjectWithComposition(m, one, eval)
+		next, err := p.within(one, p.applying).parseObjectWithComposition(m, one, eval)
 		if err != nil {
+			reasons = append(reasons, errOfEntry(index, err))
 			continue
 		}
 
-		var v any
-		v, err = p.evaluateUnevaluatedProperties(next, one, eval)
+		v, err := p.evaluateUnevaluatedProperties(next, one, eval)
 		if err != nil {
+			reasons = append(reasons, errOfEntry(index, err))
 			continue
 		}
 		next = v.(*sortedmap.LinkedHashMap[string, any])
@@ -94,20 +91,18 @@ func (p *Parser) parseOneObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 	}
 
 	if result == nil {
-		noMatch := &ErrorDetail{
-			Message: "valid against no schemas",
-			Field:   "oneOf",
-		}
-		// without an error every entry was left out
-		if err != nil {
-			noMatch.Errors = ErrorList{
-				wrapErrorDetail(err, &ErrorDetail{Field: fmt.Sprintf("%d", index)}),
-			}
-		}
-		return nil, noMatch
+		return nil, errMatchesNoneOfOne(reasons)
 	}
 
 	return result, nil
+}
+
+func errMatchesNoneOfOne(reasons ErrorList) error {
+	return &ErrorDetail{
+		Message: "valid against no schemas",
+		Field:   "oneOf",
+		Errors:  reasons,
+	}
 }
 
 func errMatchesMoreThanOne(first, second int) error {

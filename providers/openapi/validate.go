@@ -1,8 +1,6 @@
 package openapi
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -14,14 +12,20 @@ import (
 	"strings"
 )
 
-const responseBodyLocation = "response.body"
+const (
+	requestBodyLocation  = "request.body"
+	responseBodyLocation = "response.body"
+)
 
 // ValidationError describes one violation of the contract. Location names the checked part,
-// e.g. "request.query.id" or "response.body". Schema is the JSON pointer of a schema error.
+// e.g. "request.query.id" or "response.body". Schema is the JSON pointer of a schema error,
+// Path and Keyword are those of parser.Violation.
 type ValidationError struct {
-	Location string `json:"location"`
-	Schema   string `json:"schema,omitempty"`
-	Message  string `json:"message"`
+	Location string  `json:"location"`
+	Schema   string  `json:"schema,omitempty"`
+	Path     *string `json:"path,omitempty"`
+	Keyword  string  `json:"keyword,omitempty"`
+	Message  string  `json:"message"`
 }
 
 // OperationMatch is the operation a request URL resolved to. It keeps the URL without the base
@@ -98,7 +102,7 @@ func (m *OperationMatch) ValidateRequest(headers map[string]string, body string)
 	errs := m.validateParameters(r)
 	if m.Operation.RequestBody != nil && m.Operation.RequestBody.Value != nil {
 		if _, err := BodyFromRequest(r, m.Operation); err != nil {
-			errs = append(errs, NewValidationErrors("request.body", err)...)
+			errs = append(errs, NewValidationErrors(requestBodyLocation, err)...)
 		}
 	}
 	return errs
@@ -106,51 +110,10 @@ func (m *OperationMatch) ValidateRequest(headers map[string]string, body string)
 
 func (m *OperationMatch) validateParameters(r *http.Request) []ValidationError {
 	var errs []ValidationError
-	var pathParams []*Parameter
-	for _, ref := range slices.Concat(m.Operation.Path.Parameters, m.Operation.Parameters) {
-		if ref.Value == nil {
-			continue
-		}
-		param := ref.Value
-		if param.Type == ParameterPath {
-			pathParams = append(pathParams, param)
-			continue
-		}
-		if _, err := parseParameter(param, r); err != nil {
-			errs = append(errs, NewValidationErrors(fmt.Sprintf("request.%s.%s", param.Type, param.Name), err)...)
-		}
-	}
-	return append(errs, m.validatePathParameters(pathParams, r)...)
-}
-
-func (m *OperationMatch) validatePathParameters(params []*Parameter, r *http.Request) []ValidationError {
-	route := trimTrailingSlash(m.Operation.Path.Path)
-	values, err := findPathValues(params, route, r)
-	if err == nil {
-		var errs []ValidationError
-		for _, param := range params {
-			if _, ok := values[param.Name]; !ok {
-				notFound := fmt.Errorf("path parameter %s not found in route %s", param.Name, route)
-				errs = append(errs, NewValidationErrors("request.path."+param.Name, notFound)...)
-			}
-		}
-		return errs
-	}
-
-	// findPathValues stops at the first error. Parsing each parameter on its own names the
-	// failing ones, an error that no single parameter explains is reported for the first.
-	var errs []ValidationError
-	for _, param := range params {
-		if _, err := findPathValues([]*Parameter{param}, route, r); err != nil {
-			errs = append(errs, NewValidationErrors("request.path."+param.Name, err)...)
-		}
-	}
-	if len(errs) == 0 {
-		location := "request.path"
-		if len(params) > 0 {
-			location += "." + params[0].Name
-		}
-		errs = NewValidationErrors(location, err)
+	params := slices.Concat(m.Operation.Path.Parameters, m.Operation.Parameters)
+	_, invalid := parseParameters(params, trimTrailingSlash(m.Operation.Path.Path), r)
+	for _, e := range invalid {
+		errs = append(errs, NewValidationErrors(e.Location, e.Err)...)
 	}
 	return errs
 }
@@ -163,35 +126,17 @@ func toHttpHeader(headers map[string]string) http.Header {
 	return h
 }
 
-// NewValidationErrors turns a schema error into one entry per violation, using the format of
-// the endpoint /api/schema/validate. Any other error becomes a single entry with its message.
+// NewValidationErrors turns a schema error into one entry per violation, the nested reasons of a
+// composition following its own entry. Any other error becomes a single entry with its message.
 func NewValidationErrors(location string, err error) []ValidationError {
-	var schemaError *parser.Error
-	if !errors.As(err, &schemaError) {
-		return []ValidationError{{Location: location, Message: err.Error()}}
-	}
-
-	var violations []any
-	if json.Unmarshal([]byte(parser.Marshal(schemaError)), &violations) != nil {
-		return []ValidationError{{Location: location, Message: err.Error()}}
-	}
-	return flattenViolations(location, violations)
+	return flattenViolations(location, parser.ViolationsOf(err))
 }
 
-func flattenViolations(location string, violations []any) []ValidationError {
+func flattenViolations(location string, violations []parser.Violation) []ValidationError {
 	var errs []ValidationError
-	for _, violation := range violations {
-		switch v := violation.(type) {
-		case string:
-			errs = append(errs, ValidationError{Location: location, Message: v})
-		case map[string]any:
-			schema, _ := v["schema"].(string)
-			message, _ := v["message"].(string)
-			errs = append(errs, ValidationError{Location: location, Schema: schema, Message: message})
-			if nested, ok := v["errors"].([]any); ok {
-				errs = append(errs, flattenViolations(location, nested)...)
-			}
-		}
+	for _, v := range violations {
+		errs = append(errs, ValidationError{Location: location, Schema: v.Schema, Path: v.Path, Keyword: v.Keyword, Message: v.Message})
+		errs = append(errs, flattenViolations(location, v.Errors)...)
 	}
 	return errs
 }

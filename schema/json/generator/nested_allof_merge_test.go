@@ -67,7 +67,7 @@ func TestGenerator_AllOfInAnEntryOfAllOf_SameProperty(t *testing.T) {
 			name: "additionalProperties false doesn't declare the properties of the other side",
 			definitions: order("{allOf: ["+idEntity+", "+name+"]}",
 				"{type: object, additionalProperties: false, properties: {id: {type: integer}}, allOf: ["+email+"]}"),
-			err: "Validation error",
+			err: "validation error",
 		},
 	}
 

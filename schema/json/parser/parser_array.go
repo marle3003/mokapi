@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"mokapi/schema/json/schema"
 	"reflect"
+	"strconv"
 )
 
 func (p *Parser) ParseArray(data any, s *schema.Schema, evaluated map[int]bool) (any, error) {
@@ -15,7 +16,8 @@ func (p *Parser) ParseArray(data any, s *schema.Schema, evaluated map[int]bool) 
 		arr = arr.Elem()
 	}
 	if arr.Kind() != reflect.Slice {
-		return nil, fmt.Errorf("expected array but got: %v", ToString(data))
+		// no Field: the schema pointer of this violation ends at the schema, not at its type
+		return nil, &ErrorDetail{Message: fmt.Sprintf("expected array but got: %v", ToString(data)), keyword: "type"}
 	}
 	return p.parseArray(arr.Len(), func(i int) any { return arr.Index(i).Interface() }, s, evaluated)
 }
@@ -25,13 +27,13 @@ func (p *Parser) parseArray(n int, at func(i int) any, s *schema.Schema, evaluat
 	result := make([]any, 0, n)
 	contains := 0
 	for i := range n {
-		errItem := ErrorDetail{}
+		var itemErr error
 
 		o := at(i)
 		if s.PrefixItems != nil && i < len(s.PrefixItems) {
 			v, errItems := p.parse(o, s.PrefixItems[i])
 			if errItems != nil {
-				errItem.append(errItems)
+				itemErr = errItems
 			} else {
 				result = append(result, v)
 			}
@@ -39,7 +41,7 @@ func (p *Parser) parseArray(n int, at func(i int) any, s *schema.Schema, evaluat
 		} else if s.Items != nil {
 			v, errItems := p.parse(o, s.Items)
 			if errItems != nil {
-				errItem.append(errItems)
+				itemErr = errItems
 			} else {
 				result = append(result, v)
 			}
@@ -54,9 +56,9 @@ func (p *Parser) parseArray(n int, at func(i int) any, s *schema.Schema, evaluat
 			}
 		}
 
-		if len(errItem.Errors) > 0 {
-			errItem.Field = fmt.Sprintf("items/%d", i)
-			err = append(err, &errItem)
+		if itemErr != nil {
+			// in a list, so an error that isn't an ErrorDetail gets no schema pointer
+			err = append(err, &locatedError{data: []string{strconv.Itoa(i)}, schema: fmt.Sprintf("items/%d", i), err: &ErrorList{itemErr}})
 		}
 	}
 

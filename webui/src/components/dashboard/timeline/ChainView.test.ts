@@ -104,6 +104,15 @@ describe('ChainView', () => {
   describe('a failure', () => {
     const failure = (status: string, reason: string) => ({ failure: { status, reason } })
 
+    it('has the first violation of a failed validation as its reason', async () => {
+      const data = { validationErrors: [{ path: '/a', message: 'invalid type' }] } as unknown as ServiceEvent['data']
+      const chain = chainOf(books, { [kafkaEffect]: { ...failure('Rejected', '1 validation error: ...'), data: { ...api.events.find(e => e.id === kafkaEffect)!.data, ...data } } })
+
+      const { rows } = await mountChain({ chain })
+
+      expect(text(rows()[1].get('.log-reason').element)).toBe('/a: invalid type')
+    })
+
     it('has a square in the error color and its reason, the status of an event with a failure is colored', async () => {
       const chain = chainOf(books, { [kafkaEffect]: failure('Rejected', 'validation error: orderId is missing') })
 

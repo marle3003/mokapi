@@ -222,14 +222,14 @@ describe('SearchList', () => {
     it('lists the results of a chip in one list of 20 and loads the next page with Load more', async () => {
       const { el, rows, button, click } = await mountList('?q=api&group=recorded')
       expect(rows().length).toBe(20)
-      expect(parts(el.querySelector('.search-more'))).toEqual(['20 of 48', 'Load more'])
+      expect(parts(el.querySelector('.search-more'))).toEqual(['20 of 49', 'Load more'])
 
       await click(button('Load more'))
       expect(rows().length).toBe(40)
-      expect(parts(el.querySelector('.search-more'))).toEqual(['40 of 48', 'Load more'])
+      expect(parts(el.querySelector('.search-more'))).toEqual(['40 of 49', 'Load more'])
 
       await click(button('Load more'))
-      expect(rows().length).toBe(48)
+      expect(rows().length).toBe(49)
       expect(el.querySelector('.search-more')).toBeNull()
     })
 
@@ -243,7 +243,7 @@ describe('SearchList', () => {
       await click(button('Load more'))
 
       expect(rows().length).toBe(20)
-      expect(parts(el.querySelector('.search-more'))).toEqual(['20 of 48', 'index closed', 'Try again'])
+      expect(parts(el.querySelector('.search-more'))).toEqual(['20 of 49', 'index closed', 'Try again'])
       vi.mocked(globalThis.fetch).mockImplementation(failing)
       await click(button('Try again'))
       expect(rows().length).toBe(40)
@@ -259,7 +259,7 @@ describe('SearchList', () => {
     it('has the protocols with their numbers in the select, which changes the results and the numbers of the chips', async () => {
       const { el, chips, chip, router } = await mountList('?q=mokapi')
       const select = el.querySelector<HTMLSelectElement>('select[aria-label="Protocol"]')!
-      expect([...select.options].map(o => text(o))).toEqual(['Protocol', 'HTTP (3)', 'Kafka (13)', 'MQTT (1)', 'LDAP (16)', 'Mail (8)'])
+      expect([...select.options].map(o => text(o))).toEqual(['Protocol', 'HTTP (3)', 'Kafka (15)', 'MQTT (1)', 'LDAP (16)', 'Mail (8)'])
 
       select.value = 'kafka'
       select.dispatchEvent(new Event('change'))
@@ -267,10 +267,10 @@ describe('SearchList', () => {
 
       expect(router.currentRoute.value.query.protocol).toBe('kafka')
       // files belong to no protocol, the select keeps its numbers: they follow the text and not the protocol
-      expect(chips().map(c => text(c))).toEqual(['All 13', 'Recorded 10', 'Defined 3', 'Files 0'])
+      expect(chips().map(c => text(c))).toEqual(['All 15', 'Recorded 12', 'Defined 3', 'Files 0'])
       expect(chip('Files').disabled).toBe(true)
       expect(select.value).toBe('kafka')
-      expect([...select.options].map(o => text(o))).toEqual(['Protocol', 'HTTP (3)', 'Kafka (13)', 'MQTT (1)', 'LDAP (16)', 'Mail (8)'])
+      expect([...select.options].map(o => text(o))).toEqual(['Protocol', 'HTTP (3)', 'Kafka (15)', 'MQTT (1)', 'LDAP (16)', 'Mail (8)'])
 
       // the first option removes the restriction
       select.value = ''

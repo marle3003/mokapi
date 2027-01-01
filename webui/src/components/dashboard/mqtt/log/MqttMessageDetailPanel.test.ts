@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 import { formatDateTime } from '../../../../../e2e/tests/helpers/format'
 import { loadMqttDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
 import { content, hasElementWithText, labelled, openTab, selectedTab, tableRows, tabNames, text } from '@/test-support/dom-queries'
@@ -187,5 +188,33 @@ describe('MqttMessageDetailPanel', () => {
 
     expect(text(panel.element.querySelector('.problem-why'))).toContain('audit is not defined')
     expect(text(labelled(panel.element, 'Topic'))).toBe('home/livingroom/temperature')
+  })
+
+  describe('a message rejected by its schema', () => {
+    const invalid = newId(11)
+
+    it('says how many errors it has in the box and opens on them', async () => {
+      const { panel } = await mountPanel(invalid)
+
+      const why = panel.element.querySelector('.problem-why')!
+      expect([...why.children].map(e => text(e))).toEqual(['Rejected', '2 validation errors'])
+      expect(tabNames(panel)).toEqual(['Value', 'Details', 'Errors 2'])
+      expect(selectedTab(panel)).toEqual(['Errors 2'])
+      expect(tableRows(content(panel).querySelector('table')!).map(cells => cells[0])).toEqual(['/temp', '/timestamp'])
+    })
+
+    it('keeps the tab the user picked, and the usual one for a valid message', async () => {
+      const { panel } = await mountPanel(invalid)
+
+      await panel.setProps({ messageId: homeFirst })
+      await flushPromises()
+      expect(selectedTab(panel)).toEqual(['Value'])
+
+      await openTab(panel, 'Details')
+      await panel.setProps({ messageId: invalid })
+      await flushPromises()
+
+      expect(selectedTab(panel)).toEqual(['Details'])
+    })
   })
 })

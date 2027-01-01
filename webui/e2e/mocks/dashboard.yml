@@ -632,7 +632,10 @@ paths:
           description: validation result
           content:
             "application/json":
-              schema: {}
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ValidationError'
         "500":
           description: server validation error
           content:
@@ -1130,6 +1133,21 @@ components:
                 type: string
             body:
               type: string
+    ValidationError:
+      type: object
+      required: [message]
+      properties:
+        path:
+          type: string
+          description: JSON Pointer into the validated data, empty for the whole document, missing without a position
+        keyword:
+          type: string
+        message:
+          type: string
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
     HttpValidateResult:
       type: object
       required: [valid, errors]
@@ -1153,6 +1171,10 @@ components:
             required: [location, message]
             properties:
               location:
+                type: string
+              path:
+                type: string
+              keyword:
                 type: string
               schema:
                 type: string

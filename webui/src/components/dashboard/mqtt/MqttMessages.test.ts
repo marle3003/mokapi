@@ -75,7 +75,7 @@ describe('MqttMessages', () => {
     expect(text(rejected.querySelector('.log-reason'))).toBe(`Rejected: ${api.rejected.failure.reason}`)
     expect(rejected.querySelector('.log-detail')).toBeNull()
     expect(rows().flatMap(r => [...r.querySelectorAll('.badge')])).toEqual([])
-    expect(rows().flatMap(r => [...r.querySelectorAll('.log-reason')])).toHaveLength(1)
+    expect(rows().flatMap(r => [...r.querySelectorAll('.log-reason')])).toHaveLength(2)
   })
 
   it('shows a value that was recorded only as binary', async () => {
@@ -87,16 +87,23 @@ describe('MqttMessages', () => {
     expect(text(row(homeFirst).querySelector('.log-detail'))).toBe('plain')
   })
 
+  it('shows the first violation of a message rejected by its schema in one line', async () => {
+    const { row } = await mountMessages()
+
+    expect(text(row('3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a0b').querySelector('.log-reason')))
+      .toBe('Rejected: /temp: invalid type, expected number but got string (+1 more)')
+  })
+
   it('leaves only the failed messages with Only failed', async () => {
     api.stubDashboardFetch([api.rejected, ...api.events])
     const { messages, rows } = await mountMessages()
     const onlyFailed = messages.get('button.only-failed')
-    expect(text(onlyFailed.element)).toBe('Only failed 1')
+    expect(text(onlyFailed.element)).toBe('Only failed 2')
 
     await onlyFailed.trigger('click')
     await flushPromises()
 
-    expect(rows().map(r => r.getAttribute('data-event-id'))).toEqual([api.rejected.id])
+    expect(rows().map(r => r.getAttribute('data-event-id'))).toEqual([api.rejected.id, '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a0b'])
   })
 
   it('says what fills a log without messages', async () => {
@@ -123,7 +130,7 @@ describe('MqttMessages', () => {
 
     const panel = messages.get('[aria-label="Message details"]').element
     expect(text(panel.querySelector('h2'))).toBe('MQTT message not found')
-    expect(rows()).toHaveLength(12)
+    expect(rows()).toHaveLength(13)
   })
 
   it('has the visible heading "Messages" in the view of a client', async () => {

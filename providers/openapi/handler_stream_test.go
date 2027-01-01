@@ -904,7 +904,7 @@ func TestHandler_ScriptedStream(t *testing.T) {
 
 	t.Run("invalid item is rejected and the stream stays open", func(t *testing.T) {
 		rec := newStreamRecorder()
-		streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
+		log := streamTest{config: sse(), handler: handle(func(res *common.HttpEventResponse) {
 			s, err := res.Stream(common.HttpStreamOptions{})
 			require.NoError(t, err)
 			err = s.Send(map[string]any{"data": 12})
@@ -913,6 +913,8 @@ func TestHandler_ScriptedStream(t *testing.T) {
 		})}.serve(t, rec)
 
 		require.Equal(t, []string{"data: ok\n\n"}, rec.chunks())
+		// the script got the error, the request did not fail
+		require.Empty(t, log.ValidationErrors)
 	})
 
 	t.Run("send fails after the client disconnected", func(t *testing.T) {

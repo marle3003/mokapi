@@ -215,7 +215,8 @@ Mokapi rejects this message because `userId` is required by the schema. The conn
 with status `1003 Unsupported Data` and a reason like:
 
 ```
-Validation error: #/required: required properties are missing: userId
+1 validation error:
+	- /: required properties are missing: userId (required)
 ```
 
 ## Send a Welcome Message on Connect

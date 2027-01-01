@@ -289,9 +289,9 @@ func TestContentSchema_EncodingError(t *testing.T) {
 
 	require.Nil(t, v)
 	require.Error(t, err)
-	require.EqualError(t, err, "reached attempt limit (10) caused by: Validation error count 2:\n"+
-		"\t- #/const: const value does not match schema\n"+
-		"\t\t- #/const/type: invalid type, expected integer but got string")
+	require.EqualError(t, err, "reached attempt limit (10) caused by: 1 validation error:\n"+
+		"\t- /: const value does not match schema (const)\n"+
+		"\t\t- /: invalid type, expected integer but got string (type)")
 }
 
 func TestContentSchema_UnsatisfiableContent(t *testing.T) {

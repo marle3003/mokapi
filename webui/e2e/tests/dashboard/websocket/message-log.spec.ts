@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from '../../models/fixture-dashboard'
 import { layoutLocators } from '../../models/layout'
 import { ServiceSidesModel } from '../../models/entry-list'
@@ -224,30 +224,33 @@ test.describe('WebSocket message log: detail panel', () => {
 })
 
 test.describe('WebSocket message log: validation errors in the panel', () => {
-    test('an error opens its details and the value can be validated against the schema', async ({ page }) => {
+    const errorsOf = (panel: Locator, messageId: string) => panel.getByRole('table', { name: `Validation errors, ${messageId}` })
+
+    test('the errors of every message id are open and the value can be validated against the schema', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
+
         await log.time(log.row(invalid)).click()
-        await log.panel.tab('Validation').click()
-        const table = log.panel.content.getByRole('table', { name: 'Validation Errors' })
 
-        await table.getByRole('rowgroup').nth(0).getByRole('cell').first().click()
-
-        await expect(page.getByRole('list', { name: 'Validation errors for ChatMessage' }).getByRole('listitem')).toHaveCount(1)
-        await page.getByRole('button', { name: 'Validate' }).click()
+        await expect(log.panel.element.locator('.problem-why')).toContainText('Matches none of the 2 messages of /chats/{chatId}')
+        await expect(log.panel.tabs).toHaveText(['Value', 'Details', 'Errors'])
+        await expect(log.panel.tab('Errors')).toHaveAttribute('aria-selected', 'true')
+        // a header row and a row per violation
+        await expect(errorsOf(log.panel.content, 'ChatMessage').getByRole('row')).toHaveCount(2)
+        await expect(errorsOf(log.panel.content, 'Foo').getByRole('row')).toHaveCount(3)
+        await expect(log.panel.content.getByRole('button', { name: 'Schema' })).toHaveCount(2)
+        await log.panel.content.getByRole('button', { name: 'Validate' }).first().click()
         const dialog = page.getByRole('dialog')
         await expect(dialog.getByRole('region', { name: 'Content' })).toContainText('{"bar": "not a number"}')
         await dialog.getByRole('button', { name: 'Close' }).click()
     })
 
-    // Opens the Validate dialog of the invalid message's first error with the focus on its Close button.
+    // Opens the Validate dialog of the invalid message's first message id with the focus on its Close button.
     async function openValidateDialog(page: Page) {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
         await log.time(log.row(invalid)).click()
-        await log.panel.tab('Validation').click()
-        await log.panel.content.getByRole('table', { name: 'Validation Errors' }).getByRole('rowgroup').nth(0).getByRole('cell').first().click()
-        await page.getByRole('button', { name: 'Validate' }).click()
+        await log.panel.content.getByRole('button', { name: 'Validate' }).first().click()
         const dialog = page.getByRole('dialog')
         // Bootstrap ignores Escape while the dialog fades in and focuses it when the transition ends
         await expect(dialog).toBeFocused()
@@ -277,25 +280,23 @@ test.describe('WebSocket message log: validation errors in the panel', () => {
         await expect(dialog).toBeVisible()
     })
 
-    test('the errors work again after the next row was selected', async ({ page }) => {
+    test('the dialogs of the errors work again after the next row was selected', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
         await log.time(log.row(invalid)).click()
         await log.time(log.row(m(5))).click()
         await log.time(log.row(invalid)).click()
-        await log.panel.tab('Validation').click()
-        const table = log.panel.content.getByRole('table', { name: 'Validation Errors' })
 
-        await table.getByRole('rowgroup').nth(1).getByRole('cell').first().click()
+        await log.panel.content.getByRole('button', { name: 'Validate' }).nth(1).click()
 
-        await expect(page.getByRole('list', { name: 'Validation errors for Foo' }).getByRole('listitem')).toHaveCount(2)
+        await expect(page.getByRole('dialog').getByRole('region', { name: 'Content' })).toContainText('{"bar": "not a number"}')
     })
 
-    test('the Validation tab falls back to Value for a valid message', async ({ page }) => {
+    test('the Errors tab falls back to Value for a valid message', async ({ page }) => {
         const { log } = useMessageLog(page)
         await page.goto(serviceLog)
         await log.time(log.row(invalid)).click()
-        await log.panel.tab('Validation').click()
+        await log.panel.tab('Errors').click()
 
         await log.time(log.row(m(5))).click()
 
@@ -305,12 +306,14 @@ test.describe('WebSocket message log: validation errors in the panel', () => {
 })
 
 test.describe('WebSocket message log: full message view', () => {
-    test('keeps the validation errors card with its heading', async ({ page }) => {
+    test('shows the validation errors of every message id below the header', async ({ page }) => {
         await page.goto(`/dashboard/websocket/messages/${invalid}`)
 
-        const errors = page.getByRole('region', { name: 'Validation Errors' })
-        await expect(errors.getByRole('heading', { name: 'Validation Errors' })).toBeVisible()
-        await expect(errors.getByRole('table', { name: 'Validation Errors' }).getByRole('rowgroup')).toHaveCount(2)
+        const errors = page.getByRole('region', { name: 'Validation errors' })
+        await expect(errors.getByRole('heading', { name: 'Validation errors' })).toBeVisible()
+        await expect(errors).toContainText('Matches none of the 2 messages of /chats/{chatId}')
+        await expect(errors.getByRole('table', { name: 'Validation errors, ChatMessage' })).toBeVisible()
+        await expect(errors.getByRole('table', { name: 'Validation errors, Foo' })).toBeVisible()
     })
 })
 
@@ -458,13 +461,13 @@ test.describe('WebSocket message log: rows', () => {
         await expect(log.entry(log.row(m(5)))).toHaveAccessibleName(`receive /chat ${client0Address}`)
         await expect(log.entry(log.row(first)).getByTitle('sent by the client')).toHaveText('send')
         await expect(log.detail(log.row(first))).toContainText('"userId":"alice"')
-        await expect(log.reason(log.row(invalid))).toContainText('Invalid message: Validation error count 1:')
+        await expect(log.reason(log.row(invalid))).toContainText('Invalid message: ChatMessage: invalid type, expected object but got string')
         await expect(log.detail(log.row(invalid))).toHaveCount(0)
 
         await log.time(log.row(invalid)).click()
 
-        await expect(log.panel.element.locator('.problem-why')).toContainText('required properties are missing: foo')
-        await expect(log.panel.tab('Validation')).toBeVisible()
+        await expect(log.panel.element.locator('.problem-why')).toContainText('Matches none of the 2 messages of /chats/{chatId}')
+        await expect(log.panel.tab('Errors')).toBeVisible()
     })
 
     // the client address gives way first: it is cut before the path of a message loses a letter

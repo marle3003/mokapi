@@ -117,6 +117,10 @@ still keeps in memory.
 
 A failed message shows why in place of its value, in red. The line starts with `Rejected:` for a
 [rejected message](#rejected-messages) and with `Script error:` if an event handler threw an error.
+A message that doesn't match its schema shows the
+[first violation](/docs/get-started/dashboard.md#validation-errors), for example
+`Rejected: /total: invalid type, expected number but got string (+1 more)`. A violation of the key or of a
+header starts with `key` or `header <name>`.
 Hover over the line to read a reason that is cut off. The
 [overview](/docs/get-started/dashboard.md#what-counts-as-a-problem) counts problems the same way.
 
@@ -151,19 +155,21 @@ Selecting tags in the Topics sub tab filters the list of topics, not the message
 
 Click a row to show the message on the right, see
 [Logs of a service](/docs/get-started/dashboard.md#logs-of-a-service). The selected row is highlighted. A failed
-message has a box with status and full reason at the top. The details then show the key, the topic (a link to
-the topic), the offset, the partition and the time. Below it, there are three sub tabs:
+message has a box with status and full reason at the top. For a validation error, the box only says how many
+there are. The details then show the key, the topic (a link to
+the topic), the offset, the partition and the time. Below it, there are the sub tabs:
 
 | Sub tab | Content                                                                                      |
 |---------|----------------------------------------------------------------------------------------------|
 | Value   | The value of the message. This is the default.                                               |
 | Headers | The headers of the message                                                                   |
 | Details | Key type, client, content type and, if set, producer id, epoch and sequence number. Also the event handlers that ran for the message |
+| Errors  | The [validation errors](/docs/get-started/dashboard.md#validation-errors) with their number. Only shown for a message that failed validation, which then opens on this sub tab until you pick another one. |
 
 Click **Full details** to show the message in the full view. A click replaces the active tab,
 Ctrl+click or Cmd+click on **Full details** opens a new one. Ctrl+click, Cmd+click or middle click
 on a row does the same without selecting the row. The full view has a header with the key, topic, offset,
-partition, time, key type, client and content type, a box with the reason of a failed message, and the
+partition, time, key type, client and content type, a box with the reason of a failed message (or the tables of its validation errors), and the
 sections **Event Handlers** (if a handler ran), **Value** and **Headers**.
 
 Click **Newer** and **Older**, or press the arrow keys up and down, to step through the messages of

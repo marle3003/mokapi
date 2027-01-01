@@ -58,6 +58,12 @@
     border-bottom: 4px solid;
     
 }
+/* how many errors the tab has */
+.card-tabs .tab-count {
+    margin-left: 0.25rem;
+    color: var(--layout-status-error);
+    font-weight: 600;
+}
 .card-tabs button.disabled {
     color: var(--color-disabled);
 }

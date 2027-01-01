@@ -9,6 +9,7 @@ import DetailLoadNotice from '../DetailLoadNotice.vue'
 import DetailSection from '../DetailSection.vue'
 import { computed } from 'vue'
 import HttpTrace from './HttpTrace.vue'
+import ValidationErrorsSection from '../ValidationErrorsSection.vue'
 import { useHttpEvent } from '@/composables/http-event'
 import { eventBreadcrumb, useBreadcrumb } from '@/composables/breadcrumb'
 import { streamFormat } from '../../../../lib/http-stream'
@@ -28,6 +29,7 @@ const hasRequestContent = computed(() => !!eventData.value?.request.parameters |
     <detail-load-notice :state="state" subject="HTTP request" :has-data="!!event" event @retry="retry" />
     <div v-if="event && eventData">
         <request-info-card :event="event"></request-info-card>
+        <validation-errors-section v-if="eventData.validationErrors" :errors="eventData.validationErrors" :total="eventData.validationErrorCount" />
         <detail-section v-if="eventData.trace" title="Trace">
             <http-trace :event="event" />
         </detail-section>

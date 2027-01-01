@@ -612,7 +612,7 @@ func TestHandler_KafkaAPI(t *testing.T) {
 								{
 									Partition: -1,
 									Offset:    -1,
-									Error:     "message validation failed:\n\nValidation error count 1:\n\t- #/type: invalid type, expected string but got number",
+									Error:     "message validation failed:\n\n1 validation error:\n\t- /: invalid type, expected string but got number (type)",
 								},
 							},
 						}, data)
@@ -879,7 +879,7 @@ func TestHandler_KafkaAPI(t *testing.T) {
 								{
 									Partition: -1,
 									Offset:    -1,
-									Error:     "Validation error count 1:\n\t- #/additionalProperties: property 'yuh' not defined and the schema does not allow additional properties",
+									Error:     "1 validation error:\n\t- /yuh: property 'yuh' not defined and the schema does not allow additional properties (additionalProperties)",
 								},
 							},
 						}, data)

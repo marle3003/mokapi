@@ -31,6 +31,15 @@ describe('groupProblems', () => {
         expect(problems[0].events.map(e => e.id)).toEqual(['new', 'middle', 'old'])
     })
 
+    it('shows the first violation and groups by the whole reason', () => {
+        const rejected = (id: string, seconds: number, reason: string) => event(id, seconds, { namespace: 'kafka', type: 'message', name: 'Shop', topic: 't' },
+            { key: {}, validationErrors: [{ path: '/a', message: 'invalid type' }, { path: '/b', message: 'invalid type' }] }, { status: 'Rejected', reason })
+
+        const problems = groupProblems([rejected('a', 0, 'full one'), rejected('b', 1, 'full one'), rejected('c', 2, 'full two')])
+
+        expect(problems.map(p => [p.reason, p.events.length])).toEqual([['/a: invalid type (+1 more)', 1], ['/a: invalid type (+1 more)', 2]])
+    })
+
     it('orders the rows by their latest event', () => {
         const problems = groupProblems([http('a', 0, notFound, '/a'), job('b', 100), http('c', 50, notFound, '/c'), http('a2', 200, notFound, '/a')])
 

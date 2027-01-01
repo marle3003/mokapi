@@ -129,6 +129,15 @@ describe('RequestInfoCard', () => {
             expect(hasElementWithText(card, 'Client IP')).toBe(false)
         })
 
+        it('leaves the error text out for validation errors, which the view shows as a table', () => {
+            const card = mountCard(webhookEvent({
+                error: 'validating response failed: 1 validation error:',
+                validationErrors: [{ location: 'response.body', path: '', keyword: 'type', message: 'wrong' }],
+            })).element
+
+            expect(field(card, 'Error')).toBeUndefined()
+        })
+
         it('shows the error of a call that got no response as failed', () => {
             const card = mountCard(webhookEvent({ response: undefined, error: 'connection refused' })).element
 

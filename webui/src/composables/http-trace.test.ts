@@ -183,6 +183,21 @@ describe('traceStepError', () => {
     expect(traceStepError({ kind: 'request', error: 'parameter petId: expected integer' })).toBe('invalid: parameter petId: expected integer')
   })
 
+  const violation: ValidationError = { location: 'request.body', path: '', keyword: 'required', message: 'required properties are missing: name' }
+
+  it('only says how many validation errors there are', () => {
+    const data = { validationErrors: [violation, violation] } as HttpEventData
+
+    expect(traceStepError({ kind: 'request', error: 'read request body failed: ...' }, data)).toBe('invalid: 2 validation errors')
+    expect(traceStepError({ kind: 'response', error: 'encoding data failed: ...' }, data)).toBe('2 validation errors')
+  })
+
+  it('says the message of an error without a position', () => {
+    const data = { validationErrors: [{ location: 'request.body', message: 'unexpected end of JSON input' }] } as HttpEventData
+
+    expect(traceStepError({ kind: 'request', error: 'read request body failed: ...' }, data)).toBe('invalid: unexpected end of JSON input')
+  })
+
   it('is the message of any other step', () => {
     expect(traceStepError({ kind: 'response', error: 'no response defined for status 418' })).toBe('no response defined for status 418')
   })
@@ -575,6 +590,12 @@ describe('responseSentence', () => {
 describe('initialRequestTab', () => {
   const invalid: HttpTraceStep[] = [{ kind: 'request', error: 'invalid type' }]
   const data = (trace: HttpTraceStep[] | undefined, body?: string) => ({ request: { method: 'POST', url: '', contentType: '', body }, trace }) as HttpEventData
+
+  it('is Errors if the event has validation errors', () => {
+    const event = { ...data(invalid, '{}'), validationErrors: [{ message: 'parameter is required' }] }
+
+    expect(initialRequestTab(event)).toBe('Errors')
+  })
 
   it('is Request for a rejected request with a body', () => {
     expect(initialRequestTab(data(invalid, '{}'))).toBe('Request')

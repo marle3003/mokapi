@@ -113,7 +113,8 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 			logHttp.Request.Body = requestBody.Raw
 		}
 		if err != nil {
-			h.fail(rw, r, TraceStep{Kind: TraceRequest}, newInvalidRequestError(err))
+			h.fail(rw, r, TraceStep{Kind: TraceRequest},
+				newInvalidRequestError(err).WithValidation(events.LocatedError{Location: requestBodyLocation, Err: err}))
 			return
 		}
 	} else {
@@ -297,8 +298,10 @@ func (h *responseHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		} else {
 			body, err = mediaType.Schema.Marshal(response.Data, contentType)
 			if err != nil {
-				err = newMarshalError(response.Data, err)
-				h.fail(rw, r, TraceStep{Kind: TraceResponse}, err)
+				// a mistake of the mock, so the request is not marked as invalid
+				failed := newHttpErrorf(http.StatusInternalServerError, "%s", newMarshalError(response.Data, err).Error()).
+					WithValidation(events.LocatedError{Location: responseBodyLocation, Err: err})
+				h.fail(rw, r, TraceStep{Kind: TraceResponse}, failed)
 				return
 			}
 		}
@@ -587,7 +590,10 @@ func (h *operationHandler) ServeHTTP(rw http.ResponseWriter, r *http.Request) *H
 			h.next.ServeHTTP(rw, r)
 			return nil
 		} else {
+			var invalid parameterErrors
+			errors.As(errOpResolve, &invalid)
 			errOpResolve = newInvalidRequestError(errOpResolve).
+				WithValidation(invalid.located()...).
 				WithTraits(NewRequestTraits().WithName(h.config.Info.Name).With("path", op.Path.Path).With("method", r.Method)).
 				WithTrace(operationStep(r, op), TraceStep{Kind: TraceRequest, Error: errOpResolve.Error()})
 		}
@@ -624,11 +630,13 @@ func writeError(rw http.ResponseWriter, r *http.Request, err error, serviceName 
 	message := err.Error()
 	status := http.StatusInternalServerError
 	invalidRequest := false
+	var validation events.Validation
 
 	var hErr *HttpError
 	if errors.As(err, &hErr) {
 		status = hErr.StatusCode
 		invalidRequest = hErr.invalidRequest
+		validation = hErr.Validation
 		for k, values := range hErr.Header {
 			for _, v := range values {
 				rw.Header().Add(k, v)
@@ -660,6 +668,7 @@ func writeError(rw http.ResponseWriter, r *http.Request, err error, serviceName 
 	if ok {
 		logHttp.modify(func() {
 			logHttp.Error = message
+			logHttp.Validation = validation
 			logHttp.Response.StatusCode = status
 			logHttp.Response.Body = message
 			logHttp.Response.Size = len([]byte(message))

@@ -2,7 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { answerBefore, refreshAll, type MockEvent } from '@/test-support/dashboard-api'
 import { loadOverviewDashboard, resetDashboard } from '@/test-support/dashboard-lifecycle'
-import { click, fact, text } from '@/test-support/dom-queries'
+import { click, fact, text, tableRows } from '@/test-support/dom-queries'
 
 vi.mock('@/router', async () => (await import('@/test-support/router-mock')).routerMock())
 // the body of a request is shown by SourceView, which pulls in ace
@@ -98,6 +98,33 @@ describe('Overview', () => {
     mounted.splice(0).forEach(wrapper => wrapper.unmount())
     vi.restoreAllMocks()
     resetDashboard()
+  })
+
+  describe('a rejected message with validation errors', () => {
+    const errors = [{ path: '/a', message: 'invalid type' }, { path: '/b', message: 'invalid type' }]
+    const message = rejectedMessage(1, 'PAY-1') as unknown as ServiceEvent
+    const withErrors = (data: object) => ({ ...message, data: { ...message.data, ...data } }) as unknown as MockEvent
+    const box = (panel: Element) => [...panel.querySelector('.problem-why')!.children].map(e => text(e))
+
+    it('shows the first violation in the table, and the box with the number and the table in the panel', async () => {
+      api.stubDashboardFetch([withErrors({ validationErrors: errors })])
+      const { rows, panel } = await mountOverview(allServices, `/dashboard?event=${eventId(1)}`)
+
+      expect(text(rows()[0])).toContain('/a: invalid type (+1 more)')
+      expect(box(panel()!)).toEqual(['Rejected', '2 validation errors'])
+      expect(tableRows(panel()!.querySelector('table')!).map(cells => cells[0])).toEqual(['/a', '/b'])
+    })
+
+    it('has a table per message id for a WebSocket message', async () => {
+      const websocket = withErrors({ validationErrors: { Chat: errors, Typing: errors } })
+      websocket.traits = { namespace: 'websocket', type: 'message', name: 'Chat', channel: '/chat' }
+      api.stubDashboardFetch([websocket])
+      const { panel } = await mountOverview(allServices, `/dashboard?event=${eventId(1)}`)
+
+      expect(box(panel()!)).toEqual(['Rejected', 'Matches none of the 2 messages of /chat'])
+      expect([...panel()!.querySelectorAll('table')].map(t => t.getAttribute('aria-label')))
+        .toEqual(['Validation errors, Chat', 'Validation errors, Typing'])
+    })
   })
 
   describe('tiles', () => {

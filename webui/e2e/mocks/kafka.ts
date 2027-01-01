@@ -382,7 +382,7 @@ export const clusters = [
                     'userSignedUp': {
                         name: 'userSignedUp',
                         title: 'title',
-                        key: { schema: { type: 'string' } },
+                        key: { schema: { type: 'string', pattern: '^user-[0-9]+$' } },
                         payload: { schema: UserSignedUp, format: 'application/vnd.oai.openapi+json;version=3.0.0' },
                         contentType: 'application/xml'
                     },
@@ -818,6 +818,31 @@ export const events: { id: string, traits: Record<string, string>, time: string,
             error: 'unknown topic mokapi.shop.payments'
         }
     },
+    // Two messages rejected by their schema, one for its value and one for its key: Mokapi stops at the
+    // first part that doesn't match
+    rejectedSignUp('a0000000-0000-4000-8000-000000000010', {
+        time: '2023-02-12T08:59:00.000000+01:00',
+        // user-7
+        key: 'dXNlci03',
+        // <user><userId>0</userId><userEmail>alice</userEmail></user>
+        value: 'PHVzZXI+PHVzZXJJZD4wPC91c2VySWQ+PHVzZXJFbWFpbD5hbGljZTwvdXNlckVtYWlsPjwvdXNlcj4=',
+        error: "2 validation errors:\n\t- /userId: integer 0 is less than minimum value of 1 (minimum)\n\t- /userEmail: string 'alice' does not match format 'email' (format)",
+        validationErrors: [
+            { path: '/userId', keyword: 'minimum', message: 'integer 0 is less than minimum value of 1' },
+            { path: '/userEmail', keyword: 'format', message: "string 'alice' does not match format 'email'" }
+        ]
+    }),
+    rejectedSignUp('a0000000-0000-4000-8000-000000000011', {
+        time: '2023-02-12T08:58:00.000000+01:00',
+        // alice
+        key: 'YWxpY2U=',
+        // <user><userId>8</userId><userEmail>alice@example.com</userEmail></user>
+        value: 'PHVzZXI+PHVzZXJJZD44PC91c2VySWQ+PHVzZXJFbWFpbD5hbGljZUBleGFtcGxlLmNvbTwvdXNlckVtYWlsPjwvdXNlcj4=',
+        error: "invalid key: 1 validation error:\n\t- /: string 'alice' does not match regex pattern '^user-[0-9]+$' (pattern)",
+        validationErrors: [
+            { location: 'message.key', path: '', keyword: 'pattern', message: "string 'alice' does not match regex pattern '^user-[0-9]+$'" }
+        ]
+    }),
     // requests of client 'consumer', one per request type (FindCoordinator is above)
     kafkaRequest('b0000000-0000-4000-8000-000000000011', {
         time: '2025-02-13T09:50:00+01:00',
@@ -865,6 +890,41 @@ export const events: { id: string, traits: Record<string, string>, time: string,
         response: { errorCode: '', errorMessage: '', host: 'localhost', port: 9092 }
     }),
 ]
+
+function rejectedSignUp(id: string, m: { time: string, key: string, value: string, error: string, validationErrors: ValidationError[] }) {
+    return {
+        id,
+        traits: {
+            namespace: 'kafka',
+            name: 'Kafka World',
+            type: 'message',
+            topic: 'mokapi.shop.userSignedUp',
+            partition: '0',
+            clientId: 'producer-1'
+        },
+        time: m.time,
+        failure: { status: 'Rejected', reason: m.error },
+        data: {
+            topic: 'mokapi.shop.userSignedUp',
+            offset: -1,
+            key: { value: '', binary: m.key },
+            message: { value: '', binary: m.value },
+            schemaId: 0,
+            messageId: '',
+            partition: 0,
+            headers: {},
+            producerId: -1,
+            producerEpoch: -1,
+            sequenceNumber: -1,
+            deleted: false,
+            clientId: 'producer-1',
+            script: '',
+            actions: null,
+            error: m.error,
+            validationErrors: m.validationErrors
+        }
+    }
+}
 
 function kafkaRequest(id: string, r: { clientId?: string, time: string, header: object, request: object, response: object }) {
     return {

@@ -512,6 +512,13 @@ describe('chainFailure', () => {
         expect(chainFailure(chain(kafka('k', 4, 'root'), http('root', 0)))).toBeUndefined()
     })
 
+    it('has the first violation as the reason', () => {
+        const rejected = event('root', 0, { namespace: 'kafka', type: 'message', name: 'Shop', topic: 't' },
+            { validationErrors: [{ path: '/a', message: 'invalid type' }] }, undefined, { status: 'Rejected', reason: '1 validation error: ...' })
+
+        expect(chainFailure(chain(rejected))?.failure).toEqual({ status: 'Rejected', reason: '/a: invalid type' })
+    })
+
     it('is the failure of the root without a place where it failed', () => {
         expect(chainFailure(chain(failed(http('root', 0), '500', 'boom')))).toEqual({ failure: { status: '500', reason: 'boom' } })
     })

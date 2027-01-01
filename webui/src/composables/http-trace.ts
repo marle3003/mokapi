@@ -3,6 +3,7 @@ import { describeEventOverride } from '@/composables/http-override'
 import { collapseUnchanged, diffLines, type DiffRow } from '@/composables/line-diff'
 import { formatScriptName, isPlaygroundScript } from '@/composables/playground-script'
 import type { RequestTab } from '@/composables/use-http-request-log'
+import { validationSummary } from '@/composables/validation-errors'
 
 // The wording of the trace of an HTTP request. Mokapi sends reason codes (providers/openapi/trace.go),
 // the texts belong to the dashboard.
@@ -55,12 +56,14 @@ export function traceStepParts(step: HttpTraceStep, request?: HttpEventRequest):
     }
 }
 
-// The message of a failing step, the step is always the last one of the trace.
-export function traceStepError(step: HttpTraceStep): string | undefined {
+// The message of a failing step, the step is always the last one of the trace. The violations of the
+// request or response are listed by their own table, the step only says how many there are.
+export function traceStepError(step: HttpTraceStep, { validationErrors, validationErrorCount }: ValidationDetails = {}): string | undefined {
     if (!step.error) {
         return undefined
     }
-    return step.kind === 'request' ? `invalid: ${step.error}` : step.error
+    const error = validationErrors ? validationSummary(validationErrors, validationErrorCount) : step.error
+    return step.kind === 'request' ? `invalid: ${error}` : error
 }
 
 // The old and new value of a change, as it is shown after its path.
@@ -442,9 +445,13 @@ function startOfSentence(text: string): string {
     return text.replace(/^a script/, 'A script')
 }
 
-// The tab a request opens on: Request if Mokapi rejected the request itself and there is a body
-// to look at. A request without a matching endpoint is not explained by its body.
+// The tab a request opens on: Errors for validation errors. Otherwise Request if Mokapi rejected the
+// request itself and there is a body to look at. A request without a matching endpoint is not explained
+// by its body.
 export function initialRequestTab(data: HttpEventData): RequestTab {
+    if (data.validationErrors) {
+        return 'Errors'
+    }
     const rejected = data.trace?.some(step => step.kind === 'request' && step.error)
     return rejected && data.request.body ? 'Request' : 'Response'
 }

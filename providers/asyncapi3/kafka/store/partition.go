@@ -223,7 +223,9 @@ func (p *Partition) prepare(records []*kafka.Record, opts WriteOptions, now time
 		kLog, err := p.validator.Load().Validate(r)
 		if err != nil && !opts.SkipValidation {
 			result.fail(i, kafka.InvalidRecord, err.Error())
-			p.logRejection(result, origin, newKafkaLog(r), opts)
+			rejected := newKafkaLog(r)
+			rejected.Validation = violationsOf(err)
+			p.logRejection(result, origin, rejected, opts)
 			return nil, result
 		}
 		actions := p.trigger(origin.Id, p.Topic.Name, p.Index, r, kLog.SchemaId)
@@ -234,6 +236,7 @@ func (p *Partition) prepare(records []*kafka.Record, opts WriteOptions, now time
 				result.fail(i, kafka.InvalidRecord, err.Error())
 				rejected := newKafkaLog(r)
 				rejected.Actions = actions
+				rejected.Validation = violationsOf(err)
 				p.logRejection(result, origin, rejected, opts)
 				return nil, result
 			}

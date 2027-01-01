@@ -566,6 +566,39 @@ func TestHttpServer_OwnErrorsAreFailedEvents(t *testing.T) {
 	}
 }
 
+func TestHttpServer_InvalidParametersAreInTheEvent(t *testing.T) {
+	logrus.SetOutput(io.Discard)
+
+	integer := openapitest.WithParamSchema(schematest.New("integer"))
+	cfg := openapitest.NewConfig("3.0", openapitest.WithInfo("Pets", "", ""),
+		openapitest.WithPath("/pets/{petId}", openapitest.WithOperation(http.MethodGet,
+			openapitest.WithOperationParam("petId", true, integer),
+			openapitest.WithQueryParam("limit", false, integer),
+			openapitest.WithResponse(http.StatusOK),
+		)))
+	sm := &events.StoreManager{}
+	sm.SetStore(20, events.NewTraits().WithNamespace("http"))
+	s := service.NewHttpServer("80", sm)
+	require.NoError(t, s.AddOrUpdate(&service.HttpService{
+		Url:     mustParseUrl(""),
+		Handler: openapi.NewHandler(cfg, enginetest.HttpEventHandlerFunc(nil), sm),
+		Name:    "Pets",
+	}))
+	rw := httptest.NewRecorder()
+
+	s.ServeHTTP(rw, httptest.NewRequest(http.MethodGet, "http://localhost/pets/abc?limit=a", nil))
+
+	require.Equal(t, http.StatusInternalServerError, rw.Code)
+	require.Contains(t, rw.Header().Get("Content-Type"), "text/plain")
+	evts := sm.GetEvents(events.NewTraits())
+	require.Len(t, evts, 1)
+	var locations []string
+	for _, v := range evts[0].Data.(*openapi.HttpLog).ValidationErrors {
+		locations = append(locations, v.Location)
+	}
+	require.Equal(t, []string{"request.query.limit", "request.path.petId"}, locations)
+}
+
 // recordLogLines stores the log lines as events like a started Mokapi does and returns a hook that
 // keeps the lines to check their text and level.
 func recordLogLines(t *testing.T, sm *events.StoreManager) *test.Hook {

@@ -140,7 +140,7 @@ func TestCheckPublish(t *testing.T) {
 			payload: []byte(`{"celsius":"hot"}`),
 			qos:     2,
 			reason:  mqtt.PayloadFormatInvalid,
-			err:     "Validation error count 1:\n\t- #/celsius/type: invalid type, expected number but got string",
+			err:     "1 validation error:\n\t- /celsius: invalid type, expected number but got string (type)",
 		},
 		{
 			name:    "invalid UTF-8 without any indicator",

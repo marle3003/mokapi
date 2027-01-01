@@ -75,7 +75,7 @@ func (s *Store) publishWithDelivery(publish *mqtt.PublishRequest, args PublishAr
 
 	messageId, err := topic.matchMessage(msg.Data)
 	if err != nil && !args.SkipValidation {
-		err = schemaError(err)
+		err = &payloadError{schemaError(err)}
 		s.logRejectedMessage(origin, apiName, "", topic, msg, actions, args, err)
 		return mqtt.PayloadFormatInvalid, nil, err
 	}
@@ -255,6 +255,7 @@ func (s *Store) logRejectedMessage(origin events.Origin, apiName string, message
 	entry := newLogMessage(apiName, messageId, msg, args)
 	entry.Actions = actions
 	entry.Error = singleLine(reason)
+	entry.Validation = violationsOf(reason)
 	s.countAndPushMessageLog(origin, apiName, topic, entry, args)
 }
 

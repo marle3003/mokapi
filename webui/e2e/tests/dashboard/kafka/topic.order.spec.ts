@@ -135,7 +135,10 @@ test('Visit Kafka topic mokapi.shop.products', async ({ page, context }) => {
 
             const alert = dialog.getByRole('alert')
             await expect(alert).toBeVisible()
-            await expect(alert).toContainText('error count 1: #/price/type')
+            await expect(alert).toContainText('1 validation error')
+            const errors = alert.getByRole('table', { name: 'Validation errors' })
+            await expect(errors.getByRole('row').nth(1)).toContainText('/price')
+            await expect(errors.getByRole('row').nth(1)).toContainText('invalid type, expected number but got string')
 
             const status = dialog.getByRole('status')
             await expect(dialog.getByRole('status')).toBeVisible()
@@ -163,4 +166,27 @@ test('Visit Kafka topic mokapi.shop.products', async ({ page, context }) => {
             await expect(sides.left.getByTestId('service-name')).toHaveText(cluster.name)
         })
     })
+})
+
+test('with many errors the list of the Validate dialog scrolls and the editor stays visible', async ({ page }) => {
+    const errors = Array.from({ length: 40 }, (_, i) => ({ path: `/items/${i}/price`, keyword: 'type', message: 'invalid type, expected number but got string' }))
+    await page.route('**/api/schema/validate*', route => route.fulfill({ status: 400, json: errors }))
+    await page.setViewportSize({ width: 1400, height: 800 })
+    await page.goto(`/dashboard/kafka/service/${encodeURIComponent(cluster.name)}/topics/${cluster.topics[0].name}`)
+    await page.getByRole('region', { name: 'Topic Data' }).getByRole('tab', { name: 'Configs' }).click()
+    await page.getByRole('tabpanel', { name: 'Configs' }).getByRole('button', { name: 'Example & Validate' }).click()
+    const dialog = page.getByRole('dialog')
+
+    await dialog.getByRole('button', { name: 'Validate', exact: true }).click()
+
+    const result = dialog.getByRole('alert')
+    await expect(result).toContainText('40 validation errors')
+    await expect(result.getByRole('row')).toHaveCount(41)
+    const { height, scrollHeight, overflow } = await result.evaluate(el => ({ height: el.clientHeight, scrollHeight: el.scrollHeight, overflow: getComputedStyle(el).overflowY }))
+    expect(scrollHeight).toBeGreaterThan(height)
+    expect(overflow).toBe('auto')
+    // at most about 40 % of the window
+    expect(height).toBeLessThanOrEqual(0.4 * 800 + 1)
+    // without scrolling the dialog: the list would push the editor out of it if it grew with the errors
+    await expect(dialog.getByRole('region', { name: 'Content' })).toBeInViewport({ ratio: 0.3 })
 })

@@ -24,6 +24,7 @@ vi.mock('./SourceView.vue', () => ({
 
 import SchemaValidate from './SchemaValidate.vue'
 import SourceView from './SourceView.vue'
+import { tableRows } from '@/test-support/dom-queries'
 
 // Like getExample(): `next` starts a reload that keeps the old data until the new answer arrives,
 // a success ends an earlier error.
@@ -310,7 +311,7 @@ describe('SchemaValidate', () => {
   })
 
   describe('after a validation', () => {
-    const violations = [{ schema: 'type', message: 'expected string' }]
+    const violations = [{ path: '/name', keyword: 'type', message: 'expected string' }]
     const answer = (status: number, body: unknown, contentType = 'application/json') => ({
       status,
       ok: status < 400,
@@ -342,7 +343,7 @@ describe('SchemaValidate', () => {
         expect(status()).toContain(label)
         return example
       }
-      const alert = () => document.querySelector('.modal-body .alert')?.textContent
+      const alert = () => document.querySelector('.modal-body [role=alert]')?.textContent
 
       it('is removed by an inserted example', async () => {
         await validated()
@@ -383,12 +384,13 @@ describe('SchemaValidate', () => {
       await flushPromises()
 
       expect(status()!.trim()).toBe('')
-      expect(document.querySelector('.modal-body .alert')).toBeNull()
+      expect(document.querySelector('.modal-body [role=alert]')).toBeNull()
     })
 
     describe('the error result', () => {
-      const alert = () => document.querySelector('.modal-body .alert')!
-      const text = () => alert().textContent!.replace(/\s+/g, ' ')
+      const alert = () => document.querySelector('.modal-body [role=alert]')!
+      const title = () => alert().querySelector('strong')!.textContent
+      const rows = () => tableRows(alert().querySelector('table')!)
       async function failWith(body: unknown) {
         newExample()
         openDialog()
@@ -398,40 +400,49 @@ describe('SchemaValidate', () => {
       const message = `value '${markup}' does not match one in the enumeration [open]`
 
       it.each([
-        ['a message', [{ schema: '#/enum', message }]],
-        ['a schema path', [{ schema: `#/${markup}/type`, message: 'expected string' }]],
-        ['a plain entry', [message]],
-        ['nested errors', [{ schema: '#/anyOf', message: 'does not match any schemas', errors: [{ schema: '#/enum', message }] }]],
+        ['a message', [{ path: '/status', keyword: 'enum', message }]],
+        ['a path', [{ path: `/${markup}`, keyword: 'type', message: 'expected string' }]],
+        ['nested errors', [{ path: '', keyword: 'anyOf', message: 'does not match any schema', errors: [{ path: '', keyword: 'enum', message }] }]],
       ])('shows markup in %s as text', async (_, body) => {
         await failWith(body)
 
         expect(alert().querySelector('img')).toBeNull()
-        expect(text()).toContain(markup)
+        expect(alert().textContent).toContain(markup)
       })
 
-      it('shows a plain text answer as one error', async () => {
+      it('shows the number of top-level violations and the table with nested ones', async () => {
+        await failWith([
+          { path: '/a', keyword: 'anyOf', message: 'first', errors: [{ path: '/a', keyword: 'type', message: 'second' }, { path: '/a', keyword: 'const', message: 'third' }] },
+          { path: '/b', keyword: 'type', message: 'fourth' },
+        ])
+
+        expect(title()).toBe('2 validation errors')
+        expect(rows().map(row => row[0])).toEqual(['/a', '/a', '/a', '/b'])
+      })
+
+      it('says "Validation failed" for an error without a path', async () => {
+        await failWith([{ message: 'unexpected end of JSON input' }])
+
+        expect(title()).toBe('Validation failed')
+        expect(rows()).toEqual([['none', 'unexpected end of JSON input', '']])
+      })
+
+      it('can be scrolled with the keyboard', async () => {
+        await failWith(violations)
+
+        expect(alert().getAttribute('tabindex')).toBe('0')
+      })
+
+      it('shows a plain text answer as it is', async () => {
         newExample()
         openDialog()
 
         await validate(answer(400, `invalid schema ${markup}`, 'text/plain'))
 
         expect(alert().querySelector('img')).toBeNull()
-        expect(alert().querySelector('ul')).toBeNull()
-        expect(text()).toContain(`error count 1: invalid schema ${markup}`)
-      })
-
-      it('lists nested errors and counts the leaves', async () => {
-        await failWith([
-          { schema: '#/anyOf', message: 'first', errors: [{ schema: '#/anyOf/type', message: 'second' }, 'third'] },
-          { schema: '#/type', message: 'fourth' },
-        ])
-
-        const entries = [...alert().querySelector('ul')!.children]
-        const nested = [...entries[0].querySelector('ul')!.children]
-        expect(text()).toContain('error count 3: #/anyOf: first')
-        expect(entries.map((li) => li.tagName)).toEqual(['LI', 'LI'])
-        expect(entries[1].textContent!.trim()).toBe('#/type: fourth')
-        expect(nested.map((li) => li.textContent!.trim())).toEqual(['#/anyOf/type: second', 'third'])
+        expect(alert().querySelector('table')).toBeNull()
+        expect(errors()).toBe(`invalid schema ${markup}`)
+        expect(status()).toContain('Failed')
       })
     })
 

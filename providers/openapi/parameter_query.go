@@ -2,9 +2,12 @@ package openapi
 
 import (
 	"fmt"
+	"maps"
 	"mokapi/providers/openapi/schema"
+	"mokapi/schema/json/parser"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -72,7 +75,10 @@ func parseQueryObject(param *Parameter, u *url.URL) (string, any, error) {
 		obj := map[string]any{}
 		raw := strings.Builder{}
 
-		for k, values := range u.Query() {
+		query := u.Query()
+		// sorted, so the same request reports the same property
+		for _, k := range slices.Sorted(maps.Keys(query)) {
+			values := query[k]
 			match := paramRegex.FindStringSubmatch(k)
 			if match == nil {
 				continue
@@ -94,7 +100,7 @@ func parseQueryObject(param *Parameter, u *url.URL) (string, any, error) {
 
 			raw.WriteString(fmt.Sprintf("%v[%v]=%v", param.Name, name, strings.Join(values, ",")))
 			if v, err := p.ParseWith(data, schema.ConvertToJsonSchema(prop)); err != nil {
-				return "", nil, err
+				return "", nil, parser.ErrorAt(err, name)
 			} else {
 				obj[name] = v
 			}

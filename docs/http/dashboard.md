@@ -241,7 +241,9 @@ that Mokapi still keeps in memory and contains incoming requests only. Webhook c
 | Status   | Status code and text, 4xx in the warning color and 5xx in the error color        |
 | Duration | For example `1 ms` or `1.2 s`                                                    |
 
-A failed request shows its reason below the path, in up to two lines. A request failed if Mokapi
+A failed request shows its reason below the path, in up to two lines. For a validation error, this is the
+[first violation](/docs/get-started/dashboard.md#validation-errors), for example
+`/photoUrls/0: invalid type, expected string but got number (+1 more)`. A request failed if Mokapi
 answered it with its own error, for example because no endpoint matches or the request body is
 invalid (`500 Internal Server Error`), or if an event handler threw an error. The reason of a handler
 error starts with `Script error:`, also if the client got a `200`. A `404` or `500` that your script,
@@ -290,7 +292,8 @@ status shows only its code.
 The top of the details shows the method and the full URL, followed by a line with status, duration,
 response size, time and client IP. Below it you see why the response looks the way it does:
 
-- A failed request has a box with status and reason.
+- A failed request has a box with status and reason. For a validation error, the box only says how many
+  there are, for example `2 validation errors in the request body`.
 - Any other request has a sentence built from its [trace](#trace), for example
   `petstore.ts set the status 400.` or
   `Data generated from the schema, then changed by petstore.ts.` Without a trace there's no sentence.
@@ -302,7 +305,7 @@ request, an **Override** field shows the status code and the delay, for example 
 If the override wasn't applied because a handler started a stream, the field reads
 `not applied: a handler started a stream`. A request for a deprecated operation shows a warning.
 
-The rest of the panel has up to four sub tabs:
+The rest of the panel has up to five sub tabs:
 
 | Sub tab  | Content                                                                          |
 |----------|----------------------------------------------------------------------------------|
@@ -310,9 +313,10 @@ The rest of the panel has up to four sub tabs:
 | Request  | The parameters (except headers) and the body of the request                      |
 | Headers  | The request headers and the response headers                                     |
 | Trace    | How Mokapi built the response, see [Trace](#trace). Only shown if Mokapi recorded a trace. |
+| Errors   | The [validation errors](/docs/get-started/dashboard.md#validation-errors) with their number, one table for each invalid parameter or body. Only shown if the request or response failed validation. |
 
-The panel opens on **Response**. If Mokapi rejected the request as invalid and it has a body, it
-opens on **Request** instead. Once you pick a sub tab, the log keeps it for the next requests you
+A request with validation errors opens on **Errors**. Any other request opens on **Response**, or on
+**Request** if Mokapi rejected it and it has a body. Once you pick a sub tab, the log keeps it for the next requests you
 select.
 
 Click **Full details** to show the request in the full view. A click replaces the active tab,
@@ -321,7 +325,8 @@ on a row does the same without selecting the row.
 
 The full view is one page without sub tabs. Its header shows the URL and the time, the matched operation
 and the API (or the webhook and its script), the status, size, duration and client IP, and an **Override**,
-**Error** or deprecation field if there is one. Below it, the sections **Trace** (only if Mokapi recorded a trace), **Request** and
+**Error** or deprecation field if there is one. Validation errors have no **Error** field. Their tables follow
+directly below the header, under their number as the title. Below, the sections **Trace** (only if Mokapi recorded a trace), **Request** and
 **Response** follow one below the other, see [Trace](#trace). A streamed response has a **Body** section for its events
 below the **Response** section.
 
@@ -356,7 +361,7 @@ The steps appear in the order Mokapi runs them:
 | Step         | Content                                                                           |
 |--------------|-----------------------------------------------------------------------------------|
 | Operation    | Method and path of the matched operation, with its `operationId` if set. A link opens the path view. |
-| Request      | `valid` with a summary of the request (the values of path and query parameters, the number of header and cookie parameters, and the content type of the body), or `invalid:` with the validation error |
+| Request      | `valid` with a summary of the request (the values of path and query parameters, the number of header and cookie parameters, and the content type of the body), or `invalid:` with the error. For validation errors it only shows their number. |
 | Status       | The status code and why Mokapi chose it: the first 2xx response in the specification, or `default` if there is none |
 | Content type | The chosen type and why: the `Accept` header and the entry it matched, no `Accept` header, or a random type for a wildcard entry |
 | Data         | Where the data came from: a named example (`random, 1 of N`), an example, generated from the schema or no content defined. For an array, the number of items. |
@@ -408,7 +413,7 @@ the status code the client got:
 
 ```
 1  Operation     GET /pet/{petId} · operationId getPetById
-2  Request       invalid: parameter petId: expected integer, got "abc"  → 500
+2  Request       invalid: 1 validation error  → 500
 ```
 
 The Override step appears whenever the operation of the request has an override, between the last

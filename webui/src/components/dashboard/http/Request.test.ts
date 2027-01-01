@@ -77,6 +77,43 @@ describe('http Request breadcrumb', () => {
     expect(view.text()).not.toContain('Client IP')
   })
 
+  describe('validation errors', () => {
+    const rejected = (validationErrors?: ValidationError[], validationErrorCount?: number) => {
+      const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'POST' })
+      Object.assign(event.data as object, { error: 'read request body failed', trace: [{ kind: 'request', error: 'read request body failed' }], validationErrors, validationErrorCount })
+      return event
+    }
+    const violation: ValidationError = { location: 'request.body', path: '/name', keyword: 'type', message: 'wrong' }
+    const titles = (view: VueWrapper) => view.findAll('section > h2').map(h => h.text())
+
+    it('are the first part, titled with their number, instead of the error text', async () => {
+      const view = await mountRequest(rejected([violation, violation]))
+
+      expect(titles(view).slice(0, 2)).toEqual(['2 validation errors', 'Trace'])
+      expect(part(view, '2 validation errors').find('table').attributes('aria-label')).toBe('Validation errors, Request body')
+      expect(view.text()).not.toContain('read request body failed')
+    })
+
+    it('are titled with the full number of a cut list', async () => {
+      const view = await mountRequest(rejected([violation], 5000))
+
+      expect(titles(view)[0]).toBe('5000 validation errors')
+    })
+
+    it('are titled "Error" for an error without a path', async () => {
+      const view = await mountRequest(rejected([{ location: 'request.body', message: 'unexpected end of JSON input' }]))
+
+      expect(titles(view)[0]).toBe('Error')
+      expect(part(view, 'Error').text()).toContain('unexpected end of JSON input')
+    })
+
+    it('have no part if the request has none', async () => {
+      const view = await mountRequest(rejected())
+
+      expect(titles(view)[0]).toBe('Trace')
+    })
+  })
+
   it('shows no Body part for a streamed request without a response', async () => {
     const event = httpEvent({ name: 'Swagger Petstore', path: '/pet', method: 'GET' })
     event.data = { request: { method: 'GET', url: 'http://localhost/pet' }, duration: 5, error: 'stream aborted' }

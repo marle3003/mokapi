@@ -41,6 +41,17 @@ describe('httpRequestRow', () => {
     expect(row.query).toBe('')
   })
 
+  it('has the first violation as the reason of a request that failed its validation', () => {
+    const failure = { status: '500 Internal Server Error', reason: 'read request body failed: 2 validation errors:\n\t- /name: ...' }
+
+    const row = httpRequestRow(event({ validationErrors: [
+      { location: 'request.body', path: '/name', message: 'invalid type' },
+      { location: 'request.body', path: '/id', message: 'invalid type' },
+    ] }, failure))
+
+    expect(row.reason).toBe('/name: invalid type (+1 more)')
+  })
+
   it('has no reason for a request without failure, also with a 4xx that a script set', () => {
     const row = httpRequestRow(event(response(400)))
 

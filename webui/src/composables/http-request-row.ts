@@ -1,4 +1,4 @@
-import { failureReason, failureTone, reasonLine, type Tone } from '@/composables/event-failure'
+import { failureReason, failureTone, reasonLine, rowFailure, type Tone } from '@/composables/event-failure'
 import { formatDuration } from '@/composables/usePrettyDate'
 import { isStreamResponse } from '../../lib/http-stream'
 
@@ -18,7 +18,7 @@ export interface HttpRequestRow {
 
 export function httpRequestRow(event: ServiceEvent): HttpRequestRow {
     const data = event.data as HttpEventData
-    const failure = event.failure
+    const failure = rowFailure(event)
     return {
         ...requestTarget(data.request.url),
         reason: failure && requestReason(failure),

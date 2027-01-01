@@ -81,7 +81,7 @@ describe('EventTable', () => {
     })
 
     it.each([undefined, 'mail'])('shows the reason of a failed entry in place of the second line (to: %s)', to => {
-        const reason = 'error count 2:\n#/id: missing'
+        const reason = '2 validation errors:\n- /id: missing'
         const wrapper = mountTable([row({ to: to ? row().to : undefined, failure: { status: 'Rejected', reason } })])
 
         const line = wrapper.get('.log-reason')

@@ -48,7 +48,7 @@ func (p *Parser) checkConst(written, parsed any, err error, s *schema.Schema) er
 		var constErr error
 		c, constErr = p2.parseSame(c, &withoutConst)
 		if constErr != nil {
-			return &ErrorComposition{
+			return &ErrorDetail{
 				Message: "const value does not match schema",
 				Field:   "const",
 				Errors:  ErrorList{constErr},

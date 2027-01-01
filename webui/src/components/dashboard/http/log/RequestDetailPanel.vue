@@ -7,9 +7,12 @@ import HttpResponseBody from '../HttpResponseBody.vue'
 import HttpEventHeader from '../HttpEventHeader.vue'
 import HttpTrace from '../HttpTrace.vue'
 import LogDetailPanel from '../../log/LogDetailPanel.vue'
+import LogTabs from '../../log/LogTabs.vue'
+import ValidationErrors from '../../ValidationErrors.vue'
 import { getRouteName } from '@/composables/dashboard'
 import { useHttpEvent } from '@/composables/http-event'
 import { initialRequestTab } from '@/composables/http-trace'
+import { errorTabCounts } from '@/composables/validation-errors'
 import type { RequestTab } from '@/composables/use-http-request-log'
 import type { Neighbour, Neighbours } from '@/composables/log-selection'
 
@@ -24,8 +27,17 @@ defineEmits<{ close: [], neighbour: [direction: Neighbour] }>()
 
 const { event, eventData, state, retry, operation, responseContentType } = useHttpEvent(() => props.requestId)
 
-// Webhook calls and requests without an operation have no trace.
-const tabs = computed<RequestTab[]>(() => eventData.value?.trace ? ['Response', 'Request', 'Headers', 'Trace'] : ['Response', 'Request', 'Headers'])
+// Webhook calls and requests without an operation have no trace, only invalid ones have errors.
+const tabs = computed<RequestTab[]>(() => {
+    const result: RequestTab[] = ['Response', 'Request', 'Headers']
+    if (eventData.value?.trace) {
+        result.push('Trace')
+    }
+    if (eventData.value?.validationErrors) {
+        result.push('Errors')
+    }
+    return result
+})
 // The tab belongs to the log, not to the address: once picked, the next requests open on it. A log
 // that doesn't keep it leaves that to the panel, while it is open.
 const pickedTab = defineModel<RequestTab>('pickedTab')
@@ -35,6 +47,8 @@ const activeTab = computed<RequestTab>(() => {
     }
     return eventData.value ? initialRequestTab(eventData.value) : 'Response'
 })
+
+const tabCounts = computed(() => errorTabCounts(eventData.value))
 
 const requestParameters = computed(() => eventData.value?.request.parameters?.filter(p => p.type !== 'header') ?? [])
 const requestHeaders = computed(() => Object.fromEntries(
@@ -51,12 +65,7 @@ const requestHeaders = computed(() => Object.fromEntries(
         <template v-if="event && eventData">
             <request-summary :event="event" />
 
-            <div class="nav card-tabs" role="tablist">
-                <button v-for="tab in tabs" :key="tab" type="button" role="tab" :class="{ active: activeTab === tab }"
-                    :aria-selected="activeTab === tab" @click="pickedTab = tab">
-                    {{ tab }}
-                </button>
-            </div>
+            <log-tabs :model-value="activeTab" :tabs="tabs" :counts="tabCounts" @update:model-value="tab => pickedTab = tab" />
             <div class="log-detail-content" role="tabpanel">
                 <http-response-body v-if="activeTab === 'Response'" :request-id="requestId" :content-type="responseContentType" :response="eventData.response" compact />
                 <template v-else-if="activeTab === 'Request'">
@@ -68,6 +77,7 @@ const requestHeaders = computed(() => Object.fromEntries(
                     <p v-else-if="requestParameters.length === 0">The request has neither parameters nor a body.</p>
                 </template>
                 <http-trace v-else-if="activeTab === 'Trace'" :event="event" compact />
+                <validation-errors v-else-if="activeTab === 'Errors'" :errors="eventData.validationErrors!" :total="eventData.validationErrorCount" />
                 <template v-else>
                     <p class="label">Request headers</p>
                     <http-event-header :headers="requestHeaders" />

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import ServiceLoadNotice from '@/components/dashboard/ServiceLoadNotice.vue'
-import { failureTone } from '@/composables/event-failure'
+import { failureTone, rowFailure } from '@/composables/event-failure'
 import { failedLastTarget, statusOfFailure, useFailedLast, type FailedLastType } from '@/composables/failed-last'
 import { describeEvent } from '@/composables/timeline'
 import { formatClock } from '@/composables/usePrettyDate'
@@ -25,7 +25,7 @@ const rows = computed(() => events.value.map(event => {
         name: target ?? title,
         status: statusOfFailure(event.failure!.status),
         statusText: event.failure!.status,
-        reason: event.failure!.reason,
+        reason: rowFailure(event)!.reason,
         tone: failureTone(event.failure!.status),
         to: failedLastTarget(props.type, props.serviceName ?? '', event.id),
     }

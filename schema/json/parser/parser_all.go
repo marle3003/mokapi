@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"fmt"
 	"maps"
 	"mokapi/schema/json/schema"
 	"mokapi/sortedmap"
@@ -12,7 +11,7 @@ func (p *Parser) ParseAll(s *schema.Schema, data any, evaluated map[string]bool)
 		return p.parseAllObject(m, s, evaluated)
 	}
 
-	allOfError := &ErrorComposition{
+	allOfError := &ErrorDetail{
 		Message: "does not match all schema",
 		Field:   "allOf",
 	}
@@ -24,14 +23,7 @@ func (p *Parser) ParseAll(s *schema.Schema, data any, evaluated map[string]bool)
 		}
 		data, err = p.parseSame(data, one)
 		if err != nil {
-			allOfError.Errors = append(allOfError.Errors,
-				wrapErrorDetail(
-					err,
-					&ErrorDetail{
-						Field: fmt.Sprintf("%d", i),
-					},
-				),
-			)
+			allOfError.Errors = append(allOfError.Errors, errOfEntry(i, err))
 		}
 	}
 
@@ -47,7 +39,6 @@ func (p *Parser) parseAllObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 	err := ErrorList{}
 
 	for index, one := range s.AllOf {
-		path := fmt.Sprintf("%v", index)
 		if one == nil || p.isApplying(one) {
 			continue
 		}
@@ -55,13 +46,13 @@ func (p *Parser) parseAllObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 		eval := map[string]bool{}
 		obj, oneErr := p.within(one, p.applying).parseObjectWithComposition(m, one, eval)
 		if oneErr != nil {
-			err = append(err, wrapErrorDetail(oneErr, &ErrorDetail{Field: path}))
+			err = append(err, errOfEntry(index, oneErr))
 			continue
 		}
 
 		v, unEvalErr := p.evaluateUnevaluatedProperties(obj, one, eval)
 		if unEvalErr != nil {
-			err = append(err, wrapErrorDetail(unEvalErr, &ErrorDetail{Field: path}))
+			err = append(err, errOfEntry(index, unEvalErr))
 			continue
 		}
 		obj = v.(*sortedmap.LinkedHashMap[string, any])
@@ -88,7 +79,7 @@ func (p *Parser) parseAllObject(m *sortedmap.LinkedHashMap[string, any], s *sche
 	}
 
 	if len(err) > 0 {
-		return r, &ErrorComposition{
+		return r, &ErrorDetail{
 			Message: "does not match all schema",
 			Field:   "allOf",
 			Errors:  err,

@@ -13,6 +13,9 @@ const Measurement = {
   },
 };
 
+// the text of the event and of its failure, one line
+const invalidMeasurement = "2 validation errors: /temp: invalid type, expected number but got string (type); /timestamp: string 'yesterday' does not match format 'date-time' (format)"
+
 const sensorsTag = { name: 'sensors', description: 'Measurements of the temperature sensors' }
 const homeTag = { name: 'home', description: 'Rooms of the house' }
 
@@ -366,6 +369,33 @@ export const events: { id: string, traits: Record<string, string>, time: string,
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a09', time: '2023-02-14T10:11:00.014000+01:00', causedBy: 'cff487df-1fe0-4e1b-b0f6-e599bc61283c', topic: 'sensors/{sensorId}/data', instance: 'sensors/456/data', clientId: 'mqtt-client-1', temp: 20 },
     { id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a0a', time: '2023-02-14T10:11:02.000000+01:00', causedBy: 'dd000011-0000-4000-8000-000000000011', topic: 'home/livingroom/temperature', clientId: 'mqtt-client-2', temperature: 24.5 },
   ]),
+  // A message rejected by its schema: it matches no message, so it has no messageId
+  {
+    id: '3b1f6a52-5c0e-4a52-9d1a-0c7f0b6f2a0b',
+    traits: {
+      namespace: 'mqtt',
+      name: 'MQTT Temperature Sensor API',
+      type: 'message',
+      topic: 'sensors/{sensorId}/data',
+      instance: 'sensors/456/data',
+      clientId: 'mqtt-client-1',
+    },
+    time: '2023-02-12T08:57:00.000000+01:00',
+    failure: { status: 'Rejected', reason: invalidMeasurement },
+    data: {
+      topic: 'sensors/456/data',
+      messageId: '',
+      message: { value: '{"temp":"warm","timestamp":"yesterday"}' },
+      clientId: 'mqtt-client-1',
+      qos: 0,
+      retain: false,
+      error: invalidMeasurement,
+      validationErrors: [
+        { path: '/temp', keyword: 'type', message: 'invalid type, expected number but got string' },
+        { path: '/timestamp', keyword: 'format', message: "string 'yesterday' does not match format 'date-time'" },
+      ],
+    },
+  },
 ];
 
 // the MQTT 5 properties as the REST API lists them, correlationDataBase64 instead of

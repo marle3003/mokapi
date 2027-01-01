@@ -1,5 +1,7 @@
 // How the dashboard shows the `failure` of an event, for every protocol and the overview.
 
+import { firstViolationReason, type EventValidation } from '@/composables/validation-errors'
+
 // The status of a failure whose handler threw an error, as Mokapi writes it in
 // engine/common/failure.go. The client may have got a normal response.
 export const scriptErrorStatus = 'Script error'
@@ -9,6 +11,16 @@ export type Tone = 'warning' | 'error'
 
 export function failureTone(status: string): Tone {
     return /^4\d\d\b/.test(status) ? 'warning' : 'error'
+}
+
+// The failure of an event with the reason that a row shows: of a failed validation the first violation.
+export function rowFailure(event: ServiceEvent): EventFailure | undefined {
+    const { failure } = event
+    const data = event.data as EventValidation | undefined
+    if (!failure || !data?.validationErrors) {
+        return failure
+    }
+    return { ...failure, reason: firstViolationReason(data) }
 }
 
 // The reason line of a row: the prefix stands out from the text.

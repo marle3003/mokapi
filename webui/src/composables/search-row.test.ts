@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { searchRow, matchParts, metaLine, urlWithoutHost } from './search-row'
 import type { SearchResultItem } from './search'
 import type { SearchRow } from './search-row'
+import { rowFailure } from './event-failure'
 
 const time = '2026-02-13T09:00:00Z'
 const now = Date.parse('2026-02-13T12:00:00Z')
@@ -56,6 +57,14 @@ describe('the row of a recorded HTTP request', () => {
 
     expect(row.status).toEqual({ text: '200', tone: undefined })
     expect(row.reason).toEqual({ text: 'Script error: x is not defined', tone: 'error' })
+  })
+
+  it('has the first violation as the reason of a failed validation', () => {
+    const failure = { status: '500 Internal Server Error', reason: '1 validation error:\n\t- /name: invalid type (type)' }
+    const item = httpRequest(500, failure)
+    item.event!.data = { ...item.event!.data, validationErrors: [{ location: 'request.body', path: '/name', message: 'invalid type' }] } as ServiceEvent['data']
+
+    expect(rowOf(item).reason?.text).toBe('/name: invalid type')
   })
 
   it('has no reason for a failure without one, which the status says', () => {
@@ -300,7 +309,8 @@ describe('every result of the search mock', () => {
     const failed = items.filter(item => item.event?.failure?.reason)
     expect(failed.length).toBeGreaterThan(3)
     for (const item of failed) {
-      expect(searchRow(item, Date.now())!.reason?.text, item.title).toContain(item.event!.failure!.reason.split('\n')[0].slice(0, 20))
+      const reason = rowFailure(item.event!)!.reason
+      expect(searchRow(item, Date.now())!.reason?.text, item.title).toContain(reason.split('\n')[0].slice(0, 20))
     }
   })
 })

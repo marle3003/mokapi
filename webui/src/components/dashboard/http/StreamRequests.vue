@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rowFailure } from '@/composables/event-failure'
 import { computed } from 'vue'
 import { getRouteName } from '@/composables/dashboard'
 import { httpRequestRow } from '@/composables/http-request-row'
@@ -42,7 +43,7 @@ const rows = computed(() => events.value.map(event => {
         id: event.id,
         time: event.time,
         to: { name: getRouteName('httpRequest').value, params: { id: event.id } },
-        failure: event.failure,
+        failure: rowFailure(event),
         status: String(response.statusCode),
         // an open feed has no duration yet, the second line says so
         duration: data.open ? undefined : data.duration,

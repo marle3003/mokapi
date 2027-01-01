@@ -139,7 +139,7 @@ test.describe('Visit HTTP dashboard', () => {
 
             await popover.getByRole('textbox', { name: 'Response Header Name 1' }).fill('Content-Type')
             await popover.getByRole('textbox', { name: 'Response Header Value 1' }).fill('application/json')
-            await expect(rows).toHaveCount(20)
+            await expect(rows).toHaveCount(19)
 
             await resetFilters()
             popover = await log.openAddFilter('Response Header')

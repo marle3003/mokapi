@@ -18,8 +18,8 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await expect(log.rows).toHaveCount(17)
-        const link = log.cell(log.rows.nth(15), 'Request').getByRole('link')
+        await expect(log.rows).toHaveCount(18)
+        const link = log.cell(log.rows.nth(16), 'Request').getByRole('link')
         await expect(link).toContainText('/v2/pet/10')
         await expect(link).toHaveAttribute('title', 'http://localhost/v2/pet/10')
     })
@@ -36,7 +36,7 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await log.cell(log.rows.nth(15), 'Time').click()
+        await log.cell(log.rows.nth(16), 'Time').click()
 
         await expect(log.panel.element).toBeVisible()
         await expect(log.panel.element).toContainText('http://localhost/v2/pet/10')
@@ -71,7 +71,7 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await log.cell(log.rows.nth(15), 'Time').click()
+        await log.cell(log.rows.nth(16), 'Time').click()
 
         await expect(log.panel.element.getByRole('link', { name: 'GET /pet/{petId}' }))
             .toHaveAttribute('href', `${dashboardPath}/http/services/Swagger%20Petstore/paths/pet/%7BpetId%7D/get`)
@@ -122,7 +122,7 @@ test.describe('Request log in the demo dashboard', () => {
         await page.goto(`${dashboardPath}/http/log/Swagger%20Petstore`)
 
         const log = new HttpRequestLogModel(page)
-        await expect(log.rows).toHaveCount(17)
+        await expect(log.rows).toHaveCount(18)
         await expect(log.pause).toHaveCount(0)
     })
 })

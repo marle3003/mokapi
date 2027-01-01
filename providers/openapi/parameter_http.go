@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"mokapi/providers/openapi/schema"
+	"mokapi/runtime/events"
 	"mokapi/schema/json/parser"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
@@ -45,12 +47,64 @@ func FromContext(ctx context.Context) (*RequestParameters, bool) {
 }
 
 func FromRequest(params Parameters, route string, r *http.Request) (*RequestParameters, error) {
+	parameters, invalid := parseParameters(params, route, r)
+	if len(invalid) > 0 {
+		return nil, invalid
+	}
+
+	validate(route, parameters)
+
+	return parameters, nil
+}
+
+// parameterError is why a parameter of a request doesn't satisfy the specification.
+type parameterError struct {
+	events.LocatedError
+	// prefix names the parameter in the message, errors of path parameters already do
+	prefix string
+}
+
+// parameterErrors are the errors of all invalid parameters of a request.
+type parameterErrors []parameterError
+
+func newParameterError(in Location, name, prefix string, err error) parameterError {
+	location := "request." + in.String()
+	if name != "" {
+		location += "." + name
+	}
+	return parameterError{LocatedError: events.LocatedError{Location: location, Err: err}, prefix: prefix}
+}
+
+func (e parameterError) Error() string {
+	return e.prefix + e.Err.Error()
+}
+
+func (errs parameterErrors) Error() string {
+	messages := make([]string, len(errs))
+	for i, e := range errs {
+		messages[i] = e.Error()
+	}
+	return strings.Join(messages, "\n")
+}
+
+func (errs parameterErrors) located() []events.LocatedError {
+	result := make([]events.LocatedError, len(errs))
+	for i, e := range errs {
+		result[i] = e.LocatedError
+	}
+	return result
+}
+
+// parseParameters parses the parameters of a request. It goes on after an invalid one, so all of them
+// are reported.
+func parseParameters(params Parameters, route string, r *http.Request) (*RequestParameters, parameterErrors) {
 	parameters := &RequestParameters{
 		Query:  make(map[string]RequestParameterValue),
 		Header: make(map[string]RequestParameterValue),
 		Cookie: make(map[string]RequestParameterValue),
 	}
 
+	var invalid parameterErrors
 	var pathParams []*Parameter
 	for _, ref := range params {
 		if ref.Value == nil {
@@ -63,25 +117,65 @@ func FromRequest(params Parameters, route string, r *http.Request) (*RequestPara
 		}
 		v, err := parseParameter(pv, r)
 		if err != nil {
-			return nil, fmt.Errorf("parse %s parameter '%v' failed: %w", pv.Type, pv.Name, err)
+			prefix := fmt.Sprintf("parse %s parameter '%v' failed: ", pv.Type, pv.Name)
+			invalid = append(invalid, newParameterError(pv.Type, pv.Name, prefix, err))
+			continue
 		}
 		parameters.set(pv, v)
 	}
 
-	var err error
-	parameters.Path, err = findPathValues(pathParams, route, r)
-	if err != nil {
-		return nil, err
+	path, invalidPath := parsePathParameters(pathParams, route, r)
+	parameters.Path = path
+
+	return parameters, append(invalid, invalidPath...)
+}
+
+func parsePathParameters(params []*Parameter, route string, r *http.Request) (map[string]RequestParameterValue, parameterErrors) {
+	var invalid parameterErrors
+
+	values, err := findPathValues(params, route, r)
+	if err == nil {
+		for _, param := range params {
+			if _, ok := values[param.Name]; !ok {
+				prefix := fmt.Sprintf("parse path parameter '%s' failed: ", param.Name)
+				notFound := fmt.Errorf("path parameter %s not found in route %s", param.Name, route)
+				invalid = append(invalid, newParameterError(ParameterPath, param.Name, prefix, notFound))
+			}
+		}
+		return values, invalid
 	}
-	for _, param := range pathParams {
-		if _, ok := parameters.Path[param.Name]; !ok {
-			return nil, fmt.Errorf("parse path parameter '%s' failed: path parameter %s not found in route %s", param.Name, param.Name, route)
+
+	// findPathValues stops at the first error. Checking one parameter at a time names the
+	// failing ones, an error that no single parameter explains is reported for the first.
+	for i, param := range params {
+		if _, err := findPathValues(checkingOnly(params, i), route, r); err != nil {
+			invalid = append(invalid, newParameterError(ParameterPath, param.Name, "", err))
 		}
 	}
+	if len(invalid) == 0 {
+		name := ""
+		if len(params) > 0 {
+			name = params[0].Name
+		}
+		invalid = parameterErrors{newParameterError(ParameterPath, name, "", err)}
+	}
+	// a path that doesn't match the route fails in every check
+	return nil, slices.CompactFunc(invalid, func(a, b parameterError) bool { return a.Error() == b.Error() })
+}
 
-	validate(route, parameters)
-
-	return parameters, nil
+// checkingOnly returns the parameters with all but the one at index accepting any value. Parameters that
+// share a segment of the path can't be parsed without each other.
+func checkingOnly(params []*Parameter, index int) []*Parameter {
+	result := make([]*Parameter, len(params))
+	for i, param := range params {
+		if i != index {
+			accepting := *param
+			accepting.Schema = &schema.Schema{}
+			param = &accepting
+		}
+		result[i] = param
+	}
+	return result
 }
 
 // parseParameter parses a cookie, query, header or querystring parameter from the request.
@@ -147,7 +241,7 @@ func parseExplodeObject(param *Parameter, value, separator string, decode decode
 		if v, err := p.ParseWith(val, schema.ConvertToJsonSchema(prop)); err == nil {
 			m[key] = v
 		} else {
-			return nil, err
+			return nil, parser.ErrorAt(err, key)
 		}
 	}
 	return m, nil
@@ -172,7 +266,7 @@ func parseUnExplodeObject(param *Parameter, value, _ string) (map[string]interfa
 			return nil, fmt.Errorf("invalid number of property pairs")
 		}
 		if v, err := p.ParseWith(elements[i], schema.ConvertToJsonSchema(prop)); err != nil {
-			return nil, fmt.Errorf("parse property '%v' failed: %w", key, err)
+			return nil, fmt.Errorf("parse property '%v' failed: %w", key, parser.ErrorAt(err, key))
 		} else {
 			m[key] = v
 		}

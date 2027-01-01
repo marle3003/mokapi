@@ -32,18 +32,18 @@ func TestParser_ConstAndEnumInACircle(t *testing.T) {
 			name:        "array const with items that lead back",
 			definitions: "    S0: {type: array, const: [[]], items: " + r + "}\n",
 			// the item would have to be [[]] too
-			values: invalid("#/const/items/0/const: value '[]' does not match const '[[]]'", `[[]]`, `[]`),
+			values: invalid("/0: value '[]' does not match const '[[]]' (const)", `[[]]`, `[]`),
 		},
 		// const of an object
 		{
 			name:        "object const with a property that leads back",
 			definitions: "    S0: {type: object, const: {a: {}}, properties: {a: " + r + "}}\n",
-			values:      invalid("#/const/a/const: value '{}' does not match const '{a: {}}'", `{"a":{}}`, `{}`),
+			values:      invalid("/a: value '{}' does not match const '{a: {}}' (const)", `{"a":{}}`, `{}`),
 		},
 		{
 			name:        "object const with additionalProperties that lead back",
 			definitions: "    S0: {type: object, const: {a: {}}, additionalProperties: " + r + "}\n",
-			values:      invalid("#/const/additionalProperties/a/const: value '{}' does not match const '{a: {}}'", `{"a":{}}`),
+			values:      invalid("/a: value '{}' does not match const '{a: {}}' (const)", `{"a":{}}`),
 		},
 		// const in an entry of anyOf and oneOf
 		{
@@ -85,8 +85,8 @@ func TestParser_ConstAndEnumInACircle(t *testing.T) {
 				"    S1: {type: object, const: {}, properties: {b: " + r + "}}\n",
 			values: values(
 				valid(`{"a":{}}`),
-				invalid("#/const: value '{}' does not match const '{a: {}}'", `{}`),
-				invalid("#/a/b/const: value '{}' does not match const '{a: {}}'", `{"a":{"b":{}}}`),
+				invalid("/: value '{}' does not match const '{a: {}}' (const)", `{}`),
+				invalid("/a/b: value '{}' does not match const '{a: {}}' (const)", `{"a":{"b":{}}}`),
 			),
 		},
 		// keywords without a resolved $ref
@@ -114,7 +114,7 @@ func TestParser_ConstAndEnumInACircle(t *testing.T) {
 			definitions: "    S0: {type: array, const: [], items: " + r + "}\n",
 			values: values(
 				valid(`[]`),
-				invalid("#/const: value '[[]]' does not match const '[]'", `[[]]`),
+				invalid("/: value '[[]]' does not match const '[]' (const)", `[[]]`),
 			),
 		},
 		{
@@ -157,7 +157,7 @@ func TestParser_ConstAndEnumInACircle(t *testing.T) {
 		{
 			name:        "enum inside a const that does not have the value",
 			definitions: "    S0: {const: {a: [1]}, properties: {a: {type: array, enum: [[2]]}}}\n",
-			values:      invalid("#/const/a/enum: value '[1]' does not match one in the enumeration [[2]]", `{"a":[1]}`),
+			values:      invalid("/a: value '[1]' does not match one in the enumeration [[2]] (enum)", `{"a":[1]}`),
 		},
 		{
 			name:        "const and enum of the same array",

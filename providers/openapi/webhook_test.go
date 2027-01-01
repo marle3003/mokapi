@@ -259,7 +259,7 @@ func TestHandler_Webhook(t *testing.T) {
 						webhook('foo', '%s', { data: { foo: 123 } })
 					}
 				`, url)
-				require.EqualError(t, err, "webhook foo failed: Validation error count 1:\n\t- #/foo/type: invalid type, expected string but got integer")
+				require.EqualError(t, err, "webhook foo failed: 1 validation error:\n\t- /foo: invalid type, expected string but got integer (type)")
 			},
 		},
 		{
@@ -365,7 +365,7 @@ func TestHandler_Webhook(t *testing.T) {
 						webhook('foo', '%s', { headers: { foo: 'bar' } })
 					}
 				`, url)
-				require.EqualError(t, err, "webhook foo failed: failed to parse header parameter foo: Validation error count 1:\n\t- #/type: invalid type, expected integer but got string")
+				require.EqualError(t, err, "webhook foo failed: failed to parse header parameter foo: 1 validation error:\n\t- /: invalid type, expected integer but got string (type)")
 			},
 		},
 		{

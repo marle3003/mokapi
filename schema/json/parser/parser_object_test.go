@@ -24,7 +24,7 @@ func TestParser_ParseObject(t *testing.T) {
 			data:   12,
 			schema: schematest.New("object"),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/type: invalid type, expected object but got integer")
+				require.EqualError(t, err, "1 validation error:\n\t- /: invalid type, expected object but got integer (type)")
 			},
 		},
 		{
@@ -32,7 +32,7 @@ func TestParser_ParseObject(t *testing.T) {
 			data:   nil,
 			schema: schematest.New("object"),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/type: invalid type, expected object but got null")
+				require.EqualError(t, err, "1 validation error:\n\t- /: invalid type, expected object but got null (type)")
 			},
 		},
 		{
@@ -40,7 +40,7 @@ func TestParser_ParseObject(t *testing.T) {
 			data:   map[string]any{"foo": 1234},
 			schema: schematest.New("object", schematest.WithProperty("foo", schematest.New("string"))),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/foo/type: invalid type, expected string but got integer")
+				require.EqualError(t, err, "1 validation error:\n\t- /foo: invalid type, expected string but got integer (type)")
 			},
 		},
 		{
@@ -51,7 +51,7 @@ func TestParser_ParseObject(t *testing.T) {
 				schematest.WithProperty("bar", schematest.New("string")),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 2:\n\t- #/foo/type: invalid type, expected string but got integer\n\t- #/bar/type: invalid type, expected string but got integer")
+				require.EqualError(t, err, "2 validation errors:\n\t- /foo: invalid type, expected string but got integer (type)\n\t- /bar: invalid type, expected string but got integer (type)")
 			},
 		},
 		{
@@ -82,7 +82,7 @@ func TestParser_ParseObject(t *testing.T) {
 				schematest.WithPatternProperty("^S_", schematest.New("string")),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/patternProperties/^S_/type: invalid type, expected string but got integer")
+				require.EqualError(t, err, "1 validation error:\n\t- /S_25: invalid type, expected string but got integer (type)")
 			},
 		},
 		{
@@ -104,7 +104,7 @@ func TestParser_ParseObject(t *testing.T) {
 				schematest.WithFreeForm(false),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/additionalProperties: property 'foo' not defined and the schema does not allow additional properties")
+				require.EqualError(t, err, "1 validation error:\n\t- /foo: property 'foo' not defined and the schema does not allow additional properties (additionalProperties)")
 			},
 		},
 		{
@@ -138,7 +138,7 @@ func TestParser_ParseObject(t *testing.T) {
 				schematest.WithAdditionalProperties(schematest.New("string")),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/additionalProperties/number2/type: invalid type, expected string but got integer")
+				require.EqualError(t, err, "1 validation error:\n\t- /number2: invalid type, expected string but got integer (type)")
 			},
 		},
 		{
@@ -191,7 +191,7 @@ func TestParser_ParseObject(t *testing.T) {
 				schematest.WithAdditionalProperties(schematest.New("string")),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/additionalProperties/keyword/type: invalid type, expected string but got integer")
+				require.EqualError(t, err, "1 validation error:\n\t- /keyword: invalid type, expected string but got integer (type)")
 			},
 		},
 		{
@@ -201,7 +201,7 @@ func TestParser_ParseObject(t *testing.T) {
 				schematest.WithProperty("foo", schematest.New("string")),
 				schematest.WithRequired("foo")),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/required: required properties are missing: foo")
+				require.EqualError(t, err, "1 validation error:\n\t- /: required properties are missing: foo (required)")
 			},
 		},
 		{
@@ -222,7 +222,7 @@ func TestParser_ParseObject(t *testing.T) {
 				schematest.WithPropertyNames(schematest.NewTypes(nil, schematest.WithPattern("^[a-z]+"))),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/propertyNames/pattern: string '1_foo' does not match regex pattern '^[a-z]+'")
+				require.EqualError(t, err, "1 validation error:\n\t- /1_foo: string '1_foo' does not match regex pattern '^[a-z]+' (pattern)")
 			},
 		},
 		{
@@ -243,7 +243,7 @@ func TestParser_ParseObject(t *testing.T) {
 				schematest.WithMinProperties(2),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/minProperties: property count 1 is less than minimum count of 2")
+				require.EqualError(t, err, "1 validation error:\n\t- /: property count 1 is less than minimum count of 2 (minProperties)")
 			},
 		},
 		{
@@ -264,7 +264,7 @@ func TestParser_ParseObject(t *testing.T) {
 				schematest.WithMaxProperties(1),
 			),
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/maxProperties: property count 2 exceeds maximum count of 1")
+				require.EqualError(t, err, "1 validation error:\n\t- /: property count 2 exceeds maximum count of 1 (maxProperties)")
 			},
 		},
 		{
@@ -283,7 +283,7 @@ func TestParser_ParseObject(t *testing.T) {
 			schema: schematest.New("object", schematest.WithConst(map[string]any{"foo": "bar"})),
 			data:   map[string]any{"foo": "foobar"},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/const: value '{foo: foobar}' does not match const '{foo: bar}'")
+				require.EqualError(t, err, "1 validation error:\n\t- /: value '{foo: foobar}' does not match const '{foo: bar}' (const)")
 			},
 		},
 		{
@@ -300,7 +300,7 @@ func TestParser_ParseObject(t *testing.T) {
 			schema: schematest.New("object", schematest.WithDependentRequired("foo", "bar")),
 			data:   map[string]any{"foo": "foobar"},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/dependentRequired: dependencies for property 'foo' failed: missing required keys: bar.")
+				require.EqualError(t, err, "1 validation error:\n\t- /: dependencies for property 'foo' failed: missing required keys: bar. (dependentRequired)")
 			},
 		},
 		{
@@ -324,7 +324,7 @@ func TestParser_ParseObject(t *testing.T) {
 			),
 			data: map[string]any{"foo": "foobar"},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/dependentSchemas/foo/required: required properties are missing: bar")
+				require.EqualError(t, err, "1 validation error:\n\t- /: required properties are missing: bar (required)")
 			},
 		},
 		{
@@ -359,7 +359,7 @@ func TestParser_ParseObject(t *testing.T) {
 			),
 			data: map[string]any{"foo": "bar", "bar": "abc"},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/then/bar/pattern: does not match schema: string 'abc' does not match regex pattern '[0-9]+'")
+				require.EqualError(t, err, "1 validation error:\n\t- /bar: does not match schema: string 'abc' does not match regex pattern '[0-9]+' (pattern)")
 			},
 		},
 		{
@@ -418,7 +418,7 @@ func TestParser_ParseObject(t *testing.T) {
 			),
 			data: map[string]any{"foo": "bar2", "zzz": "abc"},
 			test: func(t *testing.T, v any, err error) {
-				require.EqualError(t, err, "Validation error count 1:\n\t- #/else/zzz/pattern: does not match schema: string 'abc' does not match regex pattern '[0-9]+'")
+				require.EqualError(t, err, "1 validation error:\n\t- /zzz: does not match schema: string 'abc' does not match regex pattern '[0-9]+' (pattern)")
 			},
 		},
 		{
@@ -576,14 +576,14 @@ func TestParser_PartialObjects(t *testing.T) {
 			name:   "strict mode reports missing required",
 			schema: person(),
 			data:   map[string]any{"name": "Rex"},
-			err:    "Validation error count 1:\n\t- #/required: required properties are missing: age",
+			err:    "1 validation error:\n\t- /: required properties are missing: age (required)",
 		},
 		{
 			name:    "wrong type is still reported",
 			partial: true,
 			schema:  person(),
 			data:    map[string]any{"name": 12},
-			err:     "Validation error count 1:\n\t- #/name/type: invalid type, expected string but got integer",
+			err:     "1 validation error:\n\t- /name: invalid type, expected string but got integer (type)",
 		},
 		{
 			name:    "enum is still validated",
@@ -593,7 +593,7 @@ func TestParser_PartialObjects(t *testing.T) {
 				schematest.WithRequired("status", "id"),
 			),
 			data: map[string]any{"status": "pending"},
-			err:  "Validation error count 1:\n\t- #/status/enum: value 'pending' does not match one in the enumeration [open, closed]",
+			err:  "1 validation error:\n\t- /status: value 'pending' does not match one in the enumeration [open, closed] (enum)",
 		},
 		{
 			name:    "type error in nested array item",
@@ -606,14 +606,14 @@ func TestParser_PartialObjects(t *testing.T) {
 					)))),
 			),
 			data: map[string]any{"items": []any{map[string]any{"qty": "two"}}},
-			err:  "Validation error count 1:\n\t- #/items/items/0/qty/type: invalid type, expected integer but got string",
+			err:  "1 validation error:\n\t- /items/0/qty: invalid type, expected integer but got string (type)",
 		},
 		{
 			name:    "additional properties are still reported",
 			partial: true,
 			schema:  person(schematest.WithFreeForm(false)),
 			data:    map[string]any{"name": "Rex", "foo": 1},
-			err:     "Validation error count 1:\n\t- #/additionalProperties: property 'foo' not defined and the schema does not allow additional properties",
+			err:     "1 validation error:\n\t- /foo: property 'foo' not defined and the schema does not allow additional properties (additionalProperties)",
 		},
 		{
 			name:    "nested object",
@@ -651,7 +651,7 @@ func TestParser_PartialObjects(t *testing.T) {
 			name:   "strict mode reports dependentRequired",
 			schema: schematest.New("object", schematest.WithDependentRequired("foo", "bar")),
 			data:   map[string]any{"foo": "foobar"},
-			err:    "Validation error count 1:\n\t- #/dependentRequired: dependencies for property 'foo' failed: missing required keys: bar.",
+			err:    "1 validation error:\n\t- /: dependencies for property 'foo' failed: missing required keys: bar. (dependentRequired)",
 		},
 		{
 			name:    "required in if stays a condition",

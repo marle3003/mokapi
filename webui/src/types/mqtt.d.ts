@@ -87,7 +87,7 @@ declare interface MqttMessageInfo {
   message: MqttMessage
 }
 
-declare interface MqttMessageData {
+declare interface MqttMessageData extends ValidationDetails {
   topic: string
   message: MqttMessage;
   retain: boolean

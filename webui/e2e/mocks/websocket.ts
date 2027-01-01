@@ -319,7 +319,7 @@ export const events: { id: string, traits: Record<string, string>, time: string,
     // the validation errors, sorted by the message id
     failure: {
       status: 'Invalid message',
-      reason: 'Validation error count 1:\n\t- #/type: invalid type, expected object but got string\nValidation error count 2:\n\t- #/bar/type: invalid type, expected number but got string\n\t- #/required: required properties are missing: foo'
+      reason: '1 validation error:\n\t- /: invalid type, expected object but got string (type)\n2 validation errors:\n\t- /bar: invalid type, expected number but got string (type)\n\t- /: required properties are missing: foo (required)'
     },
     data: {
       channel: '/chats/1234',
@@ -330,8 +330,13 @@ export const events: { id: string, traits: Record<string, string>, time: string,
       direction: 'send',
       client: { ...clients[1], server: clients[1].serverAddress },
       validationErrors: {
-        ChatMessage: 'Validation error count 1:\n\t- #/type: invalid type, expected object but got string',
-        Foo: 'Validation error count 2:\n\t- #/bar/type: invalid type, expected number but got string\n\t- #/required: required properties are missing: foo'
+        ChatMessage: [
+          { path: '', keyword: 'type', message: 'invalid type, expected object but got string' }
+        ],
+        Foo: [
+          { path: '/bar', keyword: 'type', message: 'invalid type, expected number but got string' },
+          { path: '', keyword: 'required', message: 'required properties are missing: foo' }
+        ]
       },
       actions: [
         {

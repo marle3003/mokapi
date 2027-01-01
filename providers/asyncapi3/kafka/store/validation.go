@@ -3,11 +3,14 @@ package store
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mokapi/kafka"
 	"mokapi/media"
 	"mokapi/providers/asyncapi3"
+	"mokapi/runtime/events"
 	avro "mokapi/schema/avro/schema"
 	"mokapi/schema/encoding"
 	"mokapi/schema/json/parser"
@@ -30,7 +33,9 @@ type recordValidator interface {
 func newValidator(c *asyncapi3.Channel) *validator {
 	v := &validator{}
 
-	for id, msg := range c.Messages {
+	// sorted, the error of a record that matches no message is the one of the last validator
+	for _, id := range slices.Sorted(maps.Keys(c.Messages)) {
+		msg := c.Messages[id]
 		if msg.Value == nil {
 			continue
 		}
@@ -61,6 +66,31 @@ func rewind(b kafka.Bytes) {
 	if b != nil {
 		_, _ = b.Seek(0, io.SeekStart)
 	}
+}
+
+// checkError says which part of a record a check failed for, the text stays the one of err.
+type checkError struct {
+	// location is empty for the value
+	location string
+	err      error
+}
+
+func (e *checkError) Error() string {
+	return e.err.Error()
+}
+
+func invalidHeader(name string, err error) error {
+	return &checkError{location: "message.header." + name, err: err}
+}
+
+// violationsOf returns the violations for the event of a rejected record, none if err isn't from
+// the check of the value, the key or a header.
+func violationsOf(err error) events.Validation {
+	var check *checkError
+	if !errors.As(err, &check) {
+		return events.Validation{}
+	}
+	return events.NewValidation(events.LocatedError{Location: check.location, Err: check.err})
 }
 
 type messageValidator struct {
@@ -142,7 +172,7 @@ func (mv *messageValidator) Validate(record *kafka.Record) (*KafkaMessageLog, er
 
 	if mv.payload != nil {
 		if _, err := mv.payload.Validate(record.Value); err != nil {
-			return r, err
+			return r, &checkError{err: err}
 		}
 		b := kafka.Read(record.Value)
 		r.Message.Value = string(b)
@@ -153,7 +183,7 @@ func (mv *messageValidator) Validate(record *kafka.Record) (*KafkaMessageLog, er
 
 	if mv.key != nil {
 		if k, err := mv.key.Validate(record.Key); err != nil {
-			err = fmt.Errorf("invalid key: %w", err)
+			err = fmt.Errorf("invalid key: %w", &checkError{location: "message.key", err: err})
 			return r, err
 		} else {
 			b, _ := json.Marshal(k)
@@ -165,7 +195,7 @@ func (mv *messageValidator) Validate(record *kafka.Record) (*KafkaMessageLog, er
 
 	if mv.header != nil {
 		if h, err := mv.header.Validate(record.Headers); err != nil {
-			err = fmt.Errorf("invalid key: %w", err)
+			err = fmt.Errorf("invalid header: %w", err)
 			return r, err
 		} else {
 			r.Headers = h
@@ -281,7 +311,7 @@ func parseHeader(headers []kafka.RecordHeader, sr *asyncapi3.SchemaRef) (map[str
 						_, err = binary.Decode(b, binary.LittleEndian, &i)
 						v = int(i)
 					default:
-						return nil, fmt.Errorf("invalid header %v: expected integer got: %v", it.Key(), b)
+						return nil, invalidHeader(it.Key(), fmt.Errorf("invalid header %v: expected integer got: %v", it.Key(), b))
 					}
 				case t.IsNumber():
 					var f float32
@@ -289,16 +319,16 @@ func parseHeader(headers []kafka.RecordHeader, sr *asyncapi3.SchemaRef) (map[str
 					v = float64(f)
 				}
 				if err != nil {
-					return nil, err
+					return nil, invalidHeader(it.Key(), err)
 				}
 				v, err = p.ParseWith(v, it.Value())
 				if err != nil {
-					return nil, err
+					return nil, invalidHeader(it.Key(), err)
 				}
 				result[it.Key()] = &LogValue{Value: fmt.Sprintf("%v", v)}
 				done[it.Key()] = true
 			} else if slices.Contains(s.Required, it.Key()) {
-				return nil, fmt.Errorf("required property '%s' is missing in header", it.Key())
+				return nil, invalidHeader(it.Key(), fmt.Errorf("required property '%s' is missing in header", it.Key()))
 			}
 		}
 		if len(done) != len(headers) && !s.IsFreeForm() {
@@ -308,7 +338,13 @@ func parseHeader(headers []kafka.RecordHeader, sr *asyncapi3.SchemaRef) (map[str
 					additional = append(additional, h.Key)
 				}
 			}
-			return nil, fmt.Errorf("additional headers not allowed: %v", additional)
+			err := fmt.Errorf("additional headers not allowed: %v", additional)
+			if len(additional) == 0 {
+				// a header was sent twice, there is no other name to point to
+				return nil, &checkError{location: "message.header", err: err}
+			}
+			// the text names all of them, the violation is placed at the first one
+			return nil, invalidHeader(additional[0], err)
 		}
 		for _, h := range headers {
 			if _, ok := done[h.Key]; !ok {
@@ -324,7 +360,7 @@ func parseHeader(headers []kafka.RecordHeader, sr *asyncapi3.SchemaRef) (map[str
 			if v, ok := m[f.Name]; ok {
 				val, err := encoding.Decode(v, encoding.WithParser(&avro.Parser{Schema: s.Schema}))
 				if err != nil {
-					return nil, err
+					return nil, invalidHeader(f.Name, err)
 				}
 				b, _ := json.Marshal(val)
 				result[f.Name] = &LogValue{Value: string(b)}

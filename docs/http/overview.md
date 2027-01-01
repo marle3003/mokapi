@@ -214,12 +214,39 @@ curl -i http://localhost/pet/abc
 HTTP/1.1 500 Internal Server Error
 Content-Type: text/plain; charset=utf-8
 
-parse path parameter 'petId' failed: ...
+Param "petId": 1 validation error:
+	- /: invalid type, expected integer but got string (type)
 ```
 
-The [dashboard](/docs/http/dashboard.md) shows the same message in the trace of the request, with the failed
-Request step. Mokapi logs an invalid request at `INFO`, because it comes from the client. `ERROR` is
-reserved for problems in the mock itself, such as a missing response definition or a script that throws.
+A schema error has one line per violation: a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) to the
+value, the message and the violated schema keyword in parentheses. `/` stands for the whole document, or for
+the whole value of a parameter. A `POST /pet` with a number in `photoUrls` answers:
+
+```
+read request body 'application/json' failed: 1 validation error:
+	- /photoUrls/0: invalid type, expected string but got number (type)
+```
+
+For `required`, the pointer names the object that lacks the property. For a property that isn't allowed, it
+names the property itself. The reasons of `oneOf`, `anyOf` and `allOf` are indented below their line. The
+text contains at most 20 violations per level and then ends with a line such as `... and 4980 more`.
+
+Mokapi checks all parameters before it answers, so several invalid ones are reported together, each with its
+own block:
+
+```
+Parse query parameter 'status' failed: 1 validation error:
+	- /: value 'lost' does not match one in the enumeration [available, pending, sold] (enum)
+parse query parameter 'limit' failed: 1 validation error:
+	- /: invalid type, expected integer but got string (type)
+```
+
+The body is only checked if all parameters are valid.
+
+The [dashboard](/docs/http/dashboard.md) lists the violations in the tab **Errors** of the request, and the
+trace marks the Request step as failed. Mokapi logs an invalid request at `INFO`, because it comes from the
+client. `ERROR` is reserved for problems in the mock itself, such as a missing response definition or a
+script that throws.
 
 ## Working with Swagger 2.0
 

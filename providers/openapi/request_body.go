@@ -14,6 +14,7 @@ import (
 	"mokapi/schema/json/parser"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"unsafe"
 
@@ -342,7 +343,8 @@ func (d urlValueDecoder) decodeObject(propName string, values []string) (any, er
 		encoding.WithContentType(media.ParseContentType(enc.ContentType)),
 		encoding.WithParser(p),
 	}
-	return encoding.Decode([]byte(strings.Join(values, "&")), opts...)
+	v, err := encoding.Decode([]byte(strings.Join(values, "&")), opts...)
+	return v, parser.ErrorAt(err, propName)
 }
 
 type multipartForm struct {
@@ -390,7 +392,11 @@ func (d multipartForm) decode(m map[string]any, part *multipart.Part) error {
 		encoding.WithParser(p),
 	)
 	if err != nil {
-		return err
+		if prop.Type.IsArray() {
+			items, _ := m[name].([]any)
+			return parser.ErrorAt(err, name, strconv.Itoa(len(items)))
+		}
+		return parser.ErrorAt(err, name)
 	}
 
 	if prop.Type.IsArray() {

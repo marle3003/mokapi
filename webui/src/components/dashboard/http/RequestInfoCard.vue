@@ -91,7 +91,8 @@ const { webhookRoute, operationRoute, apiRoute, scriptLink } = useHttpRequestLin
                 <p data-testid="override">{{ describeEventOverride(eventData.override) }}</p>
             </div>
         </div>
-        <div class="row" v-if="eventData.error">
+        <!-- validation errors have a table of their own below the header -->
+        <div class="row" v-if="eventData.error && !eventData.validationErrors">
             <div class="col">
                 <p class="label">Error</p>
                 <p class="text-danger break-anywhere" data-testid="error">{{ eventData.error }}</p>

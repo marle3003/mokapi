@@ -28,7 +28,7 @@ function useMessageLog(page: Page) {
     return { ...layoutLocators(page), log: new MqttMessageLogModel(page) }
 }
 
-// More than one page: 10 rows per page, the log has 12 messages.
+// More than one page: 10 rows per page, the log has 13 messages.
 async function usePageSize10(page: Page) {
     await page.addInitScript(() => localStorage.setItem('page_size', '10'))
 }
@@ -39,7 +39,7 @@ test.describe('MQTT message log: routes', () => {
         await page.goto(serviceLog)
 
         await expect(tabs).toHaveText([`${cluster} messages`])
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
         await expect(log.row(homeFirst)).toHaveCount(1)
     })
 
@@ -74,7 +74,7 @@ test.describe('MQTT message log: Messages sub tab', () => {
         await page.getByRole('tab', { name: 'Messages', exact: true }).click()
 
         await expect(page).toHaveURL(/#tab-messages$/)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
         await expect(page.getByRole('link', { name: 'Open as tab' })).toHaveAttribute('href', new RegExp(`/dashboard/mqtt/log/${clusterPath}$`))
     })
 })
@@ -86,7 +86,7 @@ test.describe('MQTT message log: from a topic', () => {
 
     const topics: [string, string, number][] = [
         ['topic', 'home/livingroom/temperature', 6],
-        ['template of topics', 'sensors/{sensorId}/data', 6],
+        ['template of topics', 'sensors/{sensorId}/data', 7],
         ['instance of a template', 'sensors/123/data', 3],
     ]
 
@@ -135,7 +135,7 @@ test.describe('MQTT message log: from a topic', () => {
 
         await expect(page).toHaveURL(new RegExp(`/service/${clusterPath}\\?message=${id}#tab-messages$`))
         await expect(log.entryChip).toHaveCount(0)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
         await expect(log.panel.element).toBeVisible()
     })
 })
@@ -146,8 +146,8 @@ test.describe('MQTT message log: embedded logs keep the panel', () => {
 
     // the logs of a client and of the MQTT page are not in the frame of a service: the panel is beside them
     const views: [string, string, number][] = [
-        ['client view', `/dashboard/mqtt/service/${clusterPath}/clients/mqtt-client-1`, 6],
-        ['MQTT page', '/dashboard/mqtt', 12],
+        ['client view', `/dashboard/mqtt/service/${clusterPath}/clients/mqtt-client-1`, 7],
+        ['MQTT page', '/dashboard/mqtt', 13],
     ]
     for (const [name, path, count] of views) {
         test(`${name} shows the log with the detail panel`, async ({ page }) => {
@@ -218,7 +218,7 @@ test.describe('MQTT message log: filter chips', () => {
 
         await expect(popover).toHaveCount(0)
         await expect(log.chips).toHaveText(['Client: mqtt-client-1'])
-        await expect(log.rows).toHaveCount(6)
+        await expect(log.rows).toHaveCount(7)
         await expect(log.row(homeFirst)).toHaveCount(1)
     })
 
@@ -242,7 +242,7 @@ test.describe('MQTT message log: filter chips', () => {
         await popover.getByRole('combobox', { name: 'Topic' }).fill('sensors/{sensorId}/data')
         await page.keyboard.press('Escape')
 
-        await expect(log.rows).toHaveCount(6)
+        await expect(log.rows).toHaveCount(7)
         await expect(log.row(instance123First)).toHaveCount(1)
         await expect(log.row(newId(2))).toHaveCount(1)
     })
@@ -318,7 +318,7 @@ test.describe('MQTT message log: Pause', () => {
         const events = await serveArrivingMessage(page)
         await page.clock.install()
         await page.goto(`${serviceLog}?refresh=1`)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
         await pauseClock(page)
         return { log, events }
     }
@@ -336,12 +336,13 @@ test.describe('MQTT message log: Pause', () => {
         events.arrive()
         await page.clock.runFor(3000)
         expect(events.loads()).toBe(before)
-        await expect(log.rows).toHaveCount(12)
+        await expect(log.rows).toHaveCount(13)
     })
 })
 
-// The mock has no failed message: the second one of the log is turned into a rejected one, in the
-// list and as the single event the panel loads.
+// A failure that is not a validation error: the second message of the log is turned into one rejected by its
+// binding, in the list and as the single event the panel loads. The message of the mock that its schema
+// rejected is newId(11).
 const rejected = newId(1)
 const reason = 'qos 2 exceeds binding qos 1 of operation publishReading'
 
@@ -358,6 +359,34 @@ async function patchRejected(page: Page) {
         await route.fulfill({ json: event })
     })
 }
+
+test.describe('MQTT message log: validation errors', () => {
+    test('a message rejected by its schema shows the violation in its row, the panel and the full view', async ({ page }) => {
+        const { log } = useMessageLog(page)
+        const invalid = newId(11)
+        await page.goto(serviceLog)
+        await expect(log.reason(log.row(invalid))).toHaveText('Rejected: /temp: invalid type, expected number but got string (+1 more)')
+
+        await log.time(log.row(invalid)).click()
+
+        await test.step('the panel opens on Errors, the box says how many there are', async () => {
+            await expect(log.panel.element.locator('.problem-why')).toContainText('2 validation errors')
+            await expect(log.panel.tabs).toHaveText(['Value', 'Details', /^\s*Errors\s*2\s*$/])
+            await expect(log.panel.element.getByRole('tab', { name: 'Errors' })).toHaveAttribute('aria-selected', 'true')
+            const table = log.panel.content.getByRole('table', { name: 'Validation errors' })
+            await expect(table.getByRole('row')).toHaveCount(3)
+            await expect(table.getByRole('row').nth(1)).toContainText('/temp')
+        })
+
+        await log.panel.fullDetails.click()
+
+        await test.step('the full view shows the same table', async () => {
+            const errors = page.getByRole('region', { name: '2 validation errors' })
+            await expect(errors.getByRole('table', { name: 'Validation errors' }).getByRole('row')).toHaveCount(3)
+            await expect(errors).toContainText("string 'yesterday' does not match format 'date-time'")
+        })
+    })
+})
 
 test.describe('MQTT message log: rows', () => {
     test('the log of all clusters names the cluster of each message, the log of one cluster does not', async ({ page }) => {

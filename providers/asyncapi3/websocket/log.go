@@ -51,31 +51,60 @@ type MessageLog struct {
 	Direction Direction
 	Client    ClientLog
 	Api       string
-	// [messageId]error
-	ValidationErrors map[string]string
+	// ValidationErrors are the violations per message id if the data matches none of the messages
+	ValidationErrors map[string][]events.ValidationError
+	// ValidationErrorCount is the number of violations of the messages whose list was cut
+	ValidationErrorCount map[string]int
+	// errorTexts is the error per message id, for Failure
+	errorTexts map[string]string
 	// Script is the file of the script that sent the message, empty for handler messages
 	Script string
 }
 
+// setValidationErrors records why the data matches none of the messages, by message id. The limit
+// of an event applies to every message on its own.
+func (l *MessageLog) setValidationErrors(errs map[string]error) {
+	l.ValidationErrors = make(map[string][]events.ValidationError, len(errs))
+	l.errorTexts = make(map[string]string, len(errs))
+	for messageId, err := range errs {
+		v := events.NewValidation(events.LocatedError{Err: err})
+		l.ValidationErrors[messageId] = v.ValidationErrors
+		l.errorTexts[messageId] = err.Error()
+		if v.ValidationErrorCount > 0 {
+			if l.ValidationErrorCount == nil {
+				l.ValidationErrorCount = map[string]int{}
+			}
+			l.ValidationErrorCount[messageId] = v.ValidationErrorCount
+		}
+	}
+}
+
 func (l *MessageLog) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
-		Channel          string            `json:"channel"`
-		Message          *LogValue         `json:"message"`
-		MessageId        string            `json:"messageId"`
-		Direction        Direction         `json:"direction"`
-		Client           ClientLog         `json:"client"`
-		Api              string            `json:"api"`
-		Actions          []*common.Action  `json:"actions"`
-		ValidationErrors map[string]string `json:"validationErrors,omitempty"`
-		Script           string            `json:"script,omitempty"`
-	}{l.Channel, l.Message, l.MessageId, l.Direction, l.Client, l.Api, l.GetActions(), l.ValidationErrors, l.Script})
+		Channel              string                              `json:"channel"`
+		Message              *LogValue                           `json:"message"`
+		MessageId            string                              `json:"messageId"`
+		Direction            Direction                           `json:"direction"`
+		Client               ClientLog                           `json:"client"`
+		Api                  string                              `json:"api"`
+		Actions              []*common.Action                    `json:"actions"`
+		ValidationErrors     map[string][]events.ValidationError `json:"validationErrors,omitempty"`
+		ValidationErrorCount map[string]int                      `json:"validationErrorCount,omitempty"`
+		Script               string                              `json:"script,omitempty"`
+	}{l.Channel, l.Message, l.MessageId, l.Direction, l.Client, l.Api, l.GetActions(), l.ValidationErrors, l.ValidationErrorCount, l.Script})
 }
 
 // Size is the estimate of the bytes of the message. Channel, message and validation errors are
 // final when the log is stored, only the actions are set later.
 func (l *MessageLog) Size() int {
 	n := len(l.Channel) + l.Message.Size() + len(l.MessageId) + len(l.Direction) + l.Client.size() + len(l.Api) + len(l.Script)
-	return n + events.SizeOf(l.ValidationErrors) + l.actionsSize()
+	n += events.SizeOf(l.errorTexts)
+	for _, violations := range l.ValidationErrors {
+		for _, v := range violations {
+			n += v.Size()
+		}
+	}
+	return n + l.actionsSize()
 }
 
 // IndexFields makes the payload searchable. A message without text is searched by its bytes, like
@@ -89,13 +118,13 @@ func (l *MessageLog) IndexFields() map[string]any {
 
 // Failure returns why the message is invalid or its handler failed, nil if neither.
 func (l *MessageLog) Failure() *events.Failure {
-	if len(l.ValidationErrors) == 0 {
+	if len(l.errorTexts) == 0 {
 		return common.HandlerFailure(l.GetActions())
 	}
 	// messages of the channel can refuse for the same reason, which is named once
-	reasons := make([]string, 0, len(l.ValidationErrors))
-	for _, messageId := range slices.Sorted(maps.Keys(l.ValidationErrors)) {
-		if reason := l.ValidationErrors[messageId]; !slices.Contains(reasons, reason) {
+	reasons := make([]string, 0, len(l.errorTexts))
+	for _, messageId := range slices.Sorted(maps.Keys(l.errorTexts)) {
+		if reason := l.errorTexts[messageId]; !slices.Contains(reasons, reason) {
 			reasons = append(reasons, reason)
 		}
 	}
@@ -103,11 +132,11 @@ func (l *MessageLog) Failure() *events.Failure {
 }
 
 type MessageLogInfo struct {
-	Channel          string            `json:"channel"`
-	Message          *LogValue         `json:"message"`
-	Direction        Direction         `json:"direction"`
-	Client           ClientLog         `json:"client"`
-	ValidationErrors map[string]string `json:"validationErrors,omitempty"`
+	Channel          string                              `json:"channel"`
+	Message          *LogValue                           `json:"message"`
+	Direction        Direction                           `json:"direction"`
+	Client           ClientLog                           `json:"client"`
+	ValidationErrors map[string][]events.ValidationError `json:"validationErrors,omitempty"`
 }
 
 type ClientLog struct {

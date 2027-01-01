@@ -121,7 +121,8 @@ test('Visit Kafka topic mokapi.shop.userSignedUp', async ({ page, context }) => 
             // JSON should not be valid for XML
             const alert = dialog.getByRole('alert')
             await expect(alert).toBeVisible()
-            await expect(alert).toContainText('error count 1: input does not appear to be valid XML')
+            await expect(alert).toContainText('Validation failed')
+            await expect(alert).toContainText('input does not appear to be valid XML')
 
             await dialog.getByRole('button', { name: 'Close' }).click()
             await expect(dialog).not.toBeVisible()
