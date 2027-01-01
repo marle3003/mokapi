@@ -212,11 +212,17 @@ const shortcutHandler = (e: KeyboardEvent) => {
 
 onMounted(() => {
   const modalEl = document.getElementById('search-docs')!;
+  const focusSearchInput = () => modalEl.getElementsByTagName('input')[0]!.focus()
   modalEl.addEventListener('show.bs.modal', loadSearchIndex, { once: true })
-  modalEl.addEventListener('shown.bs.modal', () => {
-    const inputs = modalEl.getElementsByTagName('input')
-    inputs[0]!.focus()
-  })
+  modalEl.addEventListener('shown.bs.modal', focusSearchInput)
+
+  // A reader of the prerendered website can open the dialog before the app starts, then both events
+  // have fired already. Bootstrap sets modal-open on the body at once, the dialog itself only gets
+  // `show` after the backdrop transition. All other dialogs are opened by the app, not before it starts.
+  if (document.body.classList.contains('modal-open')) {
+    loadSearchIndex()
+    focusSearchInput()
+  }
 
   window.addEventListener('keydown', shortcutHandler)
 })

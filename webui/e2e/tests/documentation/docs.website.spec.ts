@@ -155,4 +155,30 @@ test.describe('docs on the website', () => {
             await expect(page.locator('.search-results')).toContainText('Email Client Documentation')
         })
     })
+
+    // not in the describe above: its beforeEach has already loaded the page
+    test.describe('search before the app has started', () => {
+        test('a search opened before the app has started finds pages afterwards', async ({ page }) => {
+            const search = page.getByRole('textbox', { name: 'Search' })
+            await clickBeforeTheAppHasStarted(page, '/docs/welcome', 'welcome',
+                () => page.locator('#navbar').getByRole('button', { name: 'Search' }).click(),
+                () => expect(page.getByRole('dialog', { name: 'Search docs' })).toBeVisible())
+
+            await expect(search).toBeFocused()
+            await page.keyboard.type('Email Client Documentation')
+            await expect(page.locator('.search-results')).toContainText('Email Client Documentation')
+        })
+
+        test('a search text typed before the app has started is kept and searched', async ({ page }) => {
+            const search = page.getByRole('textbox', { name: 'Search' })
+            await clickBeforeTheAppHasStarted(page, '/docs/welcome', 'welcome',
+                async () => {
+                    await page.locator('#navbar').getByRole('button', { name: 'Search' }).click()
+                    await search.fill('Email Client Documentation')
+                },
+                () => expect(search).toHaveValue('Email Client Documentation'))
+
+            await expect(page.locator('.search-results')).toContainText('Email Client Documentation')
+        })
+    })
 })

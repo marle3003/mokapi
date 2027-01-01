@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+
+// The index counts as loaded when the search is built from it (module factories run only once).
+const searchIndexLoaded = vi.hoisted(() => vi.fn())
+vi.mock('virtual:docs-search-index', () => ({ default: [] }))
+vi.mock('fuse.js', () => ({
+  default: class {
+    constructor() {
+      searchIndexLoaded()
+    }
+  },
+}))
 
 vi.mock('@/composables/dashboard', () => ({
   useDashboard: () => ({
@@ -48,11 +59,13 @@ const themeButton = (wrapper: VueWrapper) => wrapper.find('button[aria-label^="S
 describe('Header', () => {
   beforeEach(() => {
     errorHandler.mockReset()
+    searchIndexLoaded.mockReset()
     document.documentElement.setAttribute('data-theme', 'dark')
     document.documentElement.removeAttribute('data-bs-theme')
     document.documentElement.removeAttribute('style')
     // The search dialog belongs to another component, the header attaches its listeners to it.
-    document.body.innerHTML = '<div id="search-docs"></div>'
+    document.body.className = ''
+    document.body.innerHTML = '<div id="search-docs"><input type="text"></div>'
   })
 
   afterEach(() => {
@@ -117,6 +130,31 @@ describe('Header', () => {
 
       expect(document.documentElement.getAttribute('data-theme')).toBe('light')
       expect(errorHandler).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('search', () => {
+    const searchInput = () => document.querySelector<HTMLInputElement>('#search-docs input')
+
+    // The website is prerendered and the app starts later. A reader can open the dialog in between,
+    // so the events of Bootstrap have fired before the header listens.
+    it('loads the index and focuses the input when the dialog is already open', async () => {
+      document.body.classList.add('modal-open')
+
+      await mountHeader()
+
+      await vi.waitFor(() => expect(searchIndexLoaded).toHaveBeenCalled())
+      expect(document.activeElement).toBe(searchInput())
+    })
+
+    it('loads the index only when the dialog opens', async () => {
+      await mountHeader()
+      await flushPromises()
+      expect(searchIndexLoaded).not.toHaveBeenCalled()
+
+      document.getElementById('search-docs')!.dispatchEvent(new Event('show.bs.modal'))
+
+      await vi.waitFor(() => expect(searchIndexLoaded).toHaveBeenCalled())
     })
   })
 })
