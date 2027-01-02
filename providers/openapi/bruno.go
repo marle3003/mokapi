@@ -117,8 +117,7 @@ func buildItems(operations []*Operation, seq int, opt BrunoExportOptions, getIte
 			reqPath[i] = strings.Trim(seg, "{}")
 		}
 
-		params := append(pi.Parameters, o.Parameters...)
-		buildParams(item.Http, params, reqPath)
+		buildParams(item.Http, o.EffectiveParameters(), reqPath)
 
 		if o.RequestBody != nil && o.RequestBody.Value != nil {
 			rb := o.RequestBody.Value

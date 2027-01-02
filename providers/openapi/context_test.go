@@ -1,15 +1,60 @@
 package openapi_test
 
 import (
+	"mokapi/config/dynamic/dynamictest"
 	"mokapi/media"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
+	"mokapi/providers/openapi/schema/schematest"
 	"mokapi/schema/json/generator"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gopkg.in/yaml.v3"
 )
+
+// A schema behind a reference decides like a schema defined in place.
+func TestNegotiateContentType_RangeWithReferencedSchema(t *testing.T) {
+	var cfg *openapi.Config
+	err := yaml.Unmarshal([]byte(`
+openapi: 3.0.3
+info: { title: Test, version: 1.0.0 }
+paths:
+  /file:
+    get:
+      responses:
+        '200':
+          description: ok
+          content:
+            application/*: { schema: { $ref: '#/components/schemas/File' } }
+  /pet:
+    get:
+      responses:
+        '200':
+          description: ok
+          content:
+            application/*: { schema: { $ref: '#/components/schemas/Pet' } }
+components:
+  schemas:
+    File: { type: string, format: binary }
+    Pet: { type: object }
+`), &cfg)
+	require.NoError(t, err)
+	require.NoError(t, cfg.Parse(dynamictest.NewConfig(cfg), &dynamictest.Reader{}))
+	response := func(path string) *openapi.Response {
+		return cfg.Paths.Lookup(path).Value.Get.Responses.GetResponse(200)
+	}
+
+	ct, _, err := openapi.NegotiateContentType("*/*", response("/file"))
+	require.NoError(t, err)
+	require.Equal(t, "application", ct.Type)
+	require.NotEqual(t, "application/json", ct.String())
+
+	ct, _, err = openapi.NegotiateContentType("*/*", response("/pet"))
+	require.NoError(t, err)
+	require.Equal(t, "application/json", ct.String())
+}
 
 func TestContentTypeFromRequest(t *testing.T) {
 	testcases := []struct {
@@ -179,6 +224,148 @@ func TestContentTypeFromRequest(t *testing.T) {
 				require.NotNil(t, mt)
 				require.NoError(t, err)
 				require.Equal(t, "application/json;odata=verbose", ct.String())
+			},
+		},
+		{
+			accept:   "",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "application", ct.Type)
+				require.True(t, ct.IsPrecise(), ct.String())
+			},
+		},
+		{
+			accept:   "*/*",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "application", ct.Type)
+				require.True(t, ct.IsPrecise(), ct.String())
+			},
+		},
+		{
+			accept:   "*/*",
+			response: openapitest.NewResponse(openapitest.WithContent("font/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				// font has no known MIME type
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "font", ct.Type)
+				require.True(t, ct.IsPrecise(), ct.String())
+			},
+		},
+		{
+			// axios
+			accept:   "application/json, text/plain, */*",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "application/json", ct.String())
+			},
+		},
+		{
+			// a browser, */* is the only entry that matches
+			accept:   "text/html, image/*, */*;q=0.8",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, "application", ct.Type)
+				require.True(t, ct.IsPrecise(), ct.String())
+			},
+		},
+		{
+			accept:   "*/*;q=0.8",
+			response: openapitest.NewResponse(openapitest.WithContent("*/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotNil(t, mt)
+				require.Equal(t, media.Default.String(), ct.String())
+			},
+		},
+		{
+			accept:   "",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*", openapitest.WithSchema(schematest.New("object")))),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "application/*", mt.ContentType.String())
+				require.Equal(t, media.Default.String(), ct.String())
+			},
+		},
+		{
+			accept:   "application/*",
+			response: openapitest.NewResponse(openapitest.WithContent("*/*", openapitest.WithSchema(schematest.New("object")))),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "*/*", mt.ContentType.String())
+				require.Equal(t, media.Default.String(), ct.String())
+			},
+		},
+		{
+			accept:   "*/*",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*")),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				// no schema, the value can be anything
+				require.NoError(t, err)
+				require.Equal(t, media.Default.String(), ct.String())
+			},
+		},
+		{
+			accept:   "*/*",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*", openapitest.WithSchema(schematest.NewTypes([]string{"string", "object"})))),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.Equal(t, media.Default.String(), ct.String())
+			},
+		},
+		{
+			accept:   "*/*",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*", openapitest.WithSchema(schematest.New("string")))),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				// a string keeps the random type of the range
+				require.NoError(t, err)
+				require.True(t, ct.IsPrecise(), ct.String())
+				require.Equal(t, "application", ct.Type)
+				require.NotEqual(t, media.Default.Subtype, ct.Subtype)
+			},
+		},
+		{
+			accept:   "*/*",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*", openapitest.WithSchema(schematest.New("string", schematest.IsNullable(true))))),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.NotEqual(t, media.Default.Subtype, ct.Subtype)
+			},
+		},
+		{
+			accept:   "*/*",
+			response: openapitest.NewResponse(openapitest.WithContent("*/*", openapitest.WithSchema(schematest.New("string")))),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				// the key */* is application/json for every schema
+				require.NoError(t, err)
+				require.Equal(t, media.Default.String(), ct.String())
+			},
+		},
+		{
+			accept:   "application/*",
+			response: openapitest.NewResponse(openapitest.WithContent("*/*", openapitest.WithSchema(schematest.New("string")))),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				require.NoError(t, err)
+				require.Equal(t, "application", ct.Type)
+				require.NotEqual(t, media.Default.Subtype, ct.Subtype)
+			},
+		},
+		{
+			accept:   "application/xml",
+			response: openapitest.NewResponse(openapitest.WithContent("application/*", openapitest.WithSchema(schematest.New("object")))),
+			validate: func(t *testing.T, ct media.ContentType, mt *openapi.MediaType, err error) {
+				// a more specific Accept wins
+				require.NoError(t, err)
+				require.Equal(t, "application/xml", ct.String())
 			},
 		},
 	}

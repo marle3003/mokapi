@@ -14,6 +14,7 @@ import (
 	"mokapi/engine/enginetest"
 	"mokapi/providers/openapi"
 	"mokapi/providers/openapi/openapitest"
+	"mokapi/providers/openapi/schema"
 	"mokapi/providers/openapi/schema/schematest"
 	"mokapi/runtime/events"
 	"mokapi/runtime/events/eventstest"
@@ -1734,6 +1735,258 @@ func TestHandler_Event_IsReservedWhenTheRequestStarts(t *testing.T) {
 	require.Equal(t, []string{logs[0].Id}, emitter.ids, "handlers get the id the log is stored with")
 	require.Equal(t, start, logs[0].Time, "the event starts with the request")
 	require.Empty(t, logs[0].CausedBy)
+}
+
+// withPathItemParam defines a parameter on the path item, shared by all its operations.
+func withPathItemParam(in openapi.Location, name string, required bool, s *schema.Schema) openapitest.PathOptions {
+	return func(p *openapi.Path) {
+		p.Parameters = append(p.Parameters, &openapi.ParameterRef{Value: &openapi.Parameter{
+			Name: name, Type: in, Required: &required, Schema: s,
+		}})
+	}
+}
+
+// A parameter of an operation overrides the parameter of the path item with the same name and
+// location: the definition of the path item is not checked and not passed to the script.
+func TestHandler_ParameterOverride(t *testing.T) {
+	integer := schematest.New("integer")
+	str := schematest.New("string")
+	request := func(target string, headers ...string) func() *http.Request {
+		return func() *http.Request {
+			r := httptest.NewRequest(http.MethodGet, "http://localhost"+target, nil)
+			for i := 0; i < len(headers); i += 2 {
+				r.Header.Add(headers[i], headers[i+1])
+			}
+			return r
+		}
+	}
+
+	testcases := []struct {
+		name     string
+		pathItem openapitest.PathOptions
+		op       openapitest.OperationOptions
+		request  func() *http.Request
+		status   int
+		test     func(t *testing.T, r *common.HttpEventRequest)
+	}{
+		{
+			name:     "query: operation relaxes path item, invalid value",
+			pathItem: withPathItemParam(openapi.ParameterQuery, "limit", true, integer),
+			op:       openapitest.WithQueryParam("limit", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets?limit=abc"),
+			status:   http.StatusOK,
+			test: func(t *testing.T, r *common.HttpEventRequest) {
+				require.Equal(t, map[string]any{"limit": "abc"}, r.Query)
+			},
+		},
+		{
+			name:     "query: operation relaxes path item, no value",
+			pathItem: withPathItemParam(openapi.ParameterQuery, "limit", true, integer),
+			op:       openapitest.WithQueryParam("limit", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets"),
+			status:   http.StatusOK,
+			test: func(t *testing.T, r *common.HttpEventRequest) {
+				// like any optional query parameter without a value: the key is there, the value is nil
+				require.Equal(t, map[string]any{"limit": nil}, r.Query)
+			},
+		},
+		{
+			name:     "header: operation relaxes path item, invalid value",
+			pathItem: withPathItemParam(openapi.ParameterHeader, "X-Limit", true, integer),
+			op:       openapitest.WithHeaderParam("X-Limit", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets", "X-Limit", "abc"),
+			status:   http.StatusOK,
+			test: func(t *testing.T, r *common.HttpEventRequest) {
+				require.Equal(t, "abc", r.Header["X-Limit"])
+			},
+		},
+		{
+			name:     "header: operation relaxes path item, no value",
+			pathItem: withPathItemParam(openapi.ParameterHeader, "X-Limit", true, integer),
+			op:       openapitest.WithHeaderParam("X-Limit", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets"),
+			status:   http.StatusOK,
+			test: func(t *testing.T, r *common.HttpEventRequest) {
+				require.NotContains(t, r.Header, "X-Limit")
+			},
+		},
+		{
+			name:     "header: names differ in case, invalid value",
+			pathItem: withPathItemParam(openapi.ParameterHeader, "X-Trace", true, integer),
+			op:       openapitest.WithHeaderParam("x-trace", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets", "X-Trace", "abc"),
+			status:   http.StatusOK,
+			test: func(t *testing.T, r *common.HttpEventRequest) {
+				require.Equal(t, "abc", r.Header["x-trace"])
+				require.NotContains(t, r.Header, "X-Trace")
+			},
+		},
+		{
+			name:     "header: names differ in case, no value",
+			pathItem: withPathItemParam(openapi.ParameterHeader, "X-Trace", true, integer),
+			op:       openapitest.WithHeaderParam("x-trace", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets"),
+			status:   http.StatusOK,
+			test: func(t *testing.T, r *common.HttpEventRequest) {
+				require.NotContains(t, r.Header, "X-Trace")
+				require.NotContains(t, r.Header, "x-trace")
+			},
+		},
+		{
+			name:     "cookie: operation relaxes path item, invalid value",
+			pathItem: withPathItemParam(openapi.ParameterCookie, "limit", true, integer),
+			op:       openapitest.WithCookieParam("limit", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets", "Cookie", "limit=abc"),
+			status:   http.StatusOK,
+			test: func(t *testing.T, r *common.HttpEventRequest) {
+				require.Equal(t, map[string]any{"limit": "abc"}, r.Cookie)
+			},
+		},
+		{
+			name:     "cookie: operation relaxes path item, no value",
+			pathItem: withPathItemParam(openapi.ParameterCookie, "limit", true, integer),
+			op:       openapitest.WithCookieParam("limit", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets"),
+			status:   http.StatusOK,
+			test: func(t *testing.T, r *common.HttpEventRequest) {
+				require.Empty(t, r.Cookie)
+			},
+		},
+		{
+			name:     "query: operation stricter than path item, invalid value",
+			pathItem: withPathItemParam(openapi.ParameterQuery, "limit", false, str),
+			op:       openapitest.WithQueryParam("limit", true, openapitest.WithParamSchema(integer)),
+			request:  request("/pets?limit=abc"),
+			status:   http.StatusInternalServerError,
+		},
+		{
+			name:     "query: operation stricter than path item, no value",
+			pathItem: withPathItemParam(openapi.ParameterQuery, "limit", false, str),
+			op:       openapitest.WithQueryParam("limit", true, openapitest.WithParamSchema(integer)),
+			request:  request("/pets"),
+			status:   http.StatusInternalServerError,
+		},
+		{
+			name:     "same name in another location is another parameter",
+			pathItem: withPathItemParam(openapi.ParameterQuery, "limit", true, integer),
+			op:       openapitest.WithHeaderParam("limit", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets", "limit", "abc"),
+			status:   http.StatusInternalServerError,
+		},
+		{
+			name:     "same name in another location, both given",
+			pathItem: withPathItemParam(openapi.ParameterQuery, "limit", true, integer),
+			op:       openapitest.WithHeaderParam("limit", false, openapitest.WithParamSchema(str)),
+			request:  request("/pets?limit=5", "limit", "abc"),
+			status:   http.StatusOK,
+			test: func(t *testing.T, r *common.HttpEventRequest) {
+				require.Equal(t, map[string]any{"limit": int64(5)}, r.Query)
+				require.Equal(t, "abc", r.Header["limit"])
+			},
+		},
+		{
+			name:     "path item parameter without override still applies",
+			pathItem: withPathItemParam(openapi.ParameterQuery, "limit", true, integer),
+			op:       openapitest.WithQueryParam("offset", false, openapitest.WithParamSchema(integer)),
+			request:  request("/pets?offset=1"),
+			status:   http.StatusInternalServerError,
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			log.SetOutput(io.Discard)
+			config := openapitest.NewConfig("3.0",
+				openapitest.WithInfo("Testing", "", ""),
+				openapitest.WithServer("http://localhost", ""),
+				openapitest.WithPath("/pets",
+					openapitest.WithOperation(http.MethodGet, tc.op,
+						openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json"))),
+					tc.pathItem))
+
+			var seen *common.HttpEventRequest
+			f := enginetest.HttpEventHandlerFunc(func(request *common.HttpEventRequest, _ *common.HttpEventResponse) []*common.Action {
+				seen = request
+				return nil
+			})
+			h := openapi.NewHandler(config, f, events.NewStoreManager(&index{}))
+			rr := httptest.NewRecorder()
+			status := http.StatusOK
+			if err := h.ServeHTTP(rr, tc.request()); err != nil {
+				status = err.StatusCode
+			}
+
+			require.Equal(t, tc.status, status)
+			if tc.test != nil {
+				require.NotNil(t, seen, "script was not called")
+				tc.test(t, seen)
+			}
+		})
+	}
+}
+
+// Path parameters are matched by name, so the operation's definition has to win here, too.
+func TestHandler_ParameterOverride_PathParameter(t *testing.T) {
+	log.SetOutput(io.Discard)
+	config := openapitest.NewConfig("3.0",
+		openapitest.WithInfo("Testing", "", ""),
+		openapitest.WithServer("http://localhost", ""),
+		openapitest.WithPath("/pets/{id}",
+			openapitest.WithOperation(http.MethodGet,
+				openapitest.WithOperationParam("id", true, openapitest.WithParamSchema(schematest.New("string"))),
+				openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json"))),
+			openapitest.WithPathParam("id", openapitest.WithParamSchema(schematest.New("integer")))))
+
+	var seen *common.HttpEventRequest
+	f := enginetest.HttpEventHandlerFunc(func(request *common.HttpEventRequest, _ *common.HttpEventResponse) []*common.Action {
+		seen = request
+		return nil
+	})
+	h := openapi.NewHandler(config, f, events.NewStoreManager(&index{}))
+
+	err := h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost/pets/abc", nil))
+
+	require.Nil(t, err)
+	require.Equal(t, map[string]any{"id": "abc"}, seen.Path)
+}
+
+// A request must not write into the parameters of the published config: a config merged
+// from several files can have spare capacity in the parameters of a path item, and requests
+// to other operations of the path item run at the same time.
+func TestHandler_DoesNotModifyPathItemParameters(t *testing.T) {
+	log.SetOutput(io.Discard)
+	str := schematest.New("string")
+	first := openapitest.NewConfig("3.0",
+		openapitest.WithInfo("Testing", "", ""),
+		openapitest.WithServer("http://localhost", ""),
+		openapitest.WithPath("/pets",
+			withPathItemParam(openapi.ParameterQuery, "a", false, str),
+			withPathItemParam(openapi.ParameterQuery, "b", false, str),
+			withPathItemParam(openapi.ParameterQuery, "c", false, str),
+			openapitest.WithOperation(http.MethodGet,
+				openapitest.WithQueryParam("get", false, openapitest.WithParamSchema(str)),
+				openapitest.WithResponse(http.StatusOK, openapitest.WithContent("application/json")))))
+	patch := openapitest.NewConfig("3.0",
+		openapitest.WithInfo("Testing", "", ""),
+		openapitest.WithPath("/pets",
+			withPathItemParam(openapi.ParameterQuery, "d", false, str)))
+	config := &openapi.Config{}
+	config.Patch(first)
+	config.Patch(patch)
+	pathItem := config.Paths.Lookup("/pets").Value
+	require.Greater(t, cap(pathItem.Parameters), len(pathItem.Parameters), "test needs spare capacity")
+
+	f := enginetest.HttpEventHandlerFunc(func(*common.HttpEventRequest, *common.HttpEventResponse) []*common.Action {
+		return nil
+	})
+	h := openapi.NewHandler(config, f, events.NewStoreManager(&index{}))
+	err := h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://localhost/pets?get=x", nil))
+	require.Nil(t, err)
+
+	spare := pathItem.Parameters[len(pathItem.Parameters):cap(pathItem.Parameters)]
+	for _, p := range spare {
+		require.Nil(t, p, "the request wrote into the parameters of the path item")
+	}
 }
 
 func TestHandler_ValidationErrors(t *testing.T) {

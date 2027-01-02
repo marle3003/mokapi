@@ -847,6 +847,48 @@ func TestHandler_Webhook(t *testing.T) {
 			},
 		},
 		{
+			name:    "query names that differ in case are two parameters",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(runtimetest.WithHttp(
+					openapitest.NewConfig("3.1.0",
+						openapitest.WithWebhook("foo",
+							openapitest.WithOperation(http.MethodPost,
+								openapitest.WithQueryParam("event", true),
+								openapitest.WithResponse(http.StatusOK),
+							),
+							withPathParam(openapi.ParameterQuery, "Event", true),
+						),
+					),
+				))
+
+				err := send(e, url, `{ query: { Event: 'a', event: 'b' } }`)
+				require.NoError(t, err)
+				require.Equal(t, "Event=a&event=b", received.URL.RawQuery)
+			},
+		},
+		{
+			name:    "cookie names that differ in case are two parameters",
+			handler: http.HandlerFunc(record),
+			test: func(t *testing.T, url string) {
+				_, e := setup(runtimetest.WithHttp(
+					openapitest.NewConfig("3.1.0",
+						openapitest.WithWebhook("foo",
+							openapitest.WithOperation(http.MethodPost,
+								openapitest.WithCookieParam("session", true),
+								openapitest.WithResponse(http.StatusOK),
+							),
+							withPathParam(openapi.ParameterCookie, "Session", true),
+						),
+					),
+				))
+
+				err := send(e, url, `{ cookies: { Session: 'a', session: 'b' } }`)
+				require.NoError(t, err)
+				require.Equal(t, "Session=a; session=b", received.Header.Get("Cookie"))
+			},
+		},
+		{
 			name:    "path parameter is skipped with a warning and the webhook is sent",
 			handler: http.HandlerFunc(record),
 			test: func(t *testing.T, url string) {

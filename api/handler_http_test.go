@@ -341,6 +341,29 @@ func TestHandler_Http(t *testing.T) {
 			responseBody: `[{"method":"get","path":"/foo/{bar}","deprecated":false,"parameters":[{"name":"bar","type":"path","required":true,"deprecated":false,"explode":false,"allowReserved":false,"schema":{"type":"string"}}],"status":"valid","metrics":{"requests_total":0,"requests_errors_total":0,"request_timestamp":0}}]`,
 		},
 		{
+			name: "get http service with parameter of path overridden by operation",
+			app: func() *runtime.App {
+				return runtimetest.NewHttpApp(
+					openapitest.NewConfig("3.0.0",
+						openapitest.WithInfo("foo", "", ""),
+						openapitest.WithPath("/foo",
+							func(p *openapi.Path) {
+								p.Parameters = openapi.Parameters{{Value: &openapi.Parameter{
+									Name: "X-Limit", Type: openapi.ParameterHeader, Required: new(true),
+									Schema: schematest.New("integer"),
+								}}}
+							},
+							openapitest.WithOperation("get",
+								openapitest.WithHeaderParam("X-Limit", false, openapitest.WithParamSchema(schematest.New("string"))),
+							),
+						),
+					),
+				)
+			},
+			requestUrl:   "http://foo.api/api/services/http/foo/operations?method=get&path=/foo",
+			responseBody: `[{"method":"get","path":"/foo","deprecated":false,"parameters":[{"name":"X-Limit","type":"header","required":false,"deprecated":false,"explode":false,"allowReserved":false,"schema":{"type":"string"}}],"status":"valid","metrics":{"requests_total":0,"requests_errors_total":0,"request_timestamp":0}}]`,
+		},
+		{
 			name: "get http service with requestBody",
 			app: func() *runtime.App {
 				return runtimetest.NewHttpApp(

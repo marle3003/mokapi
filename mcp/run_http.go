@@ -133,11 +133,7 @@ func (o *OpenAPI) GetOperations() ([]OperationSummary, error) {
 				os.Summary = p.Value.Summary
 			}
 
-			params := append(op.Path.Parameters, op.Parameters...)
-			for _, param := range params {
-				if param.Value == nil {
-					continue
-				}
+			for _, param := range op.EffectiveParameters() {
 				os.Parameters = append(os.Parameters, param.Value.Name)
 			}
 			slices.SortStableFunc(os.Parameters, func(a, b string) int {
@@ -187,10 +183,7 @@ func (o *OpenAPI) GetOperation(id string) (*Operation, error) {
 					spec:        op,
 					handler:     o.handler,
 				}
-				for _, param := range op.Parameters {
-					if param.Value == nil {
-						continue
-					}
+				for _, param := range op.EffectiveParameters() {
 					r.Parameters = append(r.Parameters, RequestParameters{
 						Name:        param.Value.Name,
 						In:          param.Value.Type.String(),
@@ -269,11 +262,8 @@ func (op *Operation) Invoke(req InvokeRequest) (InvokeResponse, error) {
 
 	path := op.Path
 	query := ""
-	params := append(op.spec.Path.Parameters, op.spec.Parameters...)
+	params := op.spec.EffectiveParameters()
 	for _, p := range params {
-		if p.Value == nil {
-			continue
-		}
 		switch p.Value.Type {
 		case openapi.ParameterPath:
 			if req.Path == nil {
@@ -311,7 +301,7 @@ func (op *Operation) Invoke(req InvokeRequest) (InvokeResponse, error) {
 		return result, fmt.Errorf("error creating request: %w", err)
 	}
 	for _, p := range params {
-		if p.Value == nil || p.Value.Type != openapi.ParameterHeader {
+		if p.Value.Type != openapi.ParameterHeader {
 			continue
 		}
 		if req.Header == nil && p.Value.Required != nil && *p.Value.Required {

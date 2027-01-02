@@ -46,6 +46,8 @@ func FromContext(ctx context.Context) (*RequestParameters, bool) {
 	return rp, ok
 }
 
+// FromRequest parses the parameters of a request. Each reference needs a value, as in
+// Operation.EffectiveParameters.
 func FromRequest(params Parameters, route string, r *http.Request) (*RequestParameters, error) {
 	parameters, invalid := parseParameters(params, route, r)
 	if len(invalid) > 0 {
@@ -107,9 +109,6 @@ func parseParameters(params Parameters, route string, r *http.Request) (*Request
 	var invalid parameterErrors
 	var pathParams []*Parameter
 	for _, ref := range params {
-		if ref.Value == nil {
-			continue
-		}
 		pv := ref.Value
 		if pv.Type == ParameterPath {
 			pathParams = append(pathParams, pv)

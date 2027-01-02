@@ -79,7 +79,9 @@ type EventLoop struct {
 	exports goja.Value
 
 	queueChan chan job
-	stopChan  chan struct{}
+	// stopChan is closed by Stop, also if the loop was never started
+	stopChan chan struct{}
+	stopOnce sync.Once
 	// stopped is closed by the loop goroutine when it exits
 	stopped  chan struct{}
 	running  atomic.Bool
@@ -104,7 +106,7 @@ func New(vm *goja.Runtime, host common.Host) *EventLoop {
 		vm:        vm,
 		host:      host,
 		queueChan: make(chan job, 1),
-		stopChan:  make(chan struct{}, 1),
+		stopChan:  make(chan struct{}),
 		stopped:   make(chan struct{}),
 
 		nestedWake: make(chan struct{}, 1),
@@ -128,12 +130,12 @@ func (loop *EventLoop) Run(fn func(vm *goja.Runtime)) {
 	}
 }
 
-// enqueue hands the function to the loop. After the loop has stopped nobody reads queueChan,
-// so it is dropped instead of blocking the caller's goroutine forever.
+// enqueue hands the function to the loop. After Stop the loop starts no queued job, and it may never
+// have been started, so the function is dropped instead of blocking the caller's goroutine forever.
 func (loop *EventLoop) enqueue(j job) {
 	select {
 	case loop.queueChan <- j:
-	case <-loop.stopped:
+	case <-loop.stopChan:
 	}
 }
 
@@ -319,8 +321,11 @@ func (loop *EventLoop) settledOutcome(p *goja.Promise) outcome {
 	return outcome{value: p.Result()}
 }
 
+// StartLoop starts the loop once. After Stop the loop ends without running a job.
 func (loop *EventLoop) StartLoop() {
-	loop.running.Store(true)
+	if !loop.running.CompareAndSwap(false, true) {
+		return
+	}
 	go func() {
 		defer close(loop.stopped)
 		id := callchain.GoID()
@@ -344,12 +349,7 @@ func (loop *EventLoop) StartLoop() {
 }
 
 func (loop *EventLoop) Stop() {
-	if loop.running.Load() {
-		select {
-		case loop.stopChan <- struct{}{}:
-		default:
-		}
-	}
+	loop.stopOnce.Do(func() { close(loop.stopChan) })
 }
 
 // stopRequested tells that Stop was called. The loop picks randomly between a queued job and
@@ -479,7 +479,7 @@ func (loop *EventLoop) reportCallbackError(err error) {
 	loop.host.Error(err.Error())
 }
 
-// tick queues the callback of an interval until the interval is cleared or the loop has stopped.
+// tick queues the callback of an interval until the interval is cleared or the loop is stopped.
 func (t *timer) tick(every time.Duration, queue func(fn func()), run func(), stop <-chan struct{}) {
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
@@ -487,7 +487,7 @@ func (t *timer) tick(every time.Duration, queue func(fn func()), run func(), sto
 		select {
 		case <-stop:
 			return
-		case <-t.loop.stopped:
+		case <-t.loop.stopChan:
 			return
 		case <-ticker.C:
 			queue(func() { t.call(run) })

@@ -16,6 +16,10 @@ func GetRandom(accept string) ContentType {
 	}
 
 	subtypes := types[a.Type]
+	if len(subtypes) == 0 {
+		// no MIME type is known for this main type, e.g. font
+		return ParseContentType(a.Type + "/octet-stream")
+	}
 	i := faker.IntN(len(subtypes))
 	return subtypes[i]
 }

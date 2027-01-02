@@ -123,14 +123,7 @@ func httpDocuments(cfg *openapi.Config) documents {
 			pathData.Description = p.Value.Description
 		}
 		for _, param := range p.Value.Parameters {
-			ps := openApiSchema.ConvertToJsonSchema(param.Value.Schema)
-
-			pathData.Parameters = append(pathData.Parameters, httpParameterSearchIndexData{
-				Name:        param.Value.Name,
-				Description: param.Value.Description,
-				Location:    param.Value.Type.String(),
-				Schema:      schema.NewIndexData(ps),
-			})
+			pathData.Parameters = append(pathData.Parameters, newParameterIndexData(param.Value))
 		}
 		methods := slices.Collect(maps.Keys(p.Value.Operations()))
 		pathData.Meta["methods"] = strings.Join(methods, ",")
@@ -140,16 +133,9 @@ func httpDocuments(cfg *openapi.Config) documents {
 		for method, op := range p.Value.Operations() {
 			id := fmt.Sprintf("http_%s_%s_%s", cfg.Info.Name, path, method)
 
-			params := pathData.Parameters
-			for _, param := range op.Parameters {
-				ps := openApiSchema.ConvertToJsonSchema(param.Value.Schema)
-
-				params = append(params, httpParameterSearchIndexData{
-					Name:        param.Value.Name,
-					Description: param.Value.Description,
-					Location:    param.Value.Type.String(),
-					Schema:      schema.NewIndexData(ps),
-				})
+			var params []httpParameterSearchIndexData
+			for _, param := range op.EffectiveParameters() {
+				params = append(params, newParameterIndexData(param.Value))
 			}
 
 			var requestBodies []httpRequestBodySearchIndexData
@@ -257,4 +243,13 @@ func AddMappings(m *mapping.DocumentMapping) {
 	// Direkt auf das oberste Document Mapping anwenden
 	// Bleve sucht im JSON trotzdem nach dem Pfad, indiziert ihn aber flach
 	m.AddFieldMappingsAt("event.data.response.statusCode", statusFieldMapping)
+}
+
+func newParameterIndexData(param *openapi.Parameter) httpParameterSearchIndexData {
+	return httpParameterSearchIndexData{
+		Name:        param.Name,
+		Description: param.Description,
+		Location:    param.Type.String(),
+		Schema:      schema.NewIndexData(openApiSchema.ConvertToJsonSchema(param.Schema)),
+	}
 }

@@ -43,14 +43,15 @@ test.describe('Service tabs', () => {
     })
 
     test('selecting a tab does not add a history entry', async ({ page }) => {
-        await page.goto('/dashboard')
+        // not /dashboard: loaded again by goBack(), the start URL shows the last active tab, which is the Books API
+        await page.goto('/dashboard/configs')
         await page.goto(booksApi)
 
         await page.getByRole('tab', { name: 'Configs', exact: true }).click()
         await expect(page).toHaveURL(/#tab-configs$/)
         await page.goBack()
 
-        await expect(page).toHaveURL(/\/dashboard$/)
+        await expect(page).toHaveURL(/\/dashboard\/configs$/)
     })
 
     // A line of 2 px that the tab list cuts to 1 px is painted between the pixels and looks like a

@@ -4,6 +4,7 @@ import (
 	"mokapi/engine/enginetest"
 	"mokapi/js"
 	"mokapi/js/jstest"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -41,6 +42,43 @@ func TestScript_CloseWhileLoading(t *testing.T) {
 	}
 }
 
+// TestScript_CloseWhileLoading_StopsTimers closes a script whose top-level code started timers and
+// is still running. The loop never starts, but the goroutines of the timers have to end with the script.
+func TestScript_CloseWhileLoading_StopsTimers(t *testing.T) {
+	for name, timers := range map[string]string{
+		"setInterval": `setInterval(() => {}, 1)`,
+		"setTimeout":  `for (let i = 0; i < 3; i++) setTimeout(() => {}, 1)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			goroutines := runtime.NumGoroutine()
+			loading := make(chan struct{})
+			s, err := jstest.New(
+				jstest.WithSource(timers+`
+					// more callbacks are due than the queue of the loop holds
+					const end = Date.now() + 20;
+					while (Date.now() < end) {}
+					console.log('loading');
+					while (true) {}
+				`),
+				js.WithHost(&enginetest.Host{InfoFunc: func(...interface{}) { close(loading) }}),
+			)
+			r.NoError(t, err)
+
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_ = s.Run()
+			}()
+
+			<-loading
+			s.Close()
+			<-done
+
+			jstest.RequireGoroutinesAtMost(t, goroutines)
+		})
+	}
+}
+
 func TestScript_CloseBeforeRun(t *testing.T) {
 	testClosedScriptDoesNotRun(t, "closed before Run", func(s *jstest.Script) {
 		s.Close()
@@ -60,12 +98,19 @@ func TestScript_CloseWhileLoading_NoLateStart(t *testing.T) {
 }
 
 func TestScript_RunDefaultAfterClose(t *testing.T) {
-	testClosedScriptDoesNotRun(t, "RunDefault after Close", func(s *jstest.Script) {
-		r.NoError(t, s.Run())
-		s.Close()
-		_, err := s.RunDefault()
-		r.Error(t, err)
-	})
+	var runs atomic.Int32
+	s, err := jstest.New(
+		jstest.WithSource(`export default function() { console.log('run') }`),
+		js.WithHost(&enginetest.Host{InfoFunc: func(args ...interface{}) { runs.Add(1) }}),
+	)
+	r.NoError(t, err)
+	r.NoError(t, s.Run())
+	s.Close()
+
+	_, err = s.RunDefault()
+
+	r.EqualError(t, err, "closing")
+	r.Equal(t, int32(1), runs.Load(), "only the run before Close")
 }
 
 // testClosedScriptDoesNotRun runs a script that starts an interval after 50 ms of

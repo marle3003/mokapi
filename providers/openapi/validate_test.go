@@ -269,6 +269,72 @@ func TestOperationMatch_ValidateRequest(t *testing.T) {
 			},
 		},
 		{
+			name: "operation query parameter overrides path-level definition",
+			config: openapitest.NewConfig("3.0",
+				openapitest.WithPath("/users",
+					withPathItemParam(openapi.ParameterQuery, "limit", true, schematest.New("integer")),
+					openapitest.WithOperation("get",
+						openapitest.WithQueryParam("limit", false, openapitest.WithParamSchema(schematest.New("string"))),
+						openapitest.WithResponse(200)))),
+			method: "GET", url: "/users?limit=abc",
+			test: func(t *testing.T, errs []openapi.ValidationError) {
+				require.Empty(t, errs)
+			},
+		},
+		{
+			name: "operation header parameter overrides path-level definition with other case",
+			config: openapitest.NewConfig("3.0",
+				openapitest.WithPath("/users",
+					withPathItemParam(openapi.ParameterHeader, "X-Trace", true, schematest.New("integer")),
+					openapitest.WithOperation("get",
+						openapitest.WithHeaderParam("x-trace", false, openapitest.WithParamSchema(schematest.New("string"))),
+						openapitest.WithResponse(200)))),
+			method: "GET", url: "/users",
+			test: func(t *testing.T, errs []openapi.ValidationError) {
+				require.Empty(t, errs)
+			},
+		},
+		{
+			name: "operation cookie parameter overrides path-level definition",
+			config: openapitest.NewConfig("3.0",
+				openapitest.WithPath("/users",
+					withPathItemParam(openapi.ParameterCookie, "limit", true, schematest.New("integer")),
+					openapitest.WithOperation("get",
+						openapitest.WithCookieParam("limit", false, openapitest.WithParamSchema(schematest.New("string"))),
+						openapitest.WithResponse(200)))),
+			method: "GET", url: "/users",
+			headers: map[string]string{"Cookie": "limit=abc"},
+			test: func(t *testing.T, errs []openapi.ValidationError) {
+				require.Empty(t, errs)
+			},
+		},
+		{
+			name: "violation of the operation parameter is reported once",
+			config: openapitest.NewConfig("3.0",
+				openapitest.WithPath("/users",
+					withPathItemParam(openapi.ParameterQuery, "limit", true, schematest.New("integer")),
+					openapitest.WithOperation("get",
+						openapitest.WithQueryParam("limit", true, openapitest.WithParamSchema(schematest.New("integer"))),
+						openapitest.WithResponse(200)))),
+			method: "GET", url: "/users?limit=abc",
+			test: func(t *testing.T, errs []openapi.ValidationError) {
+				require.Equal(t, []string{"request.query.limit"}, locations(errs))
+			},
+		},
+		{
+			name: "operation path parameter overrides path-level definition",
+			config: openapitest.NewConfig("3.0",
+				openapitest.WithPath("/users/{id}",
+					openapitest.WithPathParam("id", openapitest.WithParamSchema(schematest.New("integer"))),
+					openapitest.WithOperation("get",
+						openapitest.WithOperationParam("id", true, openapitest.WithParamSchema(schematest.New("string"))),
+						openapitest.WithResponse(200)))),
+			method: "GET", url: "/users/abc",
+			test: func(t *testing.T, errs []openapi.ValidationError) {
+				require.Empty(t, errs)
+			},
+		},
+		{
 			name: "path parameter is not part of the route",
 			config: openapitest.NewConfig("3.0",
 				openapitest.WithPath("/users", openapitest.WithOperation("get",

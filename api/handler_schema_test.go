@@ -206,6 +206,39 @@ func TestHandler_Schema_Example_Query(t *testing.T) {
 	}
 }
 
+// A range in the query or in Accept gives an object as JSON, the encoder can't write it as a random type of the range.
+func TestHandler_Schema_Example_RangeWithObject(t *testing.T) {
+	log.SetOutput(io.Discard)
+
+	app := runtimetest.NewHttpApp(openapitest.NewConfig("3.1.0",
+		openapitest.WithInfo("foo", "", ""),
+		openapitest.WithPath("/foo",
+			openapitest.WithOperation("GET",
+				openapitest.WithResponse(200,
+					openapitest.WithContent("application/*",
+						openapitest.WithSchema(schematest.New("object",
+							schematest.WithProperty("name", schematest.New("string")),
+							schematest.WithRequired("name")))))))))
+	h := New(app, static.Api{})
+
+	testcases := []struct {
+		name    string
+		url     string
+		headers map[string]string
+	}{
+		{name: "contentType query", url: "http://foo.api/api/schema/example?contentType=application/*"},
+		{name: "Accept header", url: "http://foo.api/api/schema/example", headers: map[string]string{"Accept": "application/*"}},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			try.Handler(t, http.MethodGet, tc.url, tc.headers, "", h,
+				try.HasStatusCode(200),
+				try.HasHeader("Content-Type", "application/json"),
+				try.BodyContains(`"name":`))
+		})
+	}
+}
+
 func TestHandler_Schema_Example(t *testing.T) {
 	testcases := []struct {
 		name string

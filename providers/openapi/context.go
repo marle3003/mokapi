@@ -89,6 +89,10 @@ func negotiateContentType(accept string, res *Response) (media.ContentType, *Med
 				if best.IsPrecise() {
 					continue
 				}
+				if bestSpec.IsPrecise() && !spec.IsPrecise() {
+					// a wildcard doesn't replace a type the client named
+					continue
+				}
 				if !best.IsEmpty() && len(best.Parameters) > len(mt.ContentType.Parameters) {
 					continue
 				}
@@ -100,21 +104,32 @@ func negotiateContentType(accept string, res *Response) (media.ContentType, *Med
 		}
 	}
 
-	if media.Equal(bestSpec, media.Any) && media.Equal(best, media.Any) {
+	if best.IsEmpty() || best.IsPrecise() {
+		return best, bestMediaType
+	}
+
+	// a range the client named is narrower than the one of the specification
+	chosen := best
+	if !bestSpec.IsAny() {
+		chosen = bestSpec
+	}
+	switch {
+	case chosen.IsAny():
+		return media.Default, bestMediaType
+	case chosen.IsRange() && chosen.Match(media.Default) && !bestMediaType.Schema.CanOnlyBeString():
+		// A random type of application/* fits an object only by chance (the encoder writes objects
+		// as JSON, XML and YAML), JSON holds every value. A string keeps the random type: its body
+		// is sent as it is, JSON quotes would break a download (application/* with format binary).
 		return media.Default, bestMediaType
 	}
 
-	if !media.Equal(best, media.Empty) && !best.IsPrecise() {
-		return bestSpec, bestMediaType
-	}
-
-	return best, bestMediaType
+	return chosen, bestMediaType
 }
 
 func parseAccept(s string) []media.ContentType {
 	var ret []media.ContentType
 	for _, v := range strings.Split(s, ",") {
-		ret = append(ret, media.ParseContentType(v))
+		ret = append(ret, media.ParseContentType(strings.TrimSpace(v)))
 	}
 	return ret
 }
